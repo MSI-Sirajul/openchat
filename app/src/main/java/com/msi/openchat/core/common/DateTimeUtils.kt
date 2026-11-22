@@ -19,45 +19,47 @@ object DateTimeUtils {
     fun formatIsoCurrent(): String = Instant.now().toString()
 
     /**
-     * Parses ISO-8601 / RFC-3339 / PostgreSQL timestamp strings into java.time.Instant safely.
-     * Handles timezone offsets (e.g., +00:00, +06:00, Z), variable millisecond precision,
-     * and space-separated timestamps.
+     * Parses ISO-8601 / RFC-3339 / numeric epoch strings into java.time.Instant,
+     * returning null instead of Instant.now() when blank or unparseable so sorting
+     * never treats missing timestamps as "just now".
      */
-    fun parseTimestamp(isoString: String?): Instant {
-        if (isoString.isNullOrBlank()) return Instant.now()
+    fun parseTimestampOrNull(isoString: String?): Instant? {
+        if (isoString.isNullOrBlank()) return null
         val cleaned = isoString.trim()
 
-        val millis = cleaned.toLongOrNull()
-        if (millis != null) {
+        val numericValue = cleaned.toLongOrNull() ?: cleaned.toDoubleOrNull()?.toLong()
+        if (numericValue != null && numericValue > 0L) {
             return try {
-                Instant.ofEpochMilli(millis)
+                if (numericValue < 100_000_000_000L) {
+                    Instant.ofEpochSecond(numericValue)
+                } else {
+                    Instant.ofEpochMilli(numericValue)
+                }
             } catch (_: Exception) {
-                Instant.now()
+                null
             }
         }
 
         return try {
-            // Standard ISO-8601 with Z or explicit offset
             Instant.parse(cleaned)
         } catch (_: Exception) {
             try {
-                // OffsetDateTime (e.g. 2024-03-29T14:32:50+06:00)
                 OffsetDateTime.parse(cleaned).toInstant()
             } catch (_: Exception) {
                 try {
-                    // Replace space with T for PostgreSQL format: 2024-03-29 14:32:50.123+00
                     val normalized = cleaned.replace(' ', 'T')
                     OffsetDateTime.parse(normalized).toInstant()
                 } catch (_: Exception) {
                     try {
-                        // If no timezone offset is present, interpret as UTC
                         val normalized = cleaned.replace(' ', 'T')
-                        val withZ = if (!normalized.contains('+') && !normalized.endsWith('Z')) {
+                        val withZ = if (!normalized.contains('+') && !normalized.endsWith('Z') && !normalized.endsWith('z')) {
                             normalized + "Z"
-                        } else normalized
+                        } else {
+                            normalized
+                        }
                         Instant.parse(withZ)
                     } catch (_: Exception) {
-                        Instant.now()
+                        null
                     }
                 }
             }
@@ -65,13 +67,53 @@ object DateTimeUtils {
     }
 
     /**
+     * Parses ISO-8601 / RFC-3339 / PostgreSQL timestamp strings into java.time.Instant safely.
+     */
+    fun parseTimestamp(isoString: String?): Instant {
+        return parseTimestampOrNull(isoString) ?: Instant.now()
+    }
+
+    /**
+     * Returns epoch milliseconds or 0L if timestamp is missing/unparseable.
+     */
+    fun parseTimestampEpochMsOrZero(isoString: String?): Long {
+        return parseTimestampOrNull(isoString)?.toEpochMilli() ?: 0L
+    }
+
+    /**
+     * Normalizes any supported timestamp string/epoch representation to canonical UTC ISO-8601.
+     */
+    fun normalizeIsoTimestampOrNull(raw: String?): String? {
+        return parseTimestampOrNull(raw)?.toString()
+    }
+
+    /**
+     * Deterministic sort key (epoch millis) for conversations using the newest of
+     * lastMessageAt and createdAt. Missing timestamps resolve to 0L (bottom).
+     */
+    fun conversationSortKeyMs(lastMessageAt: String?, createdAt: String?): Long {
+        return maxOf(
+            parseTimestampEpochMsOrZero(lastMessageAt),
+            parseTimestampEpochMsOrZero(createdAt)
+        )
+    }
+
+    /**
+     * Sorts conversations newest-first deterministically by parsed timestamp, with id tie-breaker.
+     */
+    fun sortConversationsDescending(conversations: List<com.msi.openchat.data.model.Conversation>): List<com.msi.openchat.data.model.Conversation> {
+        return conversations.sortedWith(
+            compareByDescending<com.msi.openchat.data.model.Conversation> {
+                conversationSortKeyMs(it.lastMessageAt, it.createdAt)
+            }.thenBy { it.id }
+        )
+    }
+
+    /**
      * Formats message timestamp respecting the device's system setting (24-hour vs 12-hour AM/PM).
-     * 24-hour: "14:30"
-     * 12-hour: "2:30 PM"
      */
     fun formatMessageTime(context: Context, isoString: String?): String {
-        if (isoString.isNullOrBlank()) return ""
-        val instant = parseTimestamp(isoString)
+        val instant = parseTimestampOrNull(isoString) ?: return ""
         val zone = ZoneId.systemDefault()
         val zonedDateTime = instant.atZone(zone)
 
@@ -82,15 +124,11 @@ object DateTimeUtils {
     }
 
     /**
-     * Formats date separator for chat messages:
-     * - "Today"
-     * - "Yesterday"
-     * - "MMMM d" (e.g. "October 14") if within the current year
-     * - "MMMM d, yyyy" (e.g. "October 14, 2025") if older year
+     * Formats date separator for chat messages.
      */
     fun formatDateSeparator(isoString: String?): String {
-        if (isoString.isNullOrBlank()) return ServiceLocator.getString(R.string.common_today)
-        val instant = parseTimestamp(isoString)
+        val instant = parseTimestampOrNull(isoString)
+            ?: return ServiceLocator.getString(R.string.common_today)
         val zone = ZoneId.systemDefault()
         val messageDate = instant.atZone(zone).toLocalDate()
         val today = LocalDate.now(zone)
@@ -113,23 +151,19 @@ object DateTimeUtils {
      * Checks if two consecutive ISO timestamps belong to different calendar days in the local timezone.
      */
     fun isDifferentDay(isoString1: String?, isoString2: String?): Boolean {
-        if (isoString1 == null || isoString2 == null) return true
+        val instant1 = parseTimestampOrNull(isoString1) ?: return true
+        val instant2 = parseTimestampOrNull(isoString2) ?: return true
         val zone = ZoneId.systemDefault()
-        val date1 = parseTimestamp(isoString1).atZone(zone).toLocalDate()
-        val date2 = parseTimestamp(isoString2).atZone(zone).toLocalDate()
+        val date1 = instant1.atZone(zone).toLocalDate()
+        val date2 = instant2.atZone(zone).toLocalDate()
         return !date1.isEqual(date2)
     }
 
     /**
-     * Formats conversation item timestamp for the conversation list on HomeScreen:
-     * - Today: formatted time (e.g. "2:45 PM" or "14:45")
-     * - Yesterday: "Yesterday"
-     * - This year: "MMM d" (e.g. "Oct 12")
-     * - Previous years: "MMM d, yyyy" (e.g. "Oct 12, 2025")
+     * Formats conversation item timestamp for the conversation list on HomeScreen.
      */
     fun formatConversationTime(context: Context, isoString: String?): String {
-        if (isoString.isNullOrBlank()) return ""
-        val instant = parseTimestamp(isoString)
+        val instant = parseTimestampOrNull(isoString) ?: return ""
         val zone = ZoneId.systemDefault()
         val messageDateTime = instant.atZone(zone)
         val messageDate = messageDateTime.toLocalDate()
@@ -158,9 +192,9 @@ object DateTimeUtils {
      * Formats relative timestamp for friend requests or user activities.
      */
     fun formatRelativeTime(isoString: String?): String {
-        if (isoString.isNullOrBlank()) return ServiceLocator.getString(R.string.common_recently)
+        val instant = parseTimestampOrNull(isoString)
+            ?: return ServiceLocator.getString(R.string.common_recently)
         return try {
-            val instant = parseTimestamp(isoString)
             val now = Instant.now()
             val diffSec = java.time.Duration.between(instant, now).seconds
             when {

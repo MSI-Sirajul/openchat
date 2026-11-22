@@ -3,6 +3,10 @@ package com.msi.openchat.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.ValueEventListener
+import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.common.NetworkMonitor
 import com.msi.openchat.core.common.NetworkStatus
 import com.msi.openchat.core.common.Resource
@@ -16,9 +20,6 @@ import com.msi.openchat.data.repository.CallRepository
 import com.msi.openchat.data.repository.ChatRepository
 import com.msi.openchat.data.repository.FriendsRepository
 import com.msi.openchat.data.repository.UserRepository
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,10 @@ data class HomeUiState(
     val errorMessage: String? = null,
     val isNewChatDialogOpen: Boolean = false,
     val searchQuery: String = "",
-    val networkStatus: NetworkStatus = NetworkStatus()
+    val networkStatus: NetworkStatus = NetworkStatus(),
+    val selectedConversationIds: Set<String> = emptySet(),
+    val isDeletingConversations: Boolean = false,
+    val actionMessage: String? = null
 )
 
 class HomeViewModel(
@@ -48,13 +52,45 @@ class HomeViewModel(
     private val networkMonitor: NetworkMonitor = ServiceLocator.networkMonitor
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(HomeUiState())
+    private val _uiState = MutableStateFlow(buildInitialStateFromJsonStore())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
     private var observedProfilesJob: Job? = null
+    private var realtimeAttachedAtMs: Long = 0L
+
+    private fun buildInitialStateFromJsonStore(): HomeUiState {
+        return try {
+            val db = ServiceLocator.database
+            val envSnapshot = db.userEnvironmentStore().getCachedSnapshot()
+            val cachedConvs = DateTimeUtils.sortConversationsDescending(
+                db.conversationDao()
+                    .let { dao ->
+                        val uid = sessionManager.getUserId().orEmpty()
+                        kotlinx.coroutines.runBlocking {
+                            if (uid.isNotBlank()) dao.getConversationsForUserList(uid) else dao.getAllConversationsList()
+                        }
+                    }
+                    .map { it.toDomain() }
+            )
+            HomeUiState(
+                conversations = cachedConvs,
+                callHistory = envSnapshot?.callHistory.orEmpty(),
+                friends = envSnapshot?.friends.orEmpty(),
+                pendingRequestCount = envSnapshot?.pendingRequests?.size ?: 0
+            )
+        } catch (_: Exception) {
+            HomeUiState()
+        }
+    }
 
     init {
         observeLocalConversations()
-        loadData()
+        observeEnvironmentSnapshot()
+        val uid = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+        if (!ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)) {
+            loadData()
+        } else {
+            refreshObservedContactProfiles()
+        }
         observeRealtime()
         observeNetwork()
         updatePresence()
@@ -63,23 +99,126 @@ class HomeViewModel(
     private fun observeLocalConversations() {
         viewModelScope.launch {
             chatRepository.observeLocalConversations().collect { localChats ->
+                val sorted = DateTimeUtils.sortConversationsDescending(localChats)
+                val existingProfileMap = _uiState.value.conversations
+                    .mapNotNull { it.otherUser?.let { p -> p.id to p } }
+                    .toMap()
+                val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid.orEmpty()
+                val enriched = sorted.map { conv ->
+                    val otherId = if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
+                    val bestProfile = userRepository.getCachedProfile(otherId)
+                        ?: existingProfileMap[otherId]
+                        ?: conv.otherUser
+                    if (bestProfile != null) conv.copy(otherUser = bestProfile) else conv
+                }
+                val validIds = enriched.map { it.id }.toSet()
+                val prunedSelection = _uiState.value.selectedConversationIds.filter { it in validIds }.toSet()
                 _uiState.value = _uiState.value.copy(
-                    conversations = localChats,
-                    isLoadingChats = false
+                    conversations = enriched,
+                    isLoadingChats = false,
+                    selectedConversationIds = prunedSelection
                 )
-                if (localChats.isNotEmpty()) {
+                if (enriched.isNotEmpty()) {
                     refreshObservedContactProfiles()
                 }
             }
         }
     }
 
+    private fun observeEnvironmentSnapshot() {
+        viewModelScope.launch {
+            try {
+                ServiceLocator.database.userEnvironmentStore().snapshotFlow.collect { env ->
+                    if (env != null && env.environmentReady) {
+                        _uiState.value = _uiState.value.copy(
+                            callHistory = if (env.callHistory.isNotEmpty() || _uiState.value.callHistory.isEmpty()) env.callHistory else _uiState.value.callHistory,
+                            friends = if (env.friends.isNotEmpty() || _uiState.value.friends.isEmpty()) env.friends else _uiState.value.friends,
+                            pendingRequestCount = env.pendingRequests.size
+                        )
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     fun selectTab(tabIndex: Int) {
-        _uiState.value = _uiState.value.copy(selectedTab = tabIndex)
+        _uiState.value = _uiState.value.copy(
+            selectedTab = tabIndex,
+            selectedConversationIds = if (tabIndex == 0) _uiState.value.selectedConversationIds else emptySet()
+        )
     }
 
     fun setSearchQuery(query: String) {
         _uiState.value = _uiState.value.copy(searchQuery = query)
+    }
+
+    fun enterSelectionMode(conversationId: String) {
+        if (conversationId.isBlank()) return
+        _uiState.value = _uiState.value.copy(
+            selectedConversationIds = _uiState.value.selectedConversationIds + conversationId
+        )
+    }
+
+    fun toggleConversationSelection(conversationId: String) {
+        if (conversationId.isBlank()) return
+        val current = _uiState.value.selectedConversationIds
+        val updated = if (conversationId in current) {
+            current - conversationId
+        } else {
+            current + conversationId
+        }
+        _uiState.value = _uiState.value.copy(selectedConversationIds = updated)
+    }
+
+    fun clearSelection() {
+        if (_uiState.value.selectedConversationIds.isEmpty()) return
+        _uiState.value = _uiState.value.copy(selectedConversationIds = emptySet())
+    }
+
+    fun deleteSelectedConversations() {
+        val selectedIds = _uiState.value.selectedConversationIds
+        if (selectedIds.isEmpty() || _uiState.value.isDeletingConversations) return
+
+        val targets = _uiState.value.conversations.filter { it.id in selectedIds }
+        if (targets.isEmpty()) {
+            _uiState.value = _uiState.value.copy(selectedConversationIds = emptySet())
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isDeletingConversations = true,
+                selectedConversationIds = emptySet(),
+                errorMessage = null
+            )
+            when (val res = chatRepository.deleteConversationsForCurrentUser(targets)) {
+                is Resource.Success -> {
+                    val remaining = _uiState.value.conversations.filterNot { it.id in selectedIds }
+                    _uiState.value = _uiState.value.copy(
+                        conversations = remaining,
+                        isDeletingConversations = false,
+                        actionMessage = ServiceLocator.getString(R.string.home_conversations_deleted)
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isDeletingConversations = false,
+                        errorMessage = res.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isDeletingConversations = false)
+                }
+            }
+        }
+    }
+
+    fun clearActionMessage() {
+        _uiState.value = _uiState.value.copy(actionMessage = null)
+    }
+
+    fun clearErrorMessage() {
+        _uiState.value = _uiState.value.copy(errorMessage = null)
     }
 
     fun setNewChatDialogOpen(open: Boolean) {
@@ -109,12 +248,21 @@ class HomeViewModel(
 
     fun loadConversations() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoadingChats = true, errorMessage = null)
+            val showSpinner = _uiState.value.conversations.isEmpty()
+            if (showSpinner) {
+                _uiState.value = _uiState.value.copy(isLoadingChats = true, errorMessage = null)
+            } else {
+                _uiState.value = _uiState.value.copy(errorMessage = null)
+            }
             when (val res = chatRepository.getConversations()) {
                 is Resource.Success -> {
+                    val sorted = DateTimeUtils.sortConversationsDescending(res.data)
+                    val validIds = sorted.map { it.id }.toSet()
+                    val prunedSelection = _uiState.value.selectedConversationIds.filter { it in validIds }.toSet()
                     _uiState.value = _uiState.value.copy(
-                        conversations = res.data,
-                        isLoadingChats = false
+                        conversations = sorted,
+                        isLoadingChats = false,
+                        selectedConversationIds = prunedSelection
                     )
                     refreshObservedContactProfiles()
                 }
@@ -131,7 +279,10 @@ class HomeViewModel(
 
     fun loadCalls() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoadingCalls = true)
+            val showSpinner = _uiState.value.callHistory.isEmpty()
+            if (showSpinner) {
+                _uiState.value = _uiState.value.copy(isLoadingCalls = true)
+            }
             when (val res = callRepository.getCallHistory()) {
                 is Resource.Success -> {
                     _uiState.value = _uiState.value.copy(
@@ -187,11 +338,13 @@ class HomeViewModel(
         observedProfilesJob = viewModelScope.launch {
             userRepository.observeUserProfiles(allUserIds).collect { profileMap ->
                 if (profileMap.isNotEmpty()) {
-                    val updatedConvs = _uiState.value.conversations.map { conv ->
-                        val otherId = if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
-                        val newProfile = profileMap[otherId]
-                        if (newProfile != null) conv.copy(otherUser = newProfile) else conv
-                    }
+                    val updatedConvs = DateTimeUtils.sortConversationsDescending(
+                        _uiState.value.conversations.map { conv ->
+                            val otherId = if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
+                            val newProfile = profileMap[otherId]
+                            if (newProfile != null) conv.copy(otherUser = newProfile) else conv
+                        }
+                    )
                     val updatedFriends = _uiState.value.friends.map { friendship ->
                         val fid = if (friendship.user1Id == currentUserId) friendship.user2Id else friendship.user1Id
                         val newProfile = profileMap[fid]
@@ -217,10 +370,23 @@ class HomeViewModel(
 
         removeFirebaseListeners()
         attachedUserId = currentUserId
+        realtimeAttachedAtMs = System.currentTimeMillis()
+
+        val initialBurstGuardMs = if (ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(currentUserId)) {
+            1500L
+        } else {
+            0L
+        }
 
         // 1. Observe real-time conversation changes
         val cl = object : ValueEventListener {
+            private var skippedInitial = false
             override fun onDataChange(snapshot: DataSnapshot) {
+                if (!skippedInitial && System.currentTimeMillis() - realtimeAttachedAtMs < initialBurstGuardMs) {
+                    skippedInitial = true
+                    return
+                }
+                skippedInitial = true
                 loadConversations()
             }
             override fun onCancelled(error: DatabaseError) {}
@@ -230,7 +396,13 @@ class HomeViewModel(
 
         // 2. Observe real-time friend requests and friendships
         val fl = object : ValueEventListener {
+            private var skippedInitial = false
             override fun onDataChange(snapshot: DataSnapshot) {
+                if (!skippedInitial && System.currentTimeMillis() - realtimeAttachedAtMs < initialBurstGuardMs) {
+                    skippedInitial = true
+                    return
+                }
+                skippedInitial = true
                 loadFriends()
                 loadPendingRequests()
             }
@@ -240,7 +412,13 @@ class HomeViewModel(
         FirebaseManager.friendsRef.child(currentUserId).addValueEventListener(fl)
 
         val rl = object : ValueEventListener {
+            private var skippedInitial = false
             override fun onDataChange(snapshot: DataSnapshot) {
+                if (!skippedInitial && System.currentTimeMillis() - realtimeAttachedAtMs < initialBurstGuardMs) {
+                    skippedInitial = true
+                    return
+                }
+                skippedInitial = true
                 loadFriends()
                 loadPendingRequests()
             }

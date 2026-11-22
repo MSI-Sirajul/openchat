@@ -9,9 +9,12 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
 import com.example.R
 import com.msi.openchat.core.common.Constants
+import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
+import com.msi.openchat.data.local.OpenChatDatabase
+import com.msi.openchat.data.local.UserEnvironmentJsonStore
 import com.msi.openchat.data.local.dao.ConversationDao
 import com.msi.openchat.data.local.dao.MessageDao
 import com.msi.openchat.data.local.entity.ConversationEntity
@@ -28,9 +31,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
@@ -49,10 +49,7 @@ class ChatRepository(
     private val messagesRef get() = FirebaseManager.messagesRef
     private val typingRef get() = FirebaseManager.typingRef
 
-    private fun getCurrentIsoTime(): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-        return sdf.format(Date())
-    }
+    private fun getCurrentIsoTime(): String = DateTimeUtils.formatIsoCurrent()
 
     private suspend fun getSingleSnapshot(query: com.google.firebase.database.Query): DataSnapshot? =
         suspendCancellableCoroutine { continuation ->
@@ -80,6 +77,88 @@ class ChatRepository(
             }
         }
 
+    fun hasLocalStore(): Boolean = messageDao != null
+
+    private fun getUserEnvStore(userId: String? = sessionManager.getUserId()): UserEnvironmentJsonStore? {
+        val uid = userId?.takeIf { it.isNotBlank() } ?: return null
+        val ctx = ServiceLocator.contextOrNull() ?: return null
+        return try {
+            OpenChatDatabase.getInstance(ctx, uid).userEnvironmentStore()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun messageEffectiveTsMs(msg: Message): Long {
+        if (msg.serverTimestampMs > 0L) return msg.serverTimestampMs
+        return DateTimeUtils.parseTimestampEpochMsOrZero(msg.createdAt)
+    }
+
+    private suspend fun updateChildrenAwait(
+        ref: com.google.firebase.database.DatabaseReference,
+        updates: Map<String, Any?>
+    ): Boolean = suspendCancellableCoroutine { continuation ->
+        ref.updateChildren(updates) { error, _ ->
+            if (continuation.isActive) {
+                continuation.resume(error == null)
+            }
+        }
+    }
+
+    suspend fun syncUserChatStates(userId: String): Map<String, Long> = withContext(Dispatchers.IO) {
+        if (userId.isBlank()) return@withContext emptyMap()
+        val envStore = getUserEnvStore(userId)
+        val merged = HashMap<String, Long>(envStore?.getAllClearedAtMs().orEmpty())
+
+        try {
+            val stateSnap = getSingleSnapshot(FirebaseManager.userChatStatesRef.child(userId))
+            if (stateSnap != null) {
+                for (convSnap in stateSnap.children) {
+                    val convId = convSnap.key.orEmpty()
+                    val clearedAt = (convSnap.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                    if (convId.isNotBlank() && clearedAt > 0L) {
+                        merged[convId] = maxOf(merged[convId] ?: 0L, clearedAt)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "syncUserChatStates notice: ${e.message}")
+        }
+
+        if (merged.isNotEmpty()) {
+            envStore?.mergeClearedAtMs(merged)
+            merged.forEach { (convId, ts) ->
+                if (ts > 0L) {
+                    try {
+                        messageDao?.deleteMessagesAtOrBefore(convId, ts)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+        merged
+    }
+
+    private suspend fun getEffectiveClearedAtMs(conversationId: String, currentUserId: String?): Long {
+        val envStore = getUserEnvStore(currentUserId)
+        var clearedAt = envStore?.getClearedAtMs(conversationId) ?: 0L
+        if (!currentUserId.isNullOrBlank()) {
+            try {
+                val snap = getSingleSnapshot(
+                    FirebaseManager.userChatStatesRef
+                        .child(currentUserId)
+                        .child(conversationId)
+                        .child("cleared_at_ms")
+                )
+                val remoteCleared = (snap?.value as? Number)?.toLong() ?: 0L
+                if (remoteCleared > clearedAt) {
+                    clearedAt = remoteCleared
+                    envStore?.setClearedAtMs(conversationId, remoteCleared)
+                }
+            } catch (_: Exception) {}
+        }
+        return clearedAt
+    }
+
     fun observeLocalMessages(conversationId: String): Flow<List<Message>> {
         return messageDao?.getMessagesForConversation(conversationId)?.map { list ->
             list.map { it.toDomain() }
@@ -88,7 +167,7 @@ class ChatRepository(
 
     fun observeLocalConversations(): Flow<List<Conversation>> {
         return conversationDao?.getAllConversations()?.map { list ->
-            list.map { it.toDomain() }
+            DateTimeUtils.sortConversationsDescending(list.map { it.toDomain() })
         } ?: emptyFlow()
     }
 
@@ -96,11 +175,14 @@ class ChatRepository(
         val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
 
-        // 1. Load from local DB first
+        // 1. Load sorted conversations from local JSON store first for fallback
         val localEntities = conversationDao?.getConversationsForUserList(currentUserId).orEmpty()
-        val localConversations = localEntities.map { it.toDomain() }
+        val localConversations = DateTimeUtils.sortConversationsDescending(localEntities.map { it.toDomain() })
 
         try {
+            val envStore = getUserEnvStore(currentUserId)
+            syncUserChatStates(currentUserId)
+
             val snapshot = getSingleSnapshot(conversationsRef.child(currentUserId))
             if (snapshot == null) {
                 return@withContext Resource.Success(localConversations)
@@ -108,49 +190,109 @@ class ChatRepository(
 
             val rawList = mutableListOf<Conversation>()
             val otherUserIds = mutableListOf<String>()
+            val nodeClearedWatermarks = HashMap<String, Long>()
 
             for (child in snapshot.children) {
-                val otherUserId = child.child("other_user_id").getValue(String::class.java)
+                val otherUserId = child.child("other_user_id").value?.toString()?.takeIf { it.isNotBlank() }
                     ?: child.key.orEmpty()
-                val convId = child.child("id").getValue(String::class.java)
-                    ?: "direct_${currentUserId}_${otherUserId}"
-                val p1 = child.child("participant1_id").getValue(String::class.java) ?: currentUserId
-                val p2 = child.child("participant2_id").getValue(String::class.java) ?: otherUserId
-                val lastText = child.child("last_message_text").getValue(String::class.java)
-                val lastAt = child.child("last_message_at").getValue(String::class.java)
-                val lastSender = child.child("last_message_sender_id").getValue(String::class.java)
-                val unread = child.child("unread_count").getValue(Int::class.java) ?: 0
+                if (otherUserId.isBlank()) continue
+
+                val canonicalId = if (currentUserId < otherUserId) {
+                    "direct_${currentUserId}_${otherUserId}"
+                } else {
+                    "direct_${otherUserId}_${currentUserId}"
+                }
+                val convId = child.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: canonicalId
+                val p1 = child.child("participant1_id").value?.toString()?.takeIf { it.isNotBlank() } ?: currentUserId
+                val p2 = child.child("participant2_id").value?.toString()?.takeIf { it.isNotBlank() } ?: otherUserId
+                val lastText = child.child("last_message_text").value?.toString()
+                val rawLastAt = child.child("last_message_at").value?.toString()
+                val rawCreatedAt = child.child("created_at").value?.toString()
+                val lastAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawLastAt) ?: rawLastAt
+                val createdAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawCreatedAt) ?: rawCreatedAt
+                val lastSender = child.child("last_message_sender_id").value?.toString()
+                val unread = (child.child("unread_count").value as? Number)?.toInt() ?: 0
+                val clearedAtMs = (child.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                if (clearedAtMs > 0L) {
+                    nodeClearedWatermarks[convId] = maxOf(nodeClearedWatermarks[convId] ?: 0L, clearedAtMs)
+                }
 
                 rawList.add(
                     Conversation(
                         id = convId,
-                        type = "direct",
+                        type = child.child("type").value?.toString()?.takeIf { it.isNotBlank() } ?: "direct",
                         participant1Id = p1,
                         participant2Id = p2,
                         lastMessageText = lastText,
                         lastMessageAt = lastAt,
                         lastMessageSenderId = lastSender,
+                        createdAt = createdAt,
                         unreadCount = unread
                     )
                 )
                 otherUserIds.add(otherUserId)
             }
 
+            if (nodeClearedWatermarks.isNotEmpty()) {
+                envStore?.mergeClearedAtMs(nodeClearedWatermarks)
+                nodeClearedWatermarks.forEach { (convId, ts) ->
+                    try {
+                        messageDao?.deleteMessagesAtOrBefore(convId, ts)
+                    } catch (_: Exception) {}
+                }
+            }
+
             val profiles = userRepository.getUserProfiles(otherUserIds)
             val populated = rawList.map { conv ->
                 val otherId = if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
-                conv.copy(otherUser = profiles[otherId])
+                val clearedAt = envStore?.getClearedAtMs(conv.id) ?: 0L
+                val cachedMsgs = try {
+                    messageDao?.getMessagesListForConversation(conv.id).orEmpty()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val latestCachedMsg = cachedMsgs.lastOrNull()
+                val cachedMsgEpoch = latestCachedMsg?.effectiveTimestampMs() ?: 0L
+                val convEpoch = DateTimeUtils.conversationSortKeyMs(conv.lastMessageAt, conv.createdAt)
+
+                val useCached = latestCachedMsg != null && cachedMsgEpoch > clearedAt && cachedMsgEpoch > convEpoch
+                val isClearedPreview = clearedAt > 0L && (latestCachedMsg == null || cachedMsgEpoch <= clearedAt) && convEpoch <= clearedAt
+
+                val reconciledLastAt = when {
+                    useCached -> java.time.Instant.ofEpochMilli(cachedMsgEpoch).toString()
+                    else -> conv.lastMessageAt
+                }
+                val reconciledLastText = when {
+                    useCached -> latestCachedMsg?.content ?: conv.lastMessageText
+                    isClearedPreview -> ""
+                    else -> conv.lastMessageText
+                }
+                val reconciledLastSender = when {
+                    useCached -> latestCachedMsg?.senderId
+                    isClearedPreview -> null
+                    else -> conv.lastMessageSenderId
+                }
+
+                conv.copy(
+                    otherUser = profiles[otherId],
+                    lastMessageText = reconciledLastText,
+                    lastMessageAt = reconciledLastAt,
+                    lastMessageSenderId = reconciledLastSender,
+                    unreadCount = if (isClearedPreview) 0 else conv.unreadCount
+                )
             }
 
-            // Cache to Room
+            val sortedPopulated = DateTimeUtils.sortConversationsDescending(populated)
+
+            // Atomically replace conversations in native JSON store
             try {
-                val entities = populated.map { ConversationEntity.fromDomain(it, currentUserId) }
-                conversationDao?.insertConversations(entities)
+                val entities = sortedPopulated.map { ConversationEntity.fromDomain(it, currentUserId) }
+                conversationDao?.replaceConversationsForUser(currentUserId, entities)
             } catch (e: Exception) {
-                Log.w(tag, "Room caching notice: ${e.message}")
+                Log.w(tag, "JSON store caching notice: ${e.message}")
             }
 
-            Resource.Success(if (populated.isNotEmpty()) populated else localConversations)
+            Resource.Success(sortedPopulated)
         } catch (e: Exception) {
             Log.e(tag, "getConversations error: ${e.message}", e)
             if (localConversations.isNotEmpty()) {
@@ -174,6 +316,7 @@ class ChatRepository(
         convData["participant1_id"] = currentUserId
         convData["participant2_id"] = otherUserId
         convData["other_user_id"] = otherUserId
+        convData["created_at"] = now
         convData["last_message_at"] = now
         convData["unread_count"] = 0
 
@@ -184,50 +327,96 @@ class ChatRepository(
             else -> null
         }
 
-        Resource.Success(
-            Conversation(
-                id = convId,
-                type = "direct",
-                participant1Id = currentUserId,
-                participant2Id = otherUserId,
-                otherUser = otherProfile
-            )
+        val conversation = Conversation(
+            id = convId,
+            type = "direct",
+            participant1Id = currentUserId,
+            participant2Id = otherUserId,
+            lastMessageAt = now,
+            createdAt = now,
+            otherUser = otherProfile
         )
+        try {
+            conversationDao?.insertConversation(ConversationEntity.fromDomain(conversation, currentUserId))
+        } catch (_: Exception) {}
+
+        Resource.Success(conversation)
     }
 
-    suspend fun getMessages(conversationId: String, limit: Int = 100): Resource<List<Message>> = withContext(Dispatchers.IO) {
-        // 1. Load existing messages from local Room DB first
+    suspend fun getMessages(conversationId: String, limit: Int = 150): Resource<List<Message>> = withContext(Dispatchers.IO) {
+        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+        val clearedAtMs = getEffectiveClearedAtMs(conversationId, currentUserId)
+        if (clearedAtMs > 0L) {
+            try {
+                messageDao?.deleteMessagesAtOrBefore(conversationId, clearedAtMs)
+            } catch (_: Exception) {}
+        }
+
+        // 1. Load existing messages from local JSON store first
         val localEntities = messageDao?.getMessagesListForConversation(conversationId).orEmpty()
         val localMessages = localEntities.map { it.toDomain() }
 
         try {
-            val snapshot = getSingleSnapshot(messagesRef.child(conversationId).limitToLast(limit))
+            val snapshot = getSingleSnapshot(
+                messagesRef.child(conversationId)
+                    .orderByChild("server_timestamp")
+                    .limitToLast(limit)
+            )
             if (snapshot == null) {
                 return@withContext Resource.Success(localMessages)
             }
 
             val remoteMessages = mutableListOf<Message>()
-            val existingIds = localEntities.map { it.id }.toSet()
-
             for (child in snapshot.children) {
                 val msg = parseMessageSnapshot(child, conversationId)
+                val tsMs = messageEffectiveTsMs(msg)
+                if (clearedAtMs > 0L && tsMs > 0L && tsMs <= clearedAtMs) {
+                    continue
+                }
                 remoteMessages.add(msg)
             }
 
-            // Filter for new/missing messages and merge without duplication or reordering
+            val localMap = localEntities.associateBy { it.id }
             val missingOrUpdated = remoteMessages.filter { msg ->
-                !existingIds.contains(msg.id) || localEntities.any { it.id == msg.id && it.status != msg.status }
+                val localMatch = localMap[msg.id]
+                localMatch == null ||
+                    localMatch.status != msg.status ||
+                    (msg.serverTimestampMs > 0L && localMatch.serverTimestampMs != msg.serverTimestampMs) ||
+                    (msg.mediaUrl != null && localMatch.mediaUrl != msg.mediaUrl) ||
+                    (msg.content != null && localMatch.content != msg.content)
             }
 
             if (missingOrUpdated.isNotEmpty()) {
                 try {
-                    val entities = missingOrUpdated.map { MessageEntity.fromDomain(it) }
+                    val uid = currentUserId.orEmpty()
+                    val entities = missingOrUpdated.map { msg ->
+                        val existing = localMap[msg.id]
+                        val resolvedSeq = if ((existing?.seq ?: 0L) > 0L) existing!!.seq else msg.seq
+                        val resolvedStatus = when {
+                            existing?.status == "read" -> "read"
+                            existing?.status == "delivered" && msg.status == "sent" -> "delivered"
+                            else -> msg.status
+                        }
+                        MessageEntity.fromDomain(
+                            msg.copy(
+                                seq = resolvedSeq,
+                                status = resolvedStatus,
+                                localFilePath = existing?.localFilePath ?: msg.localFilePath
+                            ),
+                            userId = uid
+                        )
+                    }
                     messageDao?.insertMessages(entities)
                 } catch (_: Exception) {}
             }
 
             val updatedLocal = messageDao?.getMessagesListForConversation(conversationId)?.map { it.toDomain() }
-            Resource.Success(updatedLocal ?: remoteMessages)
+            val resultList = updatedLocal ?: remoteMessages.sortedWith(
+                compareBy<Message> { messageEffectiveTsMs(it) }
+                    .thenBy { it.seq }
+                    .thenBy { it.id }
+            )
+            Resource.Success(resultList)
         } catch (e: Exception) {
             Log.e(tag, "getMessages remote error: ${e.message}", e)
             if (localMessages.isNotEmpty()) {
@@ -237,6 +426,116 @@ class ChatRepository(
             }
         }
     }
+
+    suspend fun clearConversationForCurrentUser(
+        conversationId: String,
+        otherUserId: String
+    ): Resource<Unit> = withContext(Dispatchers.IO) {
+        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+            ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
+        val targetOtherId = otherUserId.takeIf { it.isNotBlank() } ?: extractRecipientId(conversationId, currentUserId)
+
+        try {
+            val maxLocalTs = try {
+                messageDao?.getMaxEffectiveTimestampMs(conversationId) ?: 0L
+            } catch (_: Exception) {
+                0L
+            }
+            val serverNow = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
+            val clearTs = maxOf(serverNow, maxLocalTs, 1L)
+
+            // 1. Record per-user watermark locally and wipe local cached messages for this conversation
+            getUserEnvStore(currentUserId)?.setClearedAtMs(conversationId, clearTs)
+            try {
+                messageDao?.deleteMessagesForConversation(conversationId)
+            } catch (_: Exception) {}
+            try {
+                conversationDao?.updateLastMessageWithUnread(
+                    conversationId = conversationId,
+                    lastText = "",
+                    lastAt = java.time.Instant.ofEpochMilli(clearTs).toString(),
+                    lastSenderId = "",
+                    unreadCount = 0
+                )
+            } catch (_: Exception) {}
+
+            // 2. Update ONLY current user's RTDB state & conversation metadata (never peer's or shared /messages)
+            val updates = HashMap<String, Any?>()
+            updates["/user_chat_states/$currentUserId/$conversationId/cleared_at_ms"] = clearTs
+            updates["/user_chat_states/$currentUserId/$conversationId/updated_at_ms"] = clearTs
+            if (targetOtherId.isNotBlank() && targetOtherId != conversationId) {
+                updates["/conversations/$currentUserId/$targetOtherId/id"] = conversationId
+                updates["/conversations/$currentUserId/$targetOtherId/type"] = "direct"
+                updates["/conversations/$currentUserId/$targetOtherId/participant1_id"] = currentUserId
+                updates["/conversations/$currentUserId/$targetOtherId/participant2_id"] = targetOtherId
+                updates["/conversations/$currentUserId/$targetOtherId/other_user_id"] = targetOtherId
+                updates["/conversations/$currentUserId/$targetOtherId/last_message_text"] = ""
+                updates["/conversations/$currentUserId/$targetOtherId/last_message_sender_id"] = ""
+                updates["/conversations/$currentUserId/$targetOtherId/unread_count"] = 0
+                updates["/conversations/$currentUserId/$targetOtherId/cleared_at_ms"] = clearTs
+            }
+
+            val remoteOk = updateChildrenAwait(FirebaseManager.database.reference, updates)
+            if (remoteOk) {
+                Resource.Success(Unit)
+            } else {
+                Resource.Error(ServiceLocator.getString(R.string.chat_clear_failed))
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "clearConversationForCurrentUser error: ${e.message}", e)
+            Resource.Error(e.message ?: ServiceLocator.getString(R.string.chat_clear_failed), e)
+        }
+    }
+
+    suspend fun deleteConversationsForCurrentUser(conversations: List<Conversation>): Resource<Unit> =
+        withContext(Dispatchers.IO) {
+            if (conversations.isEmpty()) return@withContext Resource.Success(Unit)
+            val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+                ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
+
+            try {
+                val envStore = getUserEnvStore(currentUserId)
+                val serverNow = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
+                val updates = HashMap<String, Any?>()
+
+                for (conv in conversations) {
+                    val otherId = conv.otherUser?.id
+                        ?: if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
+                    val maxLocalTs = try {
+                        messageDao?.getMaxEffectiveTimestampMs(conv.id) ?: 0L
+                    } catch (_: Exception) {
+                        0L
+                    }
+                    val convSortTs = DateTimeUtils.conversationSortKeyMs(conv.lastMessageAt, conv.createdAt)
+                    val deleteTs = maxOf(serverNow, maxLocalTs, convSortTs, 1L)
+
+                    envStore?.setClearedAtMs(conv.id, deleteTs)
+                    try {
+                        messageDao?.deleteMessagesForConversation(conv.id)
+                    } catch (_: Exception) {}
+                    try {
+                        conversationDao?.deleteConversationById(conv.id)
+                    } catch (_: Exception) {}
+
+                    // Delete ONLY current user's conversation node and record watermark so historical messages stay hidden
+                    if (otherId.isNotBlank()) {
+                        updates["/conversations/$currentUserId/$otherId"] = null
+                    }
+                    updates["/user_chat_states/$currentUserId/${conv.id}/cleared_at_ms"] = deleteTs
+                    updates["/user_chat_states/$currentUserId/${conv.id}/deleted_at_ms"] = deleteTs
+                }
+
+                val remoteOk = updateChildrenAwait(FirebaseManager.database.reference, updates)
+                if (remoteOk) {
+                    Resource.Success(Unit)
+                } else {
+                    Resource.Error(ServiceLocator.getString(R.string.home_delete_conv_failed))
+                }
+            } catch (e: Exception) {
+                Log.e(tag, "deleteConversationsForCurrentUser error: ${e.message}", e)
+                Resource.Error(e.message ?: ServiceLocator.getString(R.string.home_delete_conv_failed), e)
+            }
+        }
 
     fun observeRealtimeMessages(conversationId: String): Flow<Message> {
         return com.msi.openchat.core.backend.BackendManager.subscribeConversation(conversationId)
@@ -480,7 +779,9 @@ class ChatRepository(
         conversationsRef.child(currentUserId).child(recipientId).child("unread_count").setValue(0)
 
         try {
-            val snapshot = getSingleSnapshot(messagesRef.child(conversationId).limitToLast(60)) ?: return@withContext
+            val snapshot = getSingleSnapshot(
+                messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(60)
+            ) ?: return@withContext
             val updates = HashMap<String, Any?>()
             for (child in snapshot.children) {
                 val sender = child.child("sender_id").getValue(String::class.java)
@@ -500,7 +801,9 @@ class ChatRepository(
     suspend fun markMessagesAsDelivered(conversationId: String) = withContext(Dispatchers.IO) {
         val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid ?: return@withContext
         try {
-            val snapshot = getSingleSnapshot(messagesRef.child(conversationId).limitToLast(60)) ?: return@withContext
+            val snapshot = getSingleSnapshot(
+                messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(60)
+            ) ?: return@withContext
             val updates = HashMap<String, Any?>()
             for (child in snapshot.children) {
                 val sender = child.child("sender_id").getValue(String::class.java)
@@ -550,15 +853,18 @@ class ChatRepository(
     }
 
     private fun parseMessageSnapshot(snapshot: DataSnapshot, conversationId: String): Message {
-        val id = snapshot.child("id").getValue(String::class.java) ?: snapshot.key.orEmpty()
-        val senderId = snapshot.child("sender_id").getValue(String::class.java).orEmpty()
-        val type = snapshot.child("type").getValue(String::class.java) ?: "text"
-        val content = snapshot.child("content").getValue(String::class.java)
-        val mediaUrl = snapshot.child("media_url").getValue(String::class.java)
-        val duration = snapshot.child("media_duration_seconds").getValue(Int::class.java) ?: 0
-        val size = snapshot.child("media_file_size").getValue(Long::class.java) ?: 0L
-        val status = snapshot.child("status").getValue(String::class.java) ?: "sent"
-        val createdAt = snapshot.child("created_at").getValue(String::class.java)
+        val id = snapshot.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: snapshot.key.orEmpty()
+        val senderId = snapshot.child("sender_id").value?.toString().orEmpty()
+        val type = snapshot.child("type").value?.toString()?.takeIf { it.isNotBlank() } ?: "text"
+        val content = snapshot.child("content").value?.toString()
+        val mediaUrl = snapshot.child("media_url").value?.toString()
+        val duration = (snapshot.child("media_duration_seconds").value as? Number)?.toInt() ?: 0
+        val size = (snapshot.child("media_file_size").value as? Number)?.toLong() ?: 0L
+        val status = snapshot.child("status").value?.toString()?.takeIf { it.isNotBlank() } ?: "sent"
+        val rawCreatedAt = snapshot.child("created_at").value?.toString()
+        val createdAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawCreatedAt) ?: rawCreatedAt
+        val seq = (snapshot.child("seq").value as? Number)?.toLong() ?: 0L
+        val serverTs = (snapshot.child("server_timestamp").value as? Number)?.toLong() ?: 0L
 
         return Message(
             id = id,
@@ -570,7 +876,9 @@ class ChatRepository(
             mediaDurationSeconds = duration,
             mediaFileSize = size,
             status = status,
-            createdAt = createdAt
+            createdAt = createdAt,
+            seq = seq,
+            serverTimestampMs = serverTs
         )
     }
 }

@@ -6,6 +6,8 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -15,6 +17,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentHomeBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.ui.adapter.CallHistoryAdapter
 import com.msi.openchat.core.ui.adapter.ConversationAdapter
 import com.msi.openchat.core.ui.adapter.FriendAdapter
@@ -30,6 +34,12 @@ class HomeFragment : Fragment() {
     private lateinit var callHistoryAdapter: CallHistoryAdapter
     private lateinit var friendAdapter: FriendAdapter
 
+    private val selectionBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            viewModel.clearSelection()
+        }
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -42,6 +52,7 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, selectionBackCallback)
         (activity as? com.example.MainActivity)?.syncStatusBarColor()
         setupInsets()
         setupTabs()
@@ -203,12 +214,28 @@ class HomeFragment : Fragment() {
         val isDark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
         // 1. Conversations
-        conversationAdapter = ConversationAdapter(isDark = isDark) { conv ->
-            val other = conv.otherUser
-            val name = other?.displayName?.ifBlank { other.username ?: getString(R.string.common_user) } ?: getString(R.string.home_conversation_fallback)
-            val otherId = other?.id ?: if (conv.participant1Id == viewModel.uiState.value.conversations.firstOrNull()?.participant1Id) conv.participant2Id else conv.participant1Id
-            (activity as? MainActivity)?.navigateToChat(conv.id, name, otherId)
-        }
+        conversationAdapter = ConversationAdapter(
+            isDark = isDark,
+            onConversationLongClick = { conv ->
+                if (viewModel.uiState.value.selectedConversationIds.contains(conv.id)) {
+                    viewModel.toggleConversationSelection(conv.id)
+                } else {
+                    viewModel.enterSelectionMode(conv.id)
+                }
+            },
+            onConversationClick = { conv ->
+                if (viewModel.uiState.value.selectedConversationIds.isNotEmpty()) {
+                    viewModel.toggleConversationSelection(conv.id)
+                } else {
+                    val currentUid = ServiceLocator.sessionManager.getUserId().orEmpty()
+                    val other = conv.otherUser
+                    val name = other?.displayName?.ifBlank { other.username ?: getString(R.string.common_user) }
+                        ?: getString(R.string.home_conversation_fallback)
+                    val otherId = other?.id ?: if (conv.participant1Id == currentUid) conv.participant2Id else conv.participant1Id
+                    (activity as? MainActivity)?.navigateToChat(conv.id, name, otherId)
+                }
+            }
+        )
         binding.recyclerConversations.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = conversationAdapter
@@ -311,6 +338,14 @@ class HomeFragment : Fragment() {
             (activity as? MainActivity)?.navigateToSettings()
         }
 
+        binding.btnSelectionClose.setOnClickListener {
+            viewModel.clearSelection()
+        }
+
+        binding.btnSelectionDelete.setOnClickListener {
+            showDeleteConversationsConfirmDialog()
+        }
+
         binding.fabHomeAction.setOnClickListener {
             val tab = viewModel.uiState.value.selectedTab
             when (tab) {
@@ -319,6 +354,31 @@ class HomeFragment : Fragment() {
                 2 -> (activity as? MainActivity)?.navigateToAddFriends()
             }
         }
+    }
+
+    private fun showDeleteConversationsConfirmDialog() {
+        val selectedCount = viewModel.uiState.value.selectedConversationIds.size
+        if (selectedCount <= 0) return
+
+        val title = if (selectedCount == 1) {
+            getString(R.string.home_delete_conv_confirm_title)
+        } else {
+            getString(R.string.home_delete_convs_confirm_title, selectedCount)
+        }
+        val message = if (selectedCount == 1) {
+            getString(R.string.home_delete_conv_confirm_message)
+        } else {
+            getString(R.string.home_delete_convs_confirm_message, selectedCount)
+        }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setMessage(message)
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .setPositiveButton(getString(R.string.common_delete)) { _, _ ->
+                viewModel.deleteSelectedConversations()
+            }
+            .show()
     }
 
     private fun observeState() {
@@ -375,12 +435,31 @@ class HomeFragment : Fragment() {
                     binding.layoutEmptyFriendsContainer.visibility = if (filteredFriends.isEmpty()) View.VISIBLE else View.GONE
                     binding.textEmptyFriends.visibility = if (filteredFriends.isEmpty()) View.VISIBLE else View.GONE
 
+                    // Contextual selection toolbar rendering
+                    val selectedCount = state.selectedConversationIds.size
+                    val isSelecting = selectedCount > 0 && state.selectedTab == 0
+                    selectionBackCallback.isEnabled = isSelecting
+                    binding.layoutHomeToolbarNormal.visibility = if (isSelecting) View.GONE else View.VISIBLE
+                    binding.layoutHomeToolbarSelection.visibility = if (isSelecting) View.VISIBLE else View.GONE
+                    binding.textSelectionCount.text = getString(R.string.home_selection_count, selectedCount)
+                    binding.btnSelectionDelete.isEnabled = !state.isDeletingConversations
+                    conversationAdapter.submitSelection(state.selectedConversationIds)
+
                     // Pending Requests Badge
                     if (state.pendingRequestCount > 0) {
                         binding.badgeRequestCount.text = state.pendingRequestCount.toString()
                         binding.badgeRequestCount.visibility = View.VISIBLE
                     } else {
                         binding.badgeRequestCount.visibility = View.GONE
+                    }
+
+                    state.actionMessage?.let { msg ->
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                        viewModel.clearActionMessage()
+                    }
+                    state.errorMessage?.let { err ->
+                        Toast.makeText(requireContext(), err, Toast.LENGTH_LONG).show()
+                        viewModel.clearErrorMessage()
                     }
                     }
                 }

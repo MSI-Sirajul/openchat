@@ -32,6 +32,7 @@ class ConversationOutboxQueue(
     private val context: Context,
     private val messageDao: MessageDao,
     private val currentUserIdProvider: () -> String?,
+    private val serverTimeOffsetProvider: () -> Long = { 0L },
     private val fileUploader: suspend (file: File, mimeType: String, bucket: String, onProgress: (Float) -> Unit) -> String?,
     private val serverDispatcher: suspend (message: MessageEntity) -> ServerAck?
 ) {
@@ -74,7 +75,13 @@ class ConversationOutboxQueue(
     ): MessageEntity {
         val senderId = currentUserIdProvider() ?: "current_user"
         val messageId = UUID.randomUUID().toString()
-        val now = System.currentTimeMillis()
+        val estimatedNow = System.currentTimeMillis() + serverTimeOffsetProvider()
+        val maxExistingTs = try {
+            messageDao.getMaxEffectiveTimestampMs(conversationId)
+        } catch (_: Exception) {
+            0L
+        }
+        val monotonicTs = maxOf(estimatedNow, maxExistingTs + 1L)
 
         // Monotonic sequence calculation strictly scoped to this conversation
         val maxSeq = messageDao.getMaxSeq(conversationId) ?: 0L
@@ -102,13 +109,13 @@ class ConversationOutboxQueue(
             seq = assignedSeq,
             serverTimestampMs = 0L,
             retryCount = 0,
-            lastAttemptMs = now,
+            lastAttemptMs = monotonicTs,
             uploadProgress = if (initialOutboxStatus == "uploading") 0f else 1f,
-            createdAt = com.msi.openchat.core.common.DateTimeUtils.formatIsoCurrent(),
-            timestampMs = now
+            createdAt = java.time.Instant.ofEpochMilli(monotonicTs).toString(),
+            timestampMs = monotonicTs
         )
 
-        // 1. Optimistic Room insert (local-first)
+        // 1. Optimistic JSON insert (local-first)
         messageDao.insertMessage(entity)
         Log.i(tag, "Enqueued message $messageId in conv $conversationId with monotonic seq $assignedSeq")
 
@@ -287,7 +294,11 @@ class ConversationOutboxQueue(
 
             if (serverAck != null) {
                 // Step 3: Reconcile server timestamp and mark sent
-                val effectiveTs = if (serverAck.serverTimestampMs > 0L) serverAck.serverTimestampMs else System.currentTimeMillis()
+                val effectiveTs = if (serverAck.serverTimestampMs > 0L) {
+                    serverAck.serverTimestampMs
+                } else {
+                    System.currentTimeMillis() + serverTimeOffsetProvider()
+                }
                 messageDao.reconcileServerAck(
                     id = current.id,
                     serverTimestampMs = effectiveTs,

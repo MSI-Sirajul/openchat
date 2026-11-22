@@ -611,4 +611,47 @@
     <string name="chat_ai_copied">Summary copied to clipboard</string>
     <string name="chat_ai_dismiss_cd">Dismiss smart replies</string>
     <string name="chat_ai_draft_empty">Type a message draft first to polish it with OpenChat AI.</string>
+
+    <!-- Post-Login Environment Sync -->
+    <string name="sync_preparing_title">Setting Up OpenChat</string>
+    <string name="sync_preparing_subtitle">Patching your profile, contacts, and conversations into fast local JSON storage so every chat opens in the right order.</string>
+    <string name="sync_step_session">Verifying session &amp; profile...</string>
+    <string name="sync_step_contacts">Syncing friends &amp; requests...</string>
+    <string name="sync_step_conversations">Patching conversations &amp; dates...</string>
+    <string name="sync_step_messages">Ordering recent messages &amp; calls...</string>
+    <string name="sync_step_saving">Saving local environment...</string>
+    <string name="sync_step_done">Everything is ready!</string>
+    <string name="sync_error_title">Sync Interrupted</string>
+    <string name="sync_error_network">Unable to finish syncing your account. Check your connection and try again.</string>
+    <string name="sync_retry_button">Retry Sync</string>
+    <string name="sync_use_offline_button">Continue with Saved Data</string>
+    <string name="sync_progress_percent" translatable="false">%1$d%%</string>
+
+    <!-- Clear Chat, Conversation Selection Delete, and Profile Account Actions -->
+    <string name="common_delete">Delete</string>
+    <string name="chat_clear_confirm_title">Clear Chat?</string>
+    <string name="chat_clear_confirm_message">This clears all messages in this conversation from your phone and your account copy. The other person will still keep their copy of the chat.</string>
+    <string name="chat_clear_confirm_action">Clear Chat</string>
+    <string name="chat_clear_failed">Failed to clear chat</string>
+    <string name="home_selection_count">%1$d selected</string>
+    <string name="home_close_selection_cd">Cancel selection</string>
+    <string name="home_delete_selected_cd">Delete selected conversations</string>
+    <string name="home_selected_badge_cd">Selected</string>
+    <string name="home_delete_conv_confirm_title">Delete Conversation?</string>
+    <string name="home_delete_convs_confirm_title">Delete Conversations?</string>
+    <string name="home_delete_conv_confirm_message">This permanently deletes this conversation and its messages from your device and your database record. The other person will still keep their copy.</string>
+    <string name="home_delete_convs_confirm_message">This permanently deletes %1$d conversations and their messages from your device and your database record. Other participants will still keep their copies.</string>
+    <string name="home_conversations_deleted">Conversation deleted</string>
+    <string name="home_delete_conv_failed">Failed to delete conversation</string>
+    <string name="profile_account_header">Account Actions</string>
+    <string name="profile_logout_button">Log Out</string>
+    <string name="profile_delete_account_button">Delete Account</string>
+    <string name="profile_delete_account_confirm_title">Delete Your Account?</string>
+    <string name="profile_delete_account_confirm_message">This will permanently delete your OpenChat account, profile, friends, and conversation list from your phone and database. This action cannot be undone.</string>
+    <string name="profile_delete_account_reauth_title">Verify Password</string>
+    <string name="profile_delete_account_reauth_message">For your security, enter your account password to permanently delete your account.</string>
+    <string name="profile_delete_account_password_hint">Current password</string>
+    <string name="profile_delete_account_success">Your account has been deleted</string>
+    <string name="profile_delete_account_failed">Failed to delete account: %1$s</string>
+    <string name="profile_deleting_account">Deleting account...</string>
 </resources>

@@ -8,6 +8,8 @@ import com.example.R
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.model.Profile
+import com.msi.openchat.data.repository.AuthRepository
+import com.msi.openchat.data.repository.DeleteAccountResult
 import com.msi.openchat.data.repository.UserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,9 @@ data class ProfileUiState(
     val avatarUploadProgress: Float = 0f,
     val isEditMode: Boolean = false,
     val isSelf: Boolean = false,
+    val isAccountActionInProgress: Boolean = false,
+    val requiresDeleteReauth: Boolean = false,
+    val isAccountSignedOutOrDeleted: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null
 )
@@ -30,6 +35,7 @@ data class ProfileUiState(
 class ProfileViewModel(
     val userId: String,
     private val userRepository: UserRepository = ServiceLocator.userRepository,
+    private val authRepository: AuthRepository = ServiceLocator.authRepository,
     private val sessionManager: com.msi.openchat.core.security.SessionManager = ServiceLocator.sessionManager
 ) : ViewModel() {
 
@@ -220,6 +226,54 @@ class ProfileViewModel(
                 }
             }
         }
+    }
+
+    fun logout() {
+        if (_uiState.value.isAccountActionInProgress) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isAccountActionInProgress = true, errorMessage = null)
+            authRepository.logout()
+            _uiState.value = _uiState.value.copy(
+                isAccountActionInProgress = false,
+                isAccountSignedOutOrDeleted = true
+            )
+        }
+    }
+
+    fun deleteAccount(password: String? = null) {
+        if (_uiState.value.isAccountActionInProgress) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isAccountActionInProgress = true,
+                requiresDeleteReauth = false,
+                errorMessage = null
+            )
+            when (val res = authRepository.deleteCurrentAccount(password)) {
+                is DeleteAccountResult.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isAccountActionInProgress = false,
+                        successMessage = ServiceLocator.getString(R.string.profile_delete_account_success),
+                        isAccountSignedOutOrDeleted = true
+                    )
+                }
+                is DeleteAccountResult.RequiresReauthentication -> {
+                    _uiState.value = _uiState.value.copy(
+                        isAccountActionInProgress = false,
+                        requiresDeleteReauth = true
+                    )
+                }
+                is DeleteAccountResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isAccountActionInProgress = false,
+                        errorMessage = res.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissReauthPrompt() {
+        _uiState.value = _uiState.value.copy(requiresDeleteReauth = false)
     }
 
     fun clearMessages() {

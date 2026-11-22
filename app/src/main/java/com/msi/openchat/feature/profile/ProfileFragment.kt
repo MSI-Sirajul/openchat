@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.text.InputType
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +19,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentProfileBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.presence.PresenceHelper
@@ -119,6 +124,83 @@ class ProfileFragment : Fragment() {
         }
         binding.layoutAvatarContainer.setOnClickListener(avatarClickListener)
         binding.badgeEditAvatar.setOnClickListener(avatarClickListener)
+
+        binding.btnProfileLogout.setOnClickListener {
+            showLogoutConfirmationDialog()
+        }
+
+        binding.btnProfileDeleteAccount.setOnClickListener {
+            showDeleteAccountConfirmationDialog()
+        }
+    }
+
+    private fun showLogoutConfirmationDialog() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.settings_logout))
+            .setMessage(getString(R.string.settings_logout_confirm))
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .setPositiveButton(getString(R.string.settings_logout)) { _, _ ->
+                profileViewModel.logout()
+            }
+            .show()
+    }
+
+    private fun showDeleteAccountConfirmationDialog() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.profile_delete_account_confirm_title))
+            .setMessage(getString(R.string.profile_delete_account_confirm_message))
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .setPositiveButton(getString(R.string.profile_delete_account_button)) { _, _ ->
+                profileViewModel.deleteAccount()
+            }
+            .show()
+    }
+
+    private fun showDeleteAccountReauthDialog() {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val padH = (20 * density).toInt()
+        val padTop = (8 * density).toInt()
+
+        val til = TextInputLayout(
+            ctx,
+            null,
+            com.google.android.material.R.attr.textInputOutlinedStyle
+        ).apply {
+            hint = getString(R.string.profile_delete_account_password_hint)
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+        }
+        val editText = TextInputEditText(til.context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        til.addView(editText)
+
+        val container = FrameLayout(ctx).apply {
+            setPadding(padH, padTop, padH, 0)
+            addView(til)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(getString(R.string.profile_delete_account_reauth_title))
+            .setMessage(getString(R.string.profile_delete_account_reauth_message))
+            .setView(container)
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .setPositiveButton(getString(R.string.profile_delete_account_button), null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pwd = editText.text?.toString().orEmpty()
+                if (pwd.isBlank()) {
+                    til.error = getString(R.string.auth_incorrect_credentials)
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                profileViewModel.deleteAccount(pwd)
+            }
+        }
+        dialog.show()
     }
 
     private fun observeViewModel() {
@@ -135,14 +217,21 @@ class ProfileFragment : Fragment() {
 
     private fun renderState(state: ProfileUiState) {
         // Loading state
-        binding.progressProfile.visibility = if (state.isLoading) View.VISIBLE else View.GONE
-        binding.btnProfileSave.isEnabled = !state.isSaving
+        binding.progressProfile.visibility = if (state.isLoading || state.isAccountActionInProgress) View.VISIBLE else View.GONE
+        binding.btnProfileSave.isEnabled = !state.isSaving && !state.isAccountActionInProgress
+        binding.btnProfileLogout.isEnabled = !state.isAccountActionInProgress
+        binding.btnProfileDeleteAccount.isEnabled = !state.isAccountActionInProgress
 
         // Avatar upload progress overlay
         binding.layoutAvatarUploadProgress.visibility = if (state.isUploadingAvatar) View.VISIBLE else View.GONE
 
         state.profile?.let { profile ->
             renderProfileData(profile, state)
+        }
+
+        if (state.requiresDeleteReauth) {
+            profileViewModel.dismissReauthPrompt()
+            showDeleteAccountReauthDialog()
         }
 
         // Error and success messages
@@ -153,6 +242,10 @@ class ProfileFragment : Fragment() {
         state.successMessage?.let { success ->
             Toast.makeText(requireContext(), success, Toast.LENGTH_SHORT).show()
             profileViewModel.clearMessages()
+        }
+
+        if (state.isAccountSignedOutOrDeleted) {
+            (activity as? MainActivity)?.navigateToAuth()
         }
     }
 
@@ -192,6 +285,8 @@ class ProfileFragment : Fragment() {
         if (state.isSelf) {
             binding.btnProfileEdit.visibility = View.VISIBLE
             binding.layoutOtherUserActions.visibility = View.GONE
+
+            binding.layoutSelfAccountActions.visibility = if (state.isEditMode) View.GONE else View.VISIBLE
 
             if (state.isEditMode) {
                 // Toolbar & Edit controls
@@ -248,6 +343,7 @@ class ProfileFragment : Fragment() {
             binding.btnProfileEdit.visibility = View.GONE
             binding.btnProfileSave.visibility = View.GONE
             binding.badgeEditAvatar.visibility = View.GONE
+            binding.layoutSelfAccountActions.visibility = View.GONE
             binding.layoutOtherUserActions.visibility = View.VISIBLE
 
             binding.layoutHeaderViewMode.visibility = View.VISIBLE

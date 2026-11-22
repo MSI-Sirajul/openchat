@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class OpenChatUnitTest {
 
     @Test
@@ -764,5 +764,359 @@ class OpenChatUnitTest {
         settingsViewModel.onToggleOpenChatAi(true)
         assertTrue(sessionManager.isOpenChatAiEnabled())
         assertTrue(settingsViewModel.uiState.value.isOpenChatAiEnabled)
+    }
+
+    @Test
+    fun testJsonStorePersistenceAndReload() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val uid = "user_json_reload_1"
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+
+        val db = com.msi.openchat.data.local.OpenChatDatabase.getInstance(context, uid)
+
+        // 1. Persist conversations, messages, and user environment snapshot
+        val convOlder = com.msi.openchat.data.local.entity.ConversationEntity(
+            id = "conv-older",
+            type = "direct",
+            userId = uid,
+            participant1Id = uid,
+            participant2Id = "peer-1",
+            otherUserId = "peer-1",
+            otherUserName = "Older Peer",
+            lastMessageText = "Older message",
+            lastMessageAt = "2026-11-20T08:00:00Z",
+            createdAt = "2026-11-19T08:00:00Z"
+        )
+        val convNewer = com.msi.openchat.data.local.entity.ConversationEntity(
+            id = "conv-newer",
+            type = "direct",
+            userId = uid,
+            participant1Id = uid,
+            participant2Id = "peer-2",
+            otherUserId = "peer-2",
+            otherUserName = "Newer Peer",
+            lastMessageText = "Latest message",
+            lastMessageAt = "2026-11-22T10:30:00Z",
+            createdAt = "2026-11-22T09:00:00Z"
+        )
+        db.conversationDao().replaceConversationsForUser(uid, listOf(convOlder, convNewer))
+
+        val msg1 = com.msi.openchat.data.local.entity.MessageEntity(
+            id = "m-1",
+            conversationId = "conv-newer",
+            userId = uid,
+            senderId = "peer-2",
+            type = "text",
+            content = "First",
+            createdAt = "2026-11-22T10:00:00Z",
+            timestampMs = 1795341600000L,
+            seq = 1L
+        )
+        val msg2 = com.msi.openchat.data.local.entity.MessageEntity(
+            id = "m-2",
+            conversationId = "conv-newer",
+            userId = uid,
+            senderId = uid,
+            type = "text",
+            content = "Second",
+            createdAt = "2026-11-22T10:30:00Z",
+            timestampMs = 1795343400000L,
+            seq = 2L
+        )
+        db.messageDao().insertMessages(listOf(msg2, msg1))
+
+        val envSnapshot = com.msi.openchat.data.local.UserEnvironmentSnapshot(
+            userId = uid,
+            syncedAtMs = 1795343500000L,
+            currentUserProfile = Profile(id = uid, username = "mainuser", displayName = "Main User"),
+            peerProfiles = mapOf(
+                "peer-2" to Profile(id = "peer-2", username = "newerpeer", displayName = "Newer Peer")
+            ),
+            environmentReady = true
+        )
+        db.userEnvironmentStore().saveSnapshot(envSnapshot)
+
+        // 2. Close in-memory instances and reopen fresh from JSON files on disk
+        com.msi.openchat.data.local.OpenChatDatabase.closeDatabaseForUser(uid)
+        val reloadedDb = com.msi.openchat.data.local.OpenChatDatabase.getInstance(context, uid)
+
+        val reloadedConvs = reloadedDb.conversationDao().getConversationsForUserList(uid)
+        assertEquals(2, reloadedConvs.size)
+        assertEquals("conv-newer", reloadedConvs[0].id)
+        assertEquals("conv-older", reloadedConvs[1].id)
+
+        val reloadedMsgs = reloadedDb.messageDao().getMessagesListForConversation("conv-newer")
+        assertEquals(2, reloadedMsgs.size)
+        assertEquals("m-1", reloadedMsgs[0].id)
+        assertEquals("m-2", reloadedMsgs[1].id)
+
+        val reloadedEnv = reloadedDb.userEnvironmentStore().loadFromDiskIfNeeded()
+        assertNotNull(reloadedEnv)
+        assertTrue(reloadedEnv!!.environmentReady)
+        assertEquals("Main User", reloadedEnv.currentUserProfile?.displayName)
+        assertEquals("Newer Peer", reloadedEnv.peerProfiles["peer-2"]?.displayName)
+
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+    }
+
+    @Test
+    fun testConversationAndMessageDeterministicOrdering() = kotlinx.coroutines.runBlocking {
+        val dt = com.msi.openchat.core.common.DateTimeUtils
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Blank/null timestamps must never resolve to Instant.now() or format fake times
+        assertNull(dt.parseTimestampOrNull(null))
+        assertNull(dt.parseTimestampOrNull("   "))
+        assertEquals(0L, dt.parseTimestampEpochMsOrZero(null))
+        assertEquals(0L, dt.conversationSortKeyMs(null, ""))
+        assertEquals("", dt.formatConversationTime(context, null))
+        assertEquals("", dt.formatConversationTime(context, "invalid-date"))
+
+        // Mixed formats: offset (+06:00 -> 04:00Z), UTC ISO Z (05:00Z), epoch seconds (06:00Z), epoch millis (07:00Z), createdAt-only (02:00Z), blank
+        val uid = "user_sort_check"
+        val peer = "peer_sort"
+        val convOffset = Conversation(id = "c-offset", participant1Id = uid, participant2Id = peer, lastMessageAt = "2026-11-22T10:00:00+06:00") // 04:00Z
+        val convUtc = Conversation(id = "c-utc", participant1Id = uid, participant2Id = peer, lastMessageAt = "2026-11-22T05:00:00Z") // 05:00Z
+        val convEpochSec = Conversation(id = "c-sec", participant1Id = uid, participant2Id = peer, lastMessageAt = (java.time.Instant.parse("2026-11-22T06:00:00Z").epochSecond).toString()) // 06:00Z
+        val convEpochMs = Conversation(id = "c-ms", participant1Id = uid, participant2Id = peer, lastMessageAt = (java.time.Instant.parse("2026-11-22T07:00:00Z").toEpochMilli()).toString()) // 07:00Z
+        val convCreatedOnly = Conversation(id = "c-created", participant1Id = uid, participant2Id = peer, lastMessageAt = null, createdAt = "2026-11-22T02:00:00Z") // 02:00Z
+        val convNoTs = Conversation(id = "c-none", participant1Id = uid, participant2Id = peer, lastMessageAt = null, createdAt = null) // 0L
+
+        val sorted = dt.sortConversationsDescending(
+            listOf(convNoTs, convOffset, convCreatedOnly, convUtc, convEpochMs, convEpochSec)
+        )
+        assertEquals(
+            listOf("c-ms", "c-sec", "c-utc", "c-offset", "c-created", "c-none"),
+            sorted.map { it.id }
+        )
+
+        // Verify JsonConversationDao preserves the same deterministic sort order on insertion
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+        val db = com.msi.openchat.data.local.OpenChatDatabase.getInstance(context, uid)
+        db.conversationDao().insertConversations(
+            listOf(convNoTs, convOffset, convCreatedOnly, convUtc, convEpochMs, convEpochSec)
+                .map { com.msi.openchat.data.local.entity.ConversationEntity.fromDomain(it, uid) }
+        )
+        val fromDao = db.conversationDao().getConversationsForUserList(uid)
+        assertEquals(
+            listOf("c-ms", "c-sec", "c-utc", "c-offset", "c-created", "c-none"),
+            fromDao.map { it.id }
+        )
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+    }
+
+    @Test
+    fun testPostLoginSyncLayoutInflationAndStateManager() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val themedContext = androidx.appcompat.view.ContextThemeWrapper(baseContext, com.example.R.style.Theme_MyApplication)
+        val inflater = android.view.LayoutInflater.from(themedContext)
+
+        val syncBinding = com.example.databinding.FragmentPostLoginSyncBinding.inflate(inflater)
+        assertNotNull(syncBinding.root)
+        assertNotNull(syncBinding.rootPostLoginSync)
+        assertNotNull(syncBinding.progressSyncBar)
+        assertNotNull(syncBinding.textSyncStep)
+        assertNotNull(syncBinding.textSyncPercent)
+        assertNotNull(syncBinding.cardSyncError)
+        assertNotNull(syncBinding.btnSyncRetry)
+        assertNotNull(syncBinding.btnSyncOffline)
+
+        val manager = com.msi.openchat.core.sync.UserEnvironmentSyncManager(baseContext)
+        assertEquals(com.msi.openchat.core.sync.PostLoginSyncState.Idle, manager.syncState.value)
+        assertFalse(manager.isEnvironmentReadyFor("user-sync-1"))
+
+        manager.markCompletedOfflineFallback("user-sync-1")
+        assertTrue(manager.isEnvironmentReadyFor("user-sync-1"))
+        val state = manager.syncState.value
+        assertTrue(state is com.msi.openchat.core.sync.PostLoginSyncState.Completed)
+        assertTrue((state as com.msi.openchat.core.sync.PostLoginSyncState.Completed).usedOfflineFallback)
+
+        manager.reset()
+        assertFalse(manager.isEnvironmentReadyFor("user-sync-1"))
+        assertEquals(com.msi.openchat.core.sync.PostLoginSyncState.Idle, manager.syncState.value)
+    }
+
+    @Test
+    fun testClearedWatermarkPersistenceAndMonotonicMerge() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val uid = "user_watermark_test_1"
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+
+        val db = com.msi.openchat.data.local.OpenChatDatabase.getInstance(context, uid)
+        val envStore = db.userEnvironmentStore()
+
+        envStore.setClearedAtMs("conv-a", 1_000_000L)
+        assertEquals(1_000_000L, envStore.getClearedAtMs("conv-a"))
+
+        // Attempting to regress watermark should keep monotonic max
+        envStore.setClearedAtMs("conv-a", 500_000L)
+        assertEquals(1_000_000L, envStore.getClearedAtMs("conv-a"))
+
+        envStore.mergeClearedAtMs(mapOf("conv-a" to 2_000_000L, "conv-b" to 1_500_000L))
+        assertEquals(2_000_000L, envStore.getClearedAtMs("conv-a"))
+        assertEquals(1_500_000L, envStore.getClearedAtMs("conv-b"))
+
+        // saveSnapshot must preserve cleared watermarks even if snapshot map omits them
+        envStore.saveSnapshot(
+            com.msi.openchat.data.local.UserEnvironmentSnapshot(
+                userId = uid,
+                syncedAtMs = 2_100_000L,
+                environmentReady = true
+            )
+        )
+        assertEquals(2_000_000L, envStore.getClearedAtMs("conv-a"))
+
+        // Reload fresh from disk
+        com.msi.openchat.data.local.OpenChatDatabase.closeDatabaseForUser(uid)
+        val reloadedDb = com.msi.openchat.data.local.OpenChatDatabase.getInstance(context, uid)
+        val reloadedSnapshot = reloadedDb.userEnvironmentStore().loadFromDiskIfNeeded()
+        assertNotNull(reloadedSnapshot)
+        assertEquals(2_000_000L, reloadedDb.userEnvironmentStore().getClearedAtMs("conv-a"))
+        assertEquals(1_500_000L, reloadedDb.userEnvironmentStore().getClearedAtMs("conv-b"))
+
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+    }
+
+    @Test
+    fun testMessageClearWatermarkAndDeterministicOrdering() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val uid = "user_inbox_order_1"
+        val convId = "conv_order_1"
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+
+        val db = com.msi.openchat.data.local.OpenChatDatabase.getInstance(context, uid)
+        val envStore = db.userEnvironmentStore()
+        val msgDao = db.messageDao()
+        val convDao = db.conversationDao()
+
+        envStore.setClearedAtMs(convId, 1795342000000L)
+
+        val processor = com.msi.openchat.core.backend.inbox.ConversationInboxProcessor(
+            context = context,
+            messageDao = msgDao,
+            conversationDao = convDao,
+            currentUserIdProvider = { uid },
+            clearedAtMsProvider = { cid -> envStore.getClearedAtMs(cid) },
+            serverTimeOffsetProvider = { 0L }
+        )
+
+        // Message at/before cleared watermark must be rejected
+        val staleMsg = Message(
+            id = "m-stale",
+            conversationId = convId,
+            senderId = "peer-1",
+            type = "text",
+            content = "Old cleared text",
+            createdAt = "2026-11-22T10:00:00Z",
+            serverTimestampMs = 1795341500000L,
+            seq = 1L
+        )
+        assertFalse(processor.processIncomingMessage(convId, staleMsg))
+        assertEquals(0, msgDao.getMessageCount(convId))
+
+        // Out-of-order delivery of newer messages must end up strictly chronological
+        val msgLate = Message(
+            id = "m-late",
+            conversationId = convId,
+            senderId = "peer-1",
+            type = "text",
+            content = "Third message",
+            createdAt = "2026-11-22T10:25:00Z",
+            serverTimestampMs = 1795343100000L,
+            seq = 3L
+        )
+        val msgEarly = Message(
+            id = "m-early",
+            conversationId = convId,
+            senderId = uid,
+            type = "text",
+            content = "First message",
+            createdAt = "2026-11-22T10:15:00Z",
+            serverTimestampMs = 1795342500000L,
+            seq = 1L
+        )
+        val msgMidNoServerTs = Message(
+            id = "m-mid",
+            conversationId = convId,
+            senderId = "peer-1",
+            type = "text",
+            content = "Second message",
+            createdAt = "2026-11-22T10:20:00Z",
+            serverTimestampMs = 0L,
+            seq = 2L
+        )
+
+        assertTrue(processor.processIncomingMessage(convId, msgLate))
+        assertTrue(processor.processIncomingMessage(convId, msgEarly))
+        assertTrue(processor.processIncomingMessage(convId, msgMidNoServerTs))
+
+        val stored = msgDao.getMessagesListForConversation(convId)
+        assertEquals(listOf("m-early", "m-mid", "m-late"), stored.map { it.id })
+        assertEquals(1795343100000L, msgDao.getMaxEffectiveTimestampMs(convId))
+
+        // Partial deleteMessagesAtOrBefore removes early+mid while preserving late
+        msgDao.deleteMessagesAtOrBefore(convId, 1795342900000L)
+        val remaining = msgDao.getMessagesListForConversation(convId)
+        assertEquals(listOf("m-late"), remaining.map { it.id })
+
+        com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, uid)
+    }
+
+    @Test
+    fun testHomeViewModelSelectionAndTabClear() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.msi.openchat.core.di.ServiceLocator.initialize(context)
+        val sessionManager = com.msi.openchat.core.di.ServiceLocator.sessionManager
+        val uid = "user_home_sel_1"
+        sessionManager.saveSession("tok", "ref", uid, "sel@openchat.app")
+        com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(uid)
+
+        val vm = com.msi.openchat.feature.home.HomeViewModel()
+        assertTrue(vm.uiState.value.selectedConversationIds.isEmpty())
+
+        vm.enterSelectionMode("conv_1")
+        assertEquals(setOf("conv_1"), vm.uiState.value.selectedConversationIds)
+
+        vm.toggleConversationSelection("conv_2")
+        assertEquals(setOf("conv_1", "conv_2"), vm.uiState.value.selectedConversationIds)
+
+        vm.toggleConversationSelection("conv_1")
+        assertEquals(setOf("conv_2"), vm.uiState.value.selectedConversationIds)
+
+        // Switching away from Chats tab clears selection
+        vm.selectTab(1)
+        assertTrue(vm.uiState.value.selectedConversationIds.isEmpty())
+
+        vm.selectTab(0)
+        vm.enterSelectionMode("conv_3")
+        assertEquals(setOf("conv_3"), vm.uiState.value.selectedConversationIds)
+        vm.clearSelection()
+        assertTrue(vm.uiState.value.selectedConversationIds.isEmpty())
+
+        com.msi.openchat.core.di.ServiceLocator.onUserLoggedOut()
+        sessionManager.clearSession()
+    }
+
+    @Test
+    fun testHomeAndProfileAccountActionLayouts() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val themedContext = androidx.appcompat.view.ContextThemeWrapper(baseContext, com.example.R.style.Theme_MyApplication)
+        val inflater = android.view.LayoutInflater.from(themedContext)
+
+        val homeBinding = com.example.databinding.FragmentHomeBinding.inflate(inflater)
+        assertNotNull(homeBinding.layoutHomeToolbarNormal)
+        assertNotNull(homeBinding.layoutHomeToolbarSelection)
+        assertNotNull(homeBinding.btnSelectionClose)
+        assertNotNull(homeBinding.textSelectionCount)
+        assertNotNull(homeBinding.btnSelectionDelete)
+
+        val convBinding = com.example.databinding.ItemConversationBinding.inflate(inflater)
+        assertNotNull(convBinding.rootConversationItem)
+        assertNotNull(convBinding.imgSelectedCheck)
+
+        val profileBinding = com.example.databinding.FragmentProfileBinding.inflate(inflater)
+        assertNotNull(profileBinding.layoutSelfAccountActions)
+        assertNotNull(profileBinding.btnProfileLogout)
+        assertNotNull(profileBinding.btnProfileDeleteAccount)
     }
 }

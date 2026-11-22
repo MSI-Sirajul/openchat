@@ -16,12 +16,10 @@ import com.msi.openchat.core.ui.adapter.UserSearchItem
 import com.msi.openchat.data.model.FriendRequest
 import com.msi.openchat.data.model.Friendship
 import com.msi.openchat.data.remote.firebase.FirebaseManager
+import com.msi.openchat.core.common.DateTimeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.resume
 
@@ -39,10 +37,7 @@ open class FriendRepository(
     private val friendRequestsRef get() = FirebaseManager.friendRequestsRef
     private val conversationsRef get() = FirebaseManager.conversationsRef
 
-    private fun getCurrentIsoTime(): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-        return sdf.format(Date())
-    }
+    private fun getCurrentIsoTime(): String = DateTimeUtils.formatIsoCurrent()
 
     private suspend fun getSingleSnapshot(query: com.google.firebase.database.Query): DataSnapshot? =
         suspendCancellableCoroutine { continuation ->
@@ -454,7 +449,7 @@ open class FriendRepository(
             val profiles = userRepository.getUserProfiles(senderIds)
             val populated = requests.map { req ->
                 req.copy(sender = profiles[req.senderId])
-            }
+            }.sortedByDescending { DateTimeUtils.parseTimestampEpochMsOrZero(it.createdAt) }
             Resource.Success(populated)
         } catch (e: Exception) {
             Log.e(tag, "getReceivedRequests error: ${e.message}", e)
@@ -501,7 +496,7 @@ open class FriendRepository(
             val profiles = userRepository.getUserProfiles(receiverIds)
             val populated = requests.map { req ->
                 req.copy(receiver = profiles[req.receiverId])
-            }
+            }.sortedByDescending { DateTimeUtils.parseTimestampEpochMsOrZero(it.createdAt) }
             Resource.Success(populated)
         } catch (e: Exception) {
             Log.e(tag, "getSentRequests error: ${e.message}", e)

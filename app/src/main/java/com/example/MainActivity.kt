@@ -27,6 +27,7 @@ import com.msi.openchat.feature.permission.PermissionOnboardingFragment
 import com.msi.openchat.feature.profile.ProfileFragment
 import com.msi.openchat.feature.security.AppLockFragment
 import com.msi.openchat.feature.settings.SettingsFragment
+import com.msi.openchat.feature.sync.PostLoginSyncFragment
 import com.msi.openchat.feature.videocall.ActiveVideoCallActivity
 import com.msi.openchat.feature.videocall.IncomingVideoCallActivity
 import com.msi.openchat.feature.videocall.OutgoingVideoCallActivity
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private var pendingPostSyncIntent: Intent? = null
 
     private val fragmentLifecycleCallbacks = object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentResumed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
@@ -137,18 +139,18 @@ class MainActivity : AppCompatActivity() {
                 ServiceLocator.authRepository.authState.collect { authState ->
                     when (authState) {
                         is com.msi.openchat.core.security.AuthState.LoggedOut,
-                        is com.msi.openchat.core.security.AuthState.Unauthenticated,
+                        is com.msi.openchat.core.security.AuthState.Unauthenticated -> {
+                            if (!ServiceLocator.sessionManager.isAuthenticated()) {
+                                navigateToAuth()
+                            }
+                        }
                         is com.msi.openchat.core.security.AuthState.SessionExpired -> {
                             navigateToAuth()
                         }
                         is com.msi.openchat.core.security.AuthState.Authenticated -> {
                             val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
                             if (currentFragment is AuthFragment) {
-                                if (PermissionManager.shouldShowOnboarding(this@MainActivity)) {
-                                    navigateToPermissionOnboarding()
-                                } else {
-                                    navigateToHome()
-                                }
+                                navigateToPostLoginSync(forceRefresh = true)
                             }
                         }
                         else -> Unit
@@ -335,16 +337,44 @@ class MainActivity : AppCompatActivity() {
     private var lastBackgroundTimestamp: Long = 0L
 
     private fun setupInitialFragment() {
+        val uid = ServiceLocator.sessionManager.getUserId()
         val initialFragment = when {
             !ServiceLocator.sessionManager.isAuthenticated() -> AuthFragment.newInstance()
             ServiceLocator.sessionManager.secureStorage.isAppLockRequired() &&
                     !ServiceLocator.sessionManager.secureStorage.isAppUnlocked() -> AppLockFragment.newInstance()
+            !ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid) ->
+                PostLoginSyncFragment.newInstance(forceRefresh = false)
             PermissionManager.shouldShowOnboarding(this) -> PermissionOnboardingFragment.newInstance()
             else -> HomeFragment.newInstance()
         }
 
         supportFragmentManager.commit {
             replace(R.id.fragment_container, initialFragment)
+        }
+    }
+
+    fun navigateToPostLoginSync(forceRefresh: Boolean = true) {
+        val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        if (currentFragment is PostLoginSyncFragment) return
+        try {
+            while (supportFragmentManager.backStackEntryCount > 0) {
+                supportFragmentManager.popBackStackImmediate()
+            }
+        } catch (_: Exception) {
+            supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        }
+        supportFragmentManager.commit(allowStateLoss = true) {
+            setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+            replace(R.id.fragment_container, PostLoginSyncFragment.newInstance(forceRefresh))
+        }
+        refreshActiveCallBanner()
+    }
+
+    fun onUserEnvironmentSyncCompleted() {
+        if (PermissionManager.shouldShowOnboarding(this)) {
+            navigateToPermissionOnboarding()
+        } else {
+            navigateToHome()
         }
     }
 
@@ -373,6 +403,12 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.commit {
             setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
             replace(R.id.fragment_container, HomeFragment.newInstance())
+        }
+        val uid = ServiceLocator.sessionManager.getUserId()
+        val deferred = pendingPostSyncIntent
+        if (deferred != null && ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)) {
+            pendingPostSyncIntent = null
+            handleIntent(deferred)
         }
     }
 
@@ -692,9 +728,28 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Handle conversation navigate
+        // Handle navigation intents (defer until PostLoginSync completes if app is still patching user data)
         val conversationId = intent.getStringExtra(OpenChatNotificationManager.EXTRA_CONVERSATION_ID)
             ?: intent.getStringExtra("navigate_conversation_id")
+        val navigateFriendRequests = intent.getBooleanExtra(OpenChatNotificationManager.EXTRA_NAVIGATE_FRIEND_REQUESTS, false)
+            || intent.getBooleanExtra("navigate_friend_requests", false)
+        val data: Uri? = intent.data
+
+        val hasDeferredDestination = !conversationId.isNullOrBlank() || navigateFriendRequests || data != null
+        if (hasDeferredDestination) {
+            val uid = ServiceLocator.sessionManager.getUserId()
+            val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+            val isWaitingForSync = !ServiceLocator.sessionManager.isAuthenticated() ||
+                currentFragment is AuthFragment ||
+                currentFragment is AppLockFragment ||
+                currentFragment is PostLoginSyncFragment ||
+                !ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)
+            if (isWaitingForSync) {
+                pendingPostSyncIntent = intent
+                return
+            }
+        }
+
         val contactName = intent.getStringExtra(OpenChatNotificationManager.EXTRA_CONTACT_NAME)
             ?: intent.getStringExtra("contact_name")
             ?: getString(R.string.home_conversation_fallback)
@@ -714,15 +769,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Handle navigation to Friend Requests screen
-        val navigateFriendRequests = intent.getBooleanExtra(OpenChatNotificationManager.EXTRA_NAVIGATE_FRIEND_REQUESTS, false)
-            || intent.getBooleanExtra("navigate_friend_requests", false)
         if (navigateFriendRequests) {
             navigateToFriendRequests()
             return
         }
 
         // Handle Deep Link URLs (openchat://... or https://openchat.app/...)
-        val data: Uri? = intent.data
         if (data != null) {
             handleDeepLink(data)
         }

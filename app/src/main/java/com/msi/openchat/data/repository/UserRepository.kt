@@ -13,7 +13,10 @@ import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -39,6 +42,14 @@ class UserRepository(
 
     fun cacheProfile(profile: Profile) {
         profileCache[profile.id] = profile
+    }
+
+    fun preloadCachedProfiles(profiles: Map<String, Profile>) {
+        profiles.forEach { (id, profile) ->
+            if (id.isNotBlank()) {
+                profileCache.putIfAbsent(id, profile)
+            }
+        }
     }
 
     fun getCachedProfile(userId: String): Profile? {
@@ -173,15 +184,22 @@ class UserRepository(
     }
 
     suspend fun getUserProfiles(userIds: List<String>): Map<String, Profile> = withContext(Dispatchers.IO) {
-        val result = mutableMapOf<String, Profile>()
-        for (id in userIds) {
-            val p = fetchProfileFromFirebase(id) ?: profileCache[id]
-            if (p != null) {
-                profileCache[id] = p
-                result[id] = p
-            }
+        val distinctIds = userIds.distinct().filter { it.isNotBlank() }
+        if (distinctIds.isEmpty()) return@withContext emptyMap()
+        coroutineScope {
+            val fetched = distinctIds.map { id ->
+                async {
+                    val p = fetchProfileFromFirebase(id) ?: profileCache[id]
+                    if (p != null) {
+                        profileCache[id] = p
+                        id to p
+                    } else {
+                        null
+                    }
+                }
+            }.awaitAll()
+            fetched.filterNotNull().toMap()
         }
-        result
     }
 
     suspend fun searchUsers(query: String): Resource<List<Profile>> = withContext(Dispatchers.IO) {

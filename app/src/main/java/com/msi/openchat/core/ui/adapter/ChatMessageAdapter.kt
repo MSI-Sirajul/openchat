@@ -439,8 +439,13 @@ class ChatMessageAdapter(
 
         override fun areContentsTheSame(oldItem: Message, newItem: Message): Boolean {
             return oldItem.status == newItem.status &&
-                    oldItem.content == newItem.content &&
-                    oldItem.mediaUrl == newItem.mediaUrl
+                oldItem.outboxStatus == newItem.outboxStatus &&
+                oldItem.content == newItem.content &&
+                oldItem.mediaUrl == newItem.mediaUrl &&
+                oldItem.createdAt == newItem.createdAt &&
+                oldItem.serverTimestampMs == newItem.serverTimestampMs &&
+                oldItem.localFilePath == newItem.localFilePath &&
+                oldItem.mediaDurationSeconds == newItem.mediaDurationSeconds
         }
     }
 }

@@ -6,6 +6,7 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
 import com.example.R
+import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
@@ -391,7 +392,7 @@ class CallRepository(
         }
 
         val populated = callsById.values
-            .sortedByDescending { it.startedAt?.toLongOrNull() ?: 0L }
+            .sortedByDescending { DateTimeUtils.parseTimestampEpochMsOrZero(it.startedAt ?: it.createdAt) }
             .map { call ->
                 val otherId = if (call.callerId == currentUserId) call.receiverId else call.callerId
                 call.copy(

@@ -16,7 +16,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentAuthBinding
-import com.msi.openchat.core.permission.PermissionManager
 import kotlinx.coroutines.launch
 
 class AuthFragment : Fragment() {
@@ -119,11 +118,7 @@ class AuthFragment : Fragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     if (state.isAuthenticated) {
-                        if (PermissionManager.shouldShowOnboarding(requireContext())) {
-                            (activity as? MainActivity)?.navigateToPermissionOnboarding()
-                        } else {
-                            (activity as? MainActivity)?.navigateToHome()
-                        }
+                        (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = true)
                         return@collect
                     }
 

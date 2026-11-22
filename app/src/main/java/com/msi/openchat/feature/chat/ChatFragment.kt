@@ -45,9 +45,10 @@ class ChatFragment : Fragment() {
 
     private lateinit var conversationId: String
     private lateinit var contactName: String
-    private lateinit var contactId: String
+    private var contactId: String = ""
     private var autoSendHi: Boolean = false
     private var typingAnimator: AnimatorSet? = null
+    private var lastTailMessageId: String? = null
 
     private val chatViewModel: ChatViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -301,7 +302,14 @@ class ChatFragment : Fragment() {
                         true
                     }
                     5 -> {
-                        Toast.makeText(requireContext(), getString(R.string.chat_toast_cleared), Toast.LENGTH_SHORT).show()
+                        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(getString(R.string.chat_clear_confirm_title))
+                            .setMessage(getString(R.string.chat_clear_confirm_message))
+                            .setNegativeButton(getString(R.string.common_cancel), null)
+                            .setPositiveButton(getString(R.string.chat_clear_confirm_action)) { _, _ ->
+                                chatViewModel.clearConversation()
+                            }
+                            .show()
                         true
                     }
                     else -> false
@@ -810,10 +818,12 @@ class ChatFragment : Fragment() {
         }
 
         // Messages list
-        val prevSize = chatMessageAdapter.currentList.size
+        val newTailId = state.messages.lastOrNull()?.id
+        val shouldScrollToBottom = state.messages.isNotEmpty() && newTailId != null && newTailId != lastTailMessageId
+        lastTailMessageId = newTailId
         chatMessageAdapter.submitList(state.messages) {
-            if (state.messages.size > prevSize && state.messages.isNotEmpty()) {
-                binding.recyclerMessages.smoothScrollToPosition(state.messages.size - 1)
+            if (shouldScrollToBottom) {
+                binding.recyclerMessages.scrollToPosition(state.messages.size - 1)
             }
         }
 
@@ -913,6 +923,12 @@ class ChatFragment : Fragment() {
                     Toast.makeText(requireContext(), getString(R.string.chat_ai_copied), Toast.LENGTH_SHORT).show()
                 }
                 .show()
+        }
+
+        // Success message
+        state.successMessage?.let { msg ->
+            Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+            chatViewModel.clearSuccessMessage()
         }
 
         // Error message

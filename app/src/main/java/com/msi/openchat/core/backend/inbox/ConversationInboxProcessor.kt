@@ -24,7 +24,9 @@ class ConversationInboxProcessor(
     private val context: Context,
     private val messageDao: MessageDao,
     private val conversationDao: ConversationDao?,
-    private val currentUserIdProvider: () -> String?
+    private val currentUserIdProvider: () -> String?,
+    private val clearedAtMsProvider: (String) -> Long = { 0L },
+    private val serverTimeOffsetProvider: () -> Long = { 0L }
 ) {
     private val tag = "InboxProcessor"
     private val inboxScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -36,20 +38,32 @@ class ConversationInboxProcessor(
 
     /**
      * Process an incoming message received via WebSocket, Firebase Realtime Database, or sync reconciliation.
+     * Returns true if the message was accepted (false if filtered out by integrity check or user clear watermark).
      */
     suspend fun processIncomingMessage(
         expectedConversationId: String,
         message: Message
-    ) {
+    ): Boolean {
         // Strict boundary check: Reject any message not belonging to this conversation
         if (message.conversationId != expectedConversationId) {
             Log.e(tag, "Security/Integrity violation: Message ${message.id} target conv ${message.conversationId} does not match expected $expectedConversationId! Rejecting cross-conversation write.")
-            return
+            return false
         }
 
         val mutex = getLockForConversation(expectedConversationId)
-        mutex.withLock {
+        return mutex.withLock {
             try {
+                val clearedAtMs = clearedAtMsProvider(expectedConversationId)
+                val parsedCreatedMs = com.msi.openchat.core.common.DateTimeUtils.parseTimestampEpochMsOrZero(message.createdAt)
+                val msgEffectiveTs = when {
+                    message.serverTimestampMs > 0L -> message.serverTimestampMs
+                    parsedCreatedMs > 0L -> parsedCreatedMs
+                    else -> 0L
+                }
+                if (clearedAtMs > 0L && msgEffectiveTs > 0L && msgEffectiveTs <= clearedAtMs) {
+                    return@withLock false
+                }
+
                 val currentUid = currentUserIdProvider()
                 val existing = messageDao.getMessageById(message.id)
 
@@ -59,37 +73,47 @@ class ConversationInboxProcessor(
                     val isLocalOutgoing = existing.senderId == currentUid
                     if (isLocalOutgoing && existing.outboxStatus in listOf("pending", "uploading", "sending")) {
                         // Server is broadcasting our own pending message back!
-                        val serverTs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else System.currentTimeMillis()
+                        val serverTs = when {
+                            message.serverTimestampMs > 0L -> message.serverTimestampMs
+                            existing.serverTimestampMs > 0L -> existing.serverTimestampMs
+                            parsedCreatedMs > 0L -> parsedCreatedMs
+                            else -> System.currentTimeMillis() + serverTimeOffsetProvider()
+                        }
                         messageDao.reconcileServerAck(
                             id = existing.id,
                             serverTimestampMs = serverTs,
                             mediaUrl = message.mediaUrl ?: existing.mediaUrl
                         )
                         Log.d(tag, "Reconciled local pending message ${existing.id} with server event.")
-                        return@withLock
+                        return@withLock true
                     }
 
                     // Existing message update (e.g. read receipt or status update)
-                    val effectiveStatus = if (existing.status == "read" && message.status != "read") {
-                        "read"
-                    } else {
-                        message.status
+                    val effectiveStatus = when {
+                        existing.status == "read" -> "read"
+                        existing.status == "delivered" && message.status == "sent" -> "delivered"
+                        else -> message.status
                     }
 
                     val updatedEntity = existing.copy(
                         status = effectiveStatus,
                         serverTimestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else existing.serverTimestampMs,
                         mediaUrl = message.mediaUrl ?: existing.mediaUrl,
-                        content = message.content ?: existing.content
+                        content = message.content ?: existing.content,
+                        seq = if (existing.seq > 0L) existing.seq else message.seq
                     )
-                    messageDao.updateMessage(updatedEntity)
+                    if (updatedEntity != existing) {
+                        messageDao.updateMessage(updatedEntity)
+                    }
                 } else {
                     // Brand new incoming message.
                     val maxSeq = messageDao.getMaxSeq(expectedConversationId) ?: 0L
                     val assignedSeq = if (message.seq > 0L) message.seq else maxSeq + 1L
+                    val fallbackTs = if (parsedCreatedMs > 0L) parsedCreatedMs else (System.currentTimeMillis() + serverTimeOffsetProvider())
 
                     val entity = MessageEntity(
                         id = message.id,
+                        userId = currentUid.orEmpty(),
                         conversationId = expectedConversationId,
                         senderId = message.senderId,
                         type = message.type,
@@ -102,12 +126,12 @@ class ConversationInboxProcessor(
                         status = message.status,
                         outboxStatus = "sent",
                         seq = assignedSeq,
-                        serverTimestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else System.currentTimeMillis(),
+                        serverTimestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else 0L,
                         retryCount = 0,
                         lastAttemptMs = 0L,
                         uploadProgress = 1.0f,
                         createdAt = message.createdAt,
-                        timestampMs = System.currentTimeMillis()
+                        timestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else fallbackTs
                     )
                     messageDao.insertMessage(entity)
                     Log.i(tag, "Inserted incoming message ${message.id} into conv $expectedConversationId with seq $assignedSeq")
@@ -120,8 +144,10 @@ class ConversationInboxProcessor(
 
                 // Update conversation summary
                 updateConversationSummary(expectedConversationId, message)
+                true
             } catch (e: Exception) {
                 Log.e(tag, "Failed to process incoming message ${message.id}: ${e.message}", e)
+                false
             }
         }
     }
@@ -134,11 +160,16 @@ class ConversationInboxProcessor(
             val isFromOther = message.senderId != currentUid
 
             if (conv != null) {
+                val isoAt = if (message.serverTimestampMs > 0L) {
+                    java.time.Instant.ofEpochMilli(message.serverTimestampMs).toString()
+                } else {
+                    message.createdAt ?: ""
+                }
                 val newUnread = if (isFromOther && message.status != "read") conv.unreadCount + 1 else conv.unreadCount
                 conversationDao.updateLastMessageWithUnread(
                     conversationId = conversationId,
                     lastText = message.content ?: context.getString(R.string.notif_new_message),
-                    lastAt = message.createdAt ?: "",
+                    lastAt = isoAt,
                     lastSenderId = message.senderId,
                     unreadCount = newUnread
                 )

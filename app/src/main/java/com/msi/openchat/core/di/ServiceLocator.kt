@@ -162,6 +162,7 @@ object ServiceLocator {
             activeUserId = null
             activeChatRepository = null
             activeDatabase = null
+            userEnvironmentSyncManager.reset()
             if (!oldUserId.isNullOrBlank()) {
                 com.msi.openchat.data.local.OpenChatDatabase.deleteDatabaseForUser(context, oldUserId)
             }
@@ -173,6 +174,10 @@ object ServiceLocator {
                 imageLoader.diskCache?.clear()
             } catch (_: Exception) {}
         }
+    }
+
+    val userEnvironmentSyncManager: com.msi.openchat.core.sync.UserEnvironmentSyncManager by lazy {
+        com.msi.openchat.core.sync.UserEnvironmentSyncManager(appContext ?: throw IllegalStateException("ServiceLocator not initialized"))
     }
 
     fun clearAllInMemoryCaches() {

@@ -290,12 +290,27 @@ class SettingsViewModel(
     fun deleteAccount() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, isDeleteDialogOpen = false)
-            authRepository.logout()
-            _uiState.value = _uiState.value.copy(
-                isSaving = false,
-                isAccountDeleted = true,
-                isLoggedOut = true
-            )
+            when (val res = authRepository.deleteCurrentAccount()) {
+                is com.msi.openchat.data.repository.DeleteAccountResult.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSaving = false,
+                        isAccountDeleted = true,
+                        isLoggedOut = true
+                    )
+                }
+                is com.msi.openchat.data.repository.DeleteAccountResult.RequiresReauthentication -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSaving = false,
+                        message = ServiceLocator.getString(R.string.profile_delete_account_reauth_message)
+                    )
+                }
+                is com.msi.openchat.data.repository.DeleteAccountResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSaving = false,
+                        message = res.message
+                    )
+                }
+            }
         }
     }
 }

@@ -2,12 +2,16 @@ package com.msi.openchat.data.repository
 
 import android.util.Log
 import com.google.firebase.auth.AuthCredential
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.ValueEventListener
 import com.example.R
 import com.msi.openchat.core.common.Resource
@@ -19,10 +23,17 @@ import com.msi.openchat.data.model.AuthUser
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
+
+sealed class DeleteAccountResult {
+    data object Success : DeleteAccountResult()
+    data object RequiresReauthentication : DeleteAccountResult()
+    data class Error(val message: String) : DeleteAccountResult()
+}
 
 /**
  * AuthRepository
@@ -141,6 +152,7 @@ class AuthRepository(
                         cachedPass == password
                     ) {
                         sessionManager.markSessionValid()
+                        com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(cachedUid)
                         return@withContext Resource.Success(
                             AuthSession(
                                 accessToken = cachedUid,
@@ -179,6 +191,7 @@ class AuthRepository(
                     cachedPass == password
                 ) {
                     sessionManager.markSessionValid()
+                    com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(cachedUid)
                     return@withContext Resource.Success(
                         AuthSession(
                             accessToken = cachedUid,
@@ -499,6 +512,203 @@ class AuthRepository(
     }
 
     suspend fun signOut() = logout()
+
+    suspend fun deleteCurrentAccount(password: String? = null): DeleteAccountResult = withContext(Dispatchers.IO) {
+        try {
+            var fbUser = auth.currentUser
+            val emailForReauth = fbUser?.email ?: sessionManager.getUserEmail()
+            val uid = fbUser?.uid ?: sessionManager.getUserId()
+
+            if (uid.isNullOrBlank()) {
+                return@withContext DeleteAccountResult.Error(ServiceLocator.getString(R.string.common_not_authenticated))
+            }
+
+            if (fbUser == null) {
+                if (password.isNullOrBlank() || emailForReauth.isNullOrBlank()) {
+                    return@withContext DeleteAccountResult.RequiresReauthentication
+                }
+                when (val signInRes = signIn(emailForReauth, password, rememberMe = false)) {
+                    is Resource.Success -> {
+                        fbUser = auth.currentUser
+                        if (fbUser == null) {
+                            return@withContext DeleteAccountResult.Error(
+                                ServiceLocator.getString(R.string.profile_delete_account_failed)
+                            )
+                        }
+                    }
+                    is Resource.Error -> {
+                        return@withContext DeleteAccountResult.Error(signInRes.message)
+                    }
+                    else -> {
+                        return@withContext DeleteAccountResult.Error(
+                            ServiceLocator.getString(R.string.profile_delete_account_failed)
+                        )
+                    }
+                }
+            }
+
+            val activeUser = fbUser!!
+
+            // Verify recent authentication BEFORE modifying RTDB so aborted/failed reauth leaves account intact
+            val explicitPassword = password?.takeIf { it.isNotBlank() }
+            if (explicitPassword != null) {
+                if (emailForReauth.isNullOrBlank()) {
+                    return@withContext DeleteAccountResult.Error(ServiceLocator.getString(R.string.profile_delete_account_failed))
+                }
+                val reauthErr = reauthenticateSuspend(
+                    activeUser,
+                    EmailAuthProvider.getCredential(emailForReauth, explicitPassword)
+                )
+                if (reauthErr != null) {
+                    val msg = if (reauthErr is FirebaseAuthInvalidCredentialsException) {
+                        ServiceLocator.getString(R.string.auth_incorrect_credentials)
+                    } else {
+                        reauthErr.localizedMessage ?: ServiceLocator.getString(R.string.profile_delete_account_failed)
+                    }
+                    return@withContext DeleteAccountResult.Error(msg)
+                }
+            } else {
+                val cachedPass = sessionManager.secureStorage.getCachedPassword()?.takeIf { it.isNotBlank() }
+                if (cachedPass != null && !emailForReauth.isNullOrBlank()) {
+                    val reauthErr = reauthenticateSuspend(
+                        activeUser,
+                        EmailAuthProvider.getCredential(emailForReauth, cachedPass)
+                    )
+                    if (reauthErr != null) {
+                        return@withContext DeleteAccountResult.RequiresReauthentication
+                    }
+                } else {
+                    val lastSignInMs = activeUser.metadata?.lastSignInTimestamp ?: 0L
+                    val sessionAgeMs = System.currentTimeMillis() - lastSignInMs
+                    val usesPasswordProvider = activeUser.providerData.any { it.providerId == "password" }
+                    if (usesPasswordProvider && (lastSignInMs == 0L || sessionAgeMs > 4 * 60 * 1000L)) {
+                        return@withContext DeleteAccountResult.RequiresReauthentication
+                    }
+                }
+            }
+
+            withContext(NonCancellable) {
+                // 1. Stop services & presence updates first
+                try {
+                    com.msi.openchat.service.call.OpenChatKeepAliveService.stop(sessionManager.context)
+                    com.msi.openchat.core.backend.BackendManager.cancelAllSync()
+                    androidx.work.WorkManager.getInstance(sessionManager.context).cancelAllWork()
+                } catch (_: Exception) {}
+
+                // 2. Wipe user-owned Firebase RTDB nodes while auth.uid is still valid
+                val userSnap = getSingleSnapshotAwait(FirebaseManager.usersRef.child(uid))
+                val username = userSnap?.child("username")?.value?.toString()?.trim()
+                val phone = userSnap?.child("phone_number")?.value?.toString()?.trim()
+                val cleanPhone = phone?.replace(Regex("[^0-9+]"), "")?.replace("+", "p_")
+
+                val friendsSnap = getSingleSnapshotAwait(FirebaseManager.friendsRef.child(uid))
+                val updates = HashMap<String, Any?>()
+                updates["/users/$uid"] = null
+                if (!username.isNullOrBlank()) {
+                    updates["/usernames/${username.lowercase()}"] = null
+                }
+                if (!cleanPhone.isNullOrBlank()) {
+                    updates["/phone_numbers/$cleanPhone"] = null
+                }
+                friendsSnap?.children?.forEach { child ->
+                    val fid = child.key
+                    if (!fid.isNullOrBlank()) {
+                        updates["/friends/$fid/$uid"] = null
+                    }
+                }
+                updates["/friends/$uid"] = null
+                updates["/friend_requests/$uid"] = null
+                updates["/conversations/$uid"] = null
+                updates["/user_chat_states/$uid"] = null
+                updates["/notifications/$uid"] = null
+
+                val multiDeleteOk = updateChildrenAwait(FirebaseManager.database.reference, updates)
+                if (!multiDeleteOk) {
+                    // Fallback per-node deletion in case strict rules disallow cross-user /friends/$fid/$uid writes
+                    removeValueAwait(FirebaseManager.usersRef.child(uid))
+                    if (!username.isNullOrBlank()) {
+                        removeValueAwait(FirebaseManager.usernamesRef.child(username.lowercase()))
+                    }
+                    if (!cleanPhone.isNullOrBlank()) {
+                        removeValueAwait(FirebaseManager.phoneNumbersRef.child(cleanPhone))
+                    }
+                    removeValueAwait(FirebaseManager.friendsRef.child(uid))
+                    removeValueAwait(FirebaseManager.friendRequestsRef.child(uid))
+                    removeValueAwait(FirebaseManager.conversationsRef.child(uid))
+                    removeValueAwait(FirebaseManager.userChatStatesRef.child(uid))
+                    removeValueAwait(FirebaseManager.database.getReference("notifications").child(uid))
+                }
+
+                // 3. Delete Firebase Auth account
+                val deleteException = deleteFirebaseUserAwait(activeUser)
+                if (deleteException != null) {
+                    if (deleteException is FirebaseAuthRecentLoginRequiredException) {
+                        return@withContext DeleteAccountResult.RequiresReauthentication
+                    }
+                    return@withContext DeleteAccountResult.Error(
+                        deleteException.localizedMessage ?: ServiceLocator.getString(R.string.profile_delete_account_failed)
+                    )
+                }
+
+                // 4. Wipe local media, session, secure credentials, JSON store, and route to Auth
+                try {
+                    com.msi.openchat.data.local.OfflineMediaManager.deleteUserMedia(sessionManager.context, uid)
+                } catch (_: Exception) {}
+                sessionManager.clearSession()
+                ServiceLocator.onUserLoggedOut()
+                authManager.setLoggedOut()
+
+                DeleteAccountResult.Success
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "deleteCurrentAccount error: ${e.message}", e)
+            DeleteAccountResult.Error(e.message ?: ServiceLocator.getString(R.string.profile_delete_account_failed))
+        }
+    }
+
+    private suspend fun reauthenticateSuspend(user: FirebaseUser, credential: AuthCredential): Exception? =
+        suspendCancellableCoroutine { cont ->
+            user.reauthenticate(credential).addOnCompleteListener { task ->
+                if (cont.isActive) {
+                    cont.resume(if (task.isSuccessful) null else (task.exception ?: Exception("Reauthentication failed")))
+                }
+            }
+        }
+
+    private suspend fun deleteFirebaseUserAwait(user: FirebaseUser): Exception? =
+        suspendCancellableCoroutine { cont ->
+            user.delete().addOnCompleteListener { task ->
+                if (cont.isActive) {
+                    cont.resume(if (task.isSuccessful) null else (task.exception ?: Exception("Account deletion failed")))
+                }
+            }
+        }
+
+    private suspend fun getSingleSnapshotAwait(ref: DatabaseReference): DataSnapshot? =
+        suspendCancellableCoroutine { cont ->
+            ref.addListenerForSingleValueEvent(object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    if (cont.isActive) cont.resume(snapshot)
+                }
+                override fun onCancelled(error: DatabaseError) {
+                    if (cont.isActive) cont.resume(null)
+                }
+            })
+        }
+
+    private suspend fun updateChildrenAwait(ref: DatabaseReference, updates: Map<String, Any?>): Boolean =
+        suspendCancellableCoroutine { cont ->
+            ref.updateChildren(updates) { error, _ ->
+                if (cont.isActive) cont.resume(error == null)
+            }
+        }
+
+    private suspend fun removeValueAwait(ref: DatabaseReference): Boolean =
+        suspendCancellableCoroutine { cont ->
+            ref.removeValue { error, _ ->
+                if (cont.isActive) cont.resume(error == null)
+            }
+        }
 
     fun updateAppPin(pin: String): Resource<Unit> {
         sessionManager.secureStorage.setAppPin(pin)

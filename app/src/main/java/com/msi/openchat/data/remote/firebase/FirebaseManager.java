@@ -43,6 +43,7 @@ public class FirebaseManager {
     public static DatabaseReference connectedRef;
     public static DatabaseReference mediaMetadataRef;
     public static DatabaseReference conversationMediaRef;
+    public static DatabaseReference userChatStatesRef;
 
     public static StorageReference avatarsStorageRef;
     public static StorageReference chatImagesStorageRef;
@@ -131,6 +132,7 @@ public class FirebaseManager {
             connectedRef = database.getReference(".info/connected");
             mediaMetadataRef = database.getReference("media_metadata");
             conversationMediaRef = database.getReference("conversation_media");
+            userChatStatesRef = database.getReference("user_chat_states");
         }
 
         if (storage != null) {
@@ -246,6 +248,11 @@ public class FirebaseManager {
     public static DatabaseReference getConversationMediaRef() {
         if (conversationMediaRef == null) init();
         return conversationMediaRef;
+    }
+
+    public static DatabaseReference getUserChatStatesRef() {
+        if (userChatStatesRef == null) init();
+        return userChatStatesRef;
     }
 
     public static StorageReference getAvatarsStorageRef() {

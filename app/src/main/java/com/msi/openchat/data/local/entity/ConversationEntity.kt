@@ -1,65 +1,32 @@
 package com.msi.openchat.data.local.entity
 
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
 import com.example.R
+import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.model.Conversation
 import com.msi.openchat.data.model.Profile
+import com.squareup.moshi.JsonClass
 
 /**
- * Room entity for local persistence of chat conversations.
- * Allows instant offline rendering of the conversation list.
+ * Lightweight JSON-serializable entity for local persistence of chat conversations.
  */
-@Entity(
-    tableName = "conversations",
-    indices = [
-        Index(value = ["user_id"]),
-        Index(value = ["participant1_id"]),
-        Index(value = ["participant2_id"]),
-        Index(value = ["last_message_at"])
-    ]
-)
+@JsonClass(generateAdapter = true)
 data class ConversationEntity(
-    @PrimaryKey
     val id: String,
-
-    @ColumnInfo(name = "user_id")
     val userId: String = "",
-
-    @ColumnInfo(name = "type")
     val type: String = "direct",
-
-    @ColumnInfo(name = "participant1_id")
     val participant1Id: String,
-
-    @ColumnInfo(name = "participant2_id")
     val participant2Id: String,
-
-    @ColumnInfo(name = "last_message_text")
     val lastMessageText: String? = null,
-
-    @ColumnInfo(name = "last_message_at")
     val lastMessageAt: String? = null,
-
-    @ColumnInfo(name = "last_message_sender_id")
     val lastMessageSenderId: String? = null,
-
-    @ColumnInfo(name = "created_at")
     val createdAt: String? = null,
-
-    @ColumnInfo(name = "other_user_id")
     val otherUserId: String = "",
-
-    @ColumnInfo(name = "other_user_name")
     val otherUserName: String? = null,
-
-    @ColumnInfo(name = "other_user_avatar")
+    val otherUserUsername: String? = null,
     val otherUserAvatar: String? = null,
-
-    @ColumnInfo(name = "unread_count")
+    val otherUserOnlineStatus: String? = null,
+    val otherUserLastSeen: String? = null,
     val unreadCount: Int = 0
 ) {
     fun toDomain(): Conversation = Conversation(
@@ -74,8 +41,11 @@ data class ConversationEntity(
         otherUser = if (otherUserId.isNotBlank()) {
             Profile(
                 id = otherUserId,
+                username = otherUserUsername,
                 displayName = otherUserName ?: ServiceLocator.getString(R.string.common_user),
-                avatarUrl = otherUserAvatar
+                avatarUrl = otherUserAvatar,
+                onlineStatus = otherUserOnlineStatus ?: "offline",
+                lastSeen = otherUserLastSeen
             )
         } else null,
         unreadCount = unreadCount
@@ -89,6 +59,9 @@ data class ConversationEntity(
                 domain.participant1Id
             }
 
+            val normalizedLastAt = DateTimeUtils.normalizeIsoTimestampOrNull(domain.lastMessageAt) ?: domain.lastMessageAt
+            val normalizedCreatedAt = DateTimeUtils.normalizeIsoTimestampOrNull(domain.createdAt) ?: domain.createdAt
+
             return ConversationEntity(
                 id = domain.id,
                 userId = currentUserId,
@@ -96,12 +69,15 @@ data class ConversationEntity(
                 participant1Id = domain.participant1Id,
                 participant2Id = domain.participant2Id,
                 lastMessageText = domain.lastMessageText,
-                lastMessageAt = domain.lastMessageAt,
+                lastMessageAt = normalizedLastAt,
                 lastMessageSenderId = domain.lastMessageSenderId,
-                createdAt = domain.createdAt,
+                createdAt = normalizedCreatedAt,
                 otherUserId = otherUserId,
                 otherUserName = domain.otherUser?.displayName,
-                otherUserAvatar = domain.otherUser?.avatarUrl,
+                otherUserUsername = domain.otherUser?.username,
+                otherUserAvatar = domain.otherUser?.avatarUrl ?: domain.otherUser?.avatar,
+                otherUserOnlineStatus = domain.otherUser?.onlineStatus,
+                otherUserLastSeen = domain.otherUser?.lastSeen,
                 unreadCount = domain.unreadCount
             )
         }

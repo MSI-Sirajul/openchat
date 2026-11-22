@@ -47,7 +47,9 @@ data class ChatUiState(
     val isSummarizingChat: Boolean = false,
     val chatSummary: String? = null,
     val isPolishingDraft: Boolean = false,
-    val polishedDraftResult: String? = null
+    val polishedDraftResult: String? = null,
+    val isClearing: Boolean = false,
+    val successMessage: String? = null
 )
 
 class ChatViewModel(
@@ -66,11 +68,24 @@ class ChatViewModel(
     private var contactTypingTimeoutJob: Job? = null
     private var lastTypingSentTime: Long = 0L
 
+    private val initialCachedMessages: List<Message> = try {
+        if (chatRepository.hasLocalStore() && ServiceLocator.contextOrNull() != null) {
+            kotlinx.coroutines.runBlocking {
+                ServiceLocator.messageDao.getMessagesListForConversation(conversationId).map { it.toDomain() }
+            }
+        } else {
+            emptyList()
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
     private val _uiState = MutableStateFlow(
         ChatUiState(
             conversationId = conversationId,
             contactName = contactName,
-            contactId = contactId
+            contactId = contactId,
+            messages = initialCachedMessages
         )
     )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -92,15 +107,35 @@ class ChatViewModel(
         }
     }
 
+    private fun mergeSortedMessages(existing: List<Message>, incoming: Message): List<Message> {
+        val list = existing.toMutableList()
+        val index = list.indexOfFirst { it.id == incoming.id }
+        val resolved = if (index != -1) {
+            incoming.copy(localFilePath = list[index].localFilePath ?: incoming.localFilePath)
+        } else {
+            incoming
+        }
+        if (index != -1) {
+            list[index] = resolved
+        } else {
+            list.add(resolved)
+        }
+        return list.sortedWith(
+            compareBy<Message> {
+                if (it.serverTimestampMs > 0L) it.serverTimestampMs
+                else com.msi.openchat.core.common.DateTimeUtils.parseTimestampEpochMsOrZero(it.createdAt)
+            }.thenBy { it.seq }.thenBy { it.id }
+        )
+    }
+
     private fun observeLocalMessages() {
+        if (!chatRepository.hasLocalStore()) return
         viewModelScope.launch {
             chatRepository.observeLocalMessages(conversationId).collect { localList ->
-                if (localList.isNotEmpty()) {
-                    _uiState.value = _uiState.value.copy(
-                        messages = localList,
-                        isLoading = false
-                    )
-                }
+                _uiState.value = _uiState.value.copy(
+                    messages = localList,
+                    isLoading = false
+                )
             }
         }
     }
@@ -128,13 +163,19 @@ class ChatViewModel(
 
     fun loadMessages() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
+            if (_uiState.value.messages.isEmpty()) {
+                _uiState.value = _uiState.value.copy(isLoading = true)
+            }
             when (val res = chatRepository.getMessages(conversationId)) {
                 is Resource.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        messages = res.data,
-                        isLoading = false
-                    )
+                    if (!chatRepository.hasLocalStore()) {
+                        _uiState.value = _uiState.value.copy(
+                            messages = res.data,
+                            isLoading = false
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(isLoading = false)
+                    }
                     val currentUid = sessionManager.getUserId()
                     val hasUnreadIncoming = res.data.any { it.senderId != currentUid && it.status != "read" }
                     if (hasUnreadIncoming) {
@@ -160,22 +201,11 @@ class ChatViewModel(
                     markMessagesAsRead()
                 }
 
-                val currentList = _uiState.value.messages
-                val index = currentList.indexOfFirst { it.id == msg.id }
-                val localPath = if (index != -1) {
-                    currentList[index].localFilePath ?: msg.localFilePath
-                } else {
-                    msg.localFilePath
+                // When backed by JsonMessageDao, observeLocalMessages() is the single deterministic emitter.
+                if (!chatRepository.hasLocalStore()) {
+                    val updated = mergeSortedMessages(_uiState.value.messages, msg)
+                    _uiState.value = _uiState.value.copy(messages = updated)
                 }
-                val msgWithLocal = msg.copy(localFilePath = localPath)
-                val updated = if (index != -1) {
-                    val list = currentList.toMutableList()
-                    list[index] = msgWithLocal
-                    list
-                } else {
-                    currentList + msgWithLocal
-                }
-                _uiState.value = _uiState.value.copy(messages = updated)
             }
         }
     }
@@ -246,12 +276,16 @@ class ChatViewModel(
 
         _uiState.value = _uiState.value.copy(inputText = "", isSending = true)
         viewModelScope.launch {
-            when (val res = chatRepository.sendTextMessage(conversationId, text)) {
+            when (val res = chatRepository.sendTextMessage(conversationId, text, recipientId = contactId)) {
                 is Resource.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        messages = _uiState.value.messages + res.data,
-                        isSending = false
-                    )
+                    _uiState.value = if (chatRepository.hasLocalStore()) {
+                        _uiState.value.copy(isSending = false)
+                    } else {
+                        _uiState.value.copy(
+                            messages = mergeSortedMessages(_uiState.value.messages, res.data),
+                            isSending = false
+                        )
+                    }
                 }
                 is Resource.Error -> {
                     _uiState.value = _uiState.value.copy(
@@ -267,12 +301,16 @@ class ChatViewModel(
     fun sendDirectMessage(text: String) {
         if (text.isBlank()) return
         viewModelScope.launch {
-            when (val res = chatRepository.sendTextMessage(conversationId, text.trim())) {
+            when (val res = chatRepository.sendTextMessage(conversationId, text.trim(), recipientId = contactId)) {
                 is Resource.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        messages = _uiState.value.messages + res.data,
-                        isSending = false
-                    )
+                    _uiState.value = if (chatRepository.hasLocalStore()) {
+                        _uiState.value.copy(isSending = false)
+                    } else {
+                        _uiState.value.copy(
+                            messages = mergeSortedMessages(_uiState.value.messages, res.data),
+                            isSending = false
+                        )
+                    }
                 }
                 is Resource.Error -> {
                     _uiState.value = _uiState.value.copy(
@@ -315,11 +353,15 @@ class ChatViewModel(
             when (val res = chatRepository.sendVoiceMessage(conversationId, persistentAudio, duration)) {
                 is Resource.Success -> {
                     val messageWithLocal = res.data.copy(localFilePath = persistentAudio.absolutePath)
-                    ServiceLocator.messageDao?.updateLocalFilePath(res.data.id, persistentAudio.absolutePath)
-                    _uiState.value = _uiState.value.copy(
-                        messages = _uiState.value.messages + messageWithLocal,
-                        isSending = false
-                    )
+                    ServiceLocator.messageDao.updateLocalFilePath(res.data.id, persistentAudio.absolutePath)
+                    _uiState.value = if (chatRepository.hasLocalStore()) {
+                        _uiState.value.copy(isSending = false)
+                    } else {
+                        _uiState.value.copy(
+                            messages = mergeSortedMessages(_uiState.value.messages, messageWithLocal),
+                            isSending = false
+                        )
+                    }
                 }
                 is Resource.Error -> {
                     _uiState.value = _uiState.value.copy(
@@ -415,10 +457,14 @@ class ChatViewModel(
                     fileSize = meta.size
                 )) {
                     is Resource.Success -> {
-                        _uiState.value = _uiState.value.copy(
-                            messages = _uiState.value.messages + res.data,
-                            isUploadingMedia = false
-                        )
+                        _uiState.value = if (chatRepository.hasLocalStore()) {
+                            _uiState.value.copy(isUploadingMedia = false)
+                        } else {
+                            _uiState.value.copy(
+                                messages = mergeSortedMessages(_uiState.value.messages, res.data),
+                                isUploadingMedia = false
+                            )
+                        }
                     }
                     is Resource.Error -> {
                         _uiState.value = _uiState.value.copy(
@@ -464,10 +510,14 @@ class ChatViewModel(
                     durationSeconds = meta.durationSeconds
                 )) {
                     is Resource.Success -> {
-                        _uiState.value = _uiState.value.copy(
-                            messages = _uiState.value.messages + res.data,
-                            isUploadingMedia = false
-                        )
+                        _uiState.value = if (chatRepository.hasLocalStore()) {
+                            _uiState.value.copy(isUploadingMedia = false)
+                        } else {
+                            _uiState.value.copy(
+                                messages = mergeSortedMessages(_uiState.value.messages, res.data),
+                                isUploadingMedia = false
+                            )
+                        }
                     }
                     is Resource.Error -> {
                         _uiState.value = _uiState.value.copy(
@@ -504,10 +554,14 @@ class ChatViewModel(
                     durationSeconds = meta.durationSeconds
                 )) {
                     is Resource.Success -> {
-                        _uiState.value = _uiState.value.copy(
-                            messages = _uiState.value.messages + res.data,
-                            isUploadingMedia = false
-                        )
+                        _uiState.value = if (chatRepository.hasLocalStore()) {
+                            _uiState.value.copy(isUploadingMedia = false)
+                        } else {
+                            _uiState.value.copy(
+                                messages = mergeSortedMessages(_uiState.value.messages, res.data),
+                                isUploadingMedia = false
+                            )
+                        }
                     }
                     is Resource.Error -> {
                         _uiState.value = _uiState.value.copy(
@@ -543,10 +597,14 @@ class ChatViewModel(
                     fileSize = meta.size
                 )) {
                     is Resource.Success -> {
-                        _uiState.value = _uiState.value.copy(
-                            messages = _uiState.value.messages + res.data,
-                            isUploadingMedia = false
-                        )
+                        _uiState.value = if (chatRepository.hasLocalStore()) {
+                            _uiState.value.copy(isUploadingMedia = false)
+                        } else {
+                            _uiState.value.copy(
+                                messages = mergeSortedMessages(_uiState.value.messages, res.data),
+                                isUploadingMedia = false
+                            )
+                        }
                     }
                     is Resource.Error -> {
                         _uiState.value = _uiState.value.copy(
@@ -733,6 +791,35 @@ class ChatViewModel(
                 )
             }
         }
+    }
+
+    fun clearConversation() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isClearing = true)
+            when (val res = chatRepository.clearConversationForCurrentUser(conversationId, contactId)) {
+                is Resource.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClearing = false,
+                        messages = emptyList(),
+                        smartReplies = emptyList(),
+                        successMessage = ServiceLocator.getString(R.string.chat_toast_cleared)
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClearing = false,
+                        errorMessage = res.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isClearing = false)
+                }
+            }
+        }
+    }
+
+    fun clearSuccessMessage() {
+        _uiState.value = _uiState.value.copy(successMessage = null)
     }
 
     fun clearPolishedDraft() {

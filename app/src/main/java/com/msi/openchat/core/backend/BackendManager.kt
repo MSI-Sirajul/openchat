@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -93,12 +94,19 @@ object BackendManager {
     private var inboxProcessor: ConversationInboxProcessor? = null
 
     // Active conversation listeners cache for seamless re-subscription upon reconnect
-    private val activeConversationListeners = ConcurrentHashMap<String, DatabaseReference>()
+    private val activeConversationListeners = ConcurrentHashMap<String, com.google.firebase.database.Query>()
     private var firebaseConnectedListener: ValueEventListener? = null
+    private var serverTimeOffsetListener: ValueEventListener? = null
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
     private var heartbeatJob: Job? = null
     private var isNetworkAvailable = false
     private var isFirebaseConnected = false
+
+    @Volatile
+    var serverTimeOffsetMs: Long = 0L
+        private set
+
+    fun estimatedServerTimeMs(): Long = System.currentTimeMillis() + serverTimeOffsetMs
 
     // Facade access to underlying Firebase subsystems
     val auth: FirebaseAuth get() = FirebaseManager.auth
@@ -119,15 +127,18 @@ object BackendManager {
             // 1. Ensure FirebaseManager singleton is initialized with persistence
             FirebaseManager.init()
 
-            val database = OpenChatDatabase.getInstance(context)
             val sessionManager = SessionManager(context)
+            val uid = sessionManager.getUserId()
+            val database = OpenChatDatabase.getInstance(context, uid)
 
             // 2. Setup Inbox Processor
             inboxProcessor = ConversationInboxProcessor(
                 context = context,
                 messageDao = database.messageDao(),
                 conversationDao = database.conversationDao(),
-                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid }
+                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
+                clearedAtMsProvider = { convId -> database.userEnvironmentStore().getClearedAtMs(convId) },
+                serverTimeOffsetProvider = { serverTimeOffsetMs }
             )
 
             // 3. Setup Per-Conversation Outbox Queue
@@ -135,6 +146,7 @@ object BackendManager {
                 context = context,
                 messageDao = database.messageDao(),
                 currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
+                serverTimeOffsetProvider = { serverTimeOffsetMs },
                 fileUploader = { file, mimeType, bucket, onProgress ->
                     uploadFileInternal(file, mimeType, bucket, onProgress)
                 },
@@ -210,13 +222,16 @@ object BackendManager {
                 context = context,
                 messageDao = database.messageDao(),
                 conversationDao = database.conversationDao(),
-                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid }
+                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
+                clearedAtMsProvider = { convId -> database.userEnvironmentStore().getClearedAtMs(convId) },
+                serverTimeOffsetProvider = { serverTimeOffsetMs }
             )
 
             outboxQueue = ConversationOutboxQueue(
                 context = context,
                 messageDao = database.messageDao(),
                 currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
+                serverTimeOffsetProvider = { serverTimeOffsetMs },
                 fileUploader = { file, mimeType, bucket, onProgress ->
                     uploadFileInternal(file, mimeType, bucket, onProgress)
                 },
@@ -287,6 +302,19 @@ object BackendManager {
             }
             connectedRef.addValueEventListener(listener)
             firebaseConnectedListener = listener
+
+            val offsetRef = FirebaseManager.database.getReference(".info/serverTimeOffset")
+            val offsetListener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val offset = (snapshot.value as? Number)?.toLong() ?: 0L
+                    serverTimeOffsetMs = offset
+                    Log.d(TAG, "Firebase .info/serverTimeOffset updated: ${offset}ms")
+                }
+
+                override fun onCancelled(error: DatabaseError) {}
+            }
+            offsetRef.addValueEventListener(offsetListener)
+            serverTimeOffsetListener = offsetListener
         } catch (e: Exception) {
             Log.w(TAG, "Error attaching Firebase connection observer: ${e.message}")
         }
@@ -374,24 +402,35 @@ object BackendManager {
      * Routes automatically through ConversationInboxProcessor for deduplication and strict ordering.
      */
     fun subscribeConversation(conversationId: String): Flow<Message> = callbackFlow {
-        val messagesRef = FirebaseManager.messagesRef.child(conversationId)
-        activeConversationListeners[conversationId] = messagesRef
+        val messagesQuery = FirebaseManager.messagesRef
+            .child(conversationId)
+            .orderByChild("server_timestamp")
+            .limitToLast(150)
+        activeConversationListeners[conversationId] = messagesQuery
+
+        val incomingChannel = Channel<Message>(Channel.UNLIMITED)
+        val processorJob = launch {
+            for (msg in incomingChannel) {
+                try {
+                    val accepted = inbox.processIncomingMessage(conversationId, msg)
+                    if (accepted) {
+                        trySend(msg)
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Sequential inbox processing notice: ${e.message}")
+                }
+            }
+        }
 
         val listener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
-                scope.launch {
-                    val msg = parseMessageSnapshot(snapshot, conversationId)
-                    inbox.processIncomingMessage(conversationId, msg)
-                    trySend(msg)
-                }
+                val msg = parseMessageSnapshot(snapshot, conversationId)
+                incomingChannel.trySend(msg)
             }
 
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
-                scope.launch {
-                    val msg = parseMessageSnapshot(snapshot, conversationId)
-                    inbox.processIncomingMessage(conversationId, msg)
-                    trySend(msg)
-                }
+                val msg = parseMessageSnapshot(snapshot, conversationId)
+                incomingChannel.trySend(msg)
             }
 
             override fun onChildRemoved(snapshot: DataSnapshot) {}
@@ -401,11 +440,13 @@ object BackendManager {
             }
         }
 
-        messagesRef.addChildEventListener(listener)
+        messagesQuery.addChildEventListener(listener)
 
         awaitClose {
-            messagesRef.removeEventListener(listener)
+            messagesQuery.removeEventListener(listener)
             activeConversationListeners.remove(conversationId)
+            incomingChannel.close()
+            processorJob.cancel()
         }
     }
 
@@ -464,7 +505,8 @@ object BackendManager {
             val conversationId = message.conversationId
             val messageId = message.id
             val senderId = message.senderId
-            val nowIso = DateTimeUtils.formatIsoCurrent()
+            val estimatedNow = estimatedServerTimeMs()
+            val nowIso = java.time.Instant.ofEpochMilli(estimatedNow).toString()
 
             val targetRecipientId = extractRecipientId(conversationId, senderId)
 
@@ -501,11 +543,22 @@ object BackendManager {
             val updates = HashMap<String, Any?>()
             updates["/messages/$conversationId/$messageId"] = msgData
 
-            // Update user conversation nodes
+            // Ensure sender conversation node exists even if user had cleared or deleted earlier
+            updates["/conversations/$senderId/$targetRecipientId/id"] = conversationId
+            updates["/conversations/$senderId/$targetRecipientId/type"] = "direct"
+            updates["/conversations/$senderId/$targetRecipientId/participant1_id"] = senderId
+            updates["/conversations/$senderId/$targetRecipientId/participant2_id"] = targetRecipientId
+            updates["/conversations/$senderId/$targetRecipientId/other_user_id"] = targetRecipientId
             updates["/conversations/$senderId/$targetRecipientId/last_message_text"] = displaySummary
             updates["/conversations/$senderId/$targetRecipientId/last_message_at"] = nowIso
             updates["/conversations/$senderId/$targetRecipientId/last_message_sender_id"] = senderId
+            updates["/conversations/$senderId/$targetRecipientId/unread_count"] = 0
 
+            updates["/conversations/$targetRecipientId/$senderId/id"] = conversationId
+            updates["/conversations/$targetRecipientId/$senderId/type"] = "direct"
+            updates["/conversations/$targetRecipientId/$senderId/participant1_id"] = targetRecipientId
+            updates["/conversations/$targetRecipientId/$senderId/participant2_id"] = senderId
+            updates["/conversations/$targetRecipientId/$senderId/other_user_id"] = senderId
             updates["/conversations/$targetRecipientId/$senderId/last_message_text"] = displaySummary
             updates["/conversations/$targetRecipientId/$senderId/last_message_at"] = nowIso
             updates["/conversations/$targetRecipientId/$senderId/last_message_sender_id"] = senderId
@@ -513,15 +566,50 @@ object BackendManager {
 
             val success = updateChildrenSuspend(FirebaseManager.database.reference, updates)
             if (success) {
+                val confirmedServerTs = fetchConfirmedServerTimestamp(conversationId, messageId) ?: estimatedNow
+                try {
+                    val uid = appContext?.let { SessionManager(it).getUserId() } ?: senderId
+                    appContext?.let { ctx ->
+                        OpenChatDatabase.getInstance(ctx, uid).conversationDao()
+                            .updateLastMessage(
+                                conversationId,
+                                displaySummary,
+                                java.time.Instant.ofEpochMilli(confirmedServerTs).toString(),
+                                senderId
+                            )
+                    }
+                } catch (_: Exception) {}
                 ConversationOutboxQueue.ServerAck(
                     messageId = messageId,
-                    serverTimestampMs = System.currentTimeMillis(),
+                    serverTimestampMs = confirmedServerTs,
                     mediaUrl = message.mediaUrl
                 )
             } else {
                 null
             }
         }
+
+    private suspend fun fetchConfirmedServerTimestamp(conversationId: String, messageId: String): Long? {
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(1500L) {
+                suspendCancellableCoroutine { cont ->
+                    FirebaseManager.messagesRef.child(conversationId).child(messageId).child("server_timestamp")
+                        .addListenerForSingleValueEvent(object : ValueEventListener {
+                            override fun onDataChange(snapshot: DataSnapshot) {
+                                if (cont.isActive) {
+                                    cont.resume((snapshot.value as? Number)?.toLong())
+                                }
+                            }
+                            override fun onCancelled(error: DatabaseError) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        })
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private suspend fun updateChildrenSuspend(ref: DatabaseReference, updates: Map<String, Any?>): Boolean =
         suspendCancellableCoroutine { cont ->
@@ -542,17 +630,18 @@ object BackendManager {
     }
 
     private fun parseMessageSnapshot(snapshot: DataSnapshot, conversationId: String): Message {
-        val id = snapshot.child("id").getValue(String::class.java) ?: snapshot.key.orEmpty()
-        val senderId = snapshot.child("sender_id").getValue(String::class.java).orEmpty()
-        val type = snapshot.child("type").getValue(String::class.java) ?: "text"
-        val content = snapshot.child("content").getValue(String::class.java)
-        val mediaUrl = snapshot.child("media_url").getValue(String::class.java)
-        val mediaDuration = snapshot.child("media_duration_seconds").getValue(Int::class.java) ?: 0
-        val mediaSize = snapshot.child("media_file_size").getValue(Long::class.java) ?: 0L
-        val status = snapshot.child("status").getValue(String::class.java) ?: "sent"
-        val createdAt = snapshot.child("created_at").getValue(String::class.java)
-        val seq = snapshot.child("seq").getValue(Long::class.java) ?: 0L
-        val serverTs = snapshot.child("server_timestamp").getValue(Long::class.java) ?: 0L
+        val id = snapshot.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: snapshot.key.orEmpty()
+        val senderId = snapshot.child("sender_id").value?.toString().orEmpty()
+        val type = snapshot.child("type").value?.toString()?.takeIf { it.isNotBlank() } ?: "text"
+        val content = snapshot.child("content").value?.toString()
+        val mediaUrl = snapshot.child("media_url").value?.toString()
+        val mediaDuration = (snapshot.child("media_duration_seconds").value as? Number)?.toInt() ?: 0
+        val mediaSize = (snapshot.child("media_file_size").value as? Number)?.toLong() ?: 0L
+        val status = snapshot.child("status").value?.toString()?.takeIf { it.isNotBlank() } ?: "sent"
+        val rawCreatedAt = snapshot.child("created_at").value?.toString()
+        val createdAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawCreatedAt) ?: rawCreatedAt
+        val seq = (snapshot.child("seq").value as? Number)?.toLong() ?: 0L
+        val serverTs = (snapshot.child("server_timestamp").value as? Number)?.toLong() ?: 0L
 
         return Message(
             id = id,

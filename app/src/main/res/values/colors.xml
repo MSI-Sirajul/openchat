@@ -71,6 +71,12 @@
     <color name="color_ai_composer_shell_bg">#F1F5F9</color>
     <color name="color_ai_composer_shell_stroke">#D8E3EE</color>
 
+    <!-- Selection & Account Danger Tokens (Light Theme) -->
+    <color name="color_item_selected_bg">#E3F2FD</color>
+    <color name="color_danger_container">#FDECEC</color>
+    <color name="color_danger_stroke">#F5C2C0</color>
+    <color name="color_on_danger">#BA1A1A</color>
+
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
 </resources>
