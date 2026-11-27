@@ -1,14 +1,18 @@
 package com.msi.openchat.feature.profile
 
+import android.content.res.ColorStateList
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.text.InputType
 import android.widget.FrameLayout
+import android.widget.PopupMenu
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -16,6 +20,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import coil.load
+import coil.transform.CircleCropTransformation
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentProfileBinding
@@ -25,25 +31,17 @@ import com.google.android.material.textfield.TextInputLayout
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.presence.PresenceHelper
+import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
 import kotlinx.coroutines.launch
 
-/**
- * ProfileFragment
- *
- * Implements modern left-aligned Material 3 layout:
- * - Top: left-aligned row with avatar on the left, name and username to its right, and edit pencil button.
- * - Details: left-aligned About/Bio, Phone number, and read-only locked Email.
- * - Inline edit mode: editing directly on layout with toolbar Save button.
- * - Fresh data loading on open (bypassing stale cache).
- * - Custom avatar photo picker with upload to 'avatars' storage bucket.
- */
 class ProfileFragment : Fragment() {
 
     private var _binding: FragmentProfileBinding? = null
     private val binding get() = _binding!!
 
     private lateinit var userId: String
+    private var lastRenderedEditMode: Boolean = false
 
     private val profileViewModel: ProfileViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -54,12 +52,18 @@ class ProfileFragment : Fragment() {
         }
     }
 
-    // Zero-permission modern Android Photo Picker: previews locally, uploads strictly on Save
+    private val cancelEditBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            profileViewModel.setEditMode(false)
+        }
+    }
+
     private val photoPickerLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             profileViewModel.setPendingAvatar(uri)
+            profileViewModel.setEditMode(true)
         }
     }
 
@@ -80,7 +84,14 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.toolbarProfile.setNavigationOnClickListener {
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, cancelEditBackCallback)
+
+        setupButtons()
+        observeViewModel()
+    }
+
+    private fun setupButtons() {
+        binding.btnBack.setOnClickListener {
             if (profileViewModel.uiState.value.isEditMode) {
                 profileViewModel.setEditMode(false)
             } else {
@@ -88,50 +99,69 @@ class ProfileFragment : Fragment() {
             }
         }
 
-        setupButtons()
-        observeViewModel()
-    }
-
-    private fun setupButtons() {
-        // Toolbar Save button (visible only in edit mode)
-        binding.btnProfileSave.setOnClickListener {
-            val name = binding.etEditName.text?.toString().orEmpty()
-            val username = binding.etEditUsername.text?.toString().orEmpty()
-            val bio = binding.etEditBio.text?.toString().orEmpty()
-            val phone = binding.etEditPhone.text?.toString().orEmpty()
-
-            profileViewModel.saveProfile(
-                displayName = name,
-                username = username,
-                bio = bio,
-                phoneNumber = phone,
-                context = requireContext()
-            )
+        binding.btnProfileMenu.setOnClickListener {
+            showProfileMenu()
         }
 
-        // Edit pencil icon on the right side of the profile header
-        binding.btnProfileEdit.setOnClickListener {
-            profileViewModel.toggleEditMode()
-        }
-
-        // Avatar click to pick photo in edit mode
-        val avatarClickListener = View.OnClickListener {
+        binding.btnEditProfile.setOnClickListener {
             if (profileViewModel.uiState.value.isEditMode) {
+                val name = binding.etEditName.text?.toString().orEmpty()
+                val username = binding.etEditUsername.text?.toString().orEmpty()
+                val bio = binding.etEditBio.text?.toString().orEmpty()
+                val phone = binding.etEditPhone.text?.toString().orEmpty()
+
+                profileViewModel.saveProfile(
+                    displayName = name,
+                    username = username,
+                    bio = bio,
+                    phoneNumber = phone,
+                    context = requireContext()
+                )
+            } else {
+                profileViewModel.setEditMode(true)
+            }
+        }
+
+        binding.btnCancelEdit.setOnClickListener {
+            profileViewModel.setEditMode(false)
+        }
+
+        val avatarPickerClick = View.OnClickListener {
+            if (profileViewModel.uiState.value.isSelf) {
                 photoPickerLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             }
         }
-        binding.layoutAvatarContainer.setOnClickListener(avatarClickListener)
-        binding.badgeEditAvatar.setOnClickListener(avatarClickListener)
+        binding.btnChangePhoto.setOnClickListener(avatarPickerClick)
+        binding.imgProfileAvatar.setOnClickListener(avatarPickerClick)
+    }
 
-        binding.btnProfileLogout.setOnClickListener {
-            showLogoutConfirmationDialog()
+    private fun showProfileMenu() {
+        if (!profileViewModel.uiState.value.isSelf) return
+        val popup = PopupMenu(requireContext(), binding.btnProfileMenu)
+        val isEditing = profileViewModel.uiState.value.isEditMode
+        popup.menu.add(0, MENU_EDIT_TOGGLE, 0, if (isEditing) R.string.profile_cancel_editing_cd else R.string.profile_edit_button)
+        popup.menu.add(0, MENU_LOGOUT, 1, R.string.profile_logout_button)
+        popup.menu.add(0, MENU_DELETE_ACCOUNT, 2, R.string.profile_delete_account_button)
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                MENU_EDIT_TOGGLE -> {
+                    profileViewModel.toggleEditMode()
+                    true
+                }
+                MENU_LOGOUT -> {
+                    showLogoutConfirmationDialog()
+                    true
+                }
+                MENU_DELETE_ACCOUNT -> {
+                    showDeleteAccountConfirmationDialog()
+                    true
+                }
+                else -> false
+            }
         }
-
-        binding.btnProfileDeleteAccount.setOnClickListener {
-            showDeleteAccountConfirmationDialog()
-        }
+        popup.show()
     }
 
     private fun showLogoutConfirmationDialog() {
@@ -206,24 +236,22 @@ class ProfileFragment : Fragment() {
     private fun observeViewModel() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    profileViewModel.uiState.collect { state ->
-                        renderState(state)
-                    }
+                profileViewModel.uiState.collect { state ->
+                    renderState(state)
                 }
             }
         }
     }
 
     private fun renderState(state: ProfileUiState) {
-        // Loading state
-        binding.progressProfile.visibility = if (state.isLoading || state.isAccountActionInProgress) View.VISIBLE else View.GONE
-        binding.btnProfileSave.isEnabled = !state.isSaving && !state.isAccountActionInProgress
-        binding.btnProfileLogout.isEnabled = !state.isAccountActionInProgress
-        binding.btnProfileDeleteAccount.isEnabled = !state.isAccountActionInProgress
+        cancelEditBackCallback.isEnabled = state.isEditMode && state.isSelf
 
-        // Avatar upload progress overlay
-        binding.layoutAvatarUploadProgress.visibility = if (state.isUploadingAvatar) View.VISIBLE else View.GONE
+        binding.progressProfile.visibility =
+            if (state.isLoading || state.isAccountActionInProgress) View.VISIBLE else View.GONE
+        binding.btnEditProfile.isEnabled = !state.isSaving && !state.isAccountActionInProgress
+        binding.btnCancelEdit.isEnabled = !state.isSaving && !state.isAccountActionInProgress
+        binding.layoutAvatarUploadProgress.visibility =
+            if (state.isUploadingAvatar) View.VISIBLE else View.GONE
 
         state.profile?.let { profile ->
             renderProfileData(profile, state)
@@ -234,7 +262,6 @@ class ProfileFragment : Fragment() {
             showDeleteAccountReauthDialog()
         }
 
-        // Error and success messages
         state.errorMessage?.let { error ->
             Toast.makeText(requireContext(), error, Toast.LENGTH_SHORT).show()
             profileViewModel.clearMessages()
@@ -253,113 +280,94 @@ class ProfileFragment : Fragment() {
         val name = profile.displayName.ifBlank { profile.username ?: getString(R.string.common_user) }
         val username = profile.username.orEmpty()
         val bio = profile.bio?.takeIf { it.isNotBlank() } ?: getString(R.string.profile_default_bio)
-        val phone = profile.phoneNumber?.takeIf { it.isNotBlank() } ?: getString(R.string.profile_not_provided)
         val email = profile.email?.takeIf { it.isNotBlank() }
             ?: (ServiceLocator.sessionManager.getUserEmail() ?: getString(R.string.profile_not_provided))
 
-        // 1. Avatar rendering: local preview if pending, otherwise remote avatarUrl with default icon fallback
+        // Avatar rendering: pending local URI -> remote avatar URL -> placeholder icon
+        val remoteAvatarUrl = AvatarHelper.resolveAvatarUrl(profile)
         if (state.pendingAvatarUri != null) {
-            com.msi.openchat.core.ui.AvatarHelper.previewAvatar(
-                imageView = binding.imgProfileAvatar,
-                letterTextView = binding.textProfileAvatar,
-                imageUri = state.pendingAvatarUri
-            )
+            binding.imgProfileAvatar.load(state.pendingAvatarUri) {
+                crossfade(true)
+                placeholder(R.drawable.ic_profile_avatar_placeholder)
+                error(R.drawable.ic_profile_avatar_placeholder)
+                fallback(R.drawable.ic_profile_avatar_placeholder)
+                transformations(CircleCropTransformation())
+            }
+        } else if (!remoteAvatarUrl.isNullOrBlank()) {
+            binding.imgProfileAvatar.load(remoteAvatarUrl) {
+                crossfade(true)
+                placeholder(R.drawable.ic_profile_avatar_placeholder)
+                error(R.drawable.ic_profile_avatar_placeholder)
+                fallback(R.drawable.ic_profile_avatar_placeholder)
+                transformations(CircleCropTransformation())
+            }
         } else {
-            com.msi.openchat.core.ui.AvatarHelper.loadAvatar(
-                imageView = binding.imgProfileAvatar,
-                letterTextView = binding.textProfileAvatar,
-                avatarUrl = profile.avatarUrl ?: profile.avatar,
-                displayName = name
-            )
+            binding.imgProfileAvatar.setImageResource(R.drawable.ic_profile_avatar_placeholder)
         }
 
-        // Presence indicator
+        // Top hero name & username
+        binding.txtProfileName.text = name
+        if (username.isNotBlank()) {
+            binding.txtProfileUsername.visibility = View.VISIBLE
+            binding.txtProfileUsername.text = getString(R.string.common_handle_format, username)
+        } else {
+            binding.txtProfileUsername.visibility = View.GONE
+        }
+
+        // Details card rows
+        binding.itemProfileName.profileNameValue.text = name
+        binding.itemProfileUsername.profileUsernameValue.text =
+            username.ifBlank { getString(R.string.profile_not_provided) }
+        binding.itemProfileEmail.profileEmailValue.text = email
+        binding.itemProfileBio.profileBioValue.text = bio
+
         val isOnline = PresenceHelper.isUserOnline(profile)
-        binding.dotProfileOnline.visibility = if (isOnline && !state.isSelf) View.VISIBLE else View.GONE
-        binding.textProfileStatus.text = if (isOnline) getString(R.string.chat_status_online) else PresenceHelper.formatPresenceStatus(profile)
+        val statusColor = ContextCompat.getColor(
+            requireContext(),
+            if (isOnline) R.color.openchat_online else R.color.openchat_muted
+        )
+        binding.itemProfileStatus.profileDetailStatus.text =
+            if (isOnline) getString(R.string.chat_status_online) else PresenceHelper.formatPresenceStatus(profile)
+        binding.itemProfileStatus.profileDetailStatus.setTextColor(statusColor)
+        binding.itemProfileStatus.profileStatusDot.backgroundTintList = ColorStateList.valueOf(statusColor)
 
-        // 2. Read-only locked email
-        binding.textProfileEmail.text = email
-
-        // 3. Edit vs View mode rendering
         if (state.isSelf) {
-            binding.btnProfileEdit.visibility = View.VISIBLE
+            binding.btnProfileMenu.visibility = View.VISIBLE
+            binding.btnChangePhoto.visibility = View.VISIBLE
             binding.layoutOtherUserActions.visibility = View.GONE
-
-            binding.layoutSelfAccountActions.visibility = if (state.isEditMode) View.GONE else View.VISIBLE
+            binding.btnEditProfile.visibility = View.VISIBLE
 
             if (state.isEditMode) {
-                // Toolbar & Edit controls
-                binding.btnProfileSave.visibility = View.VISIBLE
-                binding.badgeEditAvatar.visibility = View.VISIBLE
-                binding.btnProfileEdit.contentDescription = getString(R.string.profile_cancel_editing_cd)
+                binding.profileDetailsCard.visibility = View.GONE
+                binding.cardProfileEditForm.visibility = View.VISIBLE
+                binding.btnCancelEdit.visibility = View.VISIBLE
+                binding.btnEditProfile.text = getString(R.string.profile_save_button)
+                binding.btnEditProfile.setIconResource(R.drawable.ic_check_24)
 
-                // Switch top header to edit text fields
-                binding.layoutHeaderViewMode.visibility = View.GONE
-                binding.layoutHeaderEditMode.visibility = View.VISIBLE
-
-                if (binding.etEditName.text.isNullOrBlank()) {
+                if (!lastRenderedEditMode) {
                     binding.etEditName.setText(profile.displayName)
-                }
-                if (binding.etEditUsername.text.isNullOrBlank()) {
                     binding.etEditUsername.setText(username)
-                }
-
-                // Switch details to edit text fields
-                binding.textProfileBio.visibility = View.GONE
-                binding.tilEditBio.visibility = View.VISIBLE
-                if (binding.etEditBio.text.isNullOrBlank()) {
                     binding.etEditBio.setText(profile.bio.orEmpty())
-                }
-
-                binding.textProfilePhone.visibility = View.GONE
-                binding.tilEditPhone.visibility = View.VISIBLE
-                if (binding.etEditPhone.text.isNullOrBlank()) {
                     binding.etEditPhone.setText(profile.phoneNumber.orEmpty())
                 }
             } else {
-                // View mode for current user
-                binding.btnProfileSave.visibility = View.GONE
-                binding.badgeEditAvatar.visibility = View.GONE
-                binding.btnProfileEdit.contentDescription = getString(R.string.profile_edit_profile_cd)
-
-                // Top header view
-                binding.layoutHeaderViewMode.visibility = View.VISIBLE
-                binding.layoutHeaderEditMode.visibility = View.GONE
-                binding.textProfileName.text = name
-                binding.textProfileUsername.text = if (username.isNotBlank()) getString(R.string.common_handle_format, username) else ""
-
-                // Details view
-                binding.textProfileBio.visibility = View.VISIBLE
-                binding.tilEditBio.visibility = View.GONE
-                binding.textProfileBio.text = bio
-
-                binding.textProfilePhone.visibility = View.VISIBLE
-                binding.tilEditPhone.visibility = View.GONE
-                binding.textProfilePhone.text = phone
+                binding.profileDetailsCard.visibility = View.VISIBLE
+                binding.cardProfileEditForm.visibility = View.GONE
+                binding.btnCancelEdit.visibility = View.GONE
+                binding.btnEditProfile.text = getString(R.string.profile_edit_button)
+                binding.btnEditProfile.setIconResource(R.drawable.ic_profile_edit)
             }
+            lastRenderedEditMode = state.isEditMode
         } else {
-            // View mode for other users
-            binding.btnProfileEdit.visibility = View.GONE
-            binding.btnProfileSave.visibility = View.GONE
-            binding.badgeEditAvatar.visibility = View.GONE
-            binding.layoutSelfAccountActions.visibility = View.GONE
+            lastRenderedEditMode = false
+            binding.btnProfileMenu.visibility = View.GONE
+            binding.btnChangePhoto.visibility = View.GONE
+            binding.btnEditProfile.visibility = View.GONE
+            binding.btnCancelEdit.visibility = View.GONE
+            binding.cardProfileEditForm.visibility = View.GONE
+            binding.profileDetailsCard.visibility = View.VISIBLE
             binding.layoutOtherUserActions.visibility = View.VISIBLE
 
-            binding.layoutHeaderViewMode.visibility = View.VISIBLE
-            binding.layoutHeaderEditMode.visibility = View.GONE
-            binding.textProfileName.text = name
-            binding.textProfileUsername.text = if (username.isNotBlank()) getString(R.string.common_handle_format, username) else ""
-
-            binding.textProfileBio.visibility = View.VISIBLE
-            binding.tilEditBio.visibility = View.GONE
-            binding.textProfileBio.text = bio
-
-            binding.textProfilePhone.visibility = View.VISIBLE
-            binding.tilEditPhone.visibility = View.GONE
-            binding.textProfilePhone.text = phone
-
-            // Other user action buttons: Message & Call
             binding.btnProfileChat.setOnClickListener {
                 viewLifecycleOwner.lifecycleScope.launch {
                     when (val res = ServiceLocator.chatRepository.getOrCreateConversation(profile.id)) {
@@ -390,11 +398,15 @@ class ProfileFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        lastRenderedEditMode = false
         _binding = null
     }
 
     companion object {
         private const val ARG_USER_ID = "user_id"
+        private const val MENU_EDIT_TOGGLE = 1
+        private const val MENU_LOGOUT = 2
+        private const val MENU_DELETE_ACCOUNT = 3
 
         fun newInstance(userId: String): ProfileFragment {
             return ProfileFragment().apply {

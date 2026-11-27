@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="32dp" />
+    <gradient
+        android:startColor="@color/openchat_blue"
+        android:endColor="@color/openchat_blue_dark"
+        android:angle="0" />
+</shape>

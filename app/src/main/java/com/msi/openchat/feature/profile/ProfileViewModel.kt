@@ -41,9 +41,13 @@ class ProfileViewModel(
 
     private val currentUserId: String get() = sessionManager.getUserId().orEmpty()
     private val isSelfUser: Boolean get() = userId.isBlank() || userId == currentUserId
+    private val resolvedTargetId: String get() = if (userId.isNotBlank()) userId else currentUserId
 
     private val _uiState = MutableStateFlow(
-        ProfileUiState(isSelf = isSelfUser)
+        ProfileUiState(
+            profile = resolvedTargetId.takeIf { it.isNotBlank() }?.let { userRepository.getCachedProfile(it) },
+            isSelf = isSelfUser
+        )
     )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 

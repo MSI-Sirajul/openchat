@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="100dp"
+    android:viewportWidth="360"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="@color/openchat_profile_wave_light"
+        android:pathData="M0,65 C80,25 135,50 205,42 C270,34 310,20 360,0 L360,100 L0,100 Z" />
+    <path
+        android:fillColor="@color/openchat_profile_wave_mid"
+        android:pathData="M0,82 C90,55 145,65 220,52 C285,40 320,28 360,15 L360,100 L0,100 Z" />
+</vector>
