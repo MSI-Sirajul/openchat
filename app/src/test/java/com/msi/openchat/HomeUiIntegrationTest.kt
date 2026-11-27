@@ -1,0 +1,295 @@
+package com.msi.openchat
+
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import androidx.appcompat.view.ContextThemeWrapper
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.activityViewModels
+import androidx.test.core.app.ApplicationProvider
+import com.example.R
+import com.example.databinding.FragmentCallsBinding
+import com.example.databinding.FragmentChatsBinding
+import com.example.databinding.FragmentFriendsBinding
+import com.example.databinding.FragmentHomeBinding
+import com.example.databinding.FragmentVideoCallsBinding
+import com.example.databinding.ItemChatConversationBinding
+import com.example.databinding.ItemContactActivityBinding
+import com.example.databinding.ItemFriendBinding
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.ui.adapter.CallHistoryAdapter
+import com.msi.openchat.core.ui.adapter.ConversationAdapter
+import com.msi.openchat.core.ui.adapter.FriendAdapter
+import com.msi.openchat.data.model.CallSession
+import com.msi.openchat.data.model.Conversation
+import com.msi.openchat.data.model.Friendship
+import com.msi.openchat.data.model.Profile
+import com.msi.openchat.feature.home.HomeFragment
+import com.msi.openchat.feature.home.HomeViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class HomeUiIntegrationTest {
+
+    private fun themedContextForNightMode(nightMode: Int): Context {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        val config = Configuration(base.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+        }
+        val configContext = base.createConfigurationContext(config)
+        return ContextThemeWrapper(configContext, R.style.Theme_MyApplication)
+    }
+
+    @Test
+    fun testHomeAndTabLayoutsInflateInLightAndDarkModes() {
+        val lightCtx = themedContextForNightMode(Configuration.UI_MODE_NIGHT_NO)
+        val darkCtx = themedContextForNightMode(Configuration.UI_MODE_NIGHT_YES)
+
+        // Verify distinct light vs dark palette resolution
+        assertNotEquals(
+            ContextCompat.getColor(lightCtx, R.color.oc_surface),
+            ContextCompat.getColor(darkCtx, R.color.oc_surface)
+        )
+        assertNotEquals(
+            ContextCompat.getColor(lightCtx, R.color.oc_text_primary),
+            ContextCompat.getColor(darkCtx, R.color.oc_text_primary)
+        )
+        assertNotEquals(
+            ContextCompat.getColor(lightCtx, R.color.oc_toolbar_start),
+            ContextCompat.getColor(darkCtx, R.color.oc_toolbar_start)
+        )
+
+        listOf(lightCtx, darkCtx).forEach { ctx ->
+            val inflater = LayoutInflater.from(ctx)
+
+            val home = FragmentHomeBinding.inflate(inflater)
+            assertNotNull(home.homeRoot)
+            assertNotNull(home.homeToolbar)
+            assertNotNull(home.layoutHomeToolbarNormal)
+            assertNotNull(home.layoutHomeToolbarSelection)
+            assertNotNull(home.layoutSearchBox)
+            assertNotNull(home.etSearchFilter)
+            assertNotNull(home.homeTabs)
+            assertNotNull(home.homePager)
+            assertNotNull(home.homeBottomNavigation)
+
+            val chats = FragmentChatsBinding.inflate(inflater)
+            assertNotNull(chats.swipeRefreshChats)
+            assertNotNull(chats.chatRecyclerView)
+            assertNotNull(chats.layoutEmptyChatsContainer)
+            assertNotNull(chats.fabNewMessage)
+
+            val calls = FragmentCallsBinding.inflate(inflater)
+            assertNotNull(calls.swipeRefreshCalls)
+            assertNotNull(calls.callRecyclerView)
+            assertNotNull(calls.layoutEmptyCallsContainer)
+            assertNotNull(calls.fabAddCall)
+
+            val friends = FragmentFriendsBinding.inflate(inflater)
+            assertNotNull(friends.swipeRefreshFriends)
+            assertNotNull(friends.friendRecyclerView)
+            assertNotNull(friends.layoutEmptyFriendsContainer)
+            assertNotNull(friends.fabAddFriend)
+
+            val videoCalls = FragmentVideoCallsBinding.inflate(inflater)
+            assertNotNull(videoCalls.swipeRefreshVideoCalls)
+            assertNotNull(videoCalls.videoCallRecyclerView)
+            assertNotNull(videoCalls.layoutEmptyVideoCallsContainer)
+            assertNotNull(videoCalls.fabStartVideoCall)
+
+            val convItem = ItemChatConversationBinding.inflate(inflater)
+            assertNotNull(convItem.chatTitle)
+            assertNotNull(convItem.chatLastMessage)
+            assertNotNull(convItem.chatUnreadBadge)
+
+            val activityItem = ItemContactActivityBinding.inflate(inflater)
+            assertNotNull(activityItem.activityTitle)
+            assertNotNull(activityItem.activitySubtitle)
+            assertNotNull(activityItem.activityAction)
+
+            val friendItem = ItemFriendBinding.inflate(inflater)
+            assertNotNull(friendItem.friendName)
+            assertNotNull(friendItem.friendPresence)
+            assertNotNull(friendItem.friendChatButton)
+        }
+    }
+
+    @Test
+    fun testTabMappingHelpersCoverAllFourTabs() {
+        assertEquals(0, HomeFragment.tabIndexForMenu(R.id.nav_chats))
+        assertEquals(1, HomeFragment.tabIndexForMenu(R.id.nav_calls))
+        assertEquals(2, HomeFragment.tabIndexForMenu(R.id.nav_friends))
+        assertEquals(3, HomeFragment.tabIndexForMenu(R.id.nav_video_calls))
+
+        assertEquals(R.id.nav_chats, HomeFragment.menuIdForTab(0))
+        assertEquals(R.id.nav_calls, HomeFragment.menuIdForTab(1))
+        assertEquals(R.id.nav_friends, HomeFragment.menuIdForTab(2))
+        assertEquals(R.id.nav_video_calls, HomeFragment.menuIdForTab(3))
+    }
+
+    @Test
+    fun testAdaptersBindRedesignedRowsAndClickCallbacks() {
+        val ctx = themedContextForNightMode(Configuration.UI_MODE_NIGHT_NO)
+        val parent = FrameLayout(ctx)
+
+        // 1. ConversationAdapter
+        var clickedConvId: String? = null
+        val convAdapter = ConversationAdapter(onConversationClick = { clickedConvId = it.id })
+        val convHolder = convAdapter.onCreateViewHolder(parent, 0)
+        convHolder.bind(
+            Conversation(
+                id = "conv-99",
+                participant1Id = "u1",
+                participant2Id = "u2",
+                lastMessageText = "See you at 5!",
+                unreadCount = 3,
+                otherUser = Profile(id = "u2", displayName = "Sirajul Islam", onlineStatus = "online")
+            ),
+            isSelected = false
+        )
+        val convBinding = ItemChatConversationBinding.bind(convHolder.itemView)
+        assertEquals("Sirajul Islam", convBinding.chatTitle.text.toString())
+        assertEquals("See you at 5!", convBinding.chatLastMessage.text.toString())
+        assertEquals("3", convBinding.chatUnreadBadge.text.toString())
+        assertEquals(View.VISIBLE, convBinding.chatUnreadBadge.visibility)
+        assertEquals(View.VISIBLE, convBinding.chatOnlineIndicator.visibility)
+        convBinding.rootConversationItem.performClick()
+        assertEquals("conv-99", clickedConvId)
+
+        // 2. CallHistoryAdapter (Video vs Audio)
+        var callbackArgs: Triple<String, String, String>? = null
+        val callAdapter = CallHistoryAdapter { id, name, type ->
+            callbackArgs = Triple(id, name, type)
+        }
+        val callHolder = callAdapter.onCreateViewHolder(parent, 0)
+        callHolder.bind(
+            CallSession(
+                id = "vid_call_1",
+                callerId = "u2",
+                receiverId = "u1",
+                callType = "video",
+                status = "ended",
+                durationSeconds = 42,
+                callerProfile = Profile(id = "u2", displayName = "Alex Smith", onlineStatus = "online")
+            )
+        )
+        val callBinding = ItemContactActivityBinding.bind(callHolder.itemView)
+        assertEquals("Alex Smith", callBinding.activityTitle.text.toString())
+        assertTrue(callBinding.activitySubtitle.text.toString().contains("Video"))
+        callBinding.activityAction.performClick()
+        assertEquals(Triple("u2", "Alex Smith", "video"), callbackArgs)
+
+        // 3. FriendAdapter (Online + Chat button + Avatar click)
+        var clickedFriendId: String? = null
+        var clickedAvatarId: String? = null
+        val friendAdapter = FriendAdapter(
+            onAvatarClick = { clickedAvatarId = it.id },
+            onFriendClick = { clickedFriendId = it.id }
+        )
+        val friendHolder = friendAdapter.onCreateViewHolder(parent, 0)
+        friendHolder.bind(
+            Friendship(
+                id = "f-1",
+                user1Id = "u1",
+                user2Id = "u3",
+                friendProfile = Profile(
+                    id = "u3",
+                    username = "david",
+                    displayName = "David Miller",
+                    onlineStatus = "online"
+                )
+            )
+        )
+        val friendBinding = ItemFriendBinding.bind(friendHolder.itemView)
+        assertEquals("David Miller", friendBinding.friendName.text.toString())
+        assertEquals(ctx.getString(R.string.chat_status_online), friendBinding.friendPresence.text.toString())
+        assertEquals(View.VISIBLE, friendBinding.friendOnlineIndicator.visibility)
+        friendBinding.avatarContainer.performClick()
+        assertEquals("u3", clickedAvatarId)
+        friendBinding.friendChatButton.performClick()
+        assertEquals("f-1", clickedFriendId)
+    }
+
+    @Test
+    fun testHomeFragmentSynchronizesTabsBottomNavSearchAndSelection() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ServiceLocator.initialize(context)
+        val uid = "home_ui_test_user"
+        ServiceLocator.sessionManager.saveSession("tok_home", "ref_home", uid, "home@openchat.app")
+        ServiceLocator.onUserLoggedIn(uid)
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_MyApplication)
+        val container = FrameLayout(activity).apply { id = android.R.id.content }
+        activity.setContentView(container)
+
+        val homeFragment = HomeFragment.newInstance()
+        activity.supportFragmentManager.beginTransaction()
+            .replace(android.R.id.content, homeFragment)
+            .commitNow()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val homeBinding = FragmentHomeBinding.bind(homeFragment.requireView())
+
+        // Verify 4 tabs & 4 bottom nav items
+        assertEquals(4, homeBinding.homeTabs.tabCount)
+        assertEquals(context.getString(R.string.oc_chats), homeBinding.homeTabs.getTabAt(0)?.text.toString())
+        assertEquals(context.getString(R.string.oc_calls), homeBinding.homeTabs.getTabAt(1)?.text.toString())
+        assertEquals(context.getString(R.string.oc_friends), homeBinding.homeTabs.getTabAt(2)?.text.toString())
+        assertEquals(context.getString(R.string.oc_video_calls), homeBinding.homeTabs.getTabAt(3)?.text.toString())
+        assertEquals(4, homeBinding.homeBottomNavigation.menu.size())
+
+        // Selecting BottomNavigationView syncs ViewPager2 & TabLayout
+        homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_video_calls
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(3, homeBinding.homePager.currentItem)
+        assertEquals(3, homeBinding.homeTabs.selectedTabPosition)
+
+        homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_friends
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, homeBinding.homePager.currentItem)
+        assertEquals(2, homeBinding.homeTabs.selectedTabPosition)
+
+        // Return to Chats tab and test contextual selection toolbar
+        homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_chats
+        shadowOf(Looper.getMainLooper()).idle()
+        val vm: HomeViewModel by homeFragment.activityViewModels()
+        vm.enterSelectionMode("conv_test_1")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, homeBinding.layoutHomeToolbarNormal.visibility)
+        assertEquals(View.VISIBLE, homeBinding.layoutHomeToolbarSelection.visibility)
+        assertEquals(context.getString(R.string.home_selection_count, 1), homeBinding.textSelectionCount.text.toString())
+
+        homeBinding.btnSelectionClose.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, homeBinding.layoutHomeToolbarNormal.visibility)
+        assertEquals(View.GONE, homeBinding.layoutHomeToolbarSelection.visibility)
+
+        // Toggle search box & update search query
+        homeBinding.btnHomeSearch.performClick()
+        assertEquals(View.VISIBLE, homeBinding.layoutSearchBox.visibility)
+        homeBinding.etSearchFilter.setText("sirajul")
+        assertEquals("sirajul", vm.uiState.value.searchQuery)
+        homeBinding.btnHomeSearch.performClick()
+        assertEquals(View.GONE, homeBinding.layoutSearchBox.visibility)
+        assertEquals("", vm.uiState.value.searchQuery)
+
+        ServiceLocator.onUserLoggedOut()
+        ServiceLocator.sessionManager.clearSession()
+    }
+}

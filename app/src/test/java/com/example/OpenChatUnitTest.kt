@@ -131,22 +131,25 @@ class OpenChatUnitTest {
 
     @Test
     fun testNativeLayoutInflations() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val inflater = android.view.LayoutInflater.from(context)
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val themedContext = androidx.appcompat.view.ContextThemeWrapper(baseContext, com.example.R.style.Theme_MyApplication)
+        val inflater = android.view.LayoutInflater.from(themedContext)
 
-        val convBinding = com.example.databinding.ItemConversationBinding.inflate(inflater)
-        assertNotNull(convBinding.root)
-        assertNotNull(convBinding.textName)
-        assertNotNull(convBinding.textLastMessage)
+        val convBinding = com.example.databinding.ItemChatConversationBinding.inflate(inflater)
+        assertNotNull(convBinding.rootConversationItem)
+        assertNotNull(convBinding.chatTitle)
+        assertNotNull(convBinding.chatLastMessage)
 
-        val callBinding = com.example.databinding.ItemCallHistoryBinding.inflate(inflater)
+        val callBinding = com.example.databinding.ItemContactActivityBinding.inflate(inflater)
         assertNotNull(callBinding.root)
-        assertNotNull(callBinding.textContactName)
-        assertNotNull(callBinding.btnCallback)
+        assertNotNull(callBinding.activityTitle)
+        assertNotNull(callBinding.activityAction)
 
         val friendBinding = com.example.databinding.ItemFriendBinding.inflate(inflater)
         assertNotNull(friendBinding.root)
-        assertNotNull(friendBinding.textDisplayName)
+        assertNotNull(friendBinding.friendName)
+        assertNotNull(friendBinding.friendPresence)
+        assertNotNull(friendBinding.friendChatButton)
 
         val msgBinding = com.example.databinding.ItemChatMessageBinding.inflate(inflater)
         assertNotNull(msgBinding.root)
@@ -608,14 +611,14 @@ class OpenChatUnitTest {
         // 2. Friend item avatar
         val friendBinding = com.example.databinding.ItemFriendBinding.inflate(inflater)
         assertNotNull(friendBinding.avatarContainer)
-        assertNotNull(friendBinding.textAvatar)
-        assertNotNull(friendBinding.imgAvatar)
+        assertNotNull(friendBinding.friendAvatarLetter)
+        assertNotNull(friendBinding.friendAvatar)
 
         // 3. Conversation item avatar
-        val convBinding = com.example.databinding.ItemConversationBinding.inflate(inflater)
+        val convBinding = com.example.databinding.ItemChatConversationBinding.inflate(inflater)
         assertNotNull(convBinding.avatarContainer)
-        assertNotNull(convBinding.textAvatar)
-        assertNotNull(convBinding.imgAvatar)
+        assertNotNull(convBinding.chatAvatarLetter)
+        assertNotNull(convBinding.chatAvatar)
 
         // 4. Chat header avatar
         val chatBinding = com.example.databinding.FragmentChatBinding.inflate(inflater)
@@ -1113,8 +1116,11 @@ class OpenChatUnitTest {
         assertNotNull(homeBinding.btnSelectionClose)
         assertNotNull(homeBinding.textSelectionCount)
         assertNotNull(homeBinding.btnSelectionDelete)
+        assertNotNull(homeBinding.homeTabs)
+        assertNotNull(homeBinding.homePager)
+        assertNotNull(homeBinding.homeBottomNavigation)
 
-        val convBinding = com.example.databinding.ItemConversationBinding.inflate(inflater)
+        val convBinding = com.example.databinding.ItemChatConversationBinding.inflate(inflater)
         assertNotNull(convBinding.rootConversationItem)
         assertNotNull(convBinding.imgSelectedCheck)
 

@@ -1,6 +1,5 @@
 package com.msi.openchat.core.ui.adapter
 
-import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -10,8 +9,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
-import com.example.databinding.ItemConversationBinding
+import com.example.databinding.ItemChatConversationBinding
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Conversation
 
 class ConversationAdapter(
@@ -35,7 +35,7 @@ class ConversationAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ConversationViewHolder {
-        val binding = ItemConversationBinding.inflate(
+        val binding = ItemChatConversationBinding.inflate(
             LayoutInflater.from(parent.context),
             parent,
             false
@@ -49,7 +49,7 @@ class ConversationAdapter(
     }
 
     class ConversationViewHolder(
-        private val binding: ItemConversationBinding,
+        private val binding: ItemChatConversationBinding,
         private val onConversationLongClick: (Conversation) -> Unit,
         private val onConversationClick: (Conversation) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -59,58 +59,67 @@ class ConversationAdapter(
             val other = conversation.otherUser
             val displayName = other?.getResolvedName() ?: context.getString(R.string.common_user)
 
-            val nameColor = ContextCompat.getColor(context, R.color.color_primary_text)
-            val subColor = ContextCompat.getColor(context, R.color.color_secondary_text)
-            val avatarBgColor = ContextCompat.getColor(context, R.color.color_avatar_bg)
-            val avatarTextColor = ContextCompat.getColor(context, R.color.color_avatar_text)
+            val nameColor = ContextCompat.getColor(context, R.color.oc_text_primary)
+            val subColor = ContextCompat.getColor(context, R.color.oc_text_secondary)
+            val avatarTextColor = ContextCompat.getColor(context, R.color.oc_blue_dark)
 
-            binding.textName.setTextColor(nameColor)
-            binding.textLastMessage.setTextColor(subColor)
-            binding.textTime.setTextColor(subColor)
-            binding.textAvatar.setTextColor(avatarTextColor)
+            binding.chatTitle.setTextColor(nameColor)
+            binding.chatLastMessage.setTextColor(subColor)
+            binding.chatTimestamp.setTextColor(subColor)
+            binding.chatAvatarLetter.setTextColor(avatarTextColor)
 
-            val bg = (binding.avatarContainer.background?.mutate() as? GradientDrawable)
-            bg?.setColor(avatarBgColor)
-
-            com.msi.openchat.core.ui.AvatarHelper.loadAvatar(
-                imageView = binding.imgAvatar,
-                letterTextView = binding.textAvatar,
+            AvatarHelper.loadAvatar(
+                imageView = binding.chatAvatar,
+                letterTextView = binding.chatAvatarLetter,
                 avatarUrl = other?.avatarUrl ?: other?.avatar,
                 displayName = displayName
             )
-            binding.textName.text = displayName
-            binding.textLastMessage.text = conversation.lastMessageText ?: context.getString(R.string.home_started_conversation)
-            binding.textTime.text = DateTimeUtils.formatConversationTime(
+
+            binding.chatTitle.text = displayName
+            binding.chatLastMessage.text =
+                conversation.lastMessageText ?: context.getString(R.string.home_started_conversation)
+            binding.chatTimestamp.text = DateTimeUtils.formatConversationTime(
                 context,
                 conversation.lastMessageAt
             )
 
-            // Selection background highlight
+            if (conversation.unreadCount > 0 && !isSelected) {
+                binding.chatUnreadBadge.visibility = View.VISIBLE
+                binding.chatUnreadBadge.text = if (conversation.unreadCount > 99) {
+                    "99+"
+                } else {
+                    conversation.unreadCount.toString()
+                }
+            } else {
+                binding.chatUnreadBadge.visibility = View.GONE
+            }
+
             if (isSelected) {
-                binding.root.setBackgroundColor(ContextCompat.getColor(context, R.color.color_item_selected_bg))
+                binding.rootConversationItem.setBackgroundColor(
+                    ContextCompat.getColor(context, R.color.color_item_selected_bg)
+                )
             } else {
                 val outValue = TypedValue()
                 if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
-                    binding.root.setBackgroundResource(outValue.resourceId)
+                    binding.rootConversationItem.setBackgroundResource(outValue.resourceId)
                 } else {
-                    binding.root.setBackgroundResource(0)
+                    binding.rootConversationItem.setBackgroundResource(0)
                 }
             }
 
-            // Selection checkmark vs online indicator
             val isOnline = other?.onlineStatus == "online"
             if (isSelected) {
-                binding.viewOnlineStatus.visibility = View.GONE
+                binding.chatOnlineIndicator.visibility = View.GONE
                 binding.imgSelectedCheck.visibility = View.VISIBLE
             } else {
                 binding.imgSelectedCheck.visibility = View.GONE
-                binding.viewOnlineStatus.visibility = if (isOnline) View.VISIBLE else View.GONE
+                binding.chatOnlineIndicator.visibility = if (isOnline) View.VISIBLE else View.GONE
             }
 
-            binding.root.setOnClickListener {
+            binding.rootConversationItem.setOnClickListener {
                 onConversationClick(conversation)
             }
-            binding.root.setOnLongClickListener {
+            binding.rootConversationItem.setOnLongClickListener {
                 onConversationLongClick(conversation)
                 true
             }

@@ -113,6 +113,25 @@
     <color name="openchat_success_stroke">#C8E6C9</color>
     <color name="openchat_success_text">#16834A</color>
 
+    <!-- Home Screen Redesign Tokens (Light Theme) -->
+    <color name="oc_blue">#0866F5</color>
+    <color name="oc_blue_dark">#064BC4</color>
+    <color name="oc_nav_selected">#0866F5</color>
+    <color name="oc_toolbar_start">#0758E8</color>
+    <color name="oc_toolbar_end">#0866F5</color>
+    <color name="oc_screen">#F1F5FF</color>
+    <color name="oc_surface">#FFFFFF</color>
+    <color name="oc_tabs">#F7F9FF</color>
+    <color name="oc_text_primary">#17213B</color>
+    <color name="oc_text_secondary">#637394</color>
+    <color name="oc_online">#0AB86A</color>
+    <color name="oc_ripple">#220866F5</color>
+    <color name="oc_friend_button">#EAF1FF</color>
+    <color name="oc_avatar_bg">#E8EFFB</color>
+    <color name="oc_bottom_nav_bg">#FFFFFF</color>
+    <color name="oc_bottom_nav_indicator">#E4EEFF</color>
+    <color name="oc_divider">#E6ECF7</color>
+
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
 </resources>

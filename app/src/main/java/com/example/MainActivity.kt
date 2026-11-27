@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
     private val fragmentLifecycleCallbacks = object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentResumed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
             refreshActiveCallBanner()
+            syncStatusBarColor()
         }
     }
 
@@ -85,6 +86,7 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.registerFragmentLifecycleCallbacks(fragmentLifecycleCallbacks, false)
         supportFragmentManager.addOnBackStackChangedListener {
             refreshActiveCallBanner()
+            syncStatusBarColor()
         }
 
         // Sync status bar color and icon appearance with title bar surface color
@@ -623,19 +625,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun syncStatusBarColor() {
+        val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        val isHomeVisible = currentFragment is HomeFragment
+        val isDark = ServiceLocator.themeManager.isDarkMode(this)
         val surfaceColor = ContextCompat.getColor(this, R.color.color_surface)
+        val statusBarBgColor = if (isHomeVisible) {
+            ContextCompat.getColor(this, R.color.oc_toolbar_start)
+        } else {
+            surfaceColor
+        }
+        val navBarBgColor = if (isHomeVisible) {
+            ContextCompat.getColor(this, R.color.oc_bottom_nav_bg)
+        } else {
+            surfaceColor
+        }
         if (::binding.isInitialized) {
-            binding.rootCoordinator.setBackgroundColor(surfaceColor)
+            binding.rootCoordinator.setBackgroundColor(statusBarBgColor)
         }
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
         @Suppress("DEPRECATION")
-        window.statusBarColor = surfaceColor
+        window.statusBarColor = statusBarBgColor
         @Suppress("DEPRECATION")
-        window.navigationBarColor = surfaceColor
-        val isDark = ServiceLocator.themeManager.isDarkMode(this)
+        window.navigationBarColor = navBarBgColor
         androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightStatusBars = if (isHomeVisible) false else !isDark
             isAppearanceLightNavigationBars = !isDark
         }
     }

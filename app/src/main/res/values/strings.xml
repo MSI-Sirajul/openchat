@@ -120,6 +120,24 @@
     <string name="home_openchat_caller">OpenChat Caller</string>
     <string name="home_conversation_fallback">Chat</string>
     <string name="home_started_conversation">Started conversation</string>
+    <string name="oc_new_message">New message</string>
+    <string name="oc_add_call">Add call</string>
+    <string name="oc_add_friend">Add friend</string>
+    <string name="oc_start_video_call">Start video call</string>
+    <string name="oc_contact_avatar">Contact profile photo</string>
+    <string name="oc_row_action">Contact action</string>
+    <string name="oc_chat">Chat</string>
+    <string name="oc_search">Search</string>
+    <string name="oc_more">More options</string>
+    <string name="oc_chats">Chats</string>
+    <string name="oc_calls">Calls</string>
+    <string name="oc_friends">Friends</string>
+    <string name="oc_video_calls">Video Calls</string>
+    <string name="home_empty_video_calls_cd">Empty video calls</string>
+    <string name="home_empty_video_calls">No video call history yet. Tap + to video call a friend!</string>
+    <string name="home_pick_contact_voice_call">Start Voice Call</string>
+    <string name="home_pick_contact_video_call">Start Video Call</string>
+    <string name="home_no_friends_to_call">Add a friend first to start a call.</string>
 
     <!-- Messaging & Chat -->
     <string name="chat_type_message_hint">Type a message...</string>

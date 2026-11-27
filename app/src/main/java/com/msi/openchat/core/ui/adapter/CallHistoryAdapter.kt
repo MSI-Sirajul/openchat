@@ -1,15 +1,18 @@
 package com.msi.openchat.core.ui.adapter
 
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
-import com.example.databinding.ItemCallHistoryBinding
+import com.example.databinding.ItemContactActivityBinding
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.CallSession
 
 class CallHistoryAdapter(
@@ -18,12 +21,12 @@ class CallHistoryAdapter(
 ) : ListAdapter<CallSession, CallHistoryAdapter.CallHistoryViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CallHistoryViewHolder {
-        val binding = ItemCallHistoryBinding.inflate(
+        val binding = ItemContactActivityBinding.inflate(
             LayoutInflater.from(parent.context),
             parent,
             false
         )
-        return CallHistoryViewHolder(binding, isDark, onCallback)
+        return CallHistoryViewHolder(binding, onCallback)
     }
 
     override fun onBindViewHolder(holder: CallHistoryViewHolder, position: Int) {
@@ -31,8 +34,7 @@ class CallHistoryAdapter(
     }
 
     class CallHistoryViewHolder(
-        private val binding: ItemCallHistoryBinding,
-        private val isDark: Boolean,
+        private val binding: ItemContactActivityBinding,
         private val onCallback: (contactId: String, contactName: String, callType: String) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
@@ -42,31 +44,49 @@ class CallHistoryAdapter(
                 val other = call.callerProfile ?: call.receiverProfile
                 val defaultContact = context.getString(R.string.common_contact)
                 val contactName = other?.getResolvedName()?.ifBlank { defaultContact } ?: defaultContact
-                val contactId = other?.id?.takeIf { it.isNotBlank() } ?: if (call.callerProfile != null) call.callerId else call.receiverId
-                val status = call.status ?: "ended"
+                val contactId = other?.id?.takeIf { it.isNotBlank() }
+                    ?: if (call.callerProfile != null) call.callerId else call.receiverId
+                val status = call.status.ifBlank { "ended" }
                 val callType = if (call.callType == "video" || call.id.startsWith("vid_")) "video" else "audio"
                 val isMissed = status in listOf("missed", "declined", "failed")
 
-                val nameColor = if (isDark) Color.parseColor("#E8EEF5") else Color.parseColor("#17212B")
-                val subColor = if (isDark) Color.parseColor("#A3B1BF") else Color.parseColor("#64748B")
-                val avatarBgColor = if (isDark) Color.parseColor("#203342") else Color.parseColor("#E0EDF8")
+                val nameColor = ContextCompat.getColor(context, R.color.oc_text_primary)
+                val subColor = ContextCompat.getColor(context, R.color.oc_text_secondary)
+                val actionColor = ContextCompat.getColor(context, R.color.oc_blue_dark)
 
-                binding.textContactName.setTextColor(nameColor)
-                binding.textCallDetails.setTextColor(subColor)
+                binding.activityTitle.setTextColor(nameColor)
+                binding.activitySubtitle.setTextColor(subColor)
+                binding.activityAvatarLetter.setTextColor(actionColor)
 
-                val bg = (binding.avatarContainer.background?.mutate() as? GradientDrawable)
-                bg?.setColor(avatarBgColor)
+                AvatarHelper.loadAvatar(
+                    imageView = binding.activityAvatar,
+                    letterTextView = binding.activityAvatarLetter,
+                    avatarUrl = other?.avatarUrl ?: other?.avatar,
+                    displayName = contactName
+                )
 
-                binding.textAvatar.text = contactName.take(1).uppercase()
-                binding.textContactName.text = contactName
+                val isOnline = other?.onlineStatus == "online"
+                binding.activityOnlineIndicator.visibility = if (isOnline) View.VISIBLE else View.GONE
+
+                binding.activityTitle.text = contactName
 
                 val formattedTime = DateTimeUtils.formatConversationTime(context, call.startedAt)
-                val durationText = if (call.durationSeconds > 0) context.getString(R.string.call_history_duration_suffix, call.durationSeconds) else ""
-                val timeText = if (formattedTime.isNotBlank()) context.getString(R.string.call_history_time_suffix, formattedTime) else ""
+                val durationText = if (call.durationSeconds > 0) {
+                    context.getString(R.string.call_history_duration_suffix, call.durationSeconds)
+                } else {
+                    ""
+                }
+                val timeText = if (formattedTime.isNotBlank()) {
+                    context.getString(R.string.call_history_time_suffix, formattedTime)
+                } else {
+                    ""
+                }
                 val statusDisplay = status.replaceFirstChar { it.uppercase() }
-                val typeLabel = context.getString(if (callType == "video") R.string.call_video_label else R.string.call_audio_label)
+                val typeLabel = context.getString(
+                    if (callType == "video") R.string.call_video_label else R.string.call_audio_label
+                )
 
-                binding.textCallDetails.text = context.getString(
+                binding.activitySubtitle.text = context.getString(
                     R.string.call_history_details_format,
                     typeLabel,
                     statusDisplay,
@@ -75,21 +95,34 @@ class CallHistoryAdapter(
                 )
 
                 if (isMissed) {
-                    binding.imageStatus.setImageResource(R.drawable.ic_call_missed_24)
-                    binding.textAvatar.setTextColor(Color.parseColor(if (isDark) "#FFB4AB" else "#BA1A1A"))
+                    binding.activityStatusIcon.setImageResource(R.drawable.ic_call_missed_24)
+                    ImageViewCompat.setImageTintList(
+                        binding.activityStatusIcon,
+                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.color_error))
+                    )
                 } else {
-                    binding.imageStatus.setImageResource(R.drawable.ic_call_received_24)
-                    binding.textAvatar.setTextColor(Color.parseColor(if (isDark) "#54B9EA" else "#087EBA"))
+                    binding.activityStatusIcon.setImageResource(R.drawable.ic_call_received_24)
+                    ImageViewCompat.setImageTintList(
+                        binding.activityStatusIcon,
+                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.oc_online))
+                    )
                 }
 
-                binding.btnCallback.setImageResource(
-                    if (callType == "video") R.drawable.ic_video_24 else R.drawable.ic_call_24
+                binding.activityAction.setImageResource(
+                    if (callType == "video") R.drawable.ic_oc_video else R.drawable.ic_oc_call
                 )
-                binding.btnCallback.contentDescription = context.getString(
+                ImageViewCompat.setImageTintList(
+                    binding.activityAction,
+                    ColorStateList.valueOf(actionColor)
+                )
+                binding.activityAction.contentDescription = context.getString(
                     if (callType == "video") R.string.call_start_video_cd else R.string.call_start_audio_cd
                 )
 
-                binding.btnCallback.setOnClickListener {
+                binding.activityAction.setOnClickListener {
+                    onCallback(contactId, contactName, callType)
+                }
+                binding.root.setOnClickListener {
                     onCallback(contactId, contactName, callType)
                 }
             } catch (e: Exception) {
@@ -105,8 +138,9 @@ class CallHistoryAdapter(
 
         override fun areContentsTheSame(oldItem: CallSession, newItem: CallSession): Boolean {
             return oldItem.status == newItem.status &&
-                    oldItem.durationSeconds == newItem.durationSeconds &&
-                    oldItem.startedAt == newItem.startedAt
+                oldItem.durationSeconds == newItem.durationSeconds &&
+                oldItem.startedAt == newItem.startedAt &&
+                oldItem.callType == newItem.callType
         }
     }
 }

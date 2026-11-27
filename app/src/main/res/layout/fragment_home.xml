@@ -1,129 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/coordinator_home"
+    android:id="@+id/homeRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/color_background">
+    android:background="@color/oc_screen">
 
-    <com.google.android.material.appbar.AppBarLayout
-        android:id="@+id/app_bar_home"
-        android:layout_width="match_parent"
+    <!-- Top Branded Toolbar + Expandable Search -->
+    <LinearLayout
+        android:id="@+id/appBarHome"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="@color/color_surface"
-        app:elevation="0dp">
+        android:background="@drawable/bg_oc_toolbar"
+        android:elevation="4dp"
+        android:orientation="vertical"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Top M3 Title Bar (WhatsApp-style 72dp height) -->
         <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar_home"
+            android:id="@+id/homeToolbar"
             android:layout_width="match_parent"
-            android:layout_height="72dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            app:contentInsetStart="0dp"
-            app:contentInsetEnd="0dp">
+            android:layout_height="@dimen/oc_toolbar_height"
+            android:paddingStart="10dp"
+            android:paddingEnd="8dp"
+            app:contentInsetEnd="0dp"
+            app:contentInsetStart="0dp">
 
+            <!-- Normal Header Row -->
             <LinearLayout
                 android:id="@+id/layout_home_toolbar_normal"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="8dp">
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp">
 
-                <!-- User Profile Avatar Icon (Top Left) -->
                 <FrameLayout
                     android:id="@+id/btn_home_profile"
                     android:layout_width="44dp"
                     android:layout_height="44dp"
-                    android:layout_marginEnd="8dp"
+                    android:layout_marginEnd="6dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/home_my_profile_cd">
 
                     <TextView
                         android:id="@+id/text_home_profile_avatar"
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:layout_gravity="center"
                         android:background="@drawable/bg_avatar_circle"
-                        android:backgroundTint="@color/color_avatar_bg"
+                        android:backgroundTint="@color/oc_avatar_bg"
+                        android:fontFamily="sans-serif-bold"
                         android:gravity="center"
                         android:text="@string/common_avatar_placeholder_letter"
-                        android:textColor="@color/color_primary"
-                        android:textSize="17sp"
-                        android:fontFamily="sans-serif-bold"
+                        android:textColor="@color/oc_blue_dark"
+                        android:textSize="15sp"
                         android:visibility="gone" />
 
                     <com.google.android.material.imageview.ShapeableImageView
                         android:id="@+id/img_home_profile_avatar"
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:layout_gravity="center"
+                        android:padding="1dp"
                         android:scaleType="centerCrop"
                         android:src="@drawable/ic_default_avatar"
                         app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
-                        android:visibility="visible" />
+                        app:strokeColor="#99FFFFFF"
+                        app:strokeWidth="1.5dp" />
                 </FrameLayout>
 
-                <!-- App Name Title -->
                 <TextView
                     android:id="@+id/text_home_app_name"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="@string/app_name"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="22sp"
-                    android:fontFamily="sans-serif-black" />
+                    android:textAppearance="@style/TextAppearance.OpenChat.ToolbarTitle"
+                    android:textColor="@android:color/white" />
 
-                <!-- Action Icons: OpenChat AI, Search, Notifications/Requests, Settings -->
                 <ImageButton
                     android:id="@+id/btn_home_openchat_ai"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_sparkles_24"
                     android:contentDescription="@string/openchat_ai_open_cd"
-                    app:tint="@color/color_primary" />
+                    android:padding="10dp"
+                    android:src="@drawable/ic_sparkles_24"
+                    app:tint="@android:color/white" />
 
                 <ImageButton
                     android:id="@+id/btn_home_search"
                     android:layout_width="44dp"
                     android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_search_24"
-                    android:contentDescription="@string/friends_search_hint"
-                    app:tint="@color/color_primary_text" />
+                    android:contentDescription="@string/oc_search"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_oc_search"
+                    app:tint="@android:color/white" />
 
                 <FrameLayout
                     android:id="@+id/btn_home_friend_requests"
                     android:layout_width="44dp"
                     android:layout_height="44dp"
-                    android:background="?attr/selectableItemBackgroundBorderless">
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/nav_friend_requests">
 
                     <ImageView
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:layout_gravity="center"
-                        android:src="@drawable/ic_group_24"
-                        android:contentDescription="@string/nav_friend_requests"
-                        app:tint="@color/color_primary_text" />
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_oc_people"
+                        app:tint="@android:color/white" />
 
                     <TextView
                         android:id="@+id/badge_request_count"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="top|end"
                         android:layout_marginTop="5dp"
-                        android:layout_marginEnd="5dp"
+                        android:layout_marginEnd="4dp"
                         android:background="@drawable/bg_avatar_circle"
                         android:backgroundTint="@color/color_error"
-                        android:textColor="#FFFFFF"
+                        android:gravity="center"
+                        android:textColor="@android:color/white"
                         android:textSize="10sp"
                         android:textStyle="bold"
-                        android:gravity="center"
                         android:visibility="gone" />
                 </FrameLayout>
 
@@ -132,18 +141,19 @@
                     android:layout_width="44dp"
                     android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_settings_24"
                     android:contentDescription="@string/nav_settings"
-                    app:tint="@color/color_primary_text" />
+                    android:padding="10dp"
+                    android:src="@drawable/ic_settings_24"
+                    app:tint="@android:color/white" />
             </LinearLayout>
 
-            <!-- Contextual Selection Toolbar (Visible when long-pressing a conversation) -->
+            <!-- Contextual Multi-Selection Toolbar -->
             <LinearLayout
                 android:id="@+id/layout_home_toolbar_selection"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="horizontal"
                 android:gravity="center_vertical"
+                android:orientation="horizontal"
                 android:paddingHorizontal="4dp"
                 android:visibility="gone">
 
@@ -152,19 +162,19 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_close_24"
                     android:contentDescription="@string/home_close_selection_cd"
-                    app:tint="@color/color_primary_text" />
+                    android:src="@drawable/ic_close_24"
+                    app:tint="@android:color/white" />
 
                 <TextView
                     android:id="@+id/text_selection_count"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:layout_marginStart="8dp"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="20sp"
+                    android:layout_weight="1"
                     android:fontFamily="sans-serif-bold"
+                    android:textColor="@android:color/white"
+                    android:textSize="18sp"
                     tools:text="1 selected" />
 
                 <ImageButton
@@ -172,266 +182,111 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_delete_24"
                     android:contentDescription="@string/home_delete_selected_cd"
-                    app:tint="@color/color_error" />
+                    android:src="@drawable/ic_delete_24"
+                    app:tint="@android:color/white" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
 
-        <!-- Expandable Search Box -->
+        <!-- Expandable Search Input -->
         <FrameLayout
             android:id="@+id/layout_search_box"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="16dp"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="2dp"
             android:paddingBottom="10dp"
             android:visibility="gone">
 
             <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:startIconDrawable="@drawable/ic_search_24"
-                app:startIconTint="@color/color_primary"
+                app:boxBackgroundColor="@color/oc_surface"
+                app:boxCornerRadiusBottomEnd="22dp"
+                app:boxCornerRadiusBottomStart="22dp"
+                app:boxCornerRadiusTopEnd="22dp"
+                app:boxCornerRadiusTopStart="22dp"
+                app:boxStrokeColor="@color/openchat_outline"
+                app:boxStrokeWidth="0dp"
                 app:endIconMode="clear_text"
-                app:boxCornerRadiusTopStart="24dp"
-                app:boxCornerRadiusTopEnd="24dp"
-                app:boxCornerRadiusBottomStart="24dp"
-                app:boxCornerRadiusBottomEnd="24dp"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense">
+                app:endIconTint="@color/oc_text_secondary"
+                app:hintEnabled="false"
+                app:startIconDrawable="@drawable/ic_oc_search"
+                app:startIconTint="@color/oc_blue">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/et_search_filter"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="@string/friends_search_hint"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:textColor="@color/oc_text_primary"
+                    android:textColorHint="@color/oc_text_secondary"
                     android:textSize="14sp" />
             </com.google.android.material.textfield.TextInputLayout>
         </FrameLayout>
+    </LinearLayout>
 
-        <!-- Hidden TabLayout kept for 100% backward compatibility with ViewModels -->
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/tabs_home"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:visibility="gone" />
+    <!-- Top Tab Strip -->
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/homeTabs"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/oc_tab_height"
+        android:background="@color/oc_tabs"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/appBarHome"
+        app:tabGravity="fill"
+        app:tabIndicatorColor="@color/oc_blue"
+        app:tabIndicatorFullWidth="false"
+        app:tabIndicatorHeight="3dp"
+        app:tabMode="fixed"
+        app:tabPaddingEnd="4dp"
+        app:tabPaddingStart="4dp"
+        app:tabRippleColor="@color/oc_ripple"
+        app:tabSelectedTextColor="@color/oc_blue_dark"
+        app:tabTextAppearance="@style/TextAppearance.OpenChat.Tab"
+        app:tabTextColor="@color/oc_text_secondary" />
 
-    </com.google.android.material.appbar.AppBarLayout>
+    <!-- Subtle hairline divider under tabs -->
+    <View
+        android:id="@+id/tabDivider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:background="@color/oc_divider"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/homeTabs" />
 
-    <!-- Tab Content Container -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+    <!-- Swipable 4-Tab ViewPager2 -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/homePager"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/oc_surface"
+        app:layout_constraintBottom_toTopOf="@id/homeBottomNavigation"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tabDivider" />
 
-        <!-- 1. Chats Tab View (Full Screen Recycler) -->
-        <FrameLayout
-            android:id="@+id/view_tab_chats"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
-
-            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-                android:id="@+id/swipe_refresh_chats"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/recycler_conversations"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:clipToPadding="false"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="120dp" />
-            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-
-            <!-- Chats Empty State -->
-            <LinearLayout
-                android:id="@+id/layout_empty_chats_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="32dp">
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    app:cardCornerRadius="36dp"
-                    app:cardElevation="0dp"
-                    app:cardBackgroundColor="@color/color_surface_variant">
-
-                    <ImageView
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_chat_24"
-                        app:tint="@color/color_primary"
-                        android:contentDescription="@string/home_empty_chats_cd" />
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    android:id="@+id/text_empty_chats"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/home_empty_chats"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="15sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center" />
-            </LinearLayout>
-        </FrameLayout>
-
-        <!-- 2. Calls Tab View -->
-        <FrameLayout
-            android:id="@+id/view_tab_calls"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone">
-
-            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-                android:id="@+id/swipe_refresh_calls"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/recycler_calls"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:clipToPadding="false"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="120dp" />
-            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-
-            <!-- Calls Empty State -->
-            <LinearLayout
-                android:id="@+id/layout_empty_calls_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="32dp">
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    app:cardCornerRadius="36dp"
-                    app:cardElevation="0dp"
-                    app:cardBackgroundColor="@color/color_surface_variant">
-
-                    <ImageView
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_call_24"
-                        app:tint="@color/color_status_online"
-                        android:contentDescription="@string/home_empty_calls_cd" />
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    android:id="@+id/text_empty_calls"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/home_empty_calls"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="15sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center" />
-            </LinearLayout>
-        </FrameLayout>
-
-        <!-- 3. Friends Tab View -->
-        <FrameLayout
-            android:id="@+id/view_tab_friends"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone">
-
-            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-                android:id="@+id/swipe_refresh_friends"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/recycler_friends"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:clipToPadding="false"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="120dp" />
-            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-
-            <!-- Friends Empty State -->
-            <LinearLayout
-                android:id="@+id/layout_empty_friends_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="32dp">
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    app:cardCornerRadius="36dp"
-                    app:cardElevation="0dp"
-                    app:cardBackgroundColor="@color/color_surface_variant">
-
-                    <ImageView
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_group_24"
-                        app:tint="@color/color_primary"
-                        android:contentDescription="@string/home_empty_friends_cd" />
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    android:id="@+id/text_empty_friends"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/home_empty_friends"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="15sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center" />
-            </LinearLayout>
-        </FrameLayout>
-
-    </FrameLayout>
-
-    <!-- Floating Action Button for New Chat / Call / Add Friend -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fab_home_action"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="96dp"
-        android:src="@drawable/ic_chat_24"
-        android:contentDescription="@string/home_new_action_cd"
-        app:tint="#FFFFFF"
-        app:backgroundTint="@color/color_primary"
-        app:elevation="6dp" />
-
-    <!-- Material 3 Bottom Navigation Bar with balanced height, soft matching pill, and visible icons -->
+    <!-- Bottom Navigation Bar synced with ViewPager2 -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottom_nav_home"
-        android:layout_width="match_parent"
+        android:id="@+id/homeBottomNavigation"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:minHeight="68dp"
-        android:layout_gravity="bottom"
-        android:background="@color/color_surface"
-        app:elevation="8dp"
-        app:itemRippleColor="@color/color_nav_ripple"
-        app:itemIconTint="@color/color_bottom_nav_item"
-        app:itemTextColor="@color/color_bottom_nav_item"
-        app:itemIconSize="26dp"
-        app:labelVisibilityMode="unlabeled"
-        app:menu="@menu/menu_bottom_nav" />
+        android:background="@drawable/bg_oc_bottom_navigation"
+        android:elevation="8dp"
+        android:minHeight="64dp"
+        app:itemActiveIndicatorStyle="@style/OpenChat.BottomNavIndicator"
+        app:itemIconTint="@color/oc_bottom_nav_tint"
+        app:itemRippleColor="@color/oc_ripple"
+        app:itemTextColor="@color/oc_bottom_nav_tint"
+        app:labelVisibilityMode="labeled"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:menu="@menu/menu_home_bottom" />
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>
