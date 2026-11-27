@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <size
+                android:width="48dp"
+                android:height="48dp" />
+            <gradient
+                android:angle="135"
+                android:startColor="@color/oc_toolbar_avatar_start"
+                android:endColor="@color/oc_toolbar_avatar_end" />
+        </shape>
+    </item>
+    <item
+        android:top="11dp"
+        android:bottom="11dp"
+        android:left="11dp"
+        android:right="11dp"
+        android:drawable="@drawable/ic_person_white_fg" />
+</layer-list>

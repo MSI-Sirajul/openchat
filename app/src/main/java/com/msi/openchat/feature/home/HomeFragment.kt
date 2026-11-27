@@ -21,7 +21,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentHomeBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.tabs.TabLayoutMediator
+import com.google.android.material.navigation.NavigationBarView
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.ui.AvatarHelper
 import kotlinx.coroutines.launch
@@ -32,7 +32,6 @@ class HomeFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: HomeViewModel by activityViewModels()
 
-    private var tabLayoutMediator: TabLayoutMediator? = null
     private var isSyncingTabSelection = false
 
     private val selectionBackCallback = object : OnBackPressedCallback(false) {
@@ -71,7 +70,7 @@ class HomeFragment : Fragment() {
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, selectionBackCallback)
         (activity as? MainActivity)?.syncStatusBarColor()
         setupInsets()
-        setupTabsAndPager()
+        setupPagerAndBottomNav()
         setupActions()
         observeState()
         observeCurrentUserProfile()
@@ -91,21 +90,11 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun setupTabsAndPager() {
+    private fun setupPagerAndBottomNav() {
         val pagerAdapter = HomePagerAdapter(this)
         binding.homePager.adapter = pagerAdapter
         binding.homePager.offscreenPageLimit = 3
         binding.homePager.registerOnPageChangeCallback(pageChangeCallback)
-
-        tabLayoutMediator = TabLayoutMediator(binding.homeTabs, binding.homePager) { tab, position ->
-            tab.text = when (position) {
-                0 -> getString(R.string.oc_chats)
-                1 -> getString(R.string.oc_calls)
-                2 -> getString(R.string.oc_friends)
-                3 -> getString(R.string.oc_video_calls)
-                else -> getString(R.string.oc_chats)
-            }
-        }.also { it.attach() }
 
         binding.homeBottomNavigation.setOnItemSelectedListener { item ->
             if (isSyncingTabSelection) return@setOnItemSelectedListener true
@@ -139,17 +128,6 @@ class HomeFragment : Fragment() {
 
         binding.btnHomeOpenchatAi.setOnClickListener {
             (activity as? MainActivity)?.navigateToOpenChatAi()
-        }
-
-        binding.btnHomeSearch.setOnClickListener {
-            val isCurrentlyVisible = binding.layoutSearchBox.visibility == View.VISIBLE
-            binding.layoutSearchBox.visibility = if (isCurrentlyVisible) View.GONE else View.VISIBLE
-            if (!isCurrentlyVisible) {
-                binding.etSearchFilter.requestFocus()
-            } else {
-                binding.etSearchFilter.setText("")
-                viewModel.setSearchQuery("")
-            }
         }
 
         binding.etSearchFilter.addTextChangedListener(object : TextWatcher {
@@ -211,6 +189,15 @@ class HomeFragment : Fragment() {
                     }
                 }
                 launch {
+                    ServiceLocator.sessionManager.showNavLabels.collect { showLabels ->
+                        binding.homeBottomNavigation.labelVisibilityMode = if (showLabels) {
+                            NavigationBarView.LABEL_VISIBILITY_LABELED
+                        } else {
+                            NavigationBarView.LABEL_VISIBILITY_UNLABELED
+                        }
+                    }
+                }
+                launch {
                     viewModel.uiState.collect { state ->
                         val targetTab = state.selectedTab.coerceIn(0, 3)
                         if (binding.homePager.currentItem != targetTab) {
@@ -225,6 +212,8 @@ class HomeFragment : Fragment() {
                         selectionBackCallback.isEnabled = isSelecting
                         binding.layoutHomeToolbarNormal.visibility = if (isSelecting) View.GONE else View.VISIBLE
                         binding.layoutHomeToolbarSelection.visibility = if (isSelecting) View.VISIBLE else View.GONE
+                        binding.layoutSearchBox.visibility = if (isSelecting) View.GONE else View.VISIBLE
+                        binding.searchDivider.visibility = if (isSelecting) View.GONE else View.VISIBLE
                         binding.textSelectionCount.text = getString(R.string.home_selection_count, selectedCount)
                         binding.btnSelectionDelete.isEnabled = !state.isDeletingConversations
 
@@ -264,7 +253,8 @@ class HomeFragment : Fragment() {
                             imageView = binding.imgHomeProfileAvatar,
                             letterTextView = binding.textHomeProfileAvatar,
                             avatarUrl = profile.avatarUrl ?: profile.avatar,
-                            displayName = name
+                            displayName = name,
+                            fallbackDrawable = R.drawable.ic_toolbar_avatar_placeholder
                         )
                     }
                 }
@@ -284,15 +274,14 @@ class HomeFragment : Fragment() {
                     imageView = binding.imgHomeProfileAvatar,
                     letterTextView = binding.textHomeProfileAvatar,
                     avatarUrl = cached.avatarUrl ?: cached.avatar,
-                    displayName = name
+                    displayName = name,
+                    fallbackDrawable = R.drawable.ic_toolbar_avatar_placeholder
                 )
             }
         }
     }
 
     override fun onDestroyView() {
-        tabLayoutMediator?.detach()
-        tabLayoutMediator = null
         binding.homePager.unregisterOnPageChangeCallback(pageChangeCallback)
         super.onDestroyView()
         _binding = null

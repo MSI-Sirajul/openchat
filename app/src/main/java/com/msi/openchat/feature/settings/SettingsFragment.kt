@@ -93,6 +93,10 @@ class SettingsFragment : Fragment() {
                 settingsViewModel.selectThemeMode(mode, activity)
             }
         }
+
+        binding.switchShowNavLabels.setOnClickListener {
+            settingsViewModel.onToggleShowNavLabels(binding.switchShowNavLabels.isChecked)
+        }
     }
 
     private fun setupAiSection() {
@@ -292,6 +296,9 @@ class SettingsFragment : Fragment() {
             AppThemeMode.SYSTEM -> binding.radioThemeSystem.isChecked = true
         }
         isUpdatingThemeRadio = false
+
+        // Show navigation text switch state
+        binding.switchShowNavLabels.isChecked = state.showNavLabels
 
         // OpenChat AI switch state
         binding.switchOpenchatAiEnabled.isChecked = state.isOpenChatAiEnabled

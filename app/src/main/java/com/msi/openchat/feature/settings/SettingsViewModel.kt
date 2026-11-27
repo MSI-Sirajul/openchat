@@ -32,6 +32,7 @@ data class SettingsUiState(
 
     // Theme & Appearance
     val currentThemeMode: com.msi.openchat.core.theme.AppThemeMode = com.msi.openchat.core.theme.AppThemeMode.SYSTEM,
+    val showNavLabels: Boolean = false,
 
     // OpenChat AI
     val isOpenChatAiEnabled: Boolean = true,
@@ -56,6 +57,7 @@ class SettingsViewModel(
             isAppLockEnabled = sessionManager.secureStorage.isAppLockEnabled(),
             isBiometricEnabled = sessionManager.secureStorage.isBiometricEnabled(),
             currentThemeMode = themeManager.themeMode.value,
+            showNavLabels = sessionManager.isShowNavLabelsEnabled(),
             isOpenChatAiEnabled = sessionManager.isOpenChatAiEnabled()
         )
     )
@@ -65,6 +67,7 @@ class SettingsViewModel(
         loadCurrentProfile()
         observeTheme()
         observeOpenChatAiPreference()
+        observeShowNavLabelsPreference()
     }
 
     private fun observeTheme() {
@@ -83,8 +86,26 @@ class SettingsViewModel(
         }
     }
 
+    private fun observeShowNavLabelsPreference() {
+        viewModelScope.launch {
+            sessionManager.showNavLabels.collect { enabled ->
+                _uiState.value = _uiState.value.copy(showNavLabels = enabled)
+            }
+        }
+    }
+
     fun selectThemeMode(mode: com.msi.openchat.core.theme.AppThemeMode, activity: android.app.Activity? = null) {
         themeManager.setThemeMode(mode, activity)
+    }
+
+    fun onToggleShowNavLabels(enabled: Boolean) {
+        sessionManager.setShowNavLabelsEnabled(enabled)
+        _uiState.value = _uiState.value.copy(
+            showNavLabels = enabled,
+            message = ServiceLocator.getString(
+                if (enabled) R.string.settings_nav_labels_shown_toast else R.string.settings_nav_labels_hidden_toast
+            )
+        )
     }
 
     fun onToggleOpenChatAi(enabled: Boolean) {

@@ -46,12 +46,6 @@
         <item name="android:textStyle">bold</item>
     </style>
 
-    <style name="TextAppearance.OpenChat.Tab" parent="TextAppearance.Material3.LabelLarge">
-        <item name="android:textSize">12.5sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:maxLines">1</item>
-    </style>
-
     <style name="OpenChat.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@color/oc_bottom_nav_indicator</item>
     </style>

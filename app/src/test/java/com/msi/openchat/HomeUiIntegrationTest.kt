@@ -16,10 +16,12 @@ import com.example.databinding.FragmentCallsBinding
 import com.example.databinding.FragmentChatsBinding
 import com.example.databinding.FragmentFriendsBinding
 import com.example.databinding.FragmentHomeBinding
+import com.example.databinding.FragmentSettingsBinding
 import com.example.databinding.FragmentVideoCallsBinding
 import com.example.databinding.ItemChatConversationBinding
 import com.example.databinding.ItemContactActivityBinding
 import com.example.databinding.ItemFriendBinding
+import com.google.android.material.navigation.NavigationBarView
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.ui.adapter.CallHistoryAdapter
 import com.msi.openchat.core.ui.adapter.ConversationAdapter
@@ -30,7 +32,9 @@ import com.msi.openchat.data.model.Friendship
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.feature.home.HomeFragment
 import com.msi.openchat.feature.home.HomeViewModel
+import com.msi.openchat.feature.settings.SettingsViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -55,7 +59,7 @@ class HomeUiIntegrationTest {
     }
 
     @Test
-    fun testHomeAndTabLayoutsInflateInLightAndDarkModes() {
+    fun testHomeAndTabLayoutsInflateInLightAndDarkModesWithSyncedToolbarAndAvatars() {
         val lightCtx = themedContextForNightMode(Configuration.UI_MODE_NIGHT_NO)
         val darkCtx = themedContextForNightMode(Configuration.UI_MODE_NIGHT_YES)
 
@@ -73,8 +77,21 @@ class HomeUiIntegrationTest {
             ContextCompat.getColor(darkCtx, R.color.oc_toolbar_start)
         )
 
+        // Title bar start/end colors must match identically so status bar & title bar stay seamless
+        assertEquals(
+            ContextCompat.getColor(lightCtx, R.color.oc_toolbar_start),
+            ContextCompat.getColor(lightCtx, R.color.oc_toolbar_end)
+        )
+        assertEquals(
+            ContextCompat.getColor(darkCtx, R.color.oc_toolbar_start),
+            ContextCompat.getColor(darkCtx, R.color.oc_toolbar_end)
+        )
+
         listOf(lightCtx, darkCtx).forEach { ctx ->
             val inflater = LayoutInflater.from(ctx)
+
+            assertNotNull(ContextCompat.getDrawable(ctx, R.drawable.ic_default_avatar))
+            assertNotNull(ContextCompat.getDrawable(ctx, R.drawable.ic_toolbar_avatar_placeholder))
 
             val home = FragmentHomeBinding.inflate(inflater)
             assertNotNull(home.homeRoot)
@@ -82,10 +99,14 @@ class HomeUiIntegrationTest {
             assertNotNull(home.layoutHomeToolbarNormal)
             assertNotNull(home.layoutHomeToolbarSelection)
             assertNotNull(home.layoutSearchBox)
+            assertEquals(View.VISIBLE, home.layoutSearchBox.visibility)
             assertNotNull(home.etSearchFilter)
-            assertNotNull(home.homeTabs)
             assertNotNull(home.homePager)
             assertNotNull(home.homeBottomNavigation)
+            assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, home.homeBottomNavigation.labelVisibilityMode)
+
+            val settings = FragmentSettingsBinding.inflate(inflater)
+            assertNotNull(settings.switchShowNavLabels)
 
             val chats = FragmentChatsBinding.inflate(inflater)
             assertNotNull(chats.swipeRefreshChats)
@@ -225,11 +246,13 @@ class HomeUiIntegrationTest {
     }
 
     @Test
-    fun testHomeFragmentSynchronizesTabsBottomNavSearchAndSelection() {
+    fun testHomeFragmentBottomNavSyncPermanentSearchNavLabelToggleAndSelection() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         ServiceLocator.initialize(context)
+        val sessionManager = ServiceLocator.sessionManager
         val uid = "home_ui_test_user"
-        ServiceLocator.sessionManager.saveSession("tok_home", "ref_home", uid, "home@openchat.app")
+        sessionManager.setShowNavLabelsEnabled(false)
+        sessionManager.saveSession("tok_home", "ref_home", uid, "home@openchat.app")
         ServiceLocator.onUserLoggedIn(uid)
 
         val controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
@@ -246,26 +269,34 @@ class HomeUiIntegrationTest {
 
         val homeBinding = FragmentHomeBinding.bind(homeFragment.requireView())
 
-        // Verify 4 tabs & 4 bottom nav items
-        assertEquals(4, homeBinding.homeTabs.tabCount)
-        assertEquals(context.getString(R.string.oc_chats), homeBinding.homeTabs.getTabAt(0)?.text.toString())
-        assertEquals(context.getString(R.string.oc_calls), homeBinding.homeTabs.getTabAt(1)?.text.toString())
-        assertEquals(context.getString(R.string.oc_friends), homeBinding.homeTabs.getTabAt(2)?.text.toString())
-        assertEquals(context.getString(R.string.oc_video_calls), homeBinding.homeTabs.getTabAt(3)?.text.toString())
+        // Verify 4 bottom nav items & unlabeled by default
         assertEquals(4, homeBinding.homeBottomNavigation.menu.size())
+        assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
+        assertEquals(View.VISIBLE, homeBinding.layoutSearchBox.visibility)
 
-        // Selecting BottomNavigationView syncs ViewPager2 & TabLayout
+        // Toggle Show Navigation Text ON via SettingsViewModel and verify live update
+        val settingsVm = SettingsViewModel()
+        assertFalse(settingsVm.uiState.value.showNavLabels)
+        settingsVm.onToggleShowNavLabels(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(sessionManager.isShowNavLabelsEnabled())
+        assertEquals(NavigationBarView.LABEL_VISIBILITY_LABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
+
+        settingsVm.onToggleShowNavLabels(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(sessionManager.isShowNavLabelsEnabled())
+        assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
+
+        // Selecting BottomNavigationView syncs ViewPager2
         homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_video_calls
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(3, homeBinding.homePager.currentItem)
-        assertEquals(3, homeBinding.homeTabs.selectedTabPosition)
 
         homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_friends
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, homeBinding.homePager.currentItem)
-        assertEquals(2, homeBinding.homeTabs.selectedTabPosition)
 
-        // Return to Chats tab and test contextual selection toolbar
+        // Return to Chats tab and test contextual selection toolbar + permanent search bar visibility
         homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_chats
         shadowOf(Looper.getMainLooper()).idle()
         val vm: HomeViewModel by homeFragment.activityViewModels()
@@ -273,23 +304,22 @@ class HomeUiIntegrationTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(View.GONE, homeBinding.layoutHomeToolbarNormal.visibility)
         assertEquals(View.VISIBLE, homeBinding.layoutHomeToolbarSelection.visibility)
+        assertEquals(View.GONE, homeBinding.layoutSearchBox.visibility)
         assertEquals(context.getString(R.string.home_selection_count, 1), homeBinding.textSelectionCount.text.toString())
 
         homeBinding.btnSelectionClose.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(View.VISIBLE, homeBinding.layoutHomeToolbarNormal.visibility)
         assertEquals(View.GONE, homeBinding.layoutHomeToolbarSelection.visibility)
-
-        // Toggle search box & update search query
-        homeBinding.btnHomeSearch.performClick()
         assertEquals(View.VISIBLE, homeBinding.layoutSearchBox.visibility)
+
+        // Typing into permanent search bar updates searchQuery
         homeBinding.etSearchFilter.setText("sirajul")
         assertEquals("sirajul", vm.uiState.value.searchQuery)
-        homeBinding.btnHomeSearch.performClick()
-        assertEquals(View.GONE, homeBinding.layoutSearchBox.visibility)
+        homeBinding.etSearchFilter.setText("")
         assertEquals("", vm.uiState.value.searchQuery)
 
         ServiceLocator.onUserLoggedOut()
-        ServiceLocator.sessionManager.clearSession()
+        sessionManager.clearSession()
     }
 }

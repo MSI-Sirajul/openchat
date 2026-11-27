@@ -29,6 +29,9 @@ class SessionManager(val context: Context) {
     private val _openChatAiEnabled = MutableStateFlow(prefs.getBoolean(KEY_OPENCHAT_AI_ENABLED, true))
     val openChatAiEnabled: StateFlow<Boolean> = _openChatAiEnabled.asStateFlow()
 
+    private val _showNavLabels = MutableStateFlow(prefs.getBoolean(KEY_SHOW_NAV_LABELS, false))
+    val showNavLabels: StateFlow<Boolean> = _showNavLabels.asStateFlow()
+
     fun saveSession(accessToken: String, refreshToken: String?, userId: String, email: String?) {
         prefs.edit()
             .putString(Constants.KEY_ACCESS_TOKEN, accessToken)
@@ -173,7 +176,17 @@ class SessionManager(val context: Context) {
         _openChatAiEnabled.value = enabled
     }
 
+    fun isShowNavLabelsEnabled(): Boolean {
+        return prefs.getBoolean(KEY_SHOW_NAV_LABELS, false)
+    }
+
+    fun setShowNavLabelsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_NAV_LABELS, enabled).apply()
+        _showNavLabels.value = enabled
+    }
+
     companion object {
         private const val KEY_OPENCHAT_AI_ENABLED = "openchat_ai_enabled"
+        private const val KEY_SHOW_NAV_LABELS = "show_nav_labels"
     }
 }

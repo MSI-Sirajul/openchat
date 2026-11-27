@@ -109,7 +109,7 @@ class CallHistoryAdapter(
                 }
 
                 binding.activityAction.setImageResource(
-                    if (callType == "video") R.drawable.ic_oc_video else R.drawable.ic_oc_call
+                    if (callType == "video") R.drawable.ic_video_24 else R.drawable.ic_call_24
                 )
                 ImageViewCompat.setImageTintList(
                     binding.activityAction,

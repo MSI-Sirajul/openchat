@@ -44,7 +44,7 @@
                 android:layout_height="32dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/home_empty_chats_cd"
-                android:src="@drawable/ic_oc_chat"
+                android:src="@drawable/ic_chat_24"
                 app:tint="@color/oc_blue_dark" />
         </com.google.android.material.card.MaterialCardView>
 
@@ -68,7 +68,7 @@
         android:layout_marginEnd="@dimen/oc_fab_margin"
         android:layout_marginBottom="@dimen/oc_fab_margin"
         android:contentDescription="@string/oc_new_message"
-        android:src="@drawable/ic_oc_message_add"
+        android:src="@drawable/ic_add_comment_24"
         app:backgroundTint="@color/oc_blue"
         app:elevation="6dp"
         app:tint="@android:color/white"

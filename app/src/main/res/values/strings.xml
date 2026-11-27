@@ -323,6 +323,10 @@
     <string name="settings_theme_light_desc">Optimized crisp palette with high-contrast text and clean bubbles</string>
     <string name="settings_theme_dark">Dark Theme</string>
     <string name="settings_theme_dark_desc">Deep dark palette optimized for low-light comfort</string>
+    <string name="settings_show_nav_labels_title">Show Navigation Text</string>
+    <string name="settings_show_nav_labels_desc">Show or hide text labels under bottom navigation bar icons</string>
+    <string name="settings_nav_labels_shown_toast">Navigation text labels shown</string>
+    <string name="settings_nav_labels_hidden_toast">Navigation text labels hidden</string>
     <string name="settings_security_header">Security &amp; App Lock</string>
     <string name="settings_passcode_lock">Passcode Lock</string>
     <string name="settings_passcode_lock_desc">Require 4-digit PIN to open OpenChat</string>

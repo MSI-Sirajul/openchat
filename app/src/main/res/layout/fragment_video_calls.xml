@@ -44,7 +44,7 @@
                 android:layout_height="32dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/home_empty_video_calls_cd"
-                android:src="@drawable/ic_oc_video"
+                android:src="@drawable/ic_video_24"
                 app:tint="@color/oc_blue_dark" />
         </com.google.android.material.card.MaterialCardView>
 
@@ -68,7 +68,7 @@
         android:layout_marginEnd="@dimen/oc_fab_margin"
         android:layout_marginBottom="@dimen/oc_fab_margin"
         android:contentDescription="@string/oc_start_video_call"
-        android:src="@drawable/ic_oc_video_add"
+        android:src="@drawable/ic_video_call_24"
         app:backgroundTint="@color/oc_blue"
         app:elevation="6dp"
         app:tint="@android:color/white"

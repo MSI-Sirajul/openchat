@@ -1116,7 +1116,8 @@ class OpenChatUnitTest {
         assertNotNull(homeBinding.btnSelectionClose)
         assertNotNull(homeBinding.textSelectionCount)
         assertNotNull(homeBinding.btnSelectionDelete)
-        assertNotNull(homeBinding.homeTabs)
+        assertNotNull(homeBinding.layoutSearchBox)
+        assertNotNull(homeBinding.etSearchFilter)
         assertNotNull(homeBinding.homePager)
         assertNotNull(homeBinding.homeBottomNavigation)
 

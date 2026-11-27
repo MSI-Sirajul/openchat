@@ -57,7 +57,8 @@ object AvatarHelper {
         imageView: ImageView,
         letterTextView: TextView? = null,
         avatarUrl: String?,
-        displayName: String? = null
+        displayName: String? = null,
+        @androidx.annotation.DrawableRes fallbackDrawable: Int = R.drawable.ic_default_avatar
     ) {
         letterTextView?.visibility = View.GONE
         imageView.visibility = View.VISIBLE
@@ -67,9 +68,9 @@ object AvatarHelper {
         if (!resolvedUrl.isNullOrBlank()) {
             imageView.load(resolvedUrl) {
                 crossfade(true)
-                placeholder(R.drawable.ic_default_avatar)
-                error(R.drawable.ic_default_avatar)
-                fallback(R.drawable.ic_default_avatar)
+                placeholder(fallbackDrawable)
+                error(fallbackDrawable)
+                fallback(fallbackDrawable)
                 transformations(CircleCropTransformation())
                 listener(
                     onSuccess = { _, _ ->
@@ -79,12 +80,12 @@ object AvatarHelper {
                     onError = { _, _ ->
                         imageView.visibility = View.VISIBLE
                         letterTextView?.visibility = View.GONE
-                        imageView.setImageResource(R.drawable.ic_default_avatar)
+                        imageView.setImageResource(fallbackDrawable)
                     }
                 )
             }
         } else {
-            imageView.setImageResource(R.drawable.ic_default_avatar)
+            imageView.setImageResource(fallbackDrawable)
             imageView.visibility = View.VISIBLE
             letterTextView?.visibility = View.GONE
         }

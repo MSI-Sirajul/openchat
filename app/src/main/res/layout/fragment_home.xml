@@ -6,15 +6,15 @@
     android:id="@+id/homeRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/oc_screen">
+    android:background="@color/oc_surface">
 
-    <!-- Top Branded Toolbar + Expandable Search -->
+    <!-- Top Branded Seamless Toolbar -->
     <LinearLayout
         android:id="@+id/appBarHome"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_oc_toolbar"
-        android:elevation="4dp"
+        android:elevation="2dp"
         android:orientation="vertical"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -24,7 +24,7 @@
             android:id="@+id/homeToolbar"
             android:layout_width="match_parent"
             android:layout_height="@dimen/oc_toolbar_height"
-            android:paddingStart="10dp"
+            android:paddingStart="12dp"
             android:paddingEnd="8dp"
             app:contentInsetEnd="0dp"
             app:contentInsetStart="0dp">
@@ -40,16 +40,16 @@
 
                 <FrameLayout
                     android:id="@+id/btn_home_profile"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="6dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/home_my_profile_cd">
 
                     <TextView
                         android:id="@+id/text_home_profile_avatar"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
                         android:layout_gravity="center"
                         android:background="@drawable/bg_avatar_circle"
                         android:backgroundTint="@color/oc_avatar_bg"
@@ -57,19 +57,19 @@
                         android:gravity="center"
                         android:text="@string/common_avatar_placeholder_letter"
                         android:textColor="@color/oc_blue_dark"
-                        android:textSize="15sp"
+                        android:textSize="16sp"
                         android:visibility="gone" />
 
                     <com.google.android.material.imageview.ShapeableImageView
                         android:id="@+id/img_home_profile_avatar"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
                         android:layout_gravity="center"
-                        android:padding="1dp"
+                        android:padding="1.5dp"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/ic_default_avatar"
+                        android:src="@drawable/ic_toolbar_avatar_placeholder"
                         app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
-                        app:strokeColor="#99FFFFFF"
+                        app:strokeColor="#CCFFFFFF"
                         app:strokeWidth="1.5dp" />
                 </FrameLayout>
 
@@ -82,42 +82,32 @@
                     android:maxLines="1"
                     android:text="@string/app_name"
                     android:textAppearance="@style/TextAppearance.OpenChat.ToolbarTitle"
-                    android:textColor="@android:color/white" />
+                    android:textColor="@android:color/white"
+                    android:textSize="21sp" />
 
                 <ImageButton
                     android:id="@+id/btn_home_openchat_ai"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/openchat_ai_open_cd"
-                    android:padding="10dp"
+                    android:padding="12dp"
                     android:src="@drawable/ic_sparkles_24"
-                    app:tint="@android:color/white" />
-
-                <ImageButton
-                    android:id="@+id/btn_home_search"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/oc_search"
-                    android:padding="11dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_oc_search"
                     app:tint="@android:color/white" />
 
                 <FrameLayout
                     android:id="@+id/btn_home_friend_requests"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/nav_friend_requests">
 
                     <ImageView
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_oc_people"
+                        android:src="@drawable/ic_group_24"
                         app:tint="@android:color/white" />
 
                     <TextView
@@ -125,8 +115,8 @@
                         android:layout_width="17dp"
                         android:layout_height="17dp"
                         android:layout_gravity="top|end"
-                        android:layout_marginTop="5dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_avatar_circle"
                         android:backgroundTint="@color/color_error"
                         android:gravity="center"
@@ -138,11 +128,11 @@
 
                 <ImageButton
                     android:id="@+id/btn_home_settings"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/nav_settings"
-                    android:padding="10dp"
+                    android:padding="12dp"
                     android:src="@drawable/ic_settings_24"
                     app:tint="@android:color/white" />
             </LinearLayout>
@@ -187,78 +177,63 @@
                     app:tint="@android:color/white" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
-
-        <!-- Expandable Search Input -->
-        <FrameLayout
-            android:id="@+id/layout_search_box"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="14dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="10dp"
-            android:visibility="gone">
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                app:boxBackgroundColor="@color/oc_surface"
-                app:boxCornerRadiusBottomEnd="22dp"
-                app:boxCornerRadiusBottomStart="22dp"
-                app:boxCornerRadiusTopEnd="22dp"
-                app:boxCornerRadiusTopStart="22dp"
-                app:boxStrokeColor="@color/openchat_outline"
-                app:boxStrokeWidth="0dp"
-                app:endIconMode="clear_text"
-                app:endIconTint="@color/oc_text_secondary"
-                app:hintEnabled="false"
-                app:startIconDrawable="@drawable/ic_oc_search"
-                app:startIconTint="@color/oc_blue">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/et_search_filter"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/friends_search_hint"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:textColor="@color/oc_text_primary"
-                    android:textColorHint="@color/oc_text_secondary"
-                    android:textSize="14sp" />
-            </com.google.android.material.textfield.TextInputLayout>
-        </FrameLayout>
     </LinearLayout>
 
-    <!-- Top Tab Strip -->
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/homeTabs"
+    <!-- Permanent Full-Width Search Input -->
+    <FrameLayout
+        android:id="@+id/layout_search_box"
         android:layout_width="0dp"
-        android:layout_height="@dimen/oc_tab_height"
-        android:background="@color/oc_tabs"
+        android:layout_height="wrap_content"
+        android:background="@color/oc_surface"
+        android:paddingHorizontal="14dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:visibility="visible"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/appBarHome"
-        app:tabGravity="fill"
-        app:tabIndicatorColor="@color/oc_blue"
-        app:tabIndicatorFullWidth="false"
-        app:tabIndicatorHeight="3dp"
-        app:tabMode="fixed"
-        app:tabPaddingEnd="4dp"
-        app:tabPaddingStart="4dp"
-        app:tabRippleColor="@color/oc_ripple"
-        app:tabSelectedTextColor="@color/oc_blue_dark"
-        app:tabTextAppearance="@style/TextAppearance.OpenChat.Tab"
-        app:tabTextColor="@color/oc_text_secondary" />
+        app:layout_constraintTop_toBottomOf="@id/appBarHome">
 
-    <!-- Subtle hairline divider under tabs -->
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:boxBackgroundColor="@color/oc_search_bg"
+            app:boxCornerRadiusBottomEnd="24dp"
+            app:boxCornerRadiusBottomStart="24dp"
+            app:boxCornerRadiusTopEnd="24dp"
+            app:boxCornerRadiusTopStart="24dp"
+            app:boxStrokeColor="@color/oc_search_stroke"
+            app:boxStrokeWidth="1dp"
+            app:boxStrokeWidthFocused="1.5dp"
+            app:endIconMode="clear_text"
+            app:endIconTint="@color/oc_text_secondary"
+            app:hintEnabled="false"
+            app:startIconDrawable="@drawable/ic_search_24"
+            app:startIconTint="@color/oc_text_secondary">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/et_search_filter"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/friends_search_hint"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:textColor="@color/oc_text_primary"
+                android:textColorHint="@color/oc_text_secondary"
+                android:textSize="14sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+    </FrameLayout>
+
+    <!-- Hairline divider under search bar -->
     <View
-        android:id="@+id/tabDivider"
+        android:id="@+id/searchDivider"
         android:layout_width="0dp"
         android:layout_height="1dp"
         android:background="@color/oc_divider"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/homeTabs" />
+        app:layout_constraintTop_toBottomOf="@id/layout_search_box" />
 
     <!-- Swipable 4-Tab ViewPager2 -->
     <androidx.viewpager2.widget.ViewPager2
@@ -269,21 +244,20 @@
         app:layout_constraintBottom_toTopOf="@id/homeBottomNavigation"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tabDivider" />
+        app:layout_constraintTop_toBottomOf="@id/searchDivider" />
 
-    <!-- Bottom Navigation Bar synced with ViewPager2 -->
+    <!-- Bottom Navigation Bar (Labels controlled by Settings toggle, hidden by default) -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/homeBottomNavigation"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_oc_bottom_navigation"
         android:elevation="8dp"
-        android:minHeight="64dp"
         app:itemActiveIndicatorStyle="@style/OpenChat.BottomNavIndicator"
         app:itemIconTint="@color/oc_bottom_nav_tint"
         app:itemRippleColor="@color/oc_ripple"
         app:itemTextColor="@color/oc_bottom_nav_tint"
-        app:labelVisibilityMode="labeled"
+        app:labelVisibilityMode="unlabeled"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
