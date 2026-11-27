@@ -46,20 +46,26 @@
     <string name="common_duration_mm_ss" translatable="false">%1$02d:%2$02d</string>
 
     <!-- Auth & Registration -->
-    <string name="auth_welcome_back">Welcome Back</string>
+    <string name="auth_logo_cd">OpenChat logo</string>
+    <string name="auth_brand_tagline">Connect • Chat • Share</string>
+    <string name="auth_welcome_back">Welcome Back!</string>
+    <string name="auth_login_subtitle">Sign in to continue your journey</string>
     <string name="auth_create_account">Create Account</string>
-    <string name="auth_email_or_username">Email, Username or Phone</string>
+    <string name="auth_signup_subtitle">Let\'s create your account</string>
+    <string name="auth_email_or_username">Email or Phone Number</string>
     <string name="auth_email_address">Email Address</string>
     <string name="auth_username">Username</string>
-    <string name="auth_display_name">Display Name</string>
-    <string name="auth_phone_number">Phone Number (Optional)</string>
+    <string name="auth_display_name">Full Name</string>
+    <string name="auth_phone_number">Phone Number</string>
     <string name="auth_password">Password</string>
+    <string name="auth_confirm_password">Confirm Password</string>
     <string name="auth_forgot_password">Forgot Password?</string>
     <string name="auth_remember_me">Remember Me</string>
-    <string name="auth_sign_in_button">Sign In</string>
-    <string name="auth_sign_up_button">Sign Up</string>
-    <string name="auth_dont_have_account">Don\'t have an account?</string>
-    <string name="auth_already_have_account">Already have an account?</string>
+    <string name="auth_sign_in_button">Login</string>
+    <string name="auth_dont_have_account">Don\'t have an account?  Sign Up</string>
+    <string name="auth_signup_highlight">Sign Up</string>
+    <string name="auth_already_have_account">Already have an account?  Login</string>
+    <string name="auth_login_highlight">Login</string>
     <string name="auth_reset_password_dialog_title">Enter your registered email</string>
     <string name="auth_reset_password_dialog_message">We will send a password reset link to your email address.</string>
     <string name="auth_reset_password_send_button">Send Reset Link</string>
@@ -68,6 +74,8 @@
     <string name="auth_error_enter_identifier">Please enter your email, username, or phone number</string>
     <string name="auth_error_invalid_email">Please enter a valid email address</string>
     <string name="auth_error_short_password">Password must be at least 6 characters</string>
+    <string name="auth_error_confirm_password_required">Please confirm your password</string>
+    <string name="auth_error_password_mismatch">Passwords do not match</string>
     <string name="auth_error_username_required">Username is required</string>
     <string name="auth_welcome_toast">Welcome to OpenChat!</string>
     <string name="auth_account_created_verify">Account created! Please check your Inbox and Spam folder for the verification link.</string>

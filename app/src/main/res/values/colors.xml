@@ -77,6 +77,29 @@
     <color name="color_danger_stroke">#F5C2C0</color>
     <color name="color_on_danger">#BA1A1A</color>
 
+    <!-- Auth Screen UI Tokens -->
+    <color name="openchat_blue">#0866F5</color>
+    <color name="openchat_blue_dark">#064FD0</color>
+    <color name="openchat_link_blue">#0866F5</color>
+    <color name="openchat_navy">#101D3B</color>
+    <color name="openchat_secondary">#52617C</color>
+    <color name="openchat_screen_bg">#F5F8FF</color>
+    <color name="openchat_surface">#FFFFFF</color>
+    <color name="openchat_input_bg">#FFFFFF</color>
+    <color name="openchat_outline">#DCE3F0</color>
+    <color name="openchat_brand_start">#FFFFFF</color>
+    <color name="openchat_brand_center">#F5F9FF</color>
+    <color name="openchat_brand_end">#DDEBFF</color>
+    <color name="openchat_signup_header_start">#0752D9</color>
+    <color name="openchat_signup_header_end">#0878FF</color>
+    <color name="openchat_logo_ring">#DCE3F0</color>
+    <color name="openchat_error_bg">#FFEBEE</color>
+    <color name="openchat_error_stroke">#FFCDD2</color>
+    <color name="openchat_error_text">#BA1A1A</color>
+    <color name="openchat_success_bg">#E8F5E9</color>
+    <color name="openchat_success_stroke">#C8E6C9</color>
+    <color name="openchat_success_text">#16834A</color>
+
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
 </resources>

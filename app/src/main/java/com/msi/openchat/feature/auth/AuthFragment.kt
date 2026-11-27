@@ -1,13 +1,22 @@
 package com.msi.openchat.feature.auth
 
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -24,6 +33,12 @@ class AuthFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: AuthViewModel by activityViewModels()
 
+    private val backToLoginCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            switchToMode(isLogin = true)
+        }
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -36,81 +51,204 @@ class AuthFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backToLoginCallback)
+
+        setupSwitchLinks()
         setupListeners()
         if (!viewModel.uiState.value.isAuthenticated) {
-            binding.etIdentifier.setText("")
-            binding.etPassword.setText("")
-            binding.cbRememberMe.isChecked = viewModel.uiState.value.rememberMe
+            clearInputFields()
+            binding.viewLogin.checkRememberMe.isChecked = viewModel.uiState.value.rememberMe
         }
         observeState()
     }
 
+    private fun setupSwitchLinks() {
+        applySwitchHighlight(
+            textView = binding.viewLogin.textLoginSwitch,
+            fullText = getString(R.string.auth_dont_have_account),
+            highlightText = getString(R.string.auth_signup_highlight)
+        )
+        applySwitchHighlight(
+            textView = binding.viewSignup.textSignupSwitch,
+            fullText = getString(R.string.auth_already_have_account),
+            highlightText = getString(R.string.auth_login_highlight)
+        )
+    }
+
+    private fun applySwitchHighlight(
+        textView: TextView,
+        fullText: String,
+        highlightText: String
+    ) {
+        val start = fullText.indexOf(highlightText)
+        if (start < 0) {
+            textView.text = fullText
+            return
+        }
+        val end = start + highlightText.length
+        val highlightColor = ContextCompat.getColor(requireContext(), R.color.openchat_link_blue)
+        val spannable = SpannableString(fullText).apply {
+            setSpan(
+                ForegroundColorSpan(highlightColor),
+                start,
+                end,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            setSpan(
+                StyleSpan(Typeface.BOLD),
+                start,
+                end,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        textView.text = spannable
+    }
+
+    private fun clearInputFields() {
+        binding.viewLogin.inputLoginIdentity.setText("")
+        binding.viewLogin.inputLoginPassword.setText("")
+        binding.viewSignup.inputSignupName.setText("")
+        binding.viewSignup.inputSignupUsername.setText("")
+        binding.viewSignup.inputSignupEmail.setText("")
+        binding.viewSignup.inputSignupPhone.setText("")
+        binding.viewSignup.inputSignupPassword.setText("")
+        binding.viewSignup.inputSignupConfirmPassword.setText("")
+    }
+
     private fun setupListeners() {
-        binding.btnTabSignin.setOnClickListener {
-            if (!viewModel.uiState.value.isLogin) {
-                viewModel.toggleAuthMode()
-            }
+        // Login screen listeners
+        binding.viewLogin.buttonLogin.setOnClickListener {
+            submitLogin()
         }
 
-        binding.btnTabSignup.setOnClickListener {
-            if (viewModel.uiState.value.isLogin) {
-                viewModel.toggleAuthMode()
-            }
+        binding.viewLogin.textLoginSwitch.setOnClickListener {
+            switchToMode(isLogin = false)
         }
 
-        binding.btnToggleAuthMode.setOnClickListener {
-            viewModel.toggleAuthMode()
-        }
-
-        binding.btnAuthSubmit.setOnClickListener {
-            viewModel.submit()
-        }
-
-        binding.btnForgotPassword.setOnClickListener {
+        binding.viewLogin.textForgotPassword.setOnClickListener {
             showForgotPasswordDialog()
         }
 
-        binding.cbRememberMe.setOnCheckedChangeListener { _, isChecked ->
+        binding.viewLogin.checkRememberMe.setOnCheckedChangeListener { _, isChecked ->
             viewModel.onRememberMeChanged(isChecked)
         }
 
-        // Text Watchers
-        binding.etIdentifier.addTextChangedListener(object : SimpleTextWatcher() {
+        binding.viewLogin.inputLoginIdentity.addTextChangedListener(object : SimpleTextWatcher() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val text = s?.toString().orEmpty()
-                viewModel.onEmailChanged(text)
+                if (viewModel.uiState.value.isLogin) {
+                    viewModel.onEmailChanged(s?.toString().orEmpty())
+                }
             }
         })
 
-        binding.etDisplayName.addTextChangedListener(object : SimpleTextWatcher() {
+        binding.viewLogin.inputLoginPassword.addTextChangedListener(object : SimpleTextWatcher() {
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (viewModel.uiState.value.isLogin) {
+                    viewModel.onPasswordChanged(s?.toString().orEmpty())
+                }
+            }
+        })
+
+        binding.viewLogin.inputLoginPassword.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitLogin()
+                true
+            } else {
+                false
+            }
+        }
+
+        // Signup screen listeners
+        binding.viewSignup.buttonSignupBack.setOnClickListener {
+            switchToMode(isLogin = true)
+        }
+
+        binding.viewSignup.textSignupSwitch.setOnClickListener {
+            switchToMode(isLogin = true)
+        }
+
+        binding.viewSignup.buttonCreateAccount.setOnClickListener {
+            submitSignup()
+        }
+
+        binding.viewSignup.inputSignupName.addTextChangedListener(object : SimpleTextWatcher() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 viewModel.onDisplayNameChanged(s?.toString().orEmpty())
             }
         })
 
-        binding.etUsername.addTextChangedListener(object : SimpleTextWatcher() {
+        binding.viewSignup.inputSignupUsername.addTextChangedListener(object : SimpleTextWatcher() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 viewModel.onUsernameChanged(s?.toString().orEmpty())
             }
         })
 
-        binding.etEmail.addTextChangedListener(object : SimpleTextWatcher() {
+        binding.viewSignup.inputSignupEmail.addTextChangedListener(object : SimpleTextWatcher() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                viewModel.onEmailChanged(s?.toString().orEmpty())
+                if (!viewModel.uiState.value.isLogin) {
+                    viewModel.onEmailChanged(s?.toString().orEmpty())
+                }
             }
         })
 
-        binding.etPhone.addTextChangedListener(object : SimpleTextWatcher() {
+        binding.viewSignup.inputSignupPhone.addTextChangedListener(object : SimpleTextWatcher() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 viewModel.onPhoneNumberChanged(s?.toString().orEmpty())
             }
         })
 
-        binding.etPassword.addTextChangedListener(object : SimpleTextWatcher() {
+        binding.viewSignup.inputSignupPassword.addTextChangedListener(object : SimpleTextWatcher() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                viewModel.onPasswordChanged(s?.toString().orEmpty())
+                if (!viewModel.uiState.value.isLogin) {
+                    viewModel.onPasswordChanged(s?.toString().orEmpty())
+                }
             }
         })
+
+        binding.viewSignup.inputSignupConfirmPassword.addTextChangedListener(object : SimpleTextWatcher() {
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                viewModel.onConfirmPasswordChanged(s?.toString().orEmpty())
+            }
+        })
+
+        binding.viewSignup.inputSignupConfirmPassword.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitSignup()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun switchToMode(isLogin: Boolean) {
+        if (viewModel.uiState.value.isLogin == isLogin) return
+        viewModel.toggleAuthMode()
+        syncActiveInputsToViewModel(isLogin)
+    }
+
+    private fun syncActiveInputsToViewModel(isLogin: Boolean) {
+        if (isLogin) {
+            viewModel.onEmailChanged(binding.viewLogin.inputLoginIdentity.text?.toString().orEmpty())
+            viewModel.onPasswordChanged(binding.viewLogin.inputLoginPassword.text?.toString().orEmpty())
+        } else {
+            viewModel.onDisplayNameChanged(binding.viewSignup.inputSignupName.text?.toString().orEmpty())
+            viewModel.onUsernameChanged(binding.viewSignup.inputSignupUsername.text?.toString().orEmpty())
+            viewModel.onEmailChanged(binding.viewSignup.inputSignupEmail.text?.toString().orEmpty())
+            viewModel.onPhoneNumberChanged(binding.viewSignup.inputSignupPhone.text?.toString().orEmpty())
+            viewModel.onPasswordChanged(binding.viewSignup.inputSignupPassword.text?.toString().orEmpty())
+            viewModel.onConfirmPasswordChanged(binding.viewSignup.inputSignupConfirmPassword.text?.toString().orEmpty())
+        }
+    }
+
+    private fun submitLogin() {
+        syncActiveInputsToViewModel(isLogin = true)
+        viewModel.submit()
+    }
+
+    private fun submitSignup() {
+        syncActiveInputsToViewModel(isLogin = false)
+        viewModel.submit()
     }
 
     private fun observeState() {
@@ -122,61 +260,46 @@ class AuthFragment : Fragment() {
                         return@collect
                     }
 
-                    // Mode: Sign In vs Sign Up
-                    val primaryColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.color_primary)
-                    val secondaryTextColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.color_secondary_text)
+                    backToLoginCallback.isEnabled = !state.isLogin
 
-                    if (state.isLogin) {
-                        binding.btnTabSignin.backgroundTintList = android.content.res.ColorStateList.valueOf(primaryColor)
-                        binding.btnTabSignin.setTextColor(android.graphics.Color.WHITE)
-                        binding.btnTabSignup.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-                        binding.btnTabSignup.setTextColor(secondaryTextColor)
+                    binding.viewLogin.root.visibility = if (state.isLogin) View.VISIBLE else View.GONE
+                    binding.viewSignup.root.visibility = if (state.isLogin) View.GONE else View.VISIBLE
 
-                        binding.textAuthHeader.text = getString(R.string.auth_welcome_back)
-                        binding.btnAuthSubmit.text = getString(R.string.auth_sign_in_button)
-                        binding.btnToggleAuthMode.text = getString(R.string.auth_dont_have_account)
-
-                        binding.tilIdentifier.visibility = View.VISIBLE
-                        binding.tilDisplayName.visibility = View.GONE
-                        binding.tilUsername.visibility = View.GONE
-                        binding.tilEmail.visibility = View.GONE
-                        binding.tilPhone.visibility = View.GONE
-                        binding.layoutAuthOptions.visibility = View.VISIBLE
-                    } else {
-                        binding.btnTabSignup.backgroundTintList = android.content.res.ColorStateList.valueOf(primaryColor)
-                        binding.btnTabSignup.setTextColor(android.graphics.Color.WHITE)
-                        binding.btnTabSignin.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-                        binding.btnTabSignin.setTextColor(secondaryTextColor)
-
-                        binding.textAuthHeader.text = getString(R.string.auth_create_account)
-                        binding.btnAuthSubmit.text = getString(R.string.auth_sign_up_button)
-                        binding.btnToggleAuthMode.text = getString(R.string.auth_already_have_account)
-
-                        binding.tilIdentifier.visibility = View.GONE
-                        binding.tilDisplayName.visibility = View.VISIBLE
-                        binding.tilUsername.visibility = View.VISIBLE
-                        binding.tilEmail.visibility = View.VISIBLE
-                        binding.tilPhone.visibility = View.VISIBLE
-                        binding.layoutAuthOptions.visibility = View.GONE
+                    if (binding.viewLogin.checkRememberMe.isChecked != state.rememberMe) {
+                        binding.viewLogin.checkRememberMe.isChecked = state.rememberMe
                     }
 
                     // Loading State
-                    binding.progressAuth.visibility = if (state.isLoading) View.VISIBLE else View.GONE
-                    binding.btnAuthSubmit.isEnabled = !state.isLoading
+                    binding.viewLogin.progressLogin.visibility =
+                        if (state.isLoading && state.isLogin) View.VISIBLE else View.GONE
+                    binding.viewLogin.buttonLogin.isEnabled = !state.isLoading
 
-                    // Error & Success Feedback
-                    if (!state.errorMessage.isNullOrBlank()) {
-                        binding.cardAuthError.visibility = View.VISIBLE
-                        binding.textAuthError.text = state.errorMessage
-                    } else {
-                        binding.cardAuthError.visibility = View.GONE
-                    }
+                    binding.viewSignup.progressSignup.visibility =
+                        if (state.isLoading && !state.isLogin) View.VISIBLE else View.GONE
+                    binding.viewSignup.buttonCreateAccount.isEnabled = !state.isLoading
 
-                    if (!state.successMessage.isNullOrBlank()) {
-                        binding.cardAuthSuccess.visibility = View.VISIBLE
-                        binding.textAuthSuccess.text = state.successMessage
+                    // Error & Success Feedback on the currently visible form
+                    val hasError = !state.errorMessage.isNullOrBlank()
+                    val hasSuccess = !state.successMessage.isNullOrBlank()
+
+                    if (state.isLogin) {
+                        binding.viewSignup.cardSignupError.visibility = View.GONE
+                        binding.viewSignup.cardSignupSuccess.visibility = View.GONE
+
+                        binding.viewLogin.cardLoginError.visibility = if (hasError) View.VISIBLE else View.GONE
+                        binding.viewLogin.textLoginError.text = state.errorMessage.orEmpty()
+
+                        binding.viewLogin.cardLoginSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
+                        binding.viewLogin.textLoginSuccess.text = state.successMessage.orEmpty()
                     } else {
-                        binding.cardAuthSuccess.visibility = View.GONE
+                        binding.viewLogin.cardLoginError.visibility = View.GONE
+                        binding.viewLogin.cardLoginSuccess.visibility = View.GONE
+
+                        binding.viewSignup.cardSignupError.visibility = if (hasError) View.VISIBLE else View.GONE
+                        binding.viewSignup.textSignupError.text = state.errorMessage.orEmpty()
+
+                        binding.viewSignup.cardSignupSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
+                        binding.viewSignup.textSignupSuccess.text = state.successMessage.orEmpty()
                     }
                 }
             }

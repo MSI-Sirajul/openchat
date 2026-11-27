@@ -15,6 +15,7 @@ data class AuthUiState(
     val isLogin: Boolean = true,
     val email: String = "",
     val password: String = "",
+    val confirmPassword: String = "",
     val username: String = "",
     val displayName: String = "",
     val phoneNumber: String = "",
@@ -65,6 +66,7 @@ class AuthViewModel(
                             isLogin = true,
                             email = "",
                             password = "",
+                            confirmPassword = "",
                             username = "",
                             displayName = "",
                             phoneNumber = "",
@@ -96,6 +98,7 @@ class AuthViewModel(
             isLogin = true,
             email = "",
             password = "",
+            confirmPassword = "",
             username = "",
             displayName = "",
             phoneNumber = "",
@@ -119,6 +122,10 @@ class AuthViewModel(
 
     fun onPasswordChanged(password: String) {
         _uiState.value = _uiState.value.copy(password = password, errorMessage = null)
+    }
+
+    fun onConfirmPasswordChanged(confirmPassword: String) {
+        _uiState.value = _uiState.value.copy(confirmPassword = confirmPassword, errorMessage = null)
     }
 
     fun onUsernameChanged(username: String) {
@@ -189,20 +196,37 @@ class AuthViewModel(
 
     fun submit() {
         val state = _uiState.value
+        if (state.isLoading) return
         if (state.isLogin) {
             if (state.email.isBlank()) {
                 _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_enter_identifier))
                 return
             }
+            if (state.password.length < 6) {
+                _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_short_password))
+                return
+            }
         } else {
+            if (state.username.isBlank()) {
+                _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_username_required))
+                return
+            }
             if (state.email.isBlank() || !state.email.contains("@")) {
                 _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_invalid_email))
                 return
             }
-        }
-        if (state.password.length < 6) {
-            _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_short_password))
-            return
+            if (state.password.length < 6) {
+                _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_short_password))
+                return
+            }
+            if (state.confirmPassword.isBlank()) {
+                _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_confirm_password_required))
+                return
+            }
+            if (state.confirmPassword != state.password) {
+                _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_password_mismatch))
+                return
+            }
         }
 
         viewModelScope.launch {
@@ -220,13 +244,6 @@ class AuthViewModel(
                     else -> Unit
                 }
             } else {
-                if (state.username.isBlank()) {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        errorMessage = ServiceLocator.getString(R.string.auth_error_username_required)
-                    )
-                    return@launch
-                }
                 val dName = if (state.displayName.isNotBlank()) state.displayName.trim() else state.username.trim()
                 when (val result = authRepository.signUp(
                     email = state.email.trim(),
