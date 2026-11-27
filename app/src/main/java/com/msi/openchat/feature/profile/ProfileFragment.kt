@@ -355,7 +355,7 @@ class ProfileFragment : Fragment() {
                 binding.cardProfileEditForm.visibility = View.GONE
                 binding.btnCancelEdit.visibility = View.GONE
                 binding.btnEditProfile.text = getString(R.string.profile_edit_button)
-                binding.btnEditProfile.setIconResource(R.drawable.ic_profile_edit)
+                binding.btnEditProfile.setIconResource(R.drawable.ic_edit_24)
             }
             lastRenderedEditMode = state.isEditMode
         } else {

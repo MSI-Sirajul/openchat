@@ -59,6 +59,7 @@ class ProfileUiIntegrationTest {
         context.setTheme(R.style.Theme_MyApplication)
         val binding = FragmentProfileBinding.inflate(LayoutInflater.from(context))
 
+        assertNotNull(binding.profileScrollView)
         assertNotNull(binding.btnBack)
         assertNotNull(binding.btnProfileMenu)
         assertNotNull(binding.imgProfileAvatar)
