@@ -5,7 +5,7 @@ import android.util.Log
 import com.msi.openchat.data.model.IceServerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,7 +61,7 @@ class WebRtcManager(
     private val onCallStateChanged: (state: WebRtcCallState) -> Unit
 ) {
     private val tag = "OpenChatWebRtc"
-    private val scope = CoroutineScope(Dispatchers.Default + Job())
+    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     companion object {
         @Volatile
@@ -249,8 +249,16 @@ class WebRtcManager(
                         }
                     }
                 }
-                if (distinctUrls.add("stun:stun.l.google.com:19302")) {
-                    rtcIceServers.add(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+                listOf(
+                    "stun:stun.l.google.com:19302",
+                    "stun:stun1.l.google.com:19302",
+                    "stun:stun2.l.google.com:19302",
+                    "stun:stun3.l.google.com:19302",
+                    "stun:stun4.l.google.com:19302"
+                ).forEach { stunUrl ->
+                    if (distinctUrls.add(stunUrl)) {
+                        rtcIceServers.add(PeerConnection.IceServer.builder(stunUrl).createIceServer())
+                    }
                 }
 
                 val rtcConfig = PeerConnection.RTCConfiguration(rtcIceServers).apply {
@@ -650,20 +658,20 @@ class WebRtcManager(
                     Log.w(tag, "addRemoteIceCandidate ignored: candidate is null or empty")
                     return@executeOnRtcThread
                 }
-                if (isDisposing.get() || isDisposed.get()) {
-                    Log.d(tag, "addRemoteIceCandidate ignored: disposing/disposed")
+                if (isCallEnded || isDisposing.get() || isDisposed.get()) {
+                    Log.d(tag, "addRemoteIceCandidate ignored: call ended or disposing/disposed")
                     return@executeOnRtcThread
                 }
 
                 val pc = peerConnection
-                if (pc == null || pc.signalingState() == PeerConnection.SignalingState.CLOSED) {
-                    Log.d(tag, "addRemoteIceCandidate ignored: pc is null or closed")
+                if (pc?.signalingState() == PeerConnection.SignalingState.CLOSED) {
+                    Log.d(tag, "addRemoteIceCandidate ignored: PeerConnection is closed")
                     return@executeOnRtcThread
                 }
 
-                // Queue candidates until peerConnection is ready AND remote description is established
-                if (!hasRemoteDescriptionSet) {
-                    Log.d(tag, "Queuing ICE candidate (remoteDesc not set yet): mid=${candidate.sdpMid}")
+                // Queue candidates until peerConnection is created AND remote description is established
+                if (pc == null || !hasRemoteDescriptionSet) {
+                    Log.d(tag, "Queuing ICE candidate (pcReady=${pc != null}, remoteDesc=$hasRemoteDescriptionSet): mid=${candidate.sdpMid}")
                     synchronized(pendingRemoteCandidates) {
                         if (pendingRemoteCandidates.size < 100) {
                             pendingRemoteCandidates.add(candidate)

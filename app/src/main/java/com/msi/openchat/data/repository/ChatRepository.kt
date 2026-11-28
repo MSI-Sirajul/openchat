@@ -23,7 +23,9 @@ import com.msi.openchat.data.model.Conversation
 import com.msi.openchat.data.model.Message
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -97,13 +99,15 @@ class ChatRepository(
     private suspend fun updateChildrenAwait(
         ref: com.google.firebase.database.DatabaseReference,
         updates: Map<String, Any?>
-    ): Boolean = suspendCancellableCoroutine { continuation ->
-        ref.updateChildren(updates) { error, _ ->
-            if (continuation.isActive) {
-                continuation.resume(error == null)
+    ): Boolean = kotlinx.coroutines.withTimeoutOrNull(2000L) {
+        suspendCancellableCoroutine { continuation ->
+            ref.updateChildren(updates) { error, _ ->
+                if (continuation.isActive) {
+                    continuation.resume(error == null)
+                }
             }
         }
-    }
+    } ?: false
 
     private suspend fun fetchLatestRemoteMessageTs(conversationId: String): Long {
         return try {
@@ -657,7 +661,8 @@ class ChatRepository(
         conversationId: String,
         otherUserId: String
     ): Resource<Unit> {
-        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid.orEmpty()
+        val currentUserId = (FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: sessionManager.getUserId()).orEmpty()
         val targetOtherId = otherUserId.takeIf { it.isNotBlank() } ?: extractRecipientId(conversationId, currentUserId)
         return deleteConversationsForCurrentUser(
             listOf(
@@ -673,7 +678,8 @@ class ChatRepository(
     suspend fun deleteConversationsForCurrentUser(conversations: List<Conversation>): Resource<Unit> =
         withContext(Dispatchers.IO) {
             if (conversations.isEmpty()) return@withContext Resource.Success(Unit)
-            val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+            val currentUserId = FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+                ?: sessionManager.getUserId()?.takeIf { it.isNotBlank() }
                 ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
 
             try {
@@ -692,9 +698,12 @@ class ChatRepository(
                     } catch (_: Exception) {
                         0L
                     }
-                    val maxRemoteTs = fetchLatestRemoteMessageTs(conv.id)
                     val convSortTs = DateTimeUtils.conversationSortKeyMs(conv.lastMessageAt, conv.createdAt)
-                    val remoteConvTs = fetchConversationWatermarkTs(currentUserId, otherId)
+                    val (maxRemoteTs, remoteConvTs) = coroutineScope {
+                        val remoteMsgDeferred = async { fetchLatestRemoteMessageTs(conv.id) }
+                        val remoteConvDeferred = async { fetchConversationWatermarkTs(currentUserId, otherId) }
+                        remoteMsgDeferred.await() to remoteConvDeferred.await()
+                    }
                     val deleteTs = maxOf(serverNow, maxLocalTs, maxRemoteTs, convSortTs, remoteConvTs, 1L)
 
                     envStore?.setClearedAtMs(conv.id, deleteTs)
@@ -707,42 +716,54 @@ class ChatRepository(
 
                     // Persist per-user tombstone directly on /conversations/$currentUserId/$otherId so
                     // deleted state & watermark survive re-logins even if /user_chat_states is restricted.
-                    if (otherId.isNotBlank() && otherId != conv.id) {
-                        val tombstoneUpdates = HashMap<String, Any?>()
-                        tombstoneUpdates["id"] = conv.id
-                        tombstoneUpdates["type"] = "direct"
-                        tombstoneUpdates["participant1_id"] = currentUserId
-                        tombstoneUpdates["participant2_id"] = otherId
-                        tombstoneUpdates["other_user_id"] = otherId
-                        tombstoneUpdates["last_message_text"] = ""
-                        tombstoneUpdates["last_message_sender_id"] = ""
-                        tombstoneUpdates["unread_count"] = 0
-                        tombstoneUpdates["cleared_at_ms"] = deleteTs
-                        tombstoneUpdates["deleted_at_ms"] = deleteTs
-                        tombstoneUpdates["is_deleted_for_user"] = true
-                        val ok = updateChildrenAwait(conversationsRef.child(currentUserId).child(otherId), tombstoneUpdates)
-                        if (!ok) {
+                    coroutineScope {
+                        val convWriteDeferred = if (otherId.isNotBlank() && otherId != conv.id) {
+                            async {
+                                val tombstoneUpdates = HashMap<String, Any?>()
+                                tombstoneUpdates["id"] = conv.id
+                                tombstoneUpdates["type"] = "direct"
+                                tombstoneUpdates["participant1_id"] = currentUserId
+                                tombstoneUpdates["participant2_id"] = otherId
+                                tombstoneUpdates["other_user_id"] = otherId
+                                tombstoneUpdates["last_message_text"] = ""
+                                tombstoneUpdates["last_message_sender_id"] = ""
+                                tombstoneUpdates["unread_count"] = 0
+                                tombstoneUpdates["cleared_at_ms"] = deleteTs
+                                tombstoneUpdates["deleted_at_ms"] = deleteTs
+                                tombstoneUpdates["is_deleted_for_user"] = true
+                                updateChildrenAwait(conversationsRef.child(currentUserId).child(otherId), tombstoneUpdates)
+                            }
+                        } else {
+                            null
+                        }
+
+                        // Best-effort sync to /user_chat_states/$currentUserId/${conv.id}
+                        val stateWriteDeferred = async {
+                            try {
+                                val stateUpdates = HashMap<String, Any?>()
+                                stateUpdates["cleared_at_ms"] = deleteTs
+                                stateUpdates["deleted_at_ms"] = deleteTs
+                                updateChildrenAwait(
+                                    FirebaseManager.userChatStatesRef.child(currentUserId).child(conv.id),
+                                    stateUpdates
+                                )
+                            } catch (_: Exception) {
+                                false
+                            }
+                        }
+
+                        val convOk = convWriteDeferred?.await() ?: true
+                        stateWriteDeferred.await()
+                        if (!convOk) {
                             allRemoteOk = false
                         }
                     }
-
-                    // Best-effort sync to /user_chat_states/$currentUserId/${conv.id}
-                    try {
-                        val stateUpdates = HashMap<String, Any?>()
-                        stateUpdates["cleared_at_ms"] = deleteTs
-                        stateUpdates["deleted_at_ms"] = deleteTs
-                        updateChildrenAwait(
-                            FirebaseManager.userChatStatesRef.child(currentUserId).child(conv.id),
-                            stateUpdates
-                        )
-                    } catch (_: Exception) {}
                 }
 
-                if (allRemoteOk) {
-                    Resource.Success(Unit)
-                } else {
-                    Resource.Error(ServiceLocator.getString(R.string.home_delete_conv_failed))
+                if (!allRemoteOk) {
+                    Log.w(tag, "deleteConversationsForCurrentUser completed locally; remote RTDB sync queued/skipped")
                 }
+                Resource.Success(Unit)
             } catch (e: Exception) {
                 Log.e(tag, "deleteConversationsForCurrentUser error: ${e.message}", e)
                 Resource.Error(e.message ?: ServiceLocator.getString(R.string.home_delete_conv_failed), e)

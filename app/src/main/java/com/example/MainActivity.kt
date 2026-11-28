@@ -1,14 +1,21 @@
 package com.example
 
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commit
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.databinding.ActivityMainBinding
@@ -392,6 +399,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun navigateBackToChatList() {
+        System.err.println("DIAG_NAV_BACK_START backStack=${supportFragmentManager.backStackEntryCount} stateSaved=${supportFragmentManager.isStateSaved}")
+        try {
+            val homeVm = ViewModelProvider(this)[com.msi.openchat.feature.home.HomeViewModel::class.java]
+            homeVm.clearSelection()
+            homeVm.selectTab(0)
+        } catch (e: Exception) {
+            System.err.println("DIAG_NAV_BACK_VM_ERR $e")
+        }
+
+        try {
+            supportFragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+            supportFragmentManager.executePendingTransactions()
+            System.err.println("DIAG_NAV_BACK_AFTER_POP backStack=${supportFragmentManager.backStackEntryCount} frag=${supportFragmentManager.findFragmentById(R.id.fragment_container)}")
+        } catch (e: Exception) {
+            System.err.println("DIAG_NAV_BACK_POP_ERR $e")
+            try {
+                while (supportFragmentManager.backStackEntryCount > 0) {
+                    supportFragmentManager.popBackStackImmediate()
+                }
+            } catch (e2: Exception) {
+                System.err.println("DIAG_NAV_BACK_POP2_ERR $e2")
+            }
+        }
+
+        val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        System.err.println("DIAG_NAV_BACK_CURRENT=$currentFragment")
+        if (currentFragment !is HomeFragment) {
+            navigateToHome()
+        } else {
+            refreshActiveCallBanner()
+            syncStatusBarColor()
+        }
+    }
+
     fun navigateToHome() {
         try {
             while (supportFragmentManager.backStackEntryCount > 0) {
@@ -400,7 +442,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
-        supportFragmentManager.commit {
+        supportFragmentManager.commit(allowStateLoss = true) {
             setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
             replace(R.id.fragment_container, HomeFragment.newInstance())
         }
@@ -624,32 +666,77 @@ class MainActivity : AppCompatActivity() {
 
     fun syncStatusBarColor() {
         val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
-        val isHomeVisible = currentFragment is HomeFragment
         val isDark = ServiceLocator.themeManager.isDarkMode(this)
         val surfaceColor = ContextCompat.getColor(this, R.color.color_surface)
-        val statusBarBgColor = if (isHomeVisible) {
-            ContextCompat.getColor(this, R.color.oc_toolbar_start)
-        } else {
-            surfaceColor
+
+        val statusBarBgColor: Int
+        val navBarBgColor: Int
+        val lightStatusBars: Boolean
+        val lightNavBars: Boolean
+
+        when (currentFragment) {
+            is HomeFragment -> {
+                statusBarBgColor = ContextCompat.getColor(this, R.color.oc_toolbar_start)
+                navBarBgColor = ContextCompat.getColor(this, R.color.oc_bottom_nav_bg)
+                lightStatusBars = false
+                lightNavBars = false
+            }
+            is ChatFragment -> {
+                statusBarBgColor = ContextCompat.getColor(this, R.color.color_toolbar_background)
+                navBarBgColor = ContextCompat.getColor(this, R.color.color_composer_background)
+                lightStatusBars = !isDark
+                lightNavBars = !isDark
+            }
+            else -> {
+                statusBarBgColor = surfaceColor
+                navBarBgColor = surfaceColor
+                lightStatusBars = !isDark
+                lightNavBars = !isDark
+            }
         }
-        val navBarBgColor = if (isHomeVisible) {
-            ContextCompat.getColor(this, R.color.oc_bottom_nav_bg)
-        } else {
-            surfaceColor
-        }
+
         if (::binding.isInitialized) {
-            binding.rootCoordinator.setBackgroundColor(statusBarBgColor)
+            binding.rootCoordinator.background = SystemBarsSplitDrawable(statusBarBgColor, navBarBgColor)
         }
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
         @Suppress("DEPRECATION")
         window.statusBarColor = statusBarBgColor
         @Suppress("DEPRECATION")
         window.navigationBarColor = navBarBgColor
         androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = if (isHomeVisible) false else !isDark
-            isAppearanceLightNavigationBars = !isDark
+            isAppearanceLightStatusBars = lightStatusBars
+            isAppearanceLightNavigationBars = lightNavBars
         }
+    }
+
+    private class SystemBarsSplitDrawable(
+        private val topColor: Int,
+        private val bottomColor: Int
+    ) : Drawable() {
+        private val topPaint = Paint().apply { color = topColor }
+        private val bottomPaint = Paint().apply { color = bottomColor }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val midY = b.top + (b.height() / 2f)
+            canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), midY, topPaint)
+            canvas.drawRect(b.left.toFloat(), midY, b.right.toFloat(), b.bottom.toFloat(), bottomPaint)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            topPaint.alpha = alpha
+            bottomPaint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            topPaint.colorFilter = colorFilter
+            bottomPaint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.OPAQUE
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -6,6 +6,7 @@ namespace OpenChatSecurity {
 
 static const std::string APP_SUBDOMAIN = "";
 static const std::string APP_REGION = "";
+static const std::string OPENROUTER_API_KEY = "";
 
 std::string CredentialsManager::decodeHex(const char* hexStr) {
     std::string result;
@@ -38,6 +39,10 @@ std::string CredentialsManager::getRegion() {
     return APP_REGION;
 }
 
+std::string CredentialsManager::getOpenRouterApiKey() {
+    return OPENROUTER_API_KEY;
+}
+
 } // namespace OpenChatSecurity
 
 using namespace OpenChatSecurity;
@@ -52,6 +57,11 @@ Java_com_msi_openchat_core_security_NativeCredentialsManager_nativeGetSubdomain(
 JNIEXPORT jstring JNICALL
 Java_com_msi_openchat_core_security_NativeCredentialsManager_nativeGetRegion(JNIEnv* env, jclass /* clazz */) {
     return env->NewStringUTF(CredentialsManager::getRegion().c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_msi_openchat_core_security_NativeCredentialsManager_nativeGetOpenRouterApiKey(JNIEnv* env, jclass /* clazz */) {
+    return env->NewStringUTF(CredentialsManager::getOpenRouterApiKey().c_str());
 }
 
 }

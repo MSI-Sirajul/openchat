@@ -45,7 +45,8 @@ class VideoCallSignaling(
         receiverId: String,
         receiverName: String
     ): Resource<CallSession> = withContext(Dispatchers.IO) {
-        val callerId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+        val callerId = FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: sessionManager.getUserId()?.takeIf { it.isNotBlank() }
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_user_not_authenticated))
 
         try {
@@ -123,7 +124,8 @@ class VideoCallSignaling(
             return@withContext Resource.Error("Invalid video callId: $callId")
         }
 
-        val senderId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+        val senderId = FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: sessionManager.getUserId()?.takeIf { it.isNotBlank() }
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_user_not_authenticated))
 
         try {

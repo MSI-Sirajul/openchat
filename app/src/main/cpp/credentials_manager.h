@@ -15,6 +15,7 @@ class CredentialsManager {
 public:
     static std::string getSubdomain();
     static std::string getRegion();
+    static std::string getOpenRouterApiKey();
 
 private:
     static std::string decodeHex(const char* hexStr);
@@ -32,6 +33,9 @@ Java_com_msi_openchat_core_security_NativeCredentialsManager_nativeGetSubdomain(
 
 JNIEXPORT jstring JNICALL
 Java_com_msi_openchat_core_security_NativeCredentialsManager_nativeGetRegion(JNIEnv* env, jclass clazz);
+
+JNIEXPORT jstring JNICALL
+Java_com_msi_openchat_core_security_NativeCredentialsManager_nativeGetOpenRouterApiKey(JNIEnv* env, jclass clazz);
 
 #ifdef __cplusplus
 }

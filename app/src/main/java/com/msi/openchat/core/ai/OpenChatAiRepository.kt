@@ -2,6 +2,7 @@ package com.msi.openchat.core.ai
 
 import com.example.BuildConfig
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.security.NativeCredentialsManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,9 @@ class OpenChatAiRepository(
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .build(),
-    private val apiKeyProvider: () -> String = { BuildConfig.OPENROUTER_API_KEY }
+    private val apiKeyProvider: () -> String = {
+        NativeCredentialsManager.openRouterApiKey.ifBlank { BuildConfig.OPENROUTER_API_KEY }
+    }
 ) {
 
     fun sendChatMessageStream(

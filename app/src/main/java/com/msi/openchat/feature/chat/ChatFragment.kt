@@ -174,6 +174,7 @@ class ChatFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        (activity as? MainActivity)?.syncStatusBarColor()
         setupToolbar()
         setupRecyclerView()
         setupInputBar()
@@ -185,6 +186,11 @@ class ChatFragment : Fragment() {
             autoSendHi = false
             chatViewModel.sendDirectMessage(getString(R.string.common_hi))
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        (activity as? MainActivity)?.syncStatusBarColor()
     }
 
     private fun setupToolbar() {
@@ -974,9 +980,11 @@ class ChatFragment : Fragment() {
             chatViewModel.clearErrorMessage()
         }
 
+        System.err.println("DIAG_CHAT_RENDER deleted=${state.isConversationDeleted} handled=$hasHandledConversationDeletion act=$activity")
         if (state.isConversationDeleted && !hasHandledConversationDeletion) {
             hasHandledConversationDeletion = true
-            parentFragmentManager.popBackStack()
+            System.err.println("DIAG_CHAT_CALLING_NAV_BACK")
+            (activity as? MainActivity)?.navigateBackToChatList() ?: parentFragmentManager.popBackStack()
         }
     }
 

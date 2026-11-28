@@ -255,7 +255,7 @@
         android:elevation="8dp"
         app:itemActiveIndicatorStyle="@style/OpenChat.BottomNavIndicator"
         app:itemIconTint="@color/oc_bottom_nav_tint"
-        app:itemRippleColor="@color/oc_ripple"
+        app:itemRippleColor="@color/oc_bottom_nav_ripple"
         app:itemTextColor="@color/oc_bottom_nav_tint"
         app:labelVisibilityMode="unlabeled"
         app:layout_constraintBottom_toBottomOf="parent"

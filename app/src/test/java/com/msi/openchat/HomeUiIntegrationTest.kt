@@ -77,14 +77,22 @@ class HomeUiIntegrationTest {
             ContextCompat.getColor(darkCtx, R.color.oc_toolbar_start)
         )
 
-        // Title bar start/end colors must match identically so status bar & title bar stay seamless
+        // Title bar start/end colors AND Bottom Navigation Bar background must match identically in Light & Dark
         assertEquals(
             ContextCompat.getColor(lightCtx, R.color.oc_toolbar_start),
             ContextCompat.getColor(lightCtx, R.color.oc_toolbar_end)
         )
         assertEquals(
+            ContextCompat.getColor(lightCtx, R.color.oc_toolbar_start),
+            ContextCompat.getColor(lightCtx, R.color.oc_bottom_nav_bg)
+        )
+        assertEquals(
             ContextCompat.getColor(darkCtx, R.color.oc_toolbar_start),
             ContextCompat.getColor(darkCtx, R.color.oc_toolbar_end)
+        )
+        assertEquals(
+            ContextCompat.getColor(darkCtx, R.color.oc_toolbar_start),
+            ContextCompat.getColor(darkCtx, R.color.oc_bottom_nav_bg)
         )
 
         listOf(lightCtx, darkCtx).forEach { ctx ->
@@ -369,5 +377,101 @@ class HomeUiIntegrationTest {
 
         ServiceLocator.onUserLoggedOut()
         sessionManager.clearSession()
+    }
+
+    @Test
+    fun testMainActivitySyncsSystemBarsForHomeAndChatInLightAndDarkModes() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        if (com.google.firebase.FirebaseApp.getApps(baseContext).isEmpty()) {
+            com.google.firebase.FirebaseApp.initializeApp(
+                baseContext,
+                com.google.firebase.FirebaseOptions.Builder()
+                    .setApiKey("AIzaSyDummyTestKeyForRobolectric000000")
+                    .setApplicationId("1:1234567890:android:abcdef123456")
+                    .setProjectId("openchat-test")
+                    .setDatabaseUrl("https://openchat-test-default-rtdb.firebaseio.com")
+                    .build()
+            )
+        }
+        ServiceLocator.initialize(baseContext)
+        val uid = "sync_bars_test_uid"
+        ServiceLocator.sessionManager.saveSession("tok_sync", "ref_sync", uid, "sync@openchat.app")
+        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.onUserLoggedIn(uid)
+        ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(uid)
+
+        // Check Light Mode
+        ServiceLocator.themeManager.setThemeMode(com.msi.openchat.core.theme.AppThemeMode.LIGHT)
+        val lightController = Robolectric.buildActivity(com.example.MainActivity::class.java).setup()
+        val lightActivity = lightController.get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(lightActivity, R.color.oc_toolbar_start),
+            lightActivity.window.statusBarColor
+        )
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(lightActivity, R.color.oc_bottom_nav_bg),
+            lightActivity.window.navigationBarColor
+        )
+        val homeLightController = androidx.core.view.WindowInsetsControllerCompat(lightActivity.window, lightActivity.window.decorView)
+        assertFalse(homeLightController.isAppearanceLightStatusBars)
+        assertFalse(homeLightController.isAppearanceLightNavigationBars)
+
+        // Navigate to ChatFragment in Light Mode
+        lightActivity.navigateToChat("direct_${uid}_peer", "Peer", "peer")
+        shadowOf(Looper.getMainLooper()).idle()
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(lightActivity, R.color.color_toolbar_background),
+            lightActivity.window.statusBarColor
+        )
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(lightActivity, R.color.color_composer_background),
+            lightActivity.window.navigationBarColor
+        )
+        val chatLightController = androidx.core.view.WindowInsetsControllerCompat(lightActivity.window, lightActivity.window.decorView)
+        assertTrue(chatLightController.isAppearanceLightStatusBars)
+        assertTrue(chatLightController.isAppearanceLightNavigationBars)
+
+        // Check Dark Mode
+        ServiceLocator.themeManager.setThemeMode(com.msi.openchat.core.theme.AppThemeMode.DARK)
+        val darkController = Robolectric.buildActivity(com.example.MainActivity::class.java).setup()
+        val darkActivity = darkController.get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(darkActivity, R.color.oc_toolbar_start),
+            darkActivity.window.statusBarColor
+        )
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(darkActivity, R.color.oc_bottom_nav_bg),
+            darkActivity.window.navigationBarColor
+        )
+
+        darkActivity.navigateToChat("direct_${uid}_peer", "Peer", "peer")
+        shadowOf(Looper.getMainLooper()).idle()
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(darkActivity, R.color.color_toolbar_background),
+            darkActivity.window.statusBarColor
+        )
+        @Suppress("DEPRECATION")
+        assertEquals(
+            ContextCompat.getColor(darkActivity, R.color.color_composer_background),
+            darkActivity.window.navigationBarColor
+        )
+        val chatDarkController = androidx.core.view.WindowInsetsControllerCompat(darkActivity.window, darkActivity.window.decorView)
+        assertFalse(chatDarkController.isAppearanceLightStatusBars)
+        assertFalse(chatDarkController.isAppearanceLightNavigationBars)
+
+        ServiceLocator.themeManager.setThemeMode(com.msi.openchat.core.theme.AppThemeMode.SYSTEM)
+        ServiceLocator.onUserLoggedOut()
+        ServiceLocator.sessionManager.clearSession()
     }
 }

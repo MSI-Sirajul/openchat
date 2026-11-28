@@ -47,6 +47,7 @@ class DeletedUserAndChatDeletionTest {
                     .setApiKey("AIzaSyDummyTestKeyForRobolectric000000")
                     .setApplicationId("1:1234567890:android:abcdef123456")
                     .setProjectId("openchat-test")
+                    .setDatabaseUrl("https://openchat-test-default-rtdb.firebaseio.com")
                     .build()
             )
         }
@@ -196,5 +197,78 @@ class DeletedUserAndChatDeletionTest {
         assertTrue(remainingAfterRestart.none { it.id == "m_old_1" || it.id == "m_old_2" })
 
         OpenChatDatabase.deleteDatabaseForUser(context, uid)
+    }
+
+    @Test
+    fun `deleting deleted-user conversation inside ChatFragment returns directly to HomeFragment chat list`() = runBlocking {
+        val currentUid = "chat_del_nav_user"
+        val deletedPeerId = "deleted_peer_nav_1"
+        val convId = "direct_${currentUid}_${deletedPeerId}"
+
+        ServiceLocator.sessionManager.saveSession("tok_nav", "ref_nav", currentUid, "nav@openchat.app")
+        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.onUserLoggedIn(currentUid)
+        ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(currentUid)
+        ServiceLocator.userRepository.cacheProfile(
+            Profile(
+                id = deletedPeerId,
+                displayName = "OpenChat User",
+                onlineStatus = "offline",
+                isDeleted = true
+            )
+        )
+        ServiceLocator.database.conversationDao().insertConversation(
+            com.msi.openchat.data.local.entity.ConversationEntity(
+                id = convId,
+                type = "direct",
+                participant1Id = currentUid,
+                participant2Id = deletedPeerId,
+                lastMessageText = "Bye",
+                lastMessageAt = "2026-11-28T10:00:00Z"
+            )
+        )
+
+        val controller = Robolectric.buildActivity(com.example.MainActivity::class.java).setup()
+        val activity = controller.get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Navigate Home -> Profile -> Chat (nested backstack)
+        activity.navigateToProfile(deletedPeerId)
+        shadowOf(Looper.getMainLooper()).idle()
+        activity.navigateToChat(
+            conversationId = convId,
+            contactName = context.getString(R.string.home_openchat_user),
+            contactId = deletedPeerId
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(
+            activity.supportFragmentManager.findFragmentById(R.id.fragment_container) is ChatFragment
+        )
+        assertTrue(activity.supportFragmentManager.backStackEntryCount >= 2)
+
+        val chatFrag = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as ChatFragment
+        val vmProvider = androidx.lifecycle.ViewModelProvider(chatFrag)
+        val chatVm = vmProvider[com.msi.openchat.feature.chat.ChatViewModel::class.java]
+        chatVm.deleteConversation()
+
+        // Poll IO deletion completion and drain main looper
+        repeat(35) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (activity.supportFragmentManager.findFragmentById(R.id.fragment_container) is com.msi.openchat.feature.home.HomeFragment) {
+                return@repeat
+            }
+            kotlinx.coroutines.delay(200)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val activeFragment = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
+        val diag = "active=$activeFragment, backStack=${activity.supportFragmentManager.backStackEntryCount}, " +
+            "isClearing=${chatVm.uiState.value.isClearing}, isDeleted=${chatVm.uiState.value.isConversationDeleted}, " +
+            "err=${chatVm.uiState.value.errorMessage}, fragState=${chatFrag.lifecycle.currentState}, " +
+            "viewState=${if (chatFrag.view != null) chatFrag.viewLifecycleOwner.lifecycle.currentState else "NO_VIEW"}"
+        assertTrue("Expected HomeFragment after deleting conversation ($diag)", activeFragment is com.msi.openchat.feature.home.HomeFragment)
+        assertEquals(0, activity.supportFragmentManager.backStackEntryCount)
+
+        OpenChatDatabase.deleteDatabaseForUser(context, currentUid)
     }
 }

@@ -116,7 +116,8 @@
     <!-- Home Screen Redesign Tokens (Light Theme) -->
     <color name="oc_blue">#0866F5</color>
     <color name="oc_blue_dark">#064BC4</color>
-    <color name="oc_nav_selected">#0866F5</color>
+    <color name="oc_nav_selected">#FFFFFF</color>
+    <color name="oc_bottom_nav_unselected">#CCFFFFFF</color>
     <color name="oc_toolbar_start">#0866F5</color>
     <color name="oc_toolbar_end">#0866F5</color>
     <color name="oc_screen">#F1F5FF</color>
@@ -135,8 +136,10 @@
     <color name="oc_toolbar_avatar_end">#054EC4</color>
     <color name="oc_search_bg">#F3F6FC</color>
     <color name="oc_search_stroke">#DFE7F5</color>
-    <color name="oc_bottom_nav_bg">#FFFFFF</color>
-    <color name="oc_bottom_nav_indicator">#E4EEFF</color>
+    <color name="oc_bottom_nav_bg">#0866F5</color>
+    <color name="oc_bottom_nav_indicator">#33FFFFFF</color>
+    <color name="oc_bottom_nav_divider">#26FFFFFF</color>
+    <color name="oc_bottom_nav_ripple">#2EFFFFFF</color>
     <color name="oc_divider">#E6ECF7</color>
 
     <!-- Generic palette aliases -->

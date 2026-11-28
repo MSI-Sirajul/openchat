@@ -28,12 +28,18 @@ object NativeCredentialsManager {
     @JvmStatic
     external fun nativeGetRegion(): String
 
+    @JvmStatic
+    external fun nativeGetOpenRouterApiKey(): String
+
     // Resilient public getters with runtime fallback
     val subdomain: String
         get() = safeNativeCall({ nativeGetSubdomain() }, "")
 
     val region: String
         get() = safeNativeCall({ nativeGetRegion() }, "")
+
+    val openRouterApiKey: String
+        get() = safeNativeCall({ nativeGetOpenRouterApiKey() }, "")
 
     val isConfigured: Boolean
         get() = subdomain.isNotBlank()

@@ -143,6 +143,13 @@
     "conversation_media": {
       ".read": "auth != null",
       ".write": "auth != null"
+    },
+
+    "user_chat_states": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId"
+      }
     }
   }
 }

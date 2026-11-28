@@ -268,4 +268,17 @@ class CallNotificationIsolationTest {
         )
         assertEquals(View.GONE, banner.visibility)
     }
+
+    @Test
+    fun `CallRepository provides redundant Google STUN servers for audio and video WebRTC`() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ServiceLocator.initialize(context)
+        val iceServers = ServiceLocator.callRepository.getIceServers()
+        val urls = iceServers.flatMap { it.urls }
+        assertTrue(urls.contains("stun:stun.l.google.com:19302"))
+        assertTrue(urls.contains("stun:stun1.l.google.com:19302"))
+        assertTrue(urls.contains("stun:stun2.l.google.com:19302"))
+        assertTrue(urls.contains("stun:stun3.l.google.com:19302"))
+        assertTrue(urls.contains("stun:stun4.l.google.com:19302"))
+    }
 }

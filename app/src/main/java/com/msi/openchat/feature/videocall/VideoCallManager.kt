@@ -13,15 +13,18 @@ import com.example.R
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.model.CallSignalingMessage
+import com.msi.openchat.data.remote.firebase.FirebaseManager
 import com.msi.openchat.service.call.CallSessionCoordinator
 import com.msi.openchat.service.call.CallSessionGuard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -103,7 +106,7 @@ object VideoCallManager {
             || Build.PRODUCT.contains("simulator")
     }
 
-    private val managerScope = CoroutineScope(Dispatchers.Default + Job())
+    private val managerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var timerJob: Job? = null
     private var timeoutJob: Job? = null
     private var signalingJob: Job? = null
@@ -138,13 +141,23 @@ object VideoCallManager {
 
     // Queued ICE candidates to prevent crashes if candidates arrive before remote SDP is set
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
+    private val processedSignalingIds = mutableSetOf<String>()
     @Volatile
     private var isRemoteDescriptionSet = false
+    @Volatile
+    private var hasProcessedOffer = false
+    @Volatile
+    private var hasProcessedAnswer = false
 
     // Hardware & Audio management
     private var audioManager: AudioManager? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var savedAudioMode: Int? = null
+    private var savedIsSpeakerOn: Boolean? = null
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        Log.d(TAG, "AudioFocus changed: $focusChange")
+    }
 
     // State flow
     private val _uiState = MutableStateFlow(VideoCallUiState())
@@ -409,6 +422,7 @@ object VideoCallManager {
         }
         resetStateJob?.cancel()
         isDisposing.set(false)
+        resetPerCallSignalingState()
         initialize(context)
         CallSessionGuard.registerVideoCall("video_pending_$receiverId")
         acquireWakeLock(context)
@@ -465,6 +479,7 @@ object VideoCallManager {
         }
         resetStateJob?.cancel()
         isDisposing.set(false)
+        resetPerCallSignalingState()
         initialize(context)
         CallSessionGuard.registerVideoCall(callId)
         acquireWakeLock(context)
@@ -473,16 +488,17 @@ object VideoCallManager {
 
         timeoutJob?.cancel()
 
-        _uiState.value = _uiState.value.copy(
+        _uiState.value = VideoCallUiState(
             callId = callId,
             peerId = callerId,
             peerName = callerName,
             status = VideoCallStatus.Connecting(callId, callerName),
-            isSpeakerOn = true
+            isSpeakerOn = true,
+            isLocalPreviewReady = _uiState.value.isLocalPreviewReady
         )
 
         managerScope.launch {
-            val uid = ServiceLocator.sessionManager.getUserId().orEmpty()
+            val uid = resolveCurrentUserId()
             if (uid.isNotBlank()) {
                 signaling?.clearIncomingVideoCall(uid)
             }
@@ -500,18 +516,62 @@ object VideoCallManager {
         initialize(context)
         managerScope.launch {
             signaling?.notifyDecline(callId, callerId)
-            signaling?.clearIncomingVideoCall(ServiceLocator.sessionManager.getUserId().orEmpty())
+            signaling?.clearIncomingVideoCall(resolveCurrentUserId())
             endCall(ServiceLocator.getString(R.string.call_declined_lowercase))
+        }
+    }
+
+    private fun resolveCurrentUserId(): String {
+        return FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: ServiceLocator.sessionManager.getUserId().orEmpty()
+    }
+
+    private fun resetPerCallSignalingState() {
+        isRemoteDescriptionSet = false
+        hasProcessedOffer = false
+        hasProcessedAnswer = false
+        synchronized(pendingRemoteCandidates) {
+            pendingRemoteCandidates.clear()
+        }
+        synchronized(processedSignalingIds) {
+            processedSignalingIds.clear()
+        }
+    }
+
+    private fun onPeerConnectionConnected(callId: String) {
+        if (isDisposing.get()) return
+        timeoutJob?.cancel()
+        managerScope.launch {
+            signaling?.updateCallStatus(callId, "connected")
+        }
+        if (_uiState.value.status !is VideoCallStatus.Connected) {
+            _uiState.value = _uiState.value.copy(
+                status = VideoCallStatus.Connected(callId, _uiState.value.peerName),
+                isReconnecting = false
+            )
+            startDurationTimer()
+        } else if (_uiState.value.isReconnecting) {
+            _uiState.value = _uiState.value.copy(isReconnecting = false)
         }
     }
 
     private fun setupPeerConnection(isCaller: Boolean, callId: String, peerId: String) {
         runOnRtc {
+            if (isDisposing.get()) return@runOnRtc
             val factory = peerConnectionFactory ?: return@runOnRtc
+
+            peerConnection?.let { stalePc ->
+                peerConnection = null
+                try { stalePc.close() } catch (_: Exception) {}
+                try { stalePc.dispose() } catch (_: Exception) {}
+            }
 
             val defaultStunServers = listOf(
                 PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
-                PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()
+                PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
+                PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
+                PeerConnection.IceServer.builder("stun:stun3.l.google.com:19302").createIceServer(),
+                PeerConnection.IceServer.builder("stun:stun4.l.google.com:19302").createIceServer()
             )
 
             val rtcConfig = PeerConnection.RTCConfiguration(defaultStunServers).apply {
@@ -519,6 +579,7 @@ object VideoCallManager {
                 continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
                 bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
                 rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+                tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
             }
 
             peerConnection = factory.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
@@ -534,17 +595,7 @@ object VideoCallManager {
                         if (isDisposing.get()) return
                         when (state) {
                             PeerConnection.IceConnectionState.CONNECTED,
-                            PeerConnection.IceConnectionState.COMPLETED -> {
-                                timeoutJob?.cancel()
-                                managerScope.launch {
-                                    signaling?.updateCallStatus(callId, "connected")
-                                }
-                                _uiState.value = _uiState.value.copy(
-                                    status = VideoCallStatus.Connected(callId, _uiState.value.peerName),
-                                    isReconnecting = false
-                                )
-                                startDurationTimer()
-                            }
+                            PeerConnection.IceConnectionState.COMPLETED -> onPeerConnectionConnected(callId)
                             PeerConnection.IceConnectionState.DISCONNECTED -> {
                                 _uiState.value = _uiState.value.copy(
                                     isReconnecting = true,
@@ -561,6 +612,31 @@ object VideoCallManager {
                         }
                     } catch (t: Throwable) {
                         Log.e(TAG, "onIceConnectionChange error: ${t.message}", t)
+                    }
+                }
+
+                override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
+                    try {
+                        Log.d(TAG, "PeerConnectionState: $newState")
+                        if (isDisposing.get()) return
+                        when (newState) {
+                            PeerConnection.PeerConnectionState.CONNECTED -> onPeerConnectionConnected(callId)
+                            PeerConnection.PeerConnectionState.DISCONNECTED -> {
+                                _uiState.value = _uiState.value.copy(
+                                    isReconnecting = true,
+                                    status = VideoCallStatus.Reconnecting(callId, _uiState.value.peerName)
+                                )
+                            }
+                            PeerConnection.PeerConnectionState.FAILED -> {
+                                managerScope.launch { endCall(ServiceLocator.getString(R.string.call_connection_failed_sentence)) }
+                            }
+                            PeerConnection.PeerConnectionState.CLOSED -> {
+                                managerScope.launch { endCall(ServiceLocator.getString(R.string.call_closed)) }
+                            }
+                            else -> {}
+                        }
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "onConnectionChange error: ${t.message}", t)
                     }
                 }
 
@@ -593,9 +669,15 @@ object VideoCallManager {
                 override fun onAddStream(stream: MediaStream?) {
                     try {
                         if (isDisposing.get() || stream == null) return
-                        Log.d(TAG, "onAddStream with ${stream.videoTracks.size} video tracks")
+                        Log.d(TAG, "onAddStream with ${stream.videoTracks.size} video tracks, ${stream.audioTracks.size} audio tracks")
+                        if (stream.audioTracks.isNotEmpty()) {
+                            val audioTrack = stream.audioTracks[0]
+                            audioTrack.setEnabled(true)
+                            remoteAudioTrack = audioTrack
+                        }
                         if (stream.videoTracks.isNotEmpty()) {
                             val videoTrack = stream.videoTracks[0]
+                            videoTrack.setEnabled(true)
                             remoteVideoTrack = videoTrack
                             val r = remoteRenderer
                             if (r != null) {
@@ -624,6 +706,7 @@ object VideoCallManager {
                         val track = receiver?.track()
                         Log.d(TAG, "onAddTrack: kind=${track?.kind()}")
                         if (track is VideoTrack) {
+                            track.setEnabled(true)
                             remoteVideoTrack = track
                             val r = remoteRenderer
                             if (r != null) {
@@ -631,6 +714,7 @@ object VideoCallManager {
                             }
                             _uiState.value = _uiState.value.copy(hasRemoteVideo = true)
                         } else if (track is AudioTrack) {
+                            track.setEnabled(true)
                             remoteAudioTrack = track
                         }
                     } catch (t: Throwable) {
@@ -643,6 +727,7 @@ object VideoCallManager {
                         if (isDisposing.get()) return
                         val track = transceiver?.receiver?.track()
                         if (track is VideoTrack) {
+                            track.setEnabled(true)
                             remoteVideoTrack = track
                             val r = remoteRenderer
                             if (r != null) {
@@ -650,6 +735,7 @@ object VideoCallManager {
                             }
                             _uiState.value = _uiState.value.copy(hasRemoteVideo = true)
                         } else if (track is AudioTrack) {
+                            track.setEnabled(true)
                             remoteAudioTrack = track
                         }
                     } catch (t: Throwable) {
@@ -755,26 +841,50 @@ object VideoCallManager {
     }
 
     private fun listenIncomingSignaling(callId: String) {
-        val uid = ServiceLocator.sessionManager.getUserId().orEmpty()
+        val uid = resolveCurrentUserId()
         signalingJob?.cancel()
         signalingJob = managerScope.launch {
-            signaling?.listenSignaling(callId, uid)?.collect { msg ->
-                handleSignalingMessage(msg)
-            }
+            signaling?.listenSignaling(callId, uid)
+                ?.catch { e -> Log.w(TAG, "Video signaling stream closed for $callId: ${e.message}") }
+                ?.collect { msg ->
+                    val id = msg.id
+                    val isFresh = if (id == null) {
+                        true
+                    } else {
+                        synchronized(processedSignalingIds) { processedSignalingIds.add(id) }
+                    }
+                    if (isFresh) {
+                        handleSignalingMessage(msg)
+                    }
+                }
         }
     }
 
     private fun handleSignalingMessage(msg: CallSignalingMessage) {
         runOnRtc {
             if (isDisposing.get()) return@runOnRtc
+            val activeCallId = _uiState.value.callId
+            if (activeCallId.isNotBlank() && msg.callId != activeCallId) return@runOnRtc
             try {
                 when (msg.type) {
                     "offer" -> {
+                        val pc = peerConnection
+                        if (pc == null || pc.signalingState() == PeerConnection.SignalingState.CLOSED) {
+                            Log.w(TAG, "Ignoring offer: PeerConnection is null or closed")
+                            return@runOnRtc
+                        }
+                        if (hasProcessedOffer || isRemoteDescriptionSet || pc.signalingState() != PeerConnection.SignalingState.STABLE) {
+                            Log.w(TAG, "Ignoring duplicate/out-of-state offer: state=${pc.signalingState()}")
+                            return@runOnRtc
+                        }
                         val json = JSONObject(msg.payload)
-                        val sdpString = json.getString("sdp")
+                        val sdpString = json.optString("sdp")
+                        if (sdpString.isBlank()) return@runOnRtc
+                        hasProcessedOffer = true
+                        timeoutJob?.cancel()
                         val desc = SessionDescription(SessionDescription.Type.OFFER, sdpString)
 
-                        peerConnection?.setRemoteDescription(object : SdpObserver {
+                        pc.setRemoteDescription(object : SdpObserver {
                             override fun onCreateSuccess(p0: SessionDescription?) {}
                             override fun onSetSuccess() {
                                 runOnRtc {
@@ -790,16 +900,29 @@ object VideoCallManager {
                             }
                             override fun onCreateFailure(err: String?) {}
                             override fun onSetFailure(err: String?) {
+                                hasProcessedOffer = false
                                 Log.e(TAG, "setRemoteDescription(offer) error: $err")
                             }
                         }, desc)
                     }
                     "answer" -> {
+                        val pc = peerConnection
+                        if (pc == null || pc.signalingState() == PeerConnection.SignalingState.CLOSED) {
+                            Log.w(TAG, "Ignoring answer: PeerConnection is null or closed")
+                            return@runOnRtc
+                        }
+                        if (hasProcessedAnswer || isRemoteDescriptionSet || pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+                            Log.w(TAG, "Ignoring duplicate/out-of-state answer: state=${pc.signalingState()}")
+                            return@runOnRtc
+                        }
                         val json = JSONObject(msg.payload)
-                        val sdpString = json.getString("sdp")
+                        val sdpString = json.optString("sdp")
+                        if (sdpString.isBlank()) return@runOnRtc
+                        hasProcessedAnswer = true
+                        timeoutJob?.cancel()
                         val desc = SessionDescription(SessionDescription.Type.ANSWER, sdpString)
 
-                        peerConnection?.setRemoteDescription(object : SdpObserver {
+                        pc.setRemoteDescription(object : SdpObserver {
                             override fun onCreateSuccess(p0: SessionDescription?) {}
                             override fun onSetSuccess() {
                                 runOnRtc {
@@ -814,6 +937,7 @@ object VideoCallManager {
                             }
                             override fun onCreateFailure(err: String?) {}
                             override fun onSetFailure(err: String?) {
+                                hasProcessedAnswer = false
                                 Log.e(TAG, "setRemoteDescription(answer) error: $err")
                             }
                         }, desc)
@@ -827,10 +951,18 @@ object VideoCallManager {
                                 json.optInt("sdpMLineIndex", 0).coerceAtLeast(0),
                                 sdpStr
                             )
-                            if (isRemoteDescriptionSet && peerConnection != null) {
-                                peerConnection?.addIceCandidate(candidate)
+                            val pc = peerConnection
+                            if (pc != null && pc.signalingState() == PeerConnection.SignalingState.CLOSED) {
+                                return@runOnRtc
+                            }
+                            if (isRemoteDescriptionSet && pc != null) {
+                                pc.addIceCandidate(candidate)
                             } else {
-                                pendingRemoteCandidates.add(candidate)
+                                synchronized(pendingRemoteCandidates) {
+                                    if (pendingRemoteCandidates.size < 100) {
+                                        pendingRemoteCandidates.add(candidate)
+                                    }
+                                }
                             }
                         }
                     }
@@ -849,35 +981,60 @@ object VideoCallManager {
     }
 
     private fun drainPendingCandidates() {
-        if (!isRemoteDescriptionSet || peerConnection == null) return
-        val iterator = pendingRemoteCandidates.iterator()
-        while (iterator.hasNext()) {
-            val candidate = iterator.next()
-            peerConnection?.addIceCandidate(candidate)
-            iterator.remove()
+        val pc = peerConnection
+        if (!isRemoteDescriptionSet || pc == null || pc.signalingState() == PeerConnection.SignalingState.CLOSED) return
+        val toApply: List<IceCandidate>
+        synchronized(pendingRemoteCandidates) {
+            if (pendingRemoteCandidates.isEmpty()) return
+            toApply = ArrayList(pendingRemoteCandidates)
+            pendingRemoteCandidates.clear()
+        }
+        for (candidate in toApply) {
+            try {
+                pc.addIceCandidate(candidate)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to apply queued video ICE candidate: ${t.message}")
+            }
         }
     }
 
     private fun observeCallSession(callId: String, peerName: String) {
         sessionWatchJob?.cancel()
         sessionWatchJob = managerScope.launch {
-            signaling?.listenCallSession(callId)?.collect { session ->
-                if (session == null) return@collect
+            signaling?.listenCallSession(callId)
+                ?.catch { e -> Log.w(TAG, "Video call session listener closed for $callId: ${e.message}") }
+                ?.collect { session ->
+                    if (session == null) return@collect
 
-                when (session.status) {
-                    "declined" -> endCall(ServiceLocator.getString(R.string.call_declined_by_peer, peerName))
-                    "busy" -> endCall(ServiceLocator.getString(R.string.call_peer_busy, peerName))
-                    "ended" -> endCall(session.endReason ?: ServiceLocator.getString(R.string.call_ended_sentence))
-                    "connected" -> {
-                        if (_uiState.value.status !is VideoCallStatus.Connected) {
-                            _uiState.value = _uiState.value.copy(
-                                status = VideoCallStatus.Connected(callId, peerName)
-                            )
-                            startDurationTimer()
+                    when (session.status) {
+                        "ringing" -> {
+                            Log.d(TAG, "Video call $callId ringing on peer device")
+                        }
+                        "accepted", "connecting" -> {
+                            timeoutJob?.cancel()
+                            if (_uiState.value.status is VideoCallStatus.OutgoingCalling) {
+                                _uiState.value = _uiState.value.copy(
+                                    status = VideoCallStatus.Connecting(callId, peerName)
+                                )
+                            }
+                        }
+                        "declined" -> endCall(ServiceLocator.getString(R.string.call_declined_by_peer, peerName))
+                        "busy" -> endCall(ServiceLocator.getString(R.string.call_peer_busy, peerName))
+                        "missed" -> endCall(ServiceLocator.getString(R.string.call_no_answer_sentence))
+                        "failed" -> endCall(session.endReason ?: ServiceLocator.getString(R.string.call_connection_failed_sentence))
+                        "ended" -> endCall(session.endReason ?: ServiceLocator.getString(R.string.call_ended_sentence))
+                        "connected" -> {
+                            timeoutJob?.cancel()
+                            if (_uiState.value.status !is VideoCallStatus.Connected) {
+                                _uiState.value = _uiState.value.copy(
+                                    status = VideoCallStatus.Connected(callId, peerName),
+                                    isReconnecting = false
+                                )
+                                startDurationTimer()
+                            }
                         }
                     }
                 }
-            }
         }
     }
 
@@ -984,11 +1141,41 @@ object VideoCallManager {
     private fun setCommunicationAudioMode(speakerOn: Boolean) {
         val am = audioManager ?: return
         try {
+            if (savedAudioMode == null) {
+                savedAudioMode = am.mode
+                savedIsSpeakerOn = am.isSpeakerphoneOn
+            }
+            if (audioFocusRequest == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(true)
+                    .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                    .build()
+                audioFocusRequest?.let { am.requestAudioFocus(it) }
+            }
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             am.isSpeakerphoneOn = speakerOn
         } catch (e: Exception) {
             Log.w(TAG, "Error configuring audioManager: ${e.message}")
         }
+    }
+
+    private fun restoreAudioState() {
+        val am = audioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            }
+            audioFocusRequest = null
+            am.mode = savedAudioMode ?: AudioManager.MODE_NORMAL
+            am.isSpeakerphoneOn = savedIsSpeakerOn ?: false
+            savedAudioMode = null
+            savedIsSpeakerOn = null
+        } catch (_: Exception) {}
     }
 
     private fun acquireWakeLock(context: Context) {
@@ -1040,7 +1227,7 @@ object VideoCallManager {
                 if (peerId.isNotBlank()) {
                     signaling?.sendSignaling(callId, peerId, "bye", "{\"reason\":\"$effectiveReason\"}")
                 }
-                signaling?.clearIncomingCall(ServiceLocator.sessionManager.getUserId().orEmpty())
+                signaling?.clearIncomingCall(resolveCurrentUserId())
             }
         }
 
@@ -1051,62 +1238,60 @@ object VideoCallManager {
         detachRenderers()
 
         runOnRtc {
-            val unattachedVideoTrack = localVideoTrack
-            val unattachedAudioTrack = localAudioTrack
-            try { localVideoTrack?.setEnabled(false) } catch (_: Exception) {}
-            try { remoteVideoTrack?.setEnabled(false) } catch (_: Exception) {}
-            try { localAudioTrack?.setEnabled(false) } catch (_: Exception) {}
-            localVideoTrack = null
-            remoteVideoTrack = null
-            localAudioTrack = null
-            remoteAudioTrack = null
+            try {
+                val unattachedVideoTrack = localVideoTrack
+                val unattachedAudioTrack = localAudioTrack
+                try { localVideoTrack?.setEnabled(false) } catch (_: Exception) {}
+                try { remoteVideoTrack?.setEnabled(false) } catch (_: Exception) {}
+                try { localAudioTrack?.setEnabled(false) } catch (_: Exception) {}
+                localVideoTrack = null
+                remoteVideoTrack = null
+                localAudioTrack = null
+                remoteAudioTrack = null
 
-            val pcToDispose = peerConnection
-            peerConnection = null
-            if (pcToDispose != null) {
-                try { pcToDispose.close() } catch (_: Exception) {}
-                try { Thread.sleep(50) } catch (_: InterruptedException) {}
-                try { pcToDispose.dispose() } catch (_: Exception) {}
-            } else {
-                try { unattachedVideoTrack?.dispose() } catch (_: Exception) {}
-                try { unattachedAudioTrack?.dispose() } catch (_: Exception) {}
+                val pcToDispose = peerConnection
+                peerConnection = null
+                if (pcToDispose != null) {
+                    try { pcToDispose.close() } catch (_: Exception) {}
+                    try { Thread.sleep(50) } catch (_: InterruptedException) {}
+                    try { pcToDispose.dispose() } catch (_: Exception) {}
+                } else {
+                    try { unattachedVideoTrack?.dispose() } catch (_: Exception) {}
+                    try { unattachedAudioTrack?.dispose() } catch (_: Exception) {}
+                }
+
+                try {
+                    surfaceTextureHelper?.stopListening()
+                } catch (_: Exception) {}
+
+                try {
+                    videoCapturer?.stopCapture()
+                    videoCapturer?.dispose()
+                } catch (_: Exception) {}
+                videoCapturer = null
+
+                try {
+                    surfaceTextureHelper?.dispose()
+                } catch (_: Exception) {}
+                surfaceTextureHelper = null
+
+                try {
+                    videoSource?.dispose()
+                } catch (_: Exception) {}
+                videoSource = null
+
+                try {
+                    audioSource?.dispose()
+                } catch (_: Exception) {}
+                audioSource = null
+
+                resetPerCallSignalingState()
+            } finally {
+                isDisposing.set(false)
             }
-
-            try {
-                surfaceTextureHelper?.stopListening()
-            } catch (_: Exception) {}
-
-            try {
-                videoCapturer?.stopCapture()
-                videoCapturer?.dispose()
-            } catch (_: Exception) {}
-            videoCapturer = null
-
-            try {
-                surfaceTextureHelper?.dispose()
-            } catch (_: Exception) {}
-            surfaceTextureHelper = null
-
-            try {
-                videoSource?.dispose()
-            } catch (_: Exception) {}
-            videoSource = null
-
-            try {
-                audioSource?.dispose()
-            } catch (_: Exception) {}
-            audioSource = null
-
-            isRemoteDescriptionSet = false
-            pendingRemoteCandidates.clear()
         }
 
-        // Restore Audio
-        try {
-            audioManager?.mode = AudioManager.MODE_NORMAL
-            audioManager?.isSpeakerphoneOn = false
-        } catch (_: Exception) {}
-
+        restoreAudioState()
         releaseWakeLock()
 
         if (CallSessionGuard.isVideoCallActive()) {
@@ -1124,7 +1309,6 @@ object VideoCallManager {
             if (_uiState.value.status is VideoCallStatus.Ended) {
                 _uiState.value = VideoCallUiState()
             }
-            isDisposing.set(false)
         }
     }
 }

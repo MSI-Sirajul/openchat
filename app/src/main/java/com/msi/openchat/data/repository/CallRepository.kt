@@ -343,7 +343,8 @@ class CallRepository(
     }
 
     suspend fun getCallHistory(): Resource<List<CallSession>> = withContext(Dispatchers.IO) {
-        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+        val currentUserId = FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: sessionManager.getUserId()?.takeIf { it.isNotBlank() }
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
 
         val audioSnap = fetchCallsSnapshot(audioCallsRef, 40)
@@ -407,6 +408,8 @@ class CallRepository(
     suspend fun getIceServers(): List<IceServerConfig> = listOf(
         IceServerConfig(urls = listOf("stun:stun.l.google.com:19302")),
         IceServerConfig(urls = listOf("stun:stun1.l.google.com:19302")),
-        IceServerConfig(urls = listOf("stun:stun2.l.google.com:19302"))
+        IceServerConfig(urls = listOf("stun:stun2.l.google.com:19302")),
+        IceServerConfig(urls = listOf("stun:stun3.l.google.com:19302")),
+        IceServerConfig(urls = listOf("stun:stun4.l.google.com:19302"))
     )
 }
