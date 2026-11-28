@@ -96,6 +96,9 @@
     <string name="auth_reset_email_failed">Failed to send reset email</string>
     <string name="auth_resend_failed">Failed to resend</string>
     <string name="auth_verification_failed">Verification failed</string>
+    <string name="auth_error_email_already_in_use">An account with this email already exists. Please sign in or reset your password.</string>
+    <string name="auth_error_weak_password">Password is too weak. Please choose a stronger password with at least 6 characters.</string>
+    <string name="auth_error_enter_valid_reset_email">Please enter a valid email address to reset your password.</string>
 
     <!-- Home & Navigation -->
     <string name="nav_chats">Chats</string>
@@ -685,4 +688,10 @@
     <string name="profile_delete_account_success">Your account has been deleted</string>
     <string name="profile_delete_account_failed">Failed to delete account: %1$s</string>
     <string name="profile_deleting_account">Deleting account...</string>
+    <string name="chat_menu_delete_conversation">Delete Conversation</string>
+    <string name="chat_deleted_user_notice">You can no longer message this OpenChat User.</string>
+    <string name="chat_deleted_user_unavailable">Messaging is unavailable for deleted accounts</string>
+    <string name="profile_unavailable_title">Profile Unavailable</string>
+    <string name="profile_unavailable_subtitle">This OpenChat User account has been deleted or is no longer available.</string>
+    <string name="call_deleted_user_unavailable">This user account is unavailable</string>
 </resources>

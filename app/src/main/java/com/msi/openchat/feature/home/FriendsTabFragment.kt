@@ -83,10 +83,11 @@ class FriendsTabFragment : Fragment() {
                         state.friends
                     } else {
                         state.friends.filter { friendship ->
+                            val resolved = friendship.friendProfile?.getResolvedName().orEmpty().lowercase()
                             val displayName = friendship.friendProfile?.displayName.orEmpty().lowercase()
                             val name = friendship.friendProfile?.name.orEmpty().lowercase()
                             val user = friendship.friendProfile?.username.orEmpty().lowercase()
-                            displayName.contains(query) || name.contains(query) || user.contains(query)
+                            resolved.contains(query) || displayName.contains(query) || name.contains(query) || user.contains(query)
                         }
                     }
 

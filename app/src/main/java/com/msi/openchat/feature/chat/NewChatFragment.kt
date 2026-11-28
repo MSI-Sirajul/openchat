@@ -84,7 +84,7 @@ class NewChatFragment : Fragment() {
             if (friend != null) {
                 val currentUid = ServiceLocator.sessionManager.getUserId().orEmpty()
                 val convId = if (currentUid < friend.id) "direct_${currentUid}_${friend.id}" else "direct_${friend.id}_${currentUid}"
-                val name = friend.displayName.ifBlank { friend.username ?: getString(R.string.common_friend) }
+                val name = friend.getResolvedName().ifBlank { getString(R.string.common_friend) }
 
                 // Pop NewChatFragment from backstack then navigate to chat
                 parentFragmentManager.popBackStack()
@@ -129,9 +129,10 @@ class NewChatFragment : Fragment() {
             allFriends
         } else {
             allFriends.filter {
+                val resolved = it.friendProfile?.getResolvedName().orEmpty().lowercase()
                 val name = it.friendProfile?.displayName.orEmpty().lowercase()
                 val user = it.friendProfile?.username.orEmpty().lowercase()
-                name.contains(searchQuery) || user.contains(searchQuery)
+                resolved.contains(searchQuery) || name.contains(searchQuery) || user.contains(searchQuery)
             }
         }
 

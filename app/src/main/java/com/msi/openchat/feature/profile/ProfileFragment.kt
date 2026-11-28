@@ -277,6 +277,24 @@ class ProfileFragment : Fragment() {
     }
 
     private fun renderProfileData(profile: Profile, state: ProfileUiState) {
+        if (!state.isSelf && profile.isDeleted) {
+            lastRenderedEditMode = false
+            binding.imgProfileAvatar.setImageResource(R.drawable.ic_profile_avatar_placeholder)
+            binding.txtProfileName.text = getString(R.string.home_openchat_user)
+            binding.txtProfileUsername.visibility = View.GONE
+            binding.profileDetailsCard.visibility = View.GONE
+            binding.cardProfileEditForm.visibility = View.GONE
+            binding.cardProfileUnavailable.visibility = View.VISIBLE
+            binding.btnProfileMenu.visibility = View.GONE
+            binding.btnChangePhoto.visibility = View.GONE
+            binding.btnEditProfile.visibility = View.GONE
+            binding.btnCancelEdit.visibility = View.GONE
+            binding.layoutOtherUserActions.visibility = View.GONE
+            return
+        }
+
+        binding.cardProfileUnavailable.visibility = View.GONE
+
         val name = profile.displayName.ifBlank { profile.username ?: getString(R.string.common_user) }
         val username = profile.username.orEmpty()
         val bio = profile.bio?.takeIf { it.isNotBlank() } ?: getString(R.string.profile_default_bio)

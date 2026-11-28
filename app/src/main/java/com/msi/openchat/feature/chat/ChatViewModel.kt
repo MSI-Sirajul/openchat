@@ -49,8 +49,12 @@ data class ChatUiState(
     val isPolishingDraft: Boolean = false,
     val polishedDraftResult: String? = null,
     val isClearing: Boolean = false,
+    val isConversationDeleted: Boolean = false,
     val successMessage: String? = null
-)
+) {
+    val isContactDeleted: Boolean
+        get() = contactProfile?.isDeleted == true
+}
 
 class ChatViewModel(
     val conversationId: String,
@@ -80,11 +84,22 @@ class ChatViewModel(
         emptyList()
     }
 
+    private val initialCachedProfile: Profile? = try {
+        contactId.takeIf { it.isNotBlank() }?.let { userRepository.getCachedProfile(it) }
+    } catch (_: Exception) {
+        null
+    }
+
     private val _uiState = MutableStateFlow(
         ChatUiState(
             conversationId = conversationId,
-            contactName = contactName,
+            contactName = if (initialCachedProfile?.isDeleted == true) {
+                ServiceLocator.getString(R.string.home_openchat_user)
+            } else {
+                initialCachedProfile?.getResolvedName()?.takeIf { it.isNotBlank() } ?: contactName
+            },
             contactId = contactId,
+            contactProfile = initialCachedProfile,
             messages = initialCachedMessages
         )
     )
@@ -92,6 +107,7 @@ class ChatViewModel(
 
     init {
         observeContactProfile()
+        refreshContactProfile()
         observeLocalMessages()
         loadMessages()
         markMessagesAsRead()
@@ -148,14 +164,44 @@ class ChatViewModel(
         }
     }
 
+    private fun applyContactProfile(profile: Profile) {
+        if (profile.isDeleted) {
+            typingStopJob?.cancel()
+            if (audioRecorderHelper.isRecording.value) {
+                audioRecorderHelper.stopRecording(discard = true)
+            }
+            chatRepository.setTypingStatus(conversationId, false)
+            _uiState.value = _uiState.value.copy(
+                contactProfile = profile,
+                contactName = ServiceLocator.getString(R.string.home_openchat_user),
+                smartReplies = emptyList(),
+                isGeneratingSmartReplies = false,
+                isContactTyping = false,
+                inputText = ""
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(
+                contactProfile = profile,
+                contactName = profile.displayName.ifBlank { profile.username ?: ServiceLocator.getString(R.string.common_user) }
+            )
+        }
+    }
+
+    private fun refreshContactProfile() {
+        if (contactId.isBlank()) return
+        viewModelScope.launch {
+            val res = userRepository.getUserProfile(contactId, forceRefresh = true)
+            if (res is Resource.Success) {
+                applyContactProfile(res.data)
+            }
+        }
+    }
+
     private fun observeContactProfile() {
         viewModelScope.launch {
             userRepository.observeUserProfile(contactId).collect { profile ->
                 if (profile != null) {
-                    _uiState.value = _uiState.value.copy(
-                        contactProfile = profile,
-                        contactName = profile.displayName.ifBlank { profile.username ?: ServiceLocator.getString(R.string.common_user) }
-                    )
+                    applyContactProfile(profile)
                 }
             }
         }
@@ -248,7 +294,18 @@ class ChatViewModel(
         }
     }
 
+    private fun guardContactNotDeleted(): Boolean {
+        if (_uiState.value.isContactDeleted) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = ServiceLocator.getString(R.string.chat_deleted_user_unavailable)
+            )
+            return false
+        }
+        return true
+    }
+
     fun onInputTextChanged(text: String) {
+        if (_uiState.value.isContactDeleted) return
         _uiState.value = _uiState.value.copy(inputText = text)
         if (text.isNotBlank()) {
             val now = System.currentTimeMillis()
@@ -268,6 +325,7 @@ class ChatViewModel(
     }
 
     fun sendTextMessage() {
+        if (!guardContactNotDeleted()) return
         val text = _uiState.value.inputText.trim()
         if (text.isBlank()) return
 
@@ -299,6 +357,7 @@ class ChatViewModel(
     }
 
     fun sendDirectMessage(text: String) {
+        if (!guardContactNotDeleted()) return
         if (text.isBlank()) return
         viewModelScope.launch {
             when (val res = chatRepository.sendTextMessage(conversationId, text.trim(), recipientId = contactId)) {
@@ -324,6 +383,7 @@ class ChatViewModel(
     }
 
     fun startVoiceRecording() {
+        if (!guardContactNotDeleted()) return
         audioRecorderHelper.startRecording()
     }
 
@@ -332,6 +392,13 @@ class ChatViewModel(
     }
 
     fun finishAndSendVoiceRecording() {
+        if (_uiState.value.isContactDeleted) {
+            audioRecorderHelper.stopRecording(discard = true)
+            _uiState.value = _uiState.value.copy(
+                errorMessage = ServiceLocator.getString(R.string.chat_deleted_user_unavailable)
+            )
+            return
+        }
         val duration = _uiState.value.recordingDurationSeconds
         val audioFile = audioRecorderHelper.stopRecording(discard = false) ?: return
 
@@ -443,6 +510,7 @@ class ChatViewModel(
     }
 
     fun sendImageUri(context: Context, uri: Uri) {
+        if (!guardContactNotDeleted()) return
         _uiState.value = _uiState.value.copy(isUploadingMedia = true)
         viewModelScope.launch {
             try {
@@ -486,6 +554,7 @@ class ChatViewModel(
     }
 
     fun sendVideoUri(context: Context, uri: Uri) {
+        if (!guardContactNotDeleted()) return
         val meta = com.msi.openchat.core.media.PersistableUriManager.extractMetadata(context, uri)
         val maxVideoSize = 100 * 1024 * 1024L // 100 MB limit
         if (meta.size > maxVideoSize) {
@@ -539,6 +608,7 @@ class ChatViewModel(
     }
 
     fun sendAudioUri(context: Context, uri: Uri) {
+        if (!guardContactNotDeleted()) return
         val meta = com.msi.openchat.core.media.PersistableUriManager.extractMetadata(context, uri)
         _uiState.value = _uiState.value.copy(isUploadingMedia = true)
         viewModelScope.launch {
@@ -583,6 +653,7 @@ class ChatViewModel(
     }
 
     fun sendFileUri(context: Context, uri: Uri) {
+        if (!guardContactNotDeleted()) return
         val meta = com.msi.openchat.core.media.PersistableUriManager.extractMetadata(context, uri)
         _uiState.value = _uiState.value.copy(isUploadingMedia = true)
         viewModelScope.launch {
@@ -677,6 +748,7 @@ class ChatViewModel(
     }
 
     fun generateSmartReplies() {
+        if (!guardContactNotDeleted()) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isGeneratingSmartReplies = true,
@@ -725,6 +797,7 @@ class ChatViewModel(
     }
 
     fun summarizeConversation() {
+        if (!guardContactNotDeleted()) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSummarizingChat = true, chatSummary = null)
             try {
@@ -767,6 +840,7 @@ class ChatViewModel(
     }
 
     fun polishDraft(draftText: String) {
+        if (!guardContactNotDeleted()) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isPolishingDraft = true, polishedDraftResult = null)
             try {
@@ -794,6 +868,7 @@ class ChatViewModel(
     }
 
     fun clearConversation() {
+        if (_uiState.value.isClearing) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClearing = true)
             when (val res = chatRepository.clearConversationForCurrentUser(conversationId, contactId)) {
@@ -803,6 +878,33 @@ class ChatViewModel(
                         messages = emptyList(),
                         smartReplies = emptyList(),
                         successMessage = ServiceLocator.getString(R.string.chat_toast_cleared)
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClearing = false,
+                        errorMessage = res.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isClearing = false)
+                }
+            }
+        }
+    }
+
+    fun deleteConversation() {
+        if (_uiState.value.isClearing) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isClearing = true)
+            when (val res = chatRepository.deleteConversationForCurrentUser(conversationId, contactId)) {
+                is Resource.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClearing = false,
+                        messages = emptyList(),
+                        smartReplies = emptyList(),
+                        isConversationDeleted = true,
+                        successMessage = ServiceLocator.getString(R.string.home_conversations_deleted)
                     )
                 }
                 is Resource.Error -> {

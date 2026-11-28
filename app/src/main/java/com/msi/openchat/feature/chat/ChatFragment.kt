@@ -49,6 +49,7 @@ class ChatFragment : Fragment() {
     private var autoSendHi: Boolean = false
     private var typingAnimator: AnimatorSet? = null
     private var lastTailMessageId: String? = null
+    private var hasHandledConversationDeletion: Boolean = false
 
     private val chatViewModel: ChatViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -209,6 +210,10 @@ class ChatFragment : Fragment() {
         )
 
         binding.btnChatVideoCall.setOnClickListener {
+            if (chatViewModel.uiState.value.isContactDeleted) {
+                Toast.makeText(requireContext(), getString(R.string.call_deleted_user_unavailable), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             if (contactId.isBlank()) {
                 Toast.makeText(requireContext(), getString(R.string.chat_contact_info_unavailable), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -229,6 +234,10 @@ class ChatFragment : Fragment() {
         }
 
         binding.btnChatCall.setOnClickListener {
+            if (chatViewModel.uiState.value.isContactDeleted) {
+                Toast.makeText(requireContext(), getString(R.string.call_deleted_user_unavailable), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             if (contactId.isBlank()) {
                 Toast.makeText(requireContext(), getString(R.string.chat_contact_info_unavailable), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -260,8 +269,9 @@ class ChatFragment : Fragment() {
         binding.btnChatMore.setOnClickListener { v ->
             val popup = PopupMenu(requireContext(), v)
             val openChatAiEnabled = ServiceLocator.sessionManager.isOpenChatAiEnabled()
+            val isContactDeleted = chatViewModel.uiState.value.isContactDeleted
             popup.menu.add(0, 1, 0, getString(R.string.chat_menu_view_profile))
-            if (openChatAiEnabled) {
+            if (openChatAiEnabled && !isContactDeleted) {
                 popup.menu.add(0, 6, 1, getString(R.string.chat_menu_ai_smart_replies))
                 popup.menu.add(0, 7, 2, getString(R.string.chat_menu_ai_summarize))
                 popup.menu.add(0, 8, 3, getString(R.string.chat_menu_ai_assistant))
@@ -270,6 +280,7 @@ class ChatFragment : Fragment() {
             popup.menu.add(0, 3, 5, getString(R.string.chat_menu_media_docs))
             popup.menu.add(0, 4, 6, getString(R.string.chat_menu_mute_notifications))
             popup.menu.add(0, 5, 7, getString(R.string.chat_menu_clear_chat))
+            popup.menu.add(0, MENU_DELETE_CONVERSATION, 8, getString(R.string.chat_menu_delete_conversation))
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> {
@@ -308,6 +319,17 @@ class ChatFragment : Fragment() {
                             .setNegativeButton(getString(R.string.common_cancel), null)
                             .setPositiveButton(getString(R.string.chat_clear_confirm_action)) { _, _ ->
                                 chatViewModel.clearConversation()
+                            }
+                            .show()
+                        true
+                    }
+                    MENU_DELETE_CONVERSATION -> {
+                        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(getString(R.string.home_delete_conv_confirm_title))
+                            .setMessage(getString(R.string.home_delete_conv_confirm_message))
+                            .setNegativeButton(getString(R.string.common_cancel), null)
+                            .setPositiveButton(getString(R.string.common_delete)) { _, _ ->
+                                chatViewModel.deleteConversation()
                             }
                             .show()
                         true
@@ -775,8 +797,9 @@ class ChatFragment : Fragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     ServiceLocator.sessionManager.openChatAiEnabled.collect { enabled ->
-                        binding.btnChatAi.visibility = if (enabled) View.VISIBLE else View.GONE
-                        if (!enabled) {
+                        val deleted = chatViewModel.uiState.value.isContactDeleted
+                        binding.btnChatAi.visibility = if (enabled && !deleted) View.VISIBLE else View.GONE
+                        if (!enabled || deleted) {
                             chatViewModel.dismissSmartReplies()
                         }
                     }
@@ -791,25 +814,29 @@ class ChatFragment : Fragment() {
     }
 
     private fun renderState(state: ChatUiState) {
+        val isContactDeleted = state.isContactDeleted
+
         // Toolbar header info
         binding.textChatContactName.text = state.contactName
         com.msi.openchat.core.ui.AvatarHelper.loadAvatar(
             imageView = binding.imgChatAvatar,
             letterTextView = binding.textChatAvatar,
-            avatarUrl = state.contactProfile?.avatarUrl ?: state.contactProfile?.avatar,
+            avatarUrl = com.msi.openchat.core.ui.AvatarHelper.resolveAvatarUrl(state.contactProfile),
             displayName = state.contactName
         )
 
-        val isOnline = PresenceHelper.isUserOnline(state.contactProfile)
+        val isOnline = !isContactDeleted && PresenceHelper.isUserOnline(state.contactProfile)
         binding.dotChatOnline.visibility = if (isOnline) View.VISIBLE else View.GONE
+        binding.btnChatVideoCall.visibility = if (isContactDeleted) View.GONE else View.VISIBLE
+        binding.btnChatCall.visibility = if (isContactDeleted) View.GONE else View.VISIBLE
 
-        val statusText = if (state.isContactTyping) {
+        val statusText = if (!isContactDeleted && state.isContactTyping) {
             getString(R.string.chat_status_typing)
         } else {
             PresenceHelper.formatPresenceStatus(state.contactProfile)
         }
         binding.textChatContactStatus.text = statusText
-        if (state.isContactTyping) {
+        if (!isContactDeleted && state.isContactTyping) {
             binding.textChatContactStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_primary))
         } else if (isOnline) {
             binding.textChatContactStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_online))
@@ -834,7 +861,7 @@ class ChatFragment : Fragment() {
         )
 
         // Real-time animated typing indicator
-        if (state.isContactTyping) {
+        if (!isContactDeleted && state.isContactTyping) {
             binding.textTypingLabel.text = getString(R.string.chat_user_typing, state.contactName)
             if (binding.layoutTypingIndicator.visibility != View.VISIBLE) {
                 binding.layoutTypingIndicator.visibility = View.VISIBLE
@@ -862,45 +889,55 @@ class ChatFragment : Fragment() {
         // Media uploading progress
         binding.layoutUploadProgress.visibility = if (state.isUploadingMedia) View.VISIBLE else View.GONE
 
-        // Recording bar
-        if (state.isRecordingVoice) {
-            binding.layoutRecordingBar.visibility = View.VISIBLE
+        // Composer / Recording / Deleted account bar
+        if (isContactDeleted) {
             binding.layoutInputBar.visibility = View.GONE
-            val min = state.recordingDurationSeconds / 60
-            val sec = state.recordingDurationSeconds % 60
-            binding.textRecordingDuration.text = getString(R.string.chat_recording_timer, min, sec)
-        } else {
             binding.layoutRecordingBar.visibility = View.GONE
-            binding.layoutInputBar.visibility = View.VISIBLE
-        }
-
-        // AI Smart Replies strip
-        if (state.isGeneratingSmartReplies || state.smartReplies.isNotEmpty()) {
-            binding.layoutAiSmartReplies.visibility = View.VISIBLE
-            if (state.isGeneratingSmartReplies) {
-                binding.progressAiSmartReplies.visibility = View.VISIBLE
-                binding.textAiSmartRepliesStatus.visibility = View.VISIBLE
-                binding.scrollAiSmartReplies.visibility = View.GONE
-            } else {
-                binding.progressAiSmartReplies.visibility = View.GONE
-                binding.textAiSmartRepliesStatus.visibility = View.GONE
-                binding.scrollAiSmartReplies.visibility = View.VISIBLE
-                binding.chipGroupSmartReplies.removeAllViews()
-                for (reply in state.smartReplies) {
-                    val chip = com.google.android.material.chip.Chip(requireContext()).apply {
-                        text = reply
-                        isClickable = true
-                        setOnClickListener {
-                            binding.etMessageInput.setText(reply)
-                            binding.etMessageInput.setSelection(reply.length)
-                            chatViewModel.dismissSmartReplies()
-                        }
-                    }
-                    binding.chipGroupSmartReplies.addView(chip)
-                }
-            }
-        } else {
             binding.layoutAiSmartReplies.visibility = View.GONE
+            binding.layoutDeletedUserNotice.visibility = View.VISIBLE
+        } else {
+            binding.layoutDeletedUserNotice.visibility = View.GONE
+            binding.btnChatAi.visibility = if (ServiceLocator.sessionManager.isOpenChatAiEnabled()) View.VISIBLE else View.GONE
+
+            if (state.isRecordingVoice) {
+                binding.layoutRecordingBar.visibility = View.VISIBLE
+                binding.layoutInputBar.visibility = View.GONE
+                val min = state.recordingDurationSeconds / 60
+                val sec = state.recordingDurationSeconds % 60
+                binding.textRecordingDuration.text = getString(R.string.chat_recording_timer, min, sec)
+            } else {
+                binding.layoutRecordingBar.visibility = View.GONE
+                binding.layoutInputBar.visibility = View.VISIBLE
+            }
+
+            // AI Smart Replies strip
+            if (state.isGeneratingSmartReplies || state.smartReplies.isNotEmpty()) {
+                binding.layoutAiSmartReplies.visibility = View.VISIBLE
+                if (state.isGeneratingSmartReplies) {
+                    binding.progressAiSmartReplies.visibility = View.VISIBLE
+                    binding.textAiSmartRepliesStatus.visibility = View.VISIBLE
+                    binding.scrollAiSmartReplies.visibility = View.GONE
+                } else {
+                    binding.progressAiSmartReplies.visibility = View.GONE
+                    binding.textAiSmartRepliesStatus.visibility = View.GONE
+                    binding.scrollAiSmartReplies.visibility = View.VISIBLE
+                    binding.chipGroupSmartReplies.removeAllViews()
+                    for (reply in state.smartReplies) {
+                        val chip = com.google.android.material.chip.Chip(requireContext()).apply {
+                            text = reply
+                            isClickable = true
+                            setOnClickListener {
+                                binding.etMessageInput.setText(reply)
+                                binding.etMessageInput.setSelection(reply.length)
+                                chatViewModel.dismissSmartReplies()
+                            }
+                        }
+                        binding.chipGroupSmartReplies.addView(chip)
+                    }
+                }
+            } else {
+                binding.layoutAiSmartReplies.visibility = View.GONE
+            }
         }
 
         // Polished draft result
@@ -935,6 +972,11 @@ class ChatFragment : Fragment() {
         state.errorMessage?.let { error ->
             Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show()
             chatViewModel.clearErrorMessage()
+        }
+
+        if (state.isConversationDeleted && !hasHandledConversationDeletion) {
+            hasHandledConversationDeletion = true
+            parentFragmentManager.popBackStack()
         }
     }
 
@@ -999,6 +1041,7 @@ class ChatFragment : Fragment() {
         private const val ARG_CONTACT_NAME = "contact_name"
         private const val ARG_CONTACT_ID = "contact_id"
         private const val ARG_AUTO_SEND_HI = "auto_send_hi"
+        private const val MENU_DELETE_CONVERSATION = 9
 
         fun newInstance(
             conversationId: String,

@@ -464,6 +464,30 @@
                 android:contentDescription="@string/chat_send_or_record_cd"
                 app:tint="@color/color_composer_action_icon" />
         </LinearLayout>
+
+        <!-- Deleted Account Messaging Disabled Notice -->
+        <LinearLayout
+            android:id="@+id/layout_deleted_user_notice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:background="@color/color_composer_background"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/text_deleted_user_notice"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/chat_deleted_user_notice"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Fullscreen Media Preview Overlay (Photo / Video Viewer) -->

@@ -55,7 +55,7 @@ class AuthFragment : Fragment() {
 
         setupSwitchLinks()
         setupListeners()
-        if (!viewModel.uiState.value.isAuthenticated) {
+        if (savedInstanceState == null && !viewModel.uiState.value.isAuthenticated && viewModel.uiState.value.email.isEmpty()) {
             clearInputFields()
             binding.viewLogin.checkRememberMe.isChecked = viewModel.uiState.value.rememberMe
         }
@@ -288,6 +288,13 @@ class AuthFragment : Fragment() {
 
                         binding.viewLogin.cardLoginError.visibility = if (hasError) View.VISIBLE else View.GONE
                         binding.viewLogin.textLoginError.text = state.errorMessage.orEmpty()
+                        if (hasError) {
+                            binding.viewLogin.scrollLogin.post {
+                                _binding?.viewLogin?.let { loginBinding ->
+                                    loginBinding.scrollLogin.smoothScrollTo(0, loginBinding.cardLoginError.top)
+                                }
+                            }
+                        }
 
                         binding.viewLogin.cardLoginSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
                         binding.viewLogin.textLoginSuccess.text = state.successMessage.orEmpty()
@@ -297,6 +304,13 @@ class AuthFragment : Fragment() {
 
                         binding.viewSignup.cardSignupError.visibility = if (hasError) View.VISIBLE else View.GONE
                         binding.viewSignup.textSignupError.text = state.errorMessage.orEmpty()
+                        if (hasError) {
+                            binding.viewSignup.scrollSignup.post {
+                                _binding?.viewSignup?.let { signupBinding ->
+                                    signupBinding.scrollSignup.smoothScrollTo(0, signupBinding.cardSignupError.top)
+                                }
+                            }
+                        }
 
                         binding.viewSignup.cardSignupSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
                         binding.viewSignup.textSignupSuccess.text = state.successMessage.orEmpty()
@@ -307,8 +321,14 @@ class AuthFragment : Fragment() {
     }
 
     private fun showForgotPasswordDialog() {
+        val currentInput = binding.viewLogin.inputLoginIdentity.text?.toString()?.trim().orEmpty()
         val input = EditText(requireContext()).apply {
             hint = getString(R.string.auth_reset_password_dialog_title)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            if (currentInput.contains("@")) {
+                setText(currentInput)
+                setSelection(currentInput.length)
+            }
             setPadding(48, 32, 48, 32)
         }
         AlertDialog.Builder(requireContext())
@@ -317,9 +337,7 @@ class AuthFragment : Fragment() {
             .setView(input)
             .setPositiveButton(R.string.auth_reset_password_send_button) { _, _ ->
                 val email = input.text.toString().trim()
-                if (email.isNotBlank()) {
-                    viewModel.sendPasswordReset(email)
-                }
+                viewModel.sendPasswordReset(email)
             }
             .setNegativeButton(R.string.common_cancel, null)
             .show()

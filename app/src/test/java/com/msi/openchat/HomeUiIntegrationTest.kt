@@ -243,6 +243,54 @@ class HomeUiIntegrationTest {
         assertEquals("u3", clickedAvatarId)
         friendBinding.friendChatButton.performClick()
         assertEquals("f-1", clickedFriendId)
+
+        // 4. Deleted user rendering across adapters
+        val deletedProfile = Profile(
+            id = "u_del",
+            displayName = "OpenChat User",
+            username = "old_handle",
+            avatarUrl = "https://example.com/old.png",
+            onlineStatus = "online",
+            isDeleted = true
+        )
+        friendHolder.bind(
+            Friendship(
+                id = "f-del",
+                user1Id = "u1",
+                user2Id = "u_del",
+                friendProfile = deletedProfile
+            )
+        )
+        assertEquals(ctx.getString(R.string.home_openchat_user), friendBinding.friendName.text.toString())
+        assertEquals(ctx.getString(R.string.common_unavailable), friendBinding.friendPresence.text.toString())
+        assertEquals(View.GONE, friendBinding.friendOnlineIndicator.visibility)
+
+        convHolder.bind(
+            Conversation(
+                id = "conv-del",
+                participant1Id = "u1",
+                participant2Id = "u_del",
+                lastMessageText = "Old msg",
+                otherUser = deletedProfile
+            ),
+            isSelected = false
+        )
+        assertEquals(ctx.getString(R.string.home_openchat_user), convBinding.chatTitle.text.toString())
+        assertEquals(View.GONE, convBinding.chatOnlineIndicator.visibility)
+
+        callHolder.bind(
+            CallSession(
+                id = "call_del_1",
+                callerId = "u_del",
+                receiverId = "u1",
+                callType = "audio",
+                status = "ended",
+                callerProfile = deletedProfile
+            )
+        )
+        assertEquals(ctx.getString(R.string.home_openchat_user), callBinding.activityTitle.text.toString())
+        assertEquals(View.GONE, callBinding.activityOnlineIndicator.visibility)
+        assertEquals(View.GONE, callBinding.activityAction.visibility)
     }
 
     @Test

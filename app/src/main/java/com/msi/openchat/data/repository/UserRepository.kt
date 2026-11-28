@@ -68,54 +68,95 @@ class UserRepository(
         getUserProfile(uid)
     }
 
+    private sealed interface RemoteProfileFetchResult {
+        data class Found(val profile: Profile) : RemoteProfileFetchResult
+        data object Missing : RemoteProfileFetchResult
+        data object Error : RemoteProfileFetchResult
+    }
+
+    fun deletedUserPlaceholder(userId: String): Profile {
+        val deletedName = ServiceLocator.getString(R.string.home_openchat_user)
+        return Profile(
+            id = userId,
+            username = null,
+            displayName = deletedName,
+            name = deletedName,
+            email = null,
+            phoneNumber = null,
+            avatarUrl = null,
+            avatar = null,
+            bio = null,
+            statusMessage = ServiceLocator.getString(R.string.common_unavailable),
+            onlineStatus = "offline",
+            lastSeen = null,
+            showLastSeen = false,
+            showReadReceipts = false,
+            isDeleted = true
+        )
+    }
+
+    private fun isSnapshotDeleted(snapshot: DataSnapshot): Boolean {
+        if (!snapshot.exists() || !snapshot.hasChildren()) return true
+        return snapshot.child("is_deleted").getValue(Boolean::class.java) == true
+    }
+
     suspend fun getUserProfile(userId: String, forceRefresh: Boolean = false): Resource<Profile> = withContext(Dispatchers.IO) {
         if (!forceRefresh) {
             profileCache[userId]?.let { return@withContext Resource.Success(it) }
         }
 
         try {
-            val profile = fetchProfileFromFirebase(userId)
-            if (profile != null) {
-                profileCache[userId] = profile
-                Resource.Success(profile)
-            } else {
-                // If this is the current logged in user, automatically bootstrap profile
-                val currentUid = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
-                if (userId == currentUid) {
-                    val bootstrapped = ensureCurrentUserProfile(userId)
-                    profileCache[userId] = bootstrapped
-                    Resource.Success(bootstrapped)
-                } else {
-                    val fallback = Profile(
-                        id = userId,
-                        displayName = ServiceLocator.getString(R.string.common_user),
-                        username = "user_${userId.take(6)}",
-                        statusMessage = "Available",
-                        onlineStatus = "offline"
-                    )
-                    Resource.Success(fallback)
+            val currentUid = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+            when (val result = fetchProfileResultFromFirebase(userId)) {
+                is RemoteProfileFetchResult.Found -> {
+                    profileCache[userId] = result.profile
+                    Resource.Success(result.profile)
+                }
+                RemoteProfileFetchResult.Missing -> {
+                    if (userId == currentUid) {
+                        val bootstrapped = ensureCurrentUserProfile(userId)
+                        profileCache[userId] = bootstrapped
+                        Resource.Success(bootstrapped)
+                    } else {
+                        val deleted = deletedUserPlaceholder(userId)
+                        profileCache[userId] = deleted
+                        Resource.Success(deleted)
+                    }
+                }
+                RemoteProfileFetchResult.Error -> {
+                    profileCache[userId]?.let { return@withContext Resource.Success(it) }
+                    if (userId == currentUid) {
+                        val bootstrapped = ensureCurrentUserProfile(userId)
+                        profileCache[userId] = bootstrapped
+                        Resource.Success(bootstrapped)
+                    } else {
+                        Resource.Error(ServiceLocator.getString(R.string.profile_fetch_failed))
+                    }
                 }
             }
         } catch (e: Exception) {
             Log.e(tag, "Error fetching user profile $userId: ${e.message}")
+            profileCache[userId]?.let { return@withContext Resource.Success(it) }
             Resource.Error(e.message ?: ServiceLocator.getString(R.string.profile_fetch_failed), e)
         }
     }
 
-    private suspend fun fetchProfileFromFirebase(userId: String): Profile? =
+    private suspend fun fetchProfileResultFromFirebase(userId: String): RemoteProfileFetchResult =
         suspendCancellableCoroutine { continuation ->
             usersRef.child(userId).addListenerForSingleValueEvent(object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
-                    if (snapshot.exists()) {
-                        val profile = parseProfileSnapshot(snapshot, userId)
-                        continuation.resume(profile)
+                    if (!continuation.isActive) return
+                    if (isSnapshotDeleted(snapshot)) {
+                        continuation.resume(RemoteProfileFetchResult.Missing)
                     } else {
-                        continuation.resume(null)
+                        continuation.resume(RemoteProfileFetchResult.Found(parseProfileSnapshot(snapshot, userId)))
                     }
                 }
 
                 override fun onCancelled(error: DatabaseError) {
-                    continuation.resume(null)
+                    if (continuation.isActive) {
+                        continuation.resume(RemoteProfileFetchResult.Error)
+                    }
                 }
             })
         }
@@ -166,13 +207,19 @@ class UserRepository(
 
             usersRef.child(profile.id).updateChildren(data).addOnCompleteListener { task ->
                 if (task.isSuccessful) {
-                    profile.username?.let { u ->
-                        usernamesRef.child(u.lowercase()).setValue(profile.id)
+                    profile.username?.trim()?.lowercase()?.takeIf {
+                        it.isNotBlank() && it.none { ch -> ch == '.' || ch == '#' || ch == '$' || ch == '[' || ch == ']' || ch == '/' }
+                    }?.let { safeUsername ->
+                        try {
+                            usernamesRef.child(safeUsername).setValue(profile.id)
+                        } catch (_: Exception) {}
                     }
                     profile.phoneNumber?.let { p ->
                         val cleanPhone = p.replace(Regex("[^0-9+]"), "").replace("+", "p_")
-                        if (cleanPhone.isNotBlank()) {
-                            phoneNumbersRef.child(cleanPhone).setValue(profile.id)
+                        if (cleanPhone.isNotBlank() && cleanPhone.none { ch -> ch == '.' || ch == '#' || ch == '$' || ch == '[' || ch == ']' || ch == '/' }) {
+                            try {
+                                phoneNumbersRef.child(cleanPhone).setValue(profile.id)
+                            } catch (_: Exception) {}
                         }
                     }
                     continuation.resume(true)
@@ -186,15 +233,27 @@ class UserRepository(
     suspend fun getUserProfiles(userIds: List<String>): Map<String, Profile> = withContext(Dispatchers.IO) {
         val distinctIds = userIds.distinct().filter { it.isNotBlank() }
         if (distinctIds.isEmpty()) return@withContext emptyMap()
+        val currentUid = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
         coroutineScope {
             val fetched = distinctIds.map { id ->
                 async {
-                    val p = fetchProfileFromFirebase(id) ?: profileCache[id]
-                    if (p != null) {
-                        profileCache[id] = p
-                        id to p
-                    } else {
-                        null
+                    when (val res = fetchProfileResultFromFirebase(id)) {
+                        is RemoteProfileFetchResult.Found -> {
+                            profileCache[id] = res.profile
+                            id to res.profile
+                        }
+                        RemoteProfileFetchResult.Missing -> {
+                            if (id == currentUid) {
+                                profileCache[id]?.let { id to it }
+                            } else {
+                                val deleted = deletedUserPlaceholder(id)
+                                profileCache[id] = deleted
+                                id to deleted
+                            }
+                        }
+                        RemoteProfileFetchResult.Error -> {
+                            profileCache[id]?.let { id to it }
+                        }
                     }
                 }
             }.awaitAll()
@@ -213,6 +272,7 @@ class UserRepository(
                     for (child in snapshot.children) {
                         val uid = child.key ?: continue
                         if (uid == currentUserId) continue // Exclude self
+                        if (isSnapshotDeleted(child)) continue // Exclude deleted accounts
 
                         val profile = parseProfileSnapshot(child, uid)
                         if (q.isBlank()) {
@@ -268,13 +328,8 @@ class UserRepository(
         val success = saveProfileToFirebase(updated)
         if (success) {
             profileCache[uid] = updated
-            sessionManager.secureStorage.saveUserCredentials(
-                identifier = username,
-                password = "",
-                email = updated.email,
-                userId = uid,
-                username = username
-            )
+            sessionManager.secureStorage.setCachedUsername(username)
+            sessionManager.secureStorage.setCachedDisplayName(displayName)
 
             // Update Firebase Auth user display name and photoUrl
             try {
@@ -360,15 +415,22 @@ class UserRepository(
     fun observeUserProfile(userId: String): Flow<Profile?> = callbackFlow {
         // Emit cached immediately to avoid lag
         profileCache[userId]?.let { trySend(it) }
+        val currentUid = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
 
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
-                if (snapshot.exists()) {
+                if (isSnapshotDeleted(snapshot)) {
+                    if (userId.isNotBlank() && userId != currentUid) {
+                        val deleted = deletedUserPlaceholder(userId)
+                        profileCache[userId] = deleted
+                        trySend(deleted)
+                    } else {
+                        trySend(null)
+                    }
+                } else {
                     val p = parseProfileSnapshot(snapshot, userId)
                     profileCache[userId] = p
                     trySend(p)
-                } else {
-                    trySend(null)
                 }
             }
 
@@ -387,6 +449,7 @@ class UserRepository(
             return@callbackFlow
         }
 
+        val currentUid = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
         val map = mutableMapOf<String, Profile>()
         userIds.forEach { id -> profileCache[id]?.let { map[id] = it } }
         if (map.isNotEmpty()) {
@@ -397,7 +460,14 @@ class UserRepository(
         userIds.distinct().forEach { uid ->
             val l = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
-                    if (snapshot.exists()) {
+                    if (isSnapshotDeleted(snapshot)) {
+                        if (uid.isNotBlank() && uid != currentUid) {
+                            val deleted = deletedUserPlaceholder(uid)
+                            profileCache[uid] = deleted
+                            map[uid] = deleted
+                            trySend(map.toMap())
+                        }
+                    } else {
                         val p = parseProfileSnapshot(snapshot, uid)
                         profileCache[uid] = p
                         map[uid] = p
@@ -422,6 +492,10 @@ class UserRepository(
     }
 
     private fun parseProfileSnapshot(snapshot: DataSnapshot, fallbackId: String): Profile {
+        val isDeleted = snapshot.child("is_deleted").getValue(Boolean::class.java) == true
+        if (isDeleted) {
+            return deletedUserPlaceholder(snapshot.child("id").getValue(String::class.java) ?: fallbackId)
+        }
         val id = snapshot.child("id").getValue(String::class.java) ?: fallbackId
         val username = snapshot.child("username").getValue(String::class.java)
         val displayName = snapshot.child("display_name").getValue(String::class.java)
@@ -453,20 +527,23 @@ class UserRepository(
             onlineStatus = onlineStatus,
             lastSeen = lastSeen,
             showLastSeen = showLastSeen,
-            showReadReceipts = showReadReceipts
+            showReadReceipts = showReadReceipts,
+            isDeleted = false
         )
     }
 
     /**
-     * Resolves avatar URL for a profile or cached user, returning null if missing so UI falls back to initials.
+     * Resolves avatar URL for a profile or cached user, returning null if missing or deleted so UI falls back to default avatar.
      */
     fun getAvatarUrl(userId: String): String? {
         val p = profileCache[userId]
+        if (p?.isDeleted == true) return null
         return p?.avatarUrl?.trim()?.takeIf { it.isNotBlank() }
             ?: p?.avatar?.trim()?.takeIf { it.isNotBlank() }
     }
 
     fun getAvatarUrl(profile: Profile?): String? {
+        if (profile?.isDeleted == true) return null
         return profile?.avatarUrl?.trim()?.takeIf { it.isNotBlank() }
             ?: profile?.avatar?.trim()?.takeIf { it.isNotBlank() }
     }

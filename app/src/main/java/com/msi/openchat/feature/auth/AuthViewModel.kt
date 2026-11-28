@@ -360,14 +360,21 @@ class AuthViewModel(
     }
 
     fun sendPasswordReset(email: String) {
+        val cleanEmail = email.trim()
+        if (!authRepository.isValidEmailFormat(cleanEmail)) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = ServiceLocator.getString(R.string.auth_error_enter_valid_reset_email)
+            )
+            return
+        }
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            when (val res = authRepository.resetPassword(email.trim())) {
+            when (val res = authRepository.resetPassword(cleanEmail)) {
                 is Resource.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         isForgotPasswordOpen = false,
-                        successMessage = ServiceLocator.getString(R.string.auth_reset_instructions_sent, email)
+                        successMessage = ServiceLocator.getString(R.string.auth_reset_instructions_sent, cleanEmail)
                     )
                 }
                 is Resource.Error -> {

@@ -42,6 +42,7 @@ class FriendAdapter(
             try {
                 val context = binding.root.context
                 val friend = friendship.friendProfile
+                val isDeleted = friend?.isDeleted == true
                 val defaultFriend = context.getString(R.string.common_friend)
                 val displayName = friend?.getResolvedName()?.ifBlank { defaultFriend } ?: defaultFriend
                 val defaultHandle = context.getString(R.string.common_user).lowercase()
@@ -53,15 +54,18 @@ class FriendAdapter(
                 AvatarHelper.loadAvatar(
                     imageView = binding.friendAvatar,
                     letterTextView = binding.friendAvatarLetter,
-                    avatarUrl = friend?.avatarUrl ?: friend?.avatar,
+                    avatarUrl = AvatarHelper.resolveAvatarUrl(friend),
                     displayName = displayName
                 )
 
                 binding.friendName.text = displayName
 
-                val isOnline = friend?.onlineStatus == "online"
+                val isOnline = !isDeleted && friend?.onlineStatus == "online"
                 binding.friendOnlineIndicator.visibility = if (isOnline) View.VISIBLE else View.GONE
-                if (isOnline) {
+                if (isDeleted) {
+                    binding.friendPresence.text = context.getString(R.string.common_unavailable)
+                    binding.friendPresence.setTextColor(ContextCompat.getColor(context, R.color.oc_text_secondary))
+                } else if (isOnline) {
                     binding.friendPresence.text = context.getString(R.string.chat_status_online)
                     binding.friendPresence.setTextColor(ContextCompat.getColor(context, R.color.oc_online))
                 } else {
@@ -99,7 +103,8 @@ class FriendAdapter(
         }
 
         override fun areContentsTheSame(oldItem: Friendship, newItem: Friendship): Boolean {
-            return oldItem.friendProfile?.displayName == newItem.friendProfile?.displayName &&
+            return oldItem.friendProfile?.isDeleted == newItem.friendProfile?.isDeleted &&
+                oldItem.friendProfile?.displayName == newItem.friendProfile?.displayName &&
                 oldItem.friendProfile?.name == newItem.friendProfile?.name &&
                 oldItem.friendProfile?.username == newItem.friendProfile?.username &&
                 oldItem.friendProfile?.avatarUrl == newItem.friendProfile?.avatarUrl &&

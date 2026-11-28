@@ -71,7 +71,7 @@ class ConversationAdapter(
             AvatarHelper.loadAvatar(
                 imageView = binding.chatAvatar,
                 letterTextView = binding.chatAvatarLetter,
-                avatarUrl = other?.avatarUrl ?: other?.avatar,
+                avatarUrl = AvatarHelper.resolveAvatarUrl(other),
                 displayName = displayName
             )
 
@@ -107,7 +107,7 @@ class ConversationAdapter(
                 }
             }
 
-            val isOnline = other?.onlineStatus == "online"
+            val isOnline = other?.isDeleted != true && other?.onlineStatus == "online"
             if (isSelected) {
                 binding.chatOnlineIndicator.visibility = View.GONE
                 binding.imgSelectedCheck.visibility = View.VISIBLE
@@ -135,6 +135,7 @@ class ConversationAdapter(
             return oldItem.lastMessageAt == newItem.lastMessageAt &&
                 oldItem.lastMessageText == newItem.lastMessageText &&
                 oldItem.unreadCount == newItem.unreadCount &&
+                oldItem.otherUser?.isDeleted == newItem.otherUser?.isDeleted &&
                 oldItem.otherUser?.displayName == newItem.otherUser?.displayName &&
                 oldItem.otherUser?.name == newItem.otherUser?.name &&
                 oldItem.otherUser?.onlineStatus == newItem.otherUser?.onlineStatus &&

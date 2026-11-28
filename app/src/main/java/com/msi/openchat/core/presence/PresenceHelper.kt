@@ -22,7 +22,7 @@ object PresenceHelper {
      * Determines whether the user is actively connected and online.
      */
     fun isUserOnline(profile: Profile?): Boolean {
-        if (profile == null) return false
+        if (profile == null || profile.isDeleted) return false
         if (profile.onlineStatus != "online") return false
         val lastSeenIso = profile.lastSeen ?: return false
 
@@ -35,10 +35,11 @@ object PresenceHelper {
     }
 
     /**
-     * Generates a user-friendly presence label ("Online", "Last seen 5m ago", "Offline").
+     * Generates a user-friendly presence label ("Online", "Last seen 5m ago", "Offline", or "Unavailable").
      */
     fun formatPresenceStatus(profile: Profile?): String {
         if (profile == null) return ServiceLocator.getString(R.string.chat_status_offline)
+        if (profile.isDeleted) return ServiceLocator.getString(R.string.common_unavailable)
 
         if (isUserOnline(profile)) {
             return ServiceLocator.getString(R.string.chat_status_online)

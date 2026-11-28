@@ -27,6 +27,7 @@ object AvatarHelper {
      * Resolves the avatar URL from a Profile, or returns null if not set.
      */
     fun resolveAvatarUrl(profile: Profile?): String? {
+        if (profile?.isDeleted == true) return null
         return profile?.avatarUrl?.trim()?.takeIf { it.isNotBlank() }
             ?: profile?.avatar?.trim()?.takeIf { it.isNotBlank() }
     }

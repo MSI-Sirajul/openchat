@@ -166,4 +166,35 @@ class AuthUiIntegrationTest {
             vm.uiState.value.errorMessage
         )
     }
+
+    @Test
+    fun `AuthRepository validates emails and guards RTDB keys`() = kotlinx.coroutines.test.runTest {
+        val repo = ServiceLocator.authRepository
+        org.junit.Assert.assertTrue(repo.isValidEmailFormat("user@example.com"))
+        org.junit.Assert.assertFalse(repo.isValidEmailFormat("user@invalid"))
+        org.junit.Assert.assertFalse(repo.isValidEmailFormat("user @example.com"))
+
+        org.junit.Assert.assertTrue(repo.isSafeRtdbKey("munna_123"))
+        org.junit.Assert.assertFalse(repo.isSafeRtdbKey("john.doe"))
+        org.junit.Assert.assertFalse(repo.isSafeRtdbKey("user/path"))
+        org.junit.Assert.assertFalse(repo.isSafeRtdbKey(""))
+
+        val malformedRes = repo.signIn("bad@domain", "secret123", rememberMe = false)
+        org.junit.Assert.assertTrue(malformedRes is com.msi.openchat.core.common.Resource.Error)
+        assertEquals(
+            context.getString(R.string.auth_error_invalid_email),
+            (malformedRes as com.msi.openchat.core.common.Resource.Error).message
+        )
+    }
+
+    @Test
+    fun `AuthViewModel rejects invalid password reset email before Firebase call`() {
+        val vm = AuthViewModel()
+        vm.resetForm()
+        vm.sendPasswordReset("not-an-email")
+        assertEquals(
+            context.getString(R.string.auth_error_enter_valid_reset_email),
+            vm.uiState.value.errorMessage
+        )
+    }
 }

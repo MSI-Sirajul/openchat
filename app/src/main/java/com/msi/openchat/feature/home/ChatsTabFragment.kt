@@ -87,11 +87,13 @@ class ChatsTabFragment : Fragment() {
                         state.conversations
                     } else {
                         state.conversations.filter { conv ->
+                            val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
                             val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
                             val name = conv.otherUser?.name.orEmpty().lowercase()
                             val user = conv.otherUser?.username.orEmpty().lowercase()
                             val text = conv.lastMessageText.orEmpty().lowercase()
-                            displayName.contains(query) ||
+                            resolved.contains(query) ||
+                                displayName.contains(query) ||
                                 name.contains(query) ||
                                 user.contains(query) ||
                                 text.contains(query)

@@ -150,10 +150,8 @@ class MainActivity : AppCompatActivity() {
                             navigateToAuth()
                         }
                         is com.msi.openchat.core.security.AuthState.Authenticated -> {
-                            val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
-                            if (currentFragment is AuthFragment) {
-                                navigateToPostLoginSync(forceRefresh = true)
-                            }
+                            // Navigation from AuthFragment is driven by AuthViewModel.uiState.isAuthenticated
+                            // after sessionManager and profile persistence finish in AuthRepository.
                         }
                         else -> Unit
                     }

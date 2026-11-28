@@ -543,7 +543,7 @@ object BackendManager {
             val updates = HashMap<String, Any?>()
             updates["/messages/$conversationId/$messageId"] = msgData
 
-            // Ensure sender conversation node exists even if user had cleared or deleted earlier
+            // Ensure sender conversation node exists and unhides any prior deletion without resetting clear watermark
             updates["/conversations/$senderId/$targetRecipientId/id"] = conversationId
             updates["/conversations/$senderId/$targetRecipientId/type"] = "direct"
             updates["/conversations/$senderId/$targetRecipientId/participant1_id"] = senderId
@@ -553,6 +553,7 @@ object BackendManager {
             updates["/conversations/$senderId/$targetRecipientId/last_message_at"] = nowIso
             updates["/conversations/$senderId/$targetRecipientId/last_message_sender_id"] = senderId
             updates["/conversations/$senderId/$targetRecipientId/unread_count"] = 0
+            updates["/conversations/$senderId/$targetRecipientId/is_deleted_for_user"] = false
 
             updates["/conversations/$targetRecipientId/$senderId/id"] = conversationId
             updates["/conversations/$targetRecipientId/$senderId/type"] = "direct"
@@ -563,6 +564,7 @@ object BackendManager {
             updates["/conversations/$targetRecipientId/$senderId/last_message_at"] = nowIso
             updates["/conversations/$targetRecipientId/$senderId/last_message_sender_id"] = senderId
             updates["/conversations/$targetRecipientId/$senderId/unread_count"] = ServerValue.increment(1)
+            updates["/conversations/$targetRecipientId/$senderId/is_deleted_for_user"] = false
 
             val success = updateChildrenSuspend(FirebaseManager.database.reference, updates)
             if (success) {
@@ -707,6 +709,7 @@ object BackendManager {
      * Resolves avatar URL for a profile or user, returning null if missing so UI falls back to initials.
      */
     fun getAvatarUrl(profile: Profile?): String? {
+        if (profile?.isDeleted == true) return null
         return profile?.avatarUrl?.trim()?.takeIf { it.isNotBlank() }
             ?: profile?.avatar?.trim()?.takeIf { it.isNotBlank() }
     }

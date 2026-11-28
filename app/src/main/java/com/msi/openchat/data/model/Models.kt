@@ -39,17 +39,23 @@ data class Profile(
     @Json(name = "show_last_seen") val showLastSeen: Boolean = true,
     @Json(name = "show_read_receipts") val showReadReceipts: Boolean = true,
     @Json(name = "email_confirmed") val emailConfirmed: Boolean = true,
-    @Json(name = "created_at") val createdAt: String? = null
+    @Json(name = "created_at") val createdAt: String? = null,
+    @Json(name = "is_deleted") val isDeleted: Boolean = false
 ) {
     fun getResolvedName(): String = when {
+        isDeleted -> ServiceLocator.getString(R.string.home_openchat_user)
         !name.isNullOrBlank() -> name
         displayName.isNotBlank() -> displayName
         !username.isNullOrBlank() -> username
         else -> ServiceLocator.getString(R.string.common_user)
     }
 
-    fun getResolvedAvatar(): String? = avatar?.takeIf { it.isNotBlank() } ?: avatarUrl?.takeIf { it.isNotBlank() }
-    fun getResolvedPhone(): String? = phone?.takeIf { it.isNotBlank() } ?: phoneNumber?.takeIf { it.isNotBlank() }
+    fun getResolvedAvatar(): String? = if (isDeleted) {
+        null
+    } else {
+        avatar?.takeIf { it.isNotBlank() } ?: avatarUrl?.takeIf { it.isNotBlank() }
+    }
+    fun getResolvedPhone(): String? = if (isDeleted) null else (phone?.takeIf { it.isNotBlank() } ?: phoneNumber?.takeIf { it.isNotBlank() })
 }
 
 enum class FriendRequestStatus {

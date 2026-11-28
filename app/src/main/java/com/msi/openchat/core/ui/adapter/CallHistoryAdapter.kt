@@ -61,11 +61,12 @@ class CallHistoryAdapter(
                 AvatarHelper.loadAvatar(
                     imageView = binding.activityAvatar,
                     letterTextView = binding.activityAvatarLetter,
-                    avatarUrl = other?.avatarUrl ?: other?.avatar,
+                    avatarUrl = AvatarHelper.resolveAvatarUrl(other),
                     displayName = contactName
                 )
 
-                val isOnline = other?.onlineStatus == "online"
+                val isDeleted = other?.isDeleted == true
+                val isOnline = !isDeleted && other?.onlineStatus == "online"
                 binding.activityOnlineIndicator.visibility = if (isOnline) View.VISIBLE else View.GONE
 
                 binding.activityTitle.text = contactName
@@ -119,11 +120,24 @@ class CallHistoryAdapter(
                     if (callType == "video") R.string.call_start_video_cd else R.string.call_start_audio_cd
                 )
 
-                binding.activityAction.setOnClickListener {
-                    onCallback(contactId, contactName, callType)
-                }
-                binding.root.setOnClickListener {
-                    onCallback(contactId, contactName, callType)
+                if (isDeleted) {
+                    binding.activityAction.visibility = View.GONE
+                    binding.activityAction.setOnClickListener(null)
+                    binding.root.setOnClickListener {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.call_deleted_user_unavailable),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                } else {
+                    binding.activityAction.visibility = View.VISIBLE
+                    binding.activityAction.setOnClickListener {
+                        onCallback(contactId, contactName, callType)
+                    }
+                    binding.root.setOnClickListener {
+                        onCallback(contactId, contactName, callType)
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("CallHistoryAdapter", "Error binding call item: ${e.message}")
@@ -137,10 +151,16 @@ class CallHistoryAdapter(
         }
 
         override fun areContentsTheSame(oldItem: CallSession, newItem: CallSession): Boolean {
+            val oldOther = oldItem.callerProfile ?: oldItem.receiverProfile
+            val newOther = newItem.callerProfile ?: newItem.receiverProfile
             return oldItem.status == newItem.status &&
                 oldItem.durationSeconds == newItem.durationSeconds &&
                 oldItem.startedAt == newItem.startedAt &&
-                oldItem.callType == newItem.callType
+                oldItem.callType == newItem.callType &&
+                oldOther?.isDeleted == newOther?.isDeleted &&
+                oldOther?.displayName == newOther?.displayName &&
+                oldOther?.onlineStatus == newOther?.onlineStatus &&
+                oldOther?.avatarUrl == newOther?.avatarUrl
         }
     }
 }

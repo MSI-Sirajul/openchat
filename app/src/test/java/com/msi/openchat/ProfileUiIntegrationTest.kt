@@ -76,6 +76,7 @@ class ProfileUiIntegrationTest {
         assertNotNull(binding.btnEditProfile)
         assertNotNull(binding.btnCancelEdit)
         assertNotNull(binding.cardProfileEditForm)
+        assertNotNull(binding.cardProfileUnavailable)
         assertNotNull(binding.layoutOtherUserActions)
     }
 
@@ -135,5 +136,47 @@ class ProfileUiIntegrationTest {
         root.findViewById<View>(R.id.btnCancelEdit).performClick()
         assertEquals(View.VISIBLE, root.findViewById<View>(R.id.profileDetailsCard).visibility)
         assertEquals(View.GONE, root.findViewById<View>(R.id.cardProfileEditForm).visibility)
+    }
+
+    @Test
+    fun `ProfileFragment shows Profile Unavailable and hides actions for deleted peer`() {
+        val currentUid = "user_viewer_1"
+        val deletedPeerId = "user_deleted_peer_1"
+        ServiceLocator.sessionManager.saveSession(
+            accessToken = "test_token",
+            refreshToken = "test_refresh",
+            userId = currentUid,
+            email = "viewer@example.com"
+        )
+        ServiceLocator.userRepository.cacheProfile(
+            Profile(
+                id = deletedPeerId,
+                displayName = "OpenChat User",
+                isDeleted = true,
+                onlineStatus = "offline"
+            )
+        )
+
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        activity.setTheme(R.style.Theme_MyApplication)
+
+        val fragment = ProfileFragment.newInstance(deletedPeerId)
+        activity.supportFragmentManager.beginTransaction()
+            .replace(android.R.id.content, fragment)
+            .commitNow()
+
+        val root = fragment.requireView()
+        assertEquals(
+            context.getString(R.string.home_openchat_user),
+            root.findViewById<android.widget.TextView>(R.id.txtProfileName).text.toString()
+        )
+        assertEquals(View.GONE, root.findViewById<View>(R.id.txtProfileUsername).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.profileDetailsCard).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.cardProfileEditForm).visibility)
+        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.cardProfileUnavailable).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.layoutOtherUserActions).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btnEditProfile).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btnProfileMenu).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btnChangePhoto).visibility)
     }
 }

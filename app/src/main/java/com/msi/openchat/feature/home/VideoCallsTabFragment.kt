@@ -43,6 +43,10 @@ class VideoCallsTabFragment : Fragment() {
             Configuration.UI_MODE_NIGHT_YES
 
         callHistoryAdapter = CallHistoryAdapter(isDark = isDark) { contactId, contactName, _ ->
+            if (com.msi.openchat.core.di.ServiceLocator.userRepository.getCachedProfile(contactId)?.isDeleted == true) {
+                Toast.makeText(requireContext(), getString(R.string.call_deleted_user_unavailable), Toast.LENGTH_SHORT).show()
+                return@CallHistoryAdapter
+            }
             OutgoingVideoCallActivity.start(
                 context = requireContext(),
                 peerId = contactId,
@@ -94,7 +98,9 @@ class VideoCallsTabFragment : Fragment() {
     }
 
     private fun showVideoCallFriendPicker() {
-        val friends = viewModel.uiState.value.friends.mapNotNull { it.friendProfile }
+        val friends = viewModel.uiState.value.friends
+            .mapNotNull { it.friendProfile }
+            .filter { !it.isDeleted }
         if (friends.isEmpty()) {
             Toast.makeText(requireContext(), getString(R.string.home_no_friends_to_call), Toast.LENGTH_SHORT).show()
             (activity as? MainActivity)?.navigateToAddFriends()

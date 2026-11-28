@@ -46,12 +46,23 @@ class AuthRepository(
     private val userRepository: UserRepository
 ) {
     private val tag = "OpenChat_AuthRepo"
-    private val auth: FirebaseAuth get() = FirebaseManager.auth
+    private val auth: FirebaseAuth get() = FirebaseManager.getAuth()
 
     val authState: StateFlow<com.msi.openchat.core.security.AuthState> get() = authManager.authState
 
     fun isUserLoggedIn(): Boolean {
         return auth.currentUser != null || sessionManager.isAuthenticated()
+    }
+
+    internal fun isValidEmailFormat(value: String): Boolean {
+        val candidate = value.trim()
+        if (candidate.isEmpty() || candidate.any { it.isWhitespace() }) return false
+        return EMAIL_REGEX.matches(candidate)
+    }
+
+    internal fun isSafeRtdbKey(key: String): Boolean {
+        if (key.isBlank()) return false
+        return key.none { it == '.' || it == '#' || it == '$' || it == '[' || it == ']' || it == '/' }
     }
 
     suspend fun signUp(
@@ -61,19 +72,28 @@ class AuthRepository(
         displayName: String,
         phoneNumber: String? = null
     ): Resource<AuthUser> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim()
+        if (!isValidEmailFormat(cleanEmail)) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_invalid_email))
+        }
         try {
-            val authResult = suspendCancellableCoroutine { continuation ->
-                auth.createUserWithEmailAndPassword(email.trim(), password)
+            var signupException: Exception? = null
+            val authResult = suspendCancellableCoroutine<FirebaseUser?> { continuation ->
+                auth.createUserWithEmailAndPassword(cleanEmail, password)
                     .addOnCompleteListener { task ->
                         if (task.isSuccessful) {
                             continuation.resume(task.result?.user)
                         } else {
+                            signupException = task.exception
                             continuation.resume(null)
                         }
                     }
             }
 
-            val user = authResult ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_signup_failed_detail))
+            val user = authResult ?: return@withContext Resource.Error(
+                mapSignupException(signupException),
+                signupException
+            )
             val userId = user.uid
 
             val cleanUsername = username.trim()
@@ -84,42 +104,70 @@ class AuthRepository(
                 username = cleanUsername,
                 displayName = dName,
                 name = dName,
-                email = email.trim(),
-                phoneNumber = phoneNumber?.trim(),
+                email = cleanEmail,
+                phoneNumber = phoneNumber?.trim()?.ifBlank { null },
                 statusMessage = "Available",
                 onlineStatus = "online"
             )
 
             // Execute database profile creation and credential storage in NonCancellable
             // to ensure completion even if ViewModel coroutine scope is cancelled on navigation
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            withContext(NonCancellable) {
                 userRepository.saveProfileToFirebase(profile)
 
                 sessionManager.saveSession(
                     accessToken = userId,
                     refreshToken = null,
                     userId = userId,
-                    email = email.trim()
+                    email = cleanEmail
                 )
 
-                com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(userId)
+                ServiceLocator.onUserLoggedIn(userId)
 
                 sessionManager.saveFullCredentials(
                     identifier = cleanUsername,
                     password = password,
-                    email = email.trim(),
+                    email = cleanEmail,
                     userId = userId,
                     username = cleanUsername
                 )
             }
 
-            Resource.Success(AuthUser(id = userId, email = email.trim()))
+            Resource.Success(AuthUser(id = userId, email = cleanEmail))
         } catch (ce: kotlinx.coroutines.CancellationException) {
             // Rethrow cancellation so standard coroutine cancellation semantics are respected
             throw ce
         } catch (e: Exception) {
             Log.e(tag, "Sign up error: ${e.message}", e)
-            Resource.Error(e.message ?: ServiceLocator.getString(R.string.auth_signup_failed), e)
+            Resource.Error(mapSignupException(e), e)
+        }
+    }
+
+    private fun mapSignupException(exception: Exception?): String {
+        return when (exception) {
+            is com.google.firebase.auth.FirebaseAuthUserCollisionException ->
+                ServiceLocator.getString(R.string.auth_error_email_already_in_use)
+            is com.google.firebase.auth.FirebaseAuthWeakPasswordException ->
+                ServiceLocator.getString(R.string.auth_error_weak_password)
+            is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException ->
+                ServiceLocator.getString(R.string.auth_error_invalid_email)
+            is com.google.firebase.FirebaseTooManyRequestsException ->
+                ServiceLocator.getString(R.string.auth_too_many_attempts)
+            is com.google.firebase.FirebaseNetworkException ->
+                ServiceLocator.getString(R.string.auth_network_error)
+            else -> {
+                val msg = exception?.localizedMessage.orEmpty()
+                when {
+                    msg.contains("already in use", ignoreCase = true) ->
+                        ServiceLocator.getString(R.string.auth_error_email_already_in_use)
+                    msg.contains("weak", ignoreCase = true) ->
+                        ServiceLocator.getString(R.string.auth_error_weak_password)
+                    msg.contains("malformed", ignoreCase = true) || msg.contains("badly formatted", ignoreCase = true) ->
+                        ServiceLocator.getString(R.string.auth_error_invalid_email)
+                    msg.isNotBlank() -> msg
+                    else -> ServiceLocator.getString(R.string.auth_signup_failed_detail)
+                }
+            }
         }
     }
 
@@ -129,30 +177,36 @@ class AuthRepository(
         rememberMe: Boolean = true
     ): Resource<AuthSession> = withContext(Dispatchers.IO) {
         val trimmed = identifier.trim()
+        if (trimmed.isEmpty()) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_enter_identifier))
+        }
         try {
             val cleanInput = if (trimmed.startsWith("@")) trimmed.substring(1).trim() else trimmed
-            val isEmail = cleanInput.contains("@") &&
-                    cleanInput.substringBefore("@").isNotBlank() &&
-                    cleanInput.substringAfter("@").contains(".")
+            val containsAt = cleanInput.contains("@")
+            if (containsAt && !isValidEmailFormat(cleanInput)) {
+                return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_invalid_email))
+            }
 
-            val emailToUse = if (isEmail) {
+            val emailToUse = if (containsAt) {
                 cleanInput
             } else {
                 val resolved = kotlinx.coroutines.withTimeoutOrNull(5000L) {
                     resolveEmailFromIdentifier(cleanInput)
-                }
-                if (resolved.isNullOrBlank() || !resolved.contains("@")) {
-                    // Check if offline cached credentials match
+                }?.trim()
+                if (resolved.isNullOrBlank() || !isValidEmailFormat(resolved)) {
+                    // Check if offline cached credentials match when offline or index unavailable
                     val cachedIdentifier = sessionManager.secureStorage.getCachedIdentifier()
                     val cachedPass = sessionManager.secureStorage.getCachedPassword()
                     val cachedUid = sessionManager.secureStorage.getCachedUserId()
                     if (!cachedUid.isNullOrBlank() &&
+                        !cachedPass.isNullOrEmpty() &&
                         (cachedIdentifier.equals(cleanInput, ignoreCase = true) ||
                          cachedIdentifier.equals(trimmed, ignoreCase = true)) &&
-                        cachedPass == password
+                        cachedPass == password &&
+                        !ServiceLocator.networkMonitor.status.value.isConnected
                     ) {
                         sessionManager.markSessionValid()
-                        com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(cachedUid)
+                        ServiceLocator.onUserLoggedIn(cachedUid)
                         return@withContext Resource.Success(
                             AuthSession(
                                 accessToken = cachedUid,
@@ -180,50 +234,32 @@ class AuthRepository(
 
             val user = authResult
             if (user == null) {
-                // Check if offline cached credentials match
-                val cachedIdentifier = sessionManager.secureStorage.getCachedIdentifier()
-                val cachedPass = sessionManager.secureStorage.getCachedPassword()
-                val cachedUid = sessionManager.secureStorage.getCachedUserId()
-                if (!cachedUid.isNullOrBlank() &&
-                    (cachedIdentifier.equals(trimmed, ignoreCase = true) ||
-                     cachedIdentifier.equals(emailToUse, ignoreCase = true) ||
-                     sessionManager.getUserEmail().equals(emailToUse, ignoreCase = true)) &&
-                    cachedPass == password
-                ) {
-                    sessionManager.markSessionValid()
-                    com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(cachedUid)
-                    return@withContext Resource.Success(
-                        AuthSession(
-                            accessToken = cachedUid,
-                            user = AuthUser(id = cachedUid, email = sessionManager.getUserEmail())
+                val isNetworkFailure = taskException is com.google.firebase.FirebaseNetworkException ||
+                    !ServiceLocator.networkMonitor.status.value.isConnected
+                if (isNetworkFailure) {
+                    val cachedIdentifier = sessionManager.secureStorage.getCachedIdentifier()
+                    val cachedPass = sessionManager.secureStorage.getCachedPassword()
+                    val cachedUid = sessionManager.secureStorage.getCachedUserId()
+                    if (!cachedUid.isNullOrBlank() &&
+                        !cachedPass.isNullOrEmpty() &&
+                        (cachedIdentifier.equals(trimmed, ignoreCase = true) ||
+                         cachedIdentifier.equals(emailToUse, ignoreCase = true) ||
+                         sessionManager.getUserEmail().equals(emailToUse, ignoreCase = true)) &&
+                        cachedPass == password
+                    ) {
+                        sessionManager.markSessionValid()
+                        ServiceLocator.onUserLoggedIn(cachedUid)
+                        return@withContext Resource.Success(
+                            AuthSession(
+                                accessToken = cachedUid,
+                                user = AuthUser(id = cachedUid, email = sessionManager.getUserEmail())
+                            )
                         )
-                    )
-                }
-
-                val friendlyMessage = when (taskException) {
-                    is com.google.firebase.auth.FirebaseAuthInvalidUserException ->
-                        ServiceLocator.getString(R.string.auth_no_account_email)
-                    is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException ->
-                        ServiceLocator.getString(R.string.auth_incorrect_credentials)
-                    is com.google.firebase.FirebaseTooManyRequestsException ->
-                        ServiceLocator.getString(R.string.auth_too_many_attempts)
-                    is com.google.firebase.FirebaseNetworkException ->
-                        ServiceLocator.getString(R.string.auth_network_error)
-                    else -> {
-                        val msg = taskException?.localizedMessage.orEmpty()
-                        if (msg.contains("credential is incorrect", ignoreCase = true) ||
-                            msg.contains("malformed", ignoreCase = true) ||
-                            msg.contains("expired", ignoreCase = true)
-                        ) {
-                            ServiceLocator.getString(R.string.auth_incorrect_credentials)
-                        } else if (msg.isNotBlank()) {
-                            msg
-                        } else {
-                            ServiceLocator.getString(R.string.auth_invalid_login_credentials)
-                        }
                     }
                 }
-                return@withContext Resource.Error(friendlyMessage)
+
+                val friendlyMessage = mapSignInException(taskException)
+                return@withContext Resource.Error(friendlyMessage, taskException)
             }
 
             val userId = user.uid
@@ -323,57 +359,137 @@ class AuthRepository(
         )
     }
 
-    private suspend fun resolveEmailFromIdentifier(identifier: String): String? = withContext(Dispatchers.IO) {
+    private fun mapSignInException(taskException: Exception?): String {
+        return when (taskException) {
+            is com.google.firebase.auth.FirebaseAuthInvalidUserException ->
+                ServiceLocator.getString(R.string.auth_no_account_email)
+            is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException ->
+                ServiceLocator.getString(R.string.auth_incorrect_credentials)
+            is com.google.firebase.FirebaseTooManyRequestsException ->
+                ServiceLocator.getString(R.string.auth_too_many_attempts)
+            is com.google.firebase.FirebaseNetworkException ->
+                ServiceLocator.getString(R.string.auth_network_error)
+            else -> {
+                val msg = taskException?.localizedMessage.orEmpty()
+                when {
+                    msg.contains("credential is incorrect", ignoreCase = true) ||
+                        msg.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
+                        msg.contains("malformed", ignoreCase = true) ||
+                        msg.contains("expired", ignoreCase = true) ->
+                        ServiceLocator.getString(R.string.auth_incorrect_credentials)
+                    msg.contains("network", ignoreCase = true) ->
+                        ServiceLocator.getString(R.string.auth_network_error)
+                    msg.isNotBlank() -> msg
+                    else -> ServiceLocator.getString(R.string.auth_invalid_login_credentials)
+                }
+            }
+        }
+    }
+
+    internal suspend fun resolveEmailFromIdentifier(identifier: String): String? = withContext(Dispatchers.IO) {
         val trimmed = identifier.trim()
         val cleanUsername = trimmed.lowercase()
 
-        // 1. Check usernames index (/usernames/{username})
-        val fromUsername = suspendCancellableCoroutine<String?> { cont ->
-            FirebaseManager.usernamesRef.child(cleanUsername).addListenerForSingleValueEvent(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    val resolvedUid = snapshot.getValue(String::class.java)
-                    if (!resolvedUid.isNullOrBlank()) {
-                        FirebaseManager.usersRef.child(resolvedUid).child("email")
-                            .addListenerForSingleValueEvent(object : ValueEventListener {
-                                override fun onDataChange(emailSnap: DataSnapshot) {
-                                    if (cont.isActive) cont.resume(emailSnap.getValue(String::class.java))
-                                }
-                                override fun onCancelled(error: DatabaseError) {
+        // 1. Check usernames index (/usernames/{username}) when key is valid for RTDB
+        if (isSafeRtdbKey(cleanUsername)) {
+            val fromUsername = try {
+                suspendCancellableCoroutine<String?> { cont ->
+                    FirebaseManager.getUsernamesRef().child(cleanUsername)
+                        .addListenerForSingleValueEvent(object : ValueEventListener {
+                            override fun onDataChange(snapshot: DataSnapshot) {
+                                val resolvedUid = snapshot.getValue(String::class.java)
+                                if (!resolvedUid.isNullOrBlank()) {
+                                    FirebaseManager.getUsersRef().child(resolvedUid).child("email")
+                                        .addListenerForSingleValueEvent(object : ValueEventListener {
+                                            override fun onDataChange(emailSnap: DataSnapshot) {
+                                                if (cont.isActive) {
+                                                    cont.resume(emailSnap.getValue(String::class.java)?.trim())
+                                                }
+                                            }
+                                            override fun onCancelled(error: DatabaseError) {
+                                                if (cont.isActive) cont.resume(null)
+                                            }
+                                        })
+                                } else {
                                     if (cont.isActive) cont.resume(null)
                                 }
-                            })
-                    } else {
-                        if (cont.isActive) cont.resume(null)
-                    }
-                }
+                            }
 
-                override fun onCancelled(error: DatabaseError) {
-                    if (cont.isActive) cont.resume(null)
+                            override fun onCancelled(error: DatabaseError) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        })
                 }
-            })
+            } catch (e: Exception) {
+                Log.w(tag, "Username lookup skipped for '$cleanUsername': ${e.message}")
+                null
+            }
+            if (!fromUsername.isNullOrBlank()) return@withContext fromUsername
         }
-        if (!fromUsername.isNullOrBlank()) return@withContext fromUsername
 
         // 2. Check phone_numbers index (/phone_numbers/{phone})
         val cleanPhone = trimmed.replace(Regex("[^0-9+]"), "").replace("+", "p_")
-        if (cleanPhone.isNotBlank()) {
-            val fromPhone = suspendCancellableCoroutine<String?> { cont ->
-                FirebaseManager.phoneNumbersRef.child(cleanPhone).addListenerForSingleValueEvent(object : ValueEventListener {
+        if (isSafeRtdbKey(cleanPhone)) {
+            val fromPhone = try {
+                suspendCancellableCoroutine<String?> { cont ->
+                    FirebaseManager.getPhoneNumbersRef().child(cleanPhone)
+                        .addListenerForSingleValueEvent(object : ValueEventListener {
+                            override fun onDataChange(snapshot: DataSnapshot) {
+                                val resolvedUid = snapshot.getValue(String::class.java)
+                                if (!resolvedUid.isNullOrBlank()) {
+                                    FirebaseManager.getUsersRef().child(resolvedUid).child("email")
+                                        .addListenerForSingleValueEvent(object : ValueEventListener {
+                                            override fun onDataChange(emailSnap: DataSnapshot) {
+                                                if (cont.isActive) {
+                                                    cont.resume(emailSnap.getValue(String::class.java)?.trim())
+                                                }
+                                            }
+                                            override fun onCancelled(error: DatabaseError) {
+                                                if (cont.isActive) cont.resume(null)
+                                            }
+                                        })
+                                } else {
+                                    if (cont.isActive) cont.resume(null)
+                                }
+                            }
+
+                            override fun onCancelled(error: DatabaseError) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        })
+                }
+            } catch (e: Exception) {
+                Log.w(tag, "Phone lookup skipped for '$cleanPhone': ${e.message}")
+                null
+            }
+            if (!fromPhone.isNullOrBlank()) return@withContext fromPhone
+        }
+
+        // 3. Fallback scan on /users to match phone_number or username
+        try {
+            suspendCancellableCoroutine<String?> { cont ->
+                FirebaseManager.getUsersRef().addListenerForSingleValueEvent(object : ValueEventListener {
                     override fun onDataChange(snapshot: DataSnapshot) {
-                        val resolvedUid = snapshot.getValue(String::class.java)
-                        if (!resolvedUid.isNullOrBlank()) {
-                            FirebaseManager.usersRef.child(resolvedUid).child("email")
-                                .addListenerForSingleValueEvent(object : ValueEventListener {
-                                    override fun onDataChange(emailSnap: DataSnapshot) {
-                                        if (cont.isActive) cont.resume(emailSnap.getValue(String::class.java))
+                        val digitsOnly = trimmed.replace(Regex("[^0-9]"), "")
+                        for (child in snapshot.children) {
+                            val uName = child.child("username").getValue(String::class.java)
+                            val pNum = child.child("phone_number").getValue(String::class.java)
+                            val email = child.child("email").getValue(String::class.java)?.trim()
+
+                            if (!email.isNullOrBlank()) {
+                                if (uName.equals(trimmed, ignoreCase = true)) {
+                                    if (cont.isActive) cont.resume(email)
+                                    return
+                                }
+                                if (!pNum.isNullOrBlank()) {
+                                    if (pNum == trimmed || (digitsOnly.length >= 7 && pNum.replace(Regex("[^0-9]"), "").endsWith(digitsOnly))) {
+                                        if (cont.isActive) cont.resume(email)
+                                        return
                                     }
-                                    override fun onCancelled(error: DatabaseError) {
-                                        if (cont.isActive) cont.resume(null)
-                                    }
-                                })
-                        } else {
-                            if (cont.isActive) cont.resume(null)
+                                }
+                            }
                         }
+                        if (cont.isActive) cont.resume(null)
                     }
 
                     override fun onCancelled(error: DatabaseError) {
@@ -381,49 +497,32 @@ class AuthRepository(
                     }
                 })
             }
-            if (!fromPhone.isNullOrBlank()) return@withContext fromPhone
-        }
-
-        // 3. Fallback scan on /users to match phone_number or username
-        suspendCancellableCoroutine<String?> { cont ->
-            FirebaseManager.usersRef.addListenerForSingleValueEvent(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    val digitsOnly = trimmed.replace(Regex("[^0-9]"), "")
-                    for (child in snapshot.children) {
-                        val uName = child.child("username").getValue(String::class.java)
-                        val pNum = child.child("phone_number").getValue(String::class.java)
-                        val email = child.child("email").getValue(String::class.java)
-
-                        if (!email.isNullOrBlank()) {
-                            if (uName.equals(trimmed, ignoreCase = true)) {
-                                if (cont.isActive) cont.resume(email)
-                                return
-                            }
-                            if (!pNum.isNullOrBlank()) {
-                                if (pNum == trimmed || (digitsOnly.length >= 7 && pNum.replace(Regex("[^0-9]"), "").endsWith(digitsOnly))) {
-                                    if (cont.isActive) cont.resume(email)
-                                    return
-                                }
-                            }
-                        }
-                    }
-                    if (cont.isActive) cont.resume(null)
-                }
-
-                override fun onCancelled(error: DatabaseError) {
-                    if (cont.isActive) cont.resume(null)
-                }
-            })
+        } catch (e: Exception) {
+            Log.w(tag, "Fallback user scan failed: ${e.message}")
+            null
         }
     }
 
     suspend fun resetPassword(email: String): Resource<Unit> = withContext(Dispatchers.IO) {
-        suspendCancellableCoroutine { continuation ->
-            auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener { task ->
+        val cleanEmail = email.trim()
+        if (!isValidEmailFormat(cleanEmail)) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_enter_valid_reset_email))
+        }
+        suspendCancellableCoroutine<Resource<Unit>> { continuation ->
+            auth.sendPasswordResetEmail(cleanEmail).addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     continuation.resume(Resource.Success(Unit))
                 } else {
-                    continuation.resume(Resource.Error(task.exception?.message ?: ServiceLocator.getString(R.string.auth_reset_email_failed)))
+                    val message = when (val err = task.exception) {
+                        is com.google.firebase.auth.FirebaseAuthInvalidUserException ->
+                            ServiceLocator.getString(R.string.auth_no_account_email)
+                        is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException ->
+                            ServiceLocator.getString(R.string.auth_error_invalid_email)
+                        is com.google.firebase.FirebaseNetworkException ->
+                            ServiceLocator.getString(R.string.auth_network_error)
+                        else -> err?.localizedMessage ?: ServiceLocator.getString(R.string.auth_reset_email_failed)
+                    }
+                    continuation.resume(Resource.Error(message))
                 }
             }
         }
@@ -601,7 +700,6 @@ class AuthRepository(
                 val phone = userSnap?.child("phone_number")?.value?.toString()?.trim()
                 val cleanPhone = phone?.replace(Regex("[^0-9+]"), "")?.replace("+", "p_")
 
-                val friendsSnap = getSingleSnapshotAwait(FirebaseManager.friendsRef.child(uid))
                 val updates = HashMap<String, Any?>()
                 updates["/users/$uid"] = null
                 if (!username.isNullOrBlank()) {
@@ -609,12 +707,6 @@ class AuthRepository(
                 }
                 if (!cleanPhone.isNullOrBlank()) {
                     updates["/phone_numbers/$cleanPhone"] = null
-                }
-                friendsSnap?.children?.forEach { child ->
-                    val fid = child.key
-                    if (!fid.isNullOrBlank()) {
-                        updates["/friends/$fid/$uid"] = null
-                    }
                 }
                 updates["/friends/$uid"] = null
                 updates["/friend_requests/$uid"] = null
@@ -624,7 +716,7 @@ class AuthRepository(
 
                 val multiDeleteOk = updateChildrenAwait(FirebaseManager.database.reference, updates)
                 if (!multiDeleteOk) {
-                    // Fallback per-node deletion in case strict rules disallow cross-user /friends/$fid/$uid writes
+                    // Fallback per-node deletion in case strict rules disallow root multi-path updates
                     removeValueAwait(FirebaseManager.usersRef.child(uid))
                     if (!username.isNullOrBlank()) {
                         removeValueAwait(FirebaseManager.usernamesRef.child(username.lowercase()))
@@ -729,5 +821,9 @@ class AuthRepository(
 
     fun syncAppLockFromRemote(userId: String) {
         // App lock settings are securely device-bound in SecureStorageManager
+    }
+
+    companion object {
+        private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
     }
 }

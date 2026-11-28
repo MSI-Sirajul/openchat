@@ -105,24 +105,92 @@ class ChatRepository(
         }
     }
 
+    private suspend fun fetchLatestRemoteMessageTs(conversationId: String): Long {
+        return try {
+            val snap = kotlinx.coroutines.withTimeoutOrNull(1800L) {
+                getSingleSnapshot(
+                    messagesRef.child(conversationId)
+                        .orderByChild("server_timestamp")
+                        .limitToLast(1)
+                )
+            } ?: return 0L
+            var maxTs = 0L
+            for (child in snap.children) {
+                val msg = parseMessageSnapshot(child, conversationId)
+                maxTs = maxOf(maxTs, messageEffectiveTsMs(msg))
+            }
+            maxTs
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private suspend fun fetchConversationWatermarkTs(currentUserId: String, otherUserId: String): Long {
+        if (currentUserId.isBlank() || otherUserId.isBlank()) return 0L
+        return try {
+            val snap = kotlinx.coroutines.withTimeoutOrNull(1200L) {
+                getSingleSnapshot(conversationsRef.child(currentUserId).child(otherUserId))
+            } ?: return 0L
+            if (!snap.exists()) return 0L
+            val clearedAt = (snap.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+            val deletedAt = (snap.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+            val rawLastAt = snap.child("last_message_at").value?.toString()
+            val rawCreatedAt = snap.child("created_at").value?.toString()
+            val convTs = DateTimeUtils.conversationSortKeyMs(
+                DateTimeUtils.normalizeIsoTimestampOrNull(rawLastAt) ?: rawLastAt,
+                DateTimeUtils.normalizeIsoTimestampOrNull(rawCreatedAt) ?: rawCreatedAt
+            )
+            maxOf(clearedAt, deletedAt, convTs)
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
     suspend fun syncUserChatStates(userId: String): Map<String, Long> = withContext(Dispatchers.IO) {
         if (userId.isBlank()) return@withContext emptyMap()
         val envStore = getUserEnvStore(userId)
         val merged = HashMap<String, Long>(envStore?.getAllClearedAtMs().orEmpty())
 
         try {
-            val stateSnap = getSingleSnapshot(FirebaseManager.userChatStatesRef.child(userId))
+            val stateSnap = kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                getSingleSnapshot(FirebaseManager.userChatStatesRef.child(userId))
+            }
             if (stateSnap != null) {
                 for (convSnap in stateSnap.children) {
                     val convId = convSnap.key.orEmpty()
                     val clearedAt = (convSnap.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
-                    if (convId.isNotBlank() && clearedAt > 0L) {
-                        merged[convId] = maxOf(merged[convId] ?: 0L, clearedAt)
+                    val deletedAt = (convSnap.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+                    val watermark = maxOf(clearedAt, deletedAt)
+                    if (convId.isNotBlank() && watermark > 0L) {
+                        merged[convId] = maxOf(merged[convId] ?: 0L, watermark)
                     }
                 }
             }
         } catch (e: Exception) {
-            Log.w(tag, "syncUserChatStates notice: ${e.message}")
+            Log.w(tag, "syncUserChatStates user_chat_states notice: ${e.message}")
+        }
+
+        try {
+            val convsSnap = kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                getSingleSnapshot(conversationsRef.child(userId))
+            }
+            if (convsSnap != null) {
+                for (child in convsSnap.children) {
+                    val otherId = child.child("other_user_id").value?.toString()?.takeIf { it.isNotBlank() }
+                        ?: child.key.orEmpty()
+                    if (otherId.isBlank()) continue
+                    val canonicalId = if (userId < otherId) "direct_${userId}_${otherId}" else "direct_${otherId}_${userId}"
+                    val convId = child.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: canonicalId
+                    val clearedAt = (child.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                    val deletedAt = (child.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+                    val watermark = maxOf(clearedAt, deletedAt)
+                    if (convId.isNotBlank() && watermark > 0L) {
+                        merged[convId] = maxOf(merged[convId] ?: 0L, watermark)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "syncUserChatStates conversations notice: ${e.message}")
         }
 
         if (merged.isNotEmpty()) {
@@ -143,16 +211,35 @@ class ChatRepository(
         var clearedAt = envStore?.getClearedAtMs(conversationId) ?: 0L
         if (!currentUserId.isNullOrBlank()) {
             try {
-                val snap = getSingleSnapshot(
-                    FirebaseManager.userChatStatesRef
-                        .child(currentUserId)
-                        .child(conversationId)
-                        .child("cleared_at_ms")
-                )
-                val remoteCleared = (snap?.value as? Number)?.toLong() ?: 0L
-                if (remoteCleared > clearedAt) {
-                    clearedAt = remoteCleared
-                    envStore?.setClearedAtMs(conversationId, remoteCleared)
+                val snap = kotlinx.coroutines.withTimeoutOrNull(1500L) {
+                    getSingleSnapshot(
+                        FirebaseManager.userChatStatesRef
+                            .child(currentUserId)
+                            .child(conversationId)
+                    )
+                }
+                val remoteCleared = (snap?.child("cleared_at_ms")?.value as? Number)?.toLong() ?: 0L
+                val remoteDeleted = (snap?.child("deleted_at_ms")?.value as? Number)?.toLong() ?: 0L
+                val stateWatermark = maxOf(remoteCleared, remoteDeleted)
+                if (stateWatermark > clearedAt) {
+                    clearedAt = stateWatermark
+                    envStore?.setClearedAtMs(conversationId, stateWatermark)
+                }
+            } catch (_: Exception) {}
+
+            try {
+                val otherId = extractRecipientId(conversationId, currentUserId)
+                if (otherId.isNotBlank() && otherId != conversationId) {
+                    val convSnap = kotlinx.coroutines.withTimeoutOrNull(1500L) {
+                        getSingleSnapshot(conversationsRef.child(currentUserId).child(otherId))
+                    }
+                    val convCleared = (convSnap?.child("cleared_at_ms")?.value as? Number)?.toLong() ?: 0L
+                    val convDeleted = (convSnap?.child("deleted_at_ms")?.value as? Number)?.toLong() ?: 0L
+                    val convWatermark = maxOf(convCleared, convDeleted)
+                    if (convWatermark > clearedAt) {
+                        clearedAt = convWatermark
+                        envStore?.setClearedAtMs(conversationId, convWatermark)
+                    }
                 }
             } catch (_: Exception) {}
         }
@@ -191,6 +278,7 @@ class ChatRepository(
             val rawList = mutableListOf<Conversation>()
             val otherUserIds = mutableListOf<String>()
             val nodeClearedWatermarks = HashMap<String, Long>()
+            val deletedMetaMap = HashMap<String, Pair<Boolean, Long>>()
 
             for (child in snapshot.children) {
                 val otherUserId = child.child("other_user_id").value?.toString()?.takeIf { it.isNotBlank() }
@@ -213,8 +301,14 @@ class ChatRepository(
                 val lastSender = child.child("last_message_sender_id").value?.toString()
                 val unread = (child.child("unread_count").value as? Number)?.toInt() ?: 0
                 val clearedAtMs = (child.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
-                if (clearedAtMs > 0L) {
-                    nodeClearedWatermarks[convId] = maxOf(nodeClearedWatermarks[convId] ?: 0L, clearedAtMs)
+                val deletedAtMs = (child.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+                val isDeletedForUser = child.child("is_deleted_for_user").getValue(Boolean::class.java) == true
+                val watermark = maxOf(clearedAtMs, deletedAtMs)
+                if (watermark > 0L) {
+                    nodeClearedWatermarks[convId] = maxOf(nodeClearedWatermarks[convId] ?: 0L, watermark)
+                }
+                if (isDeletedForUser || deletedAtMs > 0L) {
+                    deletedMetaMap[convId] = isDeletedForUser to deletedAtMs
                 }
 
                 rawList.add(
@@ -243,7 +337,7 @@ class ChatRepository(
             }
 
             val profiles = userRepository.getUserProfiles(otherUserIds)
-            val populated = rawList.map { conv ->
+            val populated = rawList.mapNotNull { conv ->
                 val otherId = if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
                 val clearedAt = envStore?.getClearedAtMs(conv.id) ?: 0L
                 val cachedMsgs = try {
@@ -254,6 +348,21 @@ class ChatRepository(
                 val latestCachedMsg = cachedMsgs.lastOrNull()
                 val cachedMsgEpoch = latestCachedMsg?.effectiveTimestampMs() ?: 0L
                 val convEpoch = DateTimeUtils.conversationSortKeyMs(conv.lastMessageAt, conv.createdAt)
+
+                val deletedMeta = deletedMetaMap[conv.id]
+                val isDeletedForUser = deletedMeta?.first == true
+                val deletedAtMs = deletedMeta?.second ?: 0L
+                val effectiveDeleteWatermark = maxOf(clearedAt, deletedAtMs)
+                val hasNewerCached = latestCachedMsg != null && cachedMsgEpoch > effectiveDeleteWatermark
+                val isStillDeleted = when {
+                    hasNewerCached -> false
+                    isDeletedForUser -> true
+                    deletedAtMs > 0L && convEpoch <= deletedAtMs -> true
+                    else -> false
+                }
+                if (isStillDeleted) {
+                    return@mapNotNull null
+                }
 
                 val useCached = latestCachedMsg != null && cachedMsgEpoch > clearedAt && cachedMsgEpoch > convEpoch
                 val isClearedPreview = clearedAt > 0L && (latestCachedMsg == null || cachedMsgEpoch <= clearedAt) && convEpoch <= clearedAt
@@ -310,6 +419,55 @@ class ChatRepository(
         val convId = if (currentUserId < otherUserId) "direct_${currentUserId}_${otherUserId}" else "direct_${otherUserId}_${currentUserId}"
         val now = getCurrentIsoTime()
 
+        val existingSnap = try {
+            kotlinx.coroutines.withTimeoutOrNull(1500L) {
+                getSingleSnapshot(conversationsRef.child(currentUserId).child(otherUserId))
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        val otherProfile = when (val p = userRepository.getUserProfile(otherUserId)) {
+            is Resource.Success -> p.data
+            else -> null
+        }
+
+        if (existingSnap != null && existingSnap.exists()) {
+            val rawLastAt = existingSnap.child("last_message_at").value?.toString()
+            val rawCreatedAt = existingSnap.child("created_at").value?.toString()
+            val lastAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawLastAt) ?: rawLastAt
+            val createdAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawCreatedAt) ?: rawCreatedAt
+            val lastText = existingSnap.child("last_message_text").value?.toString()
+            val lastSender = existingSnap.child("last_message_sender_id").value?.toString()
+            val unread = (existingSnap.child("unread_count").value as? Number)?.toInt() ?: 0
+            val clearedAt = (existingSnap.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+            val deletedAt = (existingSnap.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+            val isDeletedForUser = existingSnap.child("is_deleted_for_user").getValue(Boolean::class.java) == true
+            val watermark = maxOf(clearedAt, deletedAt)
+            if (watermark > 0L) {
+                getUserEnvStore(currentUserId)?.setClearedAtMs(convId, watermark)
+            }
+
+            val conversation = Conversation(
+                id = existingSnap.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: convId,
+                type = existingSnap.child("type").value?.toString()?.takeIf { it.isNotBlank() } ?: "direct",
+                participant1Id = currentUserId,
+                participant2Id = otherUserId,
+                lastMessageText = if (watermark > 0L && DateTimeUtils.conversationSortKeyMs(lastAt, createdAt) <= watermark) "" else lastText,
+                lastMessageAt = lastAt,
+                lastMessageSenderId = lastSender,
+                createdAt = createdAt,
+                otherUser = otherProfile,
+                unreadCount = unread
+            )
+            if (!isDeletedForUser) {
+                try {
+                    conversationDao?.insertConversation(ConversationEntity.fromDomain(conversation, currentUserId))
+                } catch (_: Exception) {}
+            }
+            return@withContext Resource.Success(conversation)
+        }
+
         val convData = HashMap<String, Any?>()
         convData["id"] = convId
         convData["type"] = "direct"
@@ -319,13 +477,9 @@ class ChatRepository(
         convData["created_at"] = now
         convData["last_message_at"] = now
         convData["unread_count"] = 0
+        convData["is_deleted_for_user"] = false
 
         conversationsRef.child(currentUserId).child(otherUserId).updateChildren(convData)
-
-        val otherProfile = when (val p = userRepository.getUserProfile(otherUserId)) {
-            is Resource.Success -> p.data
-            else -> null
-        }
 
         val conversation = Conversation(
             id = convId,
@@ -441,8 +595,10 @@ class ChatRepository(
             } catch (_: Exception) {
                 0L
             }
+            val maxRemoteTs = fetchLatestRemoteMessageTs(conversationId)
+            val remoteConvTs = fetchConversationWatermarkTs(currentUserId, targetOtherId)
             val serverNow = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
-            val clearTs = maxOf(serverNow, maxLocalTs, 1L)
+            val clearTs = maxOf(serverNow, maxLocalTs, maxRemoteTs, remoteConvTs, 1L)
 
             // 1. Record per-user watermark locally and wipe local cached messages for this conversation
             getUserEnvStore(currentUserId)?.setClearedAtMs(conversationId, clearTs)
@@ -459,23 +615,33 @@ class ChatRepository(
                 )
             } catch (_: Exception) {}
 
-            // 2. Update ONLY current user's RTDB state & conversation metadata (never peer's or shared /messages)
-            val updates = HashMap<String, Any?>()
-            updates["/user_chat_states/$currentUserId/$conversationId/cleared_at_ms"] = clearTs
-            updates["/user_chat_states/$currentUserId/$conversationId/updated_at_ms"] = clearTs
+            // 2. Write directly to current user's /conversations/$currentUserId/$targetOtherId node
+            var remoteOk = true
             if (targetOtherId.isNotBlank() && targetOtherId != conversationId) {
-                updates["/conversations/$currentUserId/$targetOtherId/id"] = conversationId
-                updates["/conversations/$currentUserId/$targetOtherId/type"] = "direct"
-                updates["/conversations/$currentUserId/$targetOtherId/participant1_id"] = currentUserId
-                updates["/conversations/$currentUserId/$targetOtherId/participant2_id"] = targetOtherId
-                updates["/conversations/$currentUserId/$targetOtherId/other_user_id"] = targetOtherId
-                updates["/conversations/$currentUserId/$targetOtherId/last_message_text"] = ""
-                updates["/conversations/$currentUserId/$targetOtherId/last_message_sender_id"] = ""
-                updates["/conversations/$currentUserId/$targetOtherId/unread_count"] = 0
-                updates["/conversations/$currentUserId/$targetOtherId/cleared_at_ms"] = clearTs
+                val convUpdates = HashMap<String, Any?>()
+                convUpdates["id"] = conversationId
+                convUpdates["type"] = "direct"
+                convUpdates["participant1_id"] = currentUserId
+                convUpdates["participant2_id"] = targetOtherId
+                convUpdates["other_user_id"] = targetOtherId
+                convUpdates["last_message_text"] = ""
+                convUpdates["last_message_sender_id"] = ""
+                convUpdates["unread_count"] = 0
+                convUpdates["cleared_at_ms"] = clearTs
+                remoteOk = updateChildrenAwait(conversationsRef.child(currentUserId).child(targetOtherId), convUpdates)
             }
 
-            val remoteOk = updateChildrenAwait(FirebaseManager.database.reference, updates)
+            // 3. Best-effort sync to /user_chat_states/$currentUserId/$conversationId
+            try {
+                val stateUpdates = HashMap<String, Any?>()
+                stateUpdates["cleared_at_ms"] = clearTs
+                stateUpdates["updated_at_ms"] = clearTs
+                updateChildrenAwait(
+                    FirebaseManager.userChatStatesRef.child(currentUserId).child(conversationId),
+                    stateUpdates
+                )
+            } catch (_: Exception) {}
+
             if (remoteOk) {
                 Resource.Success(Unit)
             } else {
@@ -487,6 +653,23 @@ class ChatRepository(
         }
     }
 
+    suspend fun deleteConversationForCurrentUser(
+        conversationId: String,
+        otherUserId: String
+    ): Resource<Unit> {
+        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid.orEmpty()
+        val targetOtherId = otherUserId.takeIf { it.isNotBlank() } ?: extractRecipientId(conversationId, currentUserId)
+        return deleteConversationsForCurrentUser(
+            listOf(
+                Conversation(
+                    id = conversationId,
+                    participant1Id = currentUserId,
+                    participant2Id = targetOtherId
+                )
+            )
+        )
+    }
+
     suspend fun deleteConversationsForCurrentUser(conversations: List<Conversation>): Resource<Unit> =
         withContext(Dispatchers.IO) {
             if (conversations.isEmpty()) return@withContext Resource.Success(Unit)
@@ -496,18 +679,23 @@ class ChatRepository(
             try {
                 val envStore = getUserEnvStore(currentUserId)
                 val serverNow = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
-                val updates = HashMap<String, Any?>()
+                var allRemoteOk = true
 
                 for (conv in conversations) {
-                    val otherId = conv.otherUser?.id
-                        ?: if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
+                    val otherId = conv.otherUser?.id?.takeIf { it.isNotBlank() }
+                        ?: (if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id)
+                            .takeIf { it.isNotBlank() }
+                        ?: extractRecipientId(conv.id, currentUserId)
+
                     val maxLocalTs = try {
                         messageDao?.getMaxEffectiveTimestampMs(conv.id) ?: 0L
                     } catch (_: Exception) {
                         0L
                     }
+                    val maxRemoteTs = fetchLatestRemoteMessageTs(conv.id)
                     val convSortTs = DateTimeUtils.conversationSortKeyMs(conv.lastMessageAt, conv.createdAt)
-                    val deleteTs = maxOf(serverNow, maxLocalTs, convSortTs, 1L)
+                    val remoteConvTs = fetchConversationWatermarkTs(currentUserId, otherId)
+                    val deleteTs = maxOf(serverNow, maxLocalTs, maxRemoteTs, convSortTs, remoteConvTs, 1L)
 
                     envStore?.setClearedAtMs(conv.id, deleteTs)
                     try {
@@ -517,16 +705,40 @@ class ChatRepository(
                         conversationDao?.deleteConversationById(conv.id)
                     } catch (_: Exception) {}
 
-                    // Delete ONLY current user's conversation node and record watermark so historical messages stay hidden
-                    if (otherId.isNotBlank()) {
-                        updates["/conversations/$currentUserId/$otherId"] = null
+                    // Persist per-user tombstone directly on /conversations/$currentUserId/$otherId so
+                    // deleted state & watermark survive re-logins even if /user_chat_states is restricted.
+                    if (otherId.isNotBlank() && otherId != conv.id) {
+                        val tombstoneUpdates = HashMap<String, Any?>()
+                        tombstoneUpdates["id"] = conv.id
+                        tombstoneUpdates["type"] = "direct"
+                        tombstoneUpdates["participant1_id"] = currentUserId
+                        tombstoneUpdates["participant2_id"] = otherId
+                        tombstoneUpdates["other_user_id"] = otherId
+                        tombstoneUpdates["last_message_text"] = ""
+                        tombstoneUpdates["last_message_sender_id"] = ""
+                        tombstoneUpdates["unread_count"] = 0
+                        tombstoneUpdates["cleared_at_ms"] = deleteTs
+                        tombstoneUpdates["deleted_at_ms"] = deleteTs
+                        tombstoneUpdates["is_deleted_for_user"] = true
+                        val ok = updateChildrenAwait(conversationsRef.child(currentUserId).child(otherId), tombstoneUpdates)
+                        if (!ok) {
+                            allRemoteOk = false
+                        }
                     }
-                    updates["/user_chat_states/$currentUserId/${conv.id}/cleared_at_ms"] = deleteTs
-                    updates["/user_chat_states/$currentUserId/${conv.id}/deleted_at_ms"] = deleteTs
+
+                    // Best-effort sync to /user_chat_states/$currentUserId/${conv.id}
+                    try {
+                        val stateUpdates = HashMap<String, Any?>()
+                        stateUpdates["cleared_at_ms"] = deleteTs
+                        stateUpdates["deleted_at_ms"] = deleteTs
+                        updateChildrenAwait(
+                            FirebaseManager.userChatStatesRef.child(currentUserId).child(conv.id),
+                            stateUpdates
+                        )
+                    } catch (_: Exception) {}
                 }
 
-                val remoteOk = updateChildrenAwait(FirebaseManager.database.reference, updates)
-                if (remoteOk) {
+                if (allRemoteOk) {
                     Resource.Success(Unit)
                 } else {
                     Resource.Error(ServiceLocator.getString(R.string.home_delete_conv_failed))
