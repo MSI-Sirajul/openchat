@@ -18,6 +18,8 @@ import com.msi.openchat.data.model.Message
 class ChatMessageAdapter(
     private val currentUserId: String?,
     private val isDark: Boolean = false,
+    initialBubbleCornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
+    initialBubbleSizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
     private val onPlayVoice: (Message) -> Unit,
     private val onResolveUrl: (ref: String, callback: (String?) -> Unit) -> Unit,
     private val onMediaClick: (message: Message, resolvedUrl: String) -> Unit = { _, _ -> },
@@ -26,9 +28,23 @@ class ChatMessageAdapter(
 
     private var currentlyPlayingId: String? = null
     private var playbackProgress: Float = 0f
+    private var bubbleCornerRadiusDp: Float = initialBubbleCornerRadiusDp
+    private var bubbleSizeScale: Float = initialBubbleSizeScale
+
+    fun updateBubbleStyle(cornerRadiusDp: Float, sizeScale: Float) {
+        if (bubbleCornerRadiusDp != cornerRadiusDp || bubbleSizeScale != sizeScale) {
+            bubbleCornerRadiusDp = cornerRadiusDp
+            bubbleSizeScale = sizeScale
+            notifyDataSetChanged()
+        }
+    }
+
+    fun getBubbleCornerRadiusDp(): Float = bubbleCornerRadiusDp
+    fun getBubbleSizeScale(): Float = bubbleSizeScale
 
     fun updatePlaybackState(playingId: String?, progress: Float) {
         val previousId = currentlyPlayingId
+        if (previousId == playingId && playbackProgress == progress) return
         currentlyPlayingId = playingId
         playbackProgress = progress
 
@@ -56,7 +72,14 @@ class ChatMessageAdapter(
         val showDateSeparator = position == 0 ||
                 DateTimeUtils.isDifferentDay(getItem(position - 1).createdAt, message.createdAt)
         val isPlaying = currentlyPlayingId == message.id
-        holder.bind(message, showDateSeparator, isPlaying, if (isPlaying) playbackProgress else 0f)
+        holder.bind(
+            message = message,
+            showDateSeparator = showDateSeparator,
+            isPlaying = isPlaying,
+            progress = if (isPlaying) playbackProgress else 0f,
+            cornerRadiusDp = bubbleCornerRadiusDp,
+            sizeScale = bubbleSizeScale
+        )
     }
 
     class ChatMessageViewHolder(
@@ -73,9 +96,12 @@ class ChatMessageAdapter(
             message: Message,
             showDateSeparator: Boolean,
             isPlaying: Boolean,
-            progress: Float
+            progress: Float,
+            cornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
+            sizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE
         ) {
             val context = binding.root.context
+            val density = context.resources.displayMetrics.density
 
             val outgoingBg = androidx.core.content.ContextCompat.getColor(context, R.color.color_bubble_outgoing)
             val incomingBg = androidx.core.content.ContextCompat.getColor(context, R.color.color_bubble_incoming)
@@ -113,25 +139,83 @@ class ChatMessageAdapter(
             val bubbleTimeColor = if (isOutgoing) outgoingTime else incomingTime
             val bubbleBgColor = if (isOutgoing) outgoingBg else incomingBg
 
-            val maxBubbleMargin = (48 * context.resources.displayMetrics.density).toInt()
-            if (isOutgoing) {
-                params.gravity = Gravity.END
-                params.marginStart = maxBubbleMargin
-                params.marginEnd = 0
-                val bg = (context.getDrawable(R.drawable.bg_bubble_outgoing)?.mutate() as? GradientDrawable)
-                    ?: GradientDrawable()
-                bg.setColor(bubbleBgColor)
-                binding.layoutBubbleContainer.background = bg
+            val maxBubbleMargin = (48f * density).toInt()
+            val targetGravity = if (isOutgoing) Gravity.END else Gravity.START
+            val targetMarginStart = if (isOutgoing) maxBubbleMargin else 0
+            val targetMarginEnd = if (isOutgoing) 0 else maxBubbleMargin
+            if (params.gravity != targetGravity ||
+                params.marginStart != targetMarginStart ||
+                params.marginEnd != targetMarginEnd
+            ) {
+                params.gravity = targetGravity
+                params.marginStart = targetMarginStart
+                params.marginEnd = targetMarginEnd
+                binding.layoutBubbleContainer.layoutParams = params
+            }
+
+            // Dynamic corner radius & tail styling
+            val radiusPx = cornerRadiusDp * density
+            val tailPx = (cornerRadiusDp * 0.25f).coerceIn(2f, 8f) * density
+            val cornerRadii = if (isOutgoing) {
+                floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx, radiusPx, radiusPx)
             } else {
-                params.gravity = Gravity.START
-                params.marginStart = 0
-                params.marginEnd = maxBubbleMargin
-                val bg = (context.getDrawable(R.drawable.bg_bubble_incoming)?.mutate() as? GradientDrawable)
-                    ?: GradientDrawable()
-                bg.setColor(bubbleBgColor)
+                floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx)
+            }
+            val bg = (binding.layoutBubbleContainer.background?.mutate() as? GradientDrawable)
+                ?: GradientDrawable()
+            bg.shape = GradientDrawable.RECTANGLE
+            bg.setColor(bubbleBgColor)
+            bg.cornerRadii = cornerRadii
+            if (binding.layoutBubbleContainer.background !== bg) {
                 binding.layoutBubbleContainer.background = bg
             }
-            binding.layoutBubbleContainer.layoutParams = params
+
+            // Dynamic bubble size scaling (padding + typography + media/attachment sizing)
+            val padH = (12f * sizeScale * density).toInt()
+            val padTop = (8f * sizeScale * density).toInt()
+            val padBottom = (6f * sizeScale * density).toInt()
+            if (binding.layoutBubbleContainer.paddingStart != padH ||
+                binding.layoutBubbleContainer.paddingTop != padTop ||
+                binding.layoutBubbleContainer.paddingEnd != padH ||
+                binding.layoutBubbleContainer.paddingBottom != padBottom
+            ) {
+                binding.layoutBubbleContainer.setPaddingRelative(padH, padTop, padH, padBottom)
+            }
+
+            binding.textMessageBody.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f * sizeScale)
+            binding.textMessageTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * (0.9f + 0.1f * sizeScale))
+            binding.textVoiceDuration.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * sizeScale)
+            binding.textFileName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f * sizeScale)
+            binding.textSenderName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f * sizeScale)
+
+            val mediaW = (240f * sizeScale * density).toInt()
+            val mediaH = (180f * sizeScale * density).toInt()
+            val mediaLp = binding.layoutMediaContainer.layoutParams
+            if (mediaLp.width != mediaW || mediaLp.height != mediaH) {
+                mediaLp.width = mediaW
+                mediaLp.height = mediaH
+                binding.layoutMediaContainer.layoutParams = mediaLp
+            }
+            val mediaCornerPx = (cornerRadiusDp * 0.75f).coerceIn(4f, 20f) * density
+            val mediaBg = (binding.layoutMediaContainer.background?.mutate() as? GradientDrawable) ?: GradientDrawable()
+            mediaBg.shape = GradientDrawable.RECTANGLE
+            mediaBg.setColor(androidx.core.content.ContextCompat.getColor(context, R.color.color_media_container_bg))
+            mediaBg.cornerRadius = mediaCornerPx
+            if (binding.layoutMediaContainer.background !== mediaBg) {
+                binding.layoutMediaContainer.background = mediaBg
+            }
+
+            val attachW = (220f * sizeScale * density).toInt()
+            val voiceLp = binding.layoutVoiceNote.layoutParams
+            if (voiceLp.width != attachW) {
+                voiceLp.width = attachW
+                binding.layoutVoiceNote.layoutParams = voiceLp
+            }
+            val fileLp = binding.layoutFileAttachment.layoutParams
+            if (fileLp.width != attachW) {
+                fileLp.width = attachW
+                binding.layoutFileAttachment.layoutParams = fileLp
+            }
 
             binding.textMessageBody.setTextColor(bubbleTextColor)
             binding.textMessageTime.setTextColor(bubbleTimeColor)
@@ -229,6 +313,7 @@ class ChatMessageAdapter(
                         binding.textMessageBody.visibility = View.GONE
                     }
 
+                    binding.imageAttachment.clearColorFilter()
                     binding.layoutMediaContainer.clipToOutline = true
 
                     var currentLoadedUrl: String? = message.localFilePath ?: message.mediaUrl

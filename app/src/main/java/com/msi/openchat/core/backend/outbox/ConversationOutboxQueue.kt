@@ -32,6 +32,7 @@ class ConversationOutboxQueue(
     private val context: Context,
     private val messageDao: MessageDao,
     private val currentUserIdProvider: () -> String?,
+    private val clearedAtMsProvider: (String) -> Long = { 0L },
     private val serverTimeOffsetProvider: () -> Long = { 0L },
     private val fileUploader: suspend (file: File, mimeType: String, bucket: String, onProgress: (Float) -> Unit) -> String?,
     private val serverDispatcher: suspend (message: MessageEntity) -> ServerAck?
@@ -59,7 +60,7 @@ class ConversationOutboxQueue(
     }
 
     /**
-     * Optimistically enqueues a new outgoing message into Room with a monotonic sequence,
+     * Optimistically enqueues a new outgoing message into local store with a monotonic sequence,
      * client-generated UUID, and immediately triggers the per-conversation outbox lane.
      */
     suspend fun enqueueMessage(
@@ -81,7 +82,12 @@ class ConversationOutboxQueue(
         } catch (_: Exception) {
             0L
         }
-        val monotonicTs = maxOf(estimatedNow, maxExistingTs + 1L)
+        val clearedAtMs = try {
+            clearedAtMsProvider(conversationId)
+        } catch (_: Exception) {
+            0L
+        }
+        val monotonicTs = maxOf(estimatedNow, maxExistingTs + 1L, clearedAtMs + 1L)
 
         // Monotonic sequence calculation strictly scoped to this conversation
         val maxSeq = messageDao.getMaxSeq(conversationId) ?: 0L
@@ -95,6 +101,7 @@ class ConversationOutboxQueue(
 
         val entity = MessageEntity(
             id = messageId,
+            userId = senderId,
             conversationId = conversationId,
             senderId = senderId,
             type = type,

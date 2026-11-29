@@ -90,6 +90,10 @@ object BackendManager {
     val currentFirebaseUser: StateFlow<FirebaseUser?> = _currentFirebaseUser.asStateFlow()
 
     // Subsystems
+    @Volatile
+    private var boundUserKey: String? = null
+    @Volatile
+    private var boundContext: Context? = null
     private var outboxQueue: ConversationOutboxQueue? = null
     private var inboxProcessor: ConversationInboxProcessor? = null
 
@@ -113,57 +117,116 @@ object BackendManager {
     val database: FirebaseDatabase get() = FirebaseManager.database
     val storage: FirebaseStorage get() = FirebaseManager.storage
 
+    private fun safeCurrentUid(context: Context): String? {
+        val serviceUid = try {
+            if (ServiceLocator.contextOrNull() != null) {
+                ServiceLocator.sessionManager.getUserId()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (serviceUid != null) return serviceUid
+
+        val sessionUid = try {
+            SessionManager(context).getUserId()?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+        if (sessionUid != null) return sessionUid
+
+        return try {
+            FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun bindSubsystemsLocked(context: Context, userId: String?) {
+        val ctx = context.applicationContext ?: context
+        val resolvedUid = userId?.takeIf { it.isNotBlank() }
+        val key = if (resolvedUid == null) "default" else OpenChatDatabase.sanitizeUserId(resolvedUid)
+        if (boundUserKey == key && boundContext === ctx && outboxQueue != null && inboxProcessor != null) {
+            return
+        }
+        outboxQueue?.clearAllQueues()
+        val localDb = OpenChatDatabase.getInstance(ctx, resolvedUid)
+        inboxProcessor = ConversationInboxProcessor(
+            context = ctx,
+            messageDao = localDb.messageDao(),
+            conversationDao = localDb.conversationDao(),
+            currentUserIdProvider = { safeCurrentUid(ctx) },
+            clearedAtMsProvider = { convId -> localDb.userEnvironmentStore().getClearedAtMs(convId) },
+            serverTimeOffsetProvider = { serverTimeOffsetMs }
+        )
+        outboxQueue = ConversationOutboxQueue(
+            context = ctx,
+            messageDao = localDb.messageDao(),
+            currentUserIdProvider = { safeCurrentUid(ctx) },
+            clearedAtMsProvider = { convId -> localDb.userEnvironmentStore().getClearedAtMs(convId) },
+            serverTimeOffsetProvider = { serverTimeOffsetMs },
+            fileUploader = { file, mimeType, bucket, onProgress ->
+                uploadFileInternal(file, mimeType, bucket, onProgress)
+            },
+            serverDispatcher = { messageEntity ->
+                dispatchMessageToServer(messageEntity)
+            }
+        )
+        boundUserKey = key
+        boundContext = ctx
+    }
+
+    fun ensureBoundForUser(context: Context, userId: String? = null) {
+        val ctx = context.applicationContext ?: context
+        if (!isInitialized) {
+            initialize(ctx)
+        }
+        synchronized(this) {
+            appContext = ctx
+            val targetUid = userId?.takeIf { it.isNotBlank() } ?: safeCurrentUid(ctx)
+            bindSubsystemsLocked(ctx, targetUid)
+        }
+    }
+
+    private fun ensureBoundForCurrentUser() {
+        val ctx = ServiceLocator.contextOrNull() ?: appContext ?: return
+        ensureBoundForUser(ctx, null)
+    }
+
     /**
      * Initialize Firebase & BackendManager once (safe, idempotent).
      * Safe to invoke from Application, Activity, or Service.
      */
     fun initialize(context: Context) {
-        if (isInitialized) return
+        val appCtx = context.applicationContext ?: context
+        if (isInitialized) {
+            synchronized(this) {
+                appContext = appCtx
+                bindSubsystemsLocked(appCtx, safeCurrentUid(appCtx))
+            }
+            return
+        }
         synchronized(this) {
             if (isInitialized) return
-            appContext = context.applicationContext
+            appContext = appCtx
             isInitialized = true
 
             // 1. Ensure FirebaseManager singleton is initialized with persistence
             FirebaseManager.init()
 
-            val sessionManager = SessionManager(context)
-            val uid = sessionManager.getUserId()
-            val database = OpenChatDatabase.getInstance(context, uid)
+            // 2. Bind Inbox Processor & Per-Conversation Outbox Queue to current user's store
+            bindSubsystemsLocked(appCtx, safeCurrentUid(appCtx))
 
-            // 2. Setup Inbox Processor
-            inboxProcessor = ConversationInboxProcessor(
-                context = context,
-                messageDao = database.messageDao(),
-                conversationDao = database.conversationDao(),
-                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
-                clearedAtMsProvider = { convId -> database.userEnvironmentStore().getClearedAtMs(convId) },
-                serverTimeOffsetProvider = { serverTimeOffsetMs }
-            )
-
-            // 3. Setup Per-Conversation Outbox Queue
-            outboxQueue = ConversationOutboxQueue(
-                context = context,
-                messageDao = database.messageDao(),
-                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
-                serverTimeOffsetProvider = { serverTimeOffsetMs },
-                fileUploader = { file, mimeType, bucket, onProgress ->
-                    uploadFileInternal(file, mimeType, bucket, onProgress)
-                },
-                serverDispatcher = { messageEntity ->
-                    dispatchMessageToServer(messageEntity)
-                }
-            )
-
-            // 4. Setup Auth State Observer
+            // 3. Setup Auth State Observer
             setupAuthStateObserver()
 
-            // 5. Setup Network & Firebase Connection Observers
-            setupNetworkMonitoring(context)
+            // 4. Setup Network & Firebase Connection Observers
+            setupNetworkMonitoring(appCtx)
             setupFirebaseConnectionObserver()
             startHeartbeatMonitor()
 
-            // 6. Refresh FCM Token in background
+            // 5. Refresh FCM Token in background
             refreshFcmToken()
 
             Log.i(TAG, "BackendManager initialized successfully with Firebase")
@@ -191,7 +254,7 @@ object BackendManager {
                 if (task.isSuccessful) {
                     val token = task.result
                     val ctx = appContext
-                    val uid = if (ctx != null) SessionManager(ctx).getUserId() else FirebaseManager.auth?.currentUser?.uid
+                    val uid = if (ctx != null) safeCurrentUid(ctx) else FirebaseManager.auth?.currentUser?.uid
                     if (!uid.isNullOrBlank() && !token.isNullOrBlank()) {
                         FirebaseManager.usersRef.child(uid).child("fcm_token").setValue(token)
                         Log.d(TAG, "FCM token updated successfully: $token")
@@ -207,6 +270,10 @@ object BackendManager {
         synchronized(this) {
             activeConversationListeners.clear()
             outboxQueue?.clearAllQueues()
+            outboxQueue = null
+            inboxProcessor = null
+            boundUserKey = null
+            boundContext = null
             _connectionState.value = ConnectionState.Offline
             _currentFirebaseUser.value = null
             Log.i(TAG, "BackendManager listeners, outbox, and session cleared on user logout")
@@ -214,32 +281,13 @@ object BackendManager {
     }
 
     fun onUserLoggedIn(context: Context, newUserId: String) {
+        val appCtx = context.applicationContext
+        if (!isInitialized) {
+            initialize(appCtx)
+        }
         synchronized(this) {
-            val database = OpenChatDatabase.getInstance(context, newUserId)
-            val sessionManager = SessionManager(context)
-
-            inboxProcessor = ConversationInboxProcessor(
-                context = context,
-                messageDao = database.messageDao(),
-                conversationDao = database.conversationDao(),
-                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
-                clearedAtMsProvider = { convId -> database.userEnvironmentStore().getClearedAtMs(convId) },
-                serverTimeOffsetProvider = { serverTimeOffsetMs }
-            )
-
-            outboxQueue = ConversationOutboxQueue(
-                context = context,
-                messageDao = database.messageDao(),
-                currentUserIdProvider = { sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid },
-                serverTimeOffsetProvider = { serverTimeOffsetMs },
-                fileUploader = { file, mimeType, bucket, onProgress ->
-                    uploadFileInternal(file, mimeType, bucket, onProgress)
-                },
-                serverDispatcher = { messageEntity ->
-                    dispatchMessageToServer(messageEntity)
-                }
-            )
-
+            appContext = appCtx
+            bindSubsystemsLocked(appCtx, newUserId)
             refreshFcmToken()
             recomputeConnectionState()
             Log.i(TAG, "BackendManager re-bound to user: $newUserId")
@@ -251,10 +299,16 @@ object BackendManager {
     }
 
     val outbox: ConversationOutboxQueue
-        get() = outboxQueue ?: throw IllegalStateException("BackendManager not initialized. Call initialize(context) first.")
+        get() {
+            ensureBoundForCurrentUser()
+            return outboxQueue ?: throw IllegalStateException("BackendManager not initialized. Call initialize(context) first.")
+        }
 
     val inbox: ConversationInboxProcessor
-        get() = inboxProcessor ?: throw IllegalStateException("BackendManager not initialized. Call initialize(context) first.")
+        get() {
+            ensureBoundForCurrentUser()
+            return inboxProcessor ?: throw IllegalStateException("BackendManager not initialized. Call initialize(context) first.")
+        }
 
     // =========================================================================
     // 1. Unified Connectivity & Heartbeat
@@ -402,6 +456,7 @@ object BackendManager {
      * Routes automatically through ConversationInboxProcessor for deduplication and strict ordering.
      */
     fun subscribeConversation(conversationId: String): Flow<Message> = callbackFlow {
+        ensureBoundForCurrentUser()
         val messagesQuery = FirebaseManager.messagesRef
             .child(conversationId)
             .orderByChild("server_timestamp")

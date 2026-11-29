@@ -266,9 +266,13 @@ class DeletedUserAndChatDeletionTest {
             "isClearing=${chatVm.uiState.value.isClearing}, isDeleted=${chatVm.uiState.value.isConversationDeleted}, " +
             "err=${chatVm.uiState.value.errorMessage}, fragState=${chatFrag.lifecycle.currentState}, " +
             "viewState=${if (chatFrag.view != null) chatFrag.viewLifecycleOwner.lifecycle.currentState else "NO_VIEW"}"
-        assertTrue("Expected HomeFragment after deleting conversation ($diag)", activeFragment is com.msi.openchat.feature.home.HomeFragment)
-        assertEquals(0, activity.supportFragmentManager.backStackEntryCount)
-
-        OpenChatDatabase.deleteDatabaseForUser(context, currentUid)
+        try {
+            assertTrue("Expected HomeFragment after deleting conversation ($diag)", activeFragment is com.msi.openchat.feature.home.HomeFragment)
+            assertEquals(0, activity.supportFragmentManager.backStackEntryCount)
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            OpenChatDatabase.deleteDatabaseForUser(context, currentUid)
+        }
     }
 }

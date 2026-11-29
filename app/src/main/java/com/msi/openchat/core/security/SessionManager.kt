@@ -32,6 +32,12 @@ class SessionManager(val context: Context) {
     private val _showNavLabels = MutableStateFlow(prefs.getBoolean(KEY_SHOW_NAV_LABELS, false))
     val showNavLabels: StateFlow<Boolean> = _showNavLabels.asStateFlow()
 
+    private val _bubbleCornerRadiusDp = MutableStateFlow(getBubbleCornerRadiusDp())
+    val bubbleCornerRadiusDp: StateFlow<Float> = _bubbleCornerRadiusDp.asStateFlow()
+
+    private val _bubbleSizeScale = MutableStateFlow(getBubbleSizeScale())
+    val bubbleSizeScale: StateFlow<Float> = _bubbleSizeScale.asStateFlow()
+
     fun saveSession(accessToken: String, refreshToken: String?, userId: String, email: String?) {
         prefs.edit()
             .putString(Constants.KEY_ACCESS_TOKEN, accessToken)
@@ -185,8 +191,38 @@ class SessionManager(val context: Context) {
         _showNavLabels.value = enabled
     }
 
+    fun getBubbleCornerRadiusDp(): Float {
+        return prefs.getFloat(KEY_BUBBLE_CORNER_RADIUS_DP, DEFAULT_BUBBLE_CORNER_RADIUS_DP)
+            .coerceIn(MIN_BUBBLE_CORNER_RADIUS_DP, MAX_BUBBLE_CORNER_RADIUS_DP)
+    }
+
+    fun setBubbleCornerRadiusDp(radiusDp: Float) {
+        val clamped = radiusDp.coerceIn(MIN_BUBBLE_CORNER_RADIUS_DP, MAX_BUBBLE_CORNER_RADIUS_DP)
+        prefs.edit().putFloat(KEY_BUBBLE_CORNER_RADIUS_DP, clamped).apply()
+        _bubbleCornerRadiusDp.value = clamped
+    }
+
+    fun getBubbleSizeScale(): Float {
+        return prefs.getFloat(KEY_BUBBLE_SIZE_SCALE, DEFAULT_BUBBLE_SIZE_SCALE)
+            .coerceIn(MIN_BUBBLE_SIZE_SCALE, MAX_BUBBLE_SIZE_SCALE)
+    }
+
+    fun setBubbleSizeScale(scale: Float) {
+        val clamped = scale.coerceIn(MIN_BUBBLE_SIZE_SCALE, MAX_BUBBLE_SIZE_SCALE)
+        prefs.edit().putFloat(KEY_BUBBLE_SIZE_SCALE, clamped).apply()
+        _bubbleSizeScale.value = clamped
+    }
+
     companion object {
         private const val KEY_OPENCHAT_AI_ENABLED = "openchat_ai_enabled"
         private const val KEY_SHOW_NAV_LABELS = "show_nav_labels"
+        private const val KEY_BUBBLE_CORNER_RADIUS_DP = "chat_bubble_corner_radius_dp"
+        private const val KEY_BUBBLE_SIZE_SCALE = "chat_bubble_size_scale"
+        const val DEFAULT_BUBBLE_CORNER_RADIUS_DP = 16f
+        const val MIN_BUBBLE_CORNER_RADIUS_DP = 4f
+        const val MAX_BUBBLE_CORNER_RADIUS_DP = 28f
+        const val DEFAULT_BUBBLE_SIZE_SCALE = 1.0f
+        const val MIN_BUBBLE_SIZE_SCALE = 0.80f
+        const val MAX_BUBBLE_SIZE_SCALE = 1.35f
     }
 }

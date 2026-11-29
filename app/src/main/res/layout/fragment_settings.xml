@@ -223,6 +223,178 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- 2a. Chat Bubbles Customization Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/settings_chat_bubbles_header"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_reset_bubble_style"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/settings_bubble_reset"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0.5dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/color_divider"
+                app:cardBackgroundColor="@color/color_surface">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <!-- Compact Live Preview -->
+                    <LinearLayout
+                        android:id="@+id/layout_bubble_preview_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="16dp"
+                        android:background="@drawable/bg_chat_preview_box"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <TextView
+                            android:id="@+id/text_preview_bubble_incoming"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="start"
+                            android:layout_marginEnd="40dp"
+                            android:layout_marginBottom="8dp"
+                            android:background="@drawable/bg_bubble_incoming"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="8dp"
+                            android:text="@string/settings_bubble_preview_incoming"
+                            android:textColor="@color/color_bubble_incoming_text"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/text_preview_bubble_outgoing"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="end"
+                            android:layout_marginStart="40dp"
+                            android:background="@drawable/bg_bubble_outgoing"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="8dp"
+                            android:text="@string/settings_bubble_preview_outgoing"
+                            android:textColor="@color/color_bubble_outgoing_text"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <!-- Slider 1: Bubble Corner Radius -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/settings_bubble_corner_radius_title"
+                            android:textColor="@color/color_primary_text"
+                            android:textSize="15sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <TextView
+                            android:id="@+id/text_bubble_corner_radius_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/color_primary"
+                            android:textSize="13sp"
+                            android:fontFamily="sans-serif-bold" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/slider_bubble_corner_radius"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:contentDescription="@string/settings_bubble_corner_radius_title"
+                        android:valueFrom="4"
+                        android:valueTo="28"
+                        android:stepSize="2"
+                        android:value="16"
+                        app:labelBehavior="floating"
+                        app:trackColorActive="@color/color_primary"
+                        app:trackColorInactive="@color/color_divider"
+                        app:thumbColor="@color/color_primary"
+                        app:haloColor="@color/color_nav_ripple" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="@color/color_divider" />
+
+                    <!-- Slider 2: Bubble Size -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/settings_bubble_size_title"
+                            android:textColor="@color/color_primary_text"
+                            android:textSize="15sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <TextView
+                            android:id="@+id/text_bubble_size_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/color_primary"
+                            android:textSize="13sp"
+                            android:fontFamily="sans-serif-bold" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/slider_bubble_size"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:contentDescription="@string/settings_bubble_size_title"
+                        android:valueFrom="80"
+                        android:valueTo="135"
+                        android:stepSize="5"
+                        android:value="100"
+                        app:labelBehavior="floating"
+                        app:trackColorActive="@color/color_primary"
+                        app:trackColorInactive="@color/color_divider"
+                        app:thumbColor="@color/color_primary"
+                        app:haloColor="@color/color_nav_ripple" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- 2b. AI Features Card -->
             <TextView
                 android:layout_width="wrap_content"

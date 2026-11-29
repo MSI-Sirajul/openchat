@@ -694,4 +694,14 @@
     <string name="profile_unavailable_title">Profile Unavailable</string>
     <string name="profile_unavailable_subtitle">This OpenChat User account has been deleted or is no longer available.</string>
     <string name="call_deleted_user_unavailable">This user account is unavailable</string>
+
+    <!-- Chat Bubble Customization Settings -->
+    <string name="settings_chat_bubbles_header">Chat Bubbles</string>
+    <string name="settings_bubble_corner_radius_title">Bubble Corner Radius</string>
+    <string name="settings_bubble_size_title">Bubble Size</string>
+    <string name="settings_bubble_radius_value" translatable="false">%1$ddp</string>
+    <string name="settings_bubble_size_value" translatable="false">%1$d%%</string>
+    <string name="settings_bubble_preview_incoming">Hey! Look how clean these bubbles look.</string>
+    <string name="settings_bubble_preview_outgoing">Smooth corners and custom size!</string>
+    <string name="settings_bubble_reset">Reset</string>
 </resources>

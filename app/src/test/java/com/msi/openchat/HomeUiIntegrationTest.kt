@@ -436,9 +436,12 @@ class HomeUiIntegrationTest {
         val chatLightController = androidx.core.view.WindowInsetsControllerCompat(lightActivity.window, lightActivity.window.decorView)
         assertTrue(chatLightController.isAppearanceLightStatusBars)
         assertTrue(chatLightController.isAppearanceLightNavigationBars)
+        lightController.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
 
         // Check Dark Mode
         ServiceLocator.themeManager.setThemeMode(com.msi.openchat.core.theme.AppThemeMode.DARK)
+        shadowOf(Looper.getMainLooper()).idle()
         val darkController = Robolectric.buildActivity(com.example.MainActivity::class.java).setup()
         val darkActivity = darkController.get()
         shadowOf(Looper.getMainLooper()).idle()
@@ -470,6 +473,8 @@ class HomeUiIntegrationTest {
         assertFalse(chatDarkController.isAppearanceLightStatusBars)
         assertFalse(chatDarkController.isAppearanceLightNavigationBars)
 
+        darkController.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
         ServiceLocator.themeManager.setThemeMode(com.msi.openchat.core.theme.AppThemeMode.SYSTEM)
         ServiceLocator.onUserLoggedOut()
         ServiceLocator.sessionManager.clearSession()

@@ -205,68 +205,75 @@ class CallNotificationIsolationTest {
         ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        val activity = controller.get()
+        try {
+            val activity = controller.get()
 
-        val banner = activity.findViewById<LinearLayout>(R.id.layout_active_call_banner)
-        val titleView = activity.findViewById<TextView>(R.id.text_active_call_title)
-        val durationView = activity.findViewById<TextView>(R.id.text_active_call_duration)
+            val banner = activity.findViewById<LinearLayout>(R.id.layout_active_call_banner)
+            val titleView = activity.findViewById<TextView>(R.id.text_active_call_title)
+            val durationView = activity.findViewById<TextView>(R.id.text_active_call_duration)
 
-        // Initially hidden when no active call
-        assertEquals(View.GONE, banner.visibility)
+            // Initially hidden when no active call
+            assertEquals(View.GONE, banner.visibility)
 
-        // 1. Active audio call renders banner & redirects to ActiveAudioCallActivity on click
-        val activeAudioState = CallUiState(
-            callId = "audio_call_abc",
-            contactId = "peer_alice",
-            contactName = "Alice",
-            isCaller = false,
-            isIncomingWaiting = false,
-            connectionState = WebRtcCallState.CONNECTED,
-            callStatus = "Connected",
-            durationSeconds = 65,
-            isCallActive = true
-        )
-        CallSessionCoordinator.updateUiState(activeAudioState)
-        activity.renderActiveCallBanner(activeAudioState, VideoCallUiState())
+            // 1. Active audio call renders banner & redirects to ActiveAudioCallActivity on click
+            val activeAudioState = CallUiState(
+                callId = "audio_call_abc",
+                contactId = "peer_alice",
+                contactName = "Alice",
+                isCaller = false,
+                isIncomingWaiting = false,
+                connectionState = WebRtcCallState.CONNECTED,
+                callStatus = "Connected",
+                durationSeconds = 65,
+                isCallActive = true
+            )
+            CallSessionCoordinator.updateUiState(activeAudioState)
+            activity.renderActiveCallBanner(activeAudioState, VideoCallUiState())
 
-        assertEquals(View.VISIBLE, banner.visibility)
-        assertEquals("Voice Call • Alice", titleView.text.toString())
-        assertEquals("01:05", durationView.text.toString())
+            assertEquals(View.VISIBLE, banner.visibility)
+            assertEquals("Voice Call • Alice", titleView.text.toString())
+            assertEquals("01:05", durationView.text.toString())
 
-        banner.performClick()
-        val startedAudio = shadowOf(activity).nextStartedActivity
-        assertNotNull(startedAudio)
-        assertEquals(ActiveAudioCallActivity::class.java.name, startedAudio.component?.className)
-        assertEquals("audio_call_abc", startedAudio.getStringExtra(ActiveAudioCallActivity.EXTRA_CALL_ID))
+            banner.performClick()
+            val startedAudio = shadowOf(activity).nextStartedActivity
+            assertNotNull(startedAudio)
+            assertEquals(ActiveAudioCallActivity::class.java.name, startedAudio.component?.className)
+            assertEquals("audio_call_abc", startedAudio.getStringExtra(ActiveAudioCallActivity.EXTRA_CALL_ID))
 
-        // 2. Active video call renders banner & redirects to ActiveVideoCallActivity on click
-        CallSessionCoordinator.unregisterActiveCall(null)
-        VideoCallManager.resumeActivityClassName = ActiveVideoCallActivity::class.java.name
-        val activeVideoState = VideoCallUiState(
-            status = VideoCallStatus.Connected("vid_xyz", "Bob", durationSeconds = 125),
-            callId = "vid_xyz",
-            peerId = "peer_bob",
-            peerName = "Bob",
-            durationSeconds = 125,
-            formattedDuration = "02:05"
-        )
-        activity.renderActiveCallBanner(CallUiState(isCallActive = false), activeVideoState)
+            // 2. Active video call renders banner & redirects to ActiveVideoCallActivity on click
+            CallSessionCoordinator.unregisterActiveCall(null)
+            VideoCallManager.resumeActivityClassName = ActiveVideoCallActivity::class.java.name
+            val activeVideoState = VideoCallUiState(
+                status = VideoCallStatus.Connected("vid_xyz", "Bob", durationSeconds = 125),
+                callId = "vid_xyz",
+                peerId = "peer_bob",
+                peerName = "Bob",
+                durationSeconds = 125,
+                formattedDuration = "02:05"
+            )
+            activity.renderActiveCallBanner(CallUiState(isCallActive = false), activeVideoState)
 
-        assertEquals(View.VISIBLE, banner.visibility)
-        assertEquals("Video Call • Bob", titleView.text.toString())
-        assertEquals("02:05", durationView.text.toString())
+            assertEquals(View.VISIBLE, banner.visibility)
+            assertEquals("Video Call • Bob", titleView.text.toString())
+            assertEquals("02:05", durationView.text.toString())
 
-        activity.openActiveCallScreen(CallUiState(isCallActive = false), activeVideoState)
-        val startedVideo = shadowOf(activity).nextStartedActivity
-        assertNotNull(startedVideo)
-        assertEquals(ActiveVideoCallActivity::class.java.name, startedVideo.component?.className)
+            activity.openActiveCallScreen(CallUiState(isCallActive = false), activeVideoState)
+            val startedVideo = shadowOf(activity).nextStartedActivity
+            assertNotNull(startedVideo)
+            assertEquals(ActiveVideoCallActivity::class.java.name, startedVideo.component?.className)
 
-        // 3. Ended call hides banner again
-        activity.renderActiveCallBanner(
-            CallUiState(isCallActive = false, connectionState = WebRtcCallState.ENDED),
-            VideoCallUiState(status = VideoCallStatus.Ended("Call ended"))
-        )
-        assertEquals(View.GONE, banner.visibility)
+            // 3. Ended call hides banner again
+            activity.renderActiveCallBanner(
+                CallUiState(isCallActive = false, connectionState = WebRtcCallState.ENDED),
+                VideoCallUiState(status = VideoCallStatus.Ended("Call ended"))
+            )
+            assertEquals(View.GONE, banner.visibility)
+        } finally {
+            CallSessionCoordinator.unregisterActiveCall(null)
+            controller.pause().stop().destroy()
+            android.os.Looper.getMainLooper().let { org.robolectric.Shadows.shadowOf(it).idle() }
+            ServiceLocator.sessionManager.clearSession()
+        }
     }
 
     @Test

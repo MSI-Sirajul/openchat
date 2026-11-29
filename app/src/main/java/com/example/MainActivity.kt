@@ -400,32 +400,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun navigateBackToChatList() {
-        System.err.println("DIAG_NAV_BACK_START backStack=${supportFragmentManager.backStackEntryCount} stateSaved=${supportFragmentManager.isStateSaved}")
         try {
             val homeVm = ViewModelProvider(this)[com.msi.openchat.feature.home.HomeViewModel::class.java]
             homeVm.clearSelection()
             homeVm.selectTab(0)
-        } catch (e: Exception) {
-            System.err.println("DIAG_NAV_BACK_VM_ERR $e")
-        }
+        } catch (_: Exception) {}
 
         try {
             supportFragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
             supportFragmentManager.executePendingTransactions()
-            System.err.println("DIAG_NAV_BACK_AFTER_POP backStack=${supportFragmentManager.backStackEntryCount} frag=${supportFragmentManager.findFragmentById(R.id.fragment_container)}")
-        } catch (e: Exception) {
-            System.err.println("DIAG_NAV_BACK_POP_ERR $e")
+        } catch (_: IllegalStateException) {
+            if (!isFinishing && !isDestroyed) {
+                window.decorView.post {
+                    if (!isFinishing && !isDestroyed && !supportFragmentManager.isDestroyed) {
+                        navigateBackToChatList()
+                    }
+                }
+            }
+            return
+        } catch (_: Exception) {
             try {
                 while (supportFragmentManager.backStackEntryCount > 0) {
                     supportFragmentManager.popBackStackImmediate()
                 }
-            } catch (e2: Exception) {
-                System.err.println("DIAG_NAV_BACK_POP2_ERR $e2")
-            }
+            } catch (_: Exception) {}
         }
 
         val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
-        System.err.println("DIAG_NAV_BACK_CURRENT=$currentFragment")
         if (currentFragment !is HomeFragment) {
             navigateToHome()
         } else {

@@ -33,6 +33,8 @@ data class SettingsUiState(
     // Theme & Appearance
     val currentThemeMode: com.msi.openchat.core.theme.AppThemeMode = com.msi.openchat.core.theme.AppThemeMode.SYSTEM,
     val showNavLabels: Boolean = false,
+    val bubbleCornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
+    val bubbleSizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
 
     // OpenChat AI
     val isOpenChatAiEnabled: Boolean = true,
@@ -58,6 +60,8 @@ class SettingsViewModel(
             isBiometricEnabled = sessionManager.secureStorage.isBiometricEnabled(),
             currentThemeMode = themeManager.themeMode.value,
             showNavLabels = sessionManager.isShowNavLabelsEnabled(),
+            bubbleCornerRadiusDp = sessionManager.getBubbleCornerRadiusDp(),
+            bubbleSizeScale = sessionManager.getBubbleSizeScale(),
             isOpenChatAiEnabled = sessionManager.isOpenChatAiEnabled()
         )
     )
@@ -68,6 +72,7 @@ class SettingsViewModel(
         observeTheme()
         observeOpenChatAiPreference()
         observeShowNavLabelsPreference()
+        observeBubblePreferences()
     }
 
     private fun observeTheme() {
@@ -94,6 +99,19 @@ class SettingsViewModel(
         }
     }
 
+    private fun observeBubblePreferences() {
+        viewModelScope.launch {
+            sessionManager.bubbleCornerRadiusDp.collect { radius ->
+                _uiState.value = _uiState.value.copy(bubbleCornerRadiusDp = radius)
+            }
+        }
+        viewModelScope.launch {
+            sessionManager.bubbleSizeScale.collect { scale ->
+                _uiState.value = _uiState.value.copy(bubbleSizeScale = scale)
+            }
+        }
+    }
+
     fun selectThemeMode(mode: com.msi.openchat.core.theme.AppThemeMode, activity: android.app.Activity? = null) {
         themeManager.setThemeMode(mode, activity)
     }
@@ -106,6 +124,19 @@ class SettingsViewModel(
                 if (enabled) R.string.settings_nav_labels_shown_toast else R.string.settings_nav_labels_hidden_toast
             )
         )
+    }
+
+    fun onBubbleCornerRadiusChanged(radiusDp: Float) {
+        sessionManager.setBubbleCornerRadiusDp(radiusDp)
+    }
+
+    fun onBubbleSizeScaleChanged(scale: Float) {
+        sessionManager.setBubbleSizeScale(scale)
+    }
+
+    fun resetBubblePreferences() {
+        sessionManager.setBubbleCornerRadiusDp(com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP)
+        sessionManager.setBubbleSizeScale(com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE)
     }
 
     fun onToggleOpenChatAi(enabled: Boolean) {

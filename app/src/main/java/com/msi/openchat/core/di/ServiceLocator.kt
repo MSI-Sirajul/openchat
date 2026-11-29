@@ -110,6 +110,9 @@ object ServiceLocator {
                         activeUserId = uid
                         activeDatabase = com.msi.openchat.data.local.OpenChatDatabase.getInstance(context, uid)
                         activeChatRepository = null
+                        if (!uid.isNullOrBlank()) {
+                            com.msi.openchat.core.backend.BackendManager.ensureBoundForUser(context, uid)
+                        }
                     }
                 }
             }

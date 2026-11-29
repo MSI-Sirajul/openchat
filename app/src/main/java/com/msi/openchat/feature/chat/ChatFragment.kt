@@ -49,6 +49,10 @@ class ChatFragment : Fragment() {
     private var autoSendHi: Boolean = false
     private var typingAnimator: AnimatorSet? = null
     private var lastTailMessageId: String? = null
+    private var lastSubmittedMessages: List<Message>? = null
+    private var lastRenderedHeaderKey: Triple<String, String?, Boolean>? = null
+    private var lastPlaybackKey: Pair<String?, Float>? = null
+    private var lastSmartRepliesKey: Pair<Boolean, List<String>>? = null
     private var hasHandledConversationDeletion: Boolean = false
 
     private val chatViewModel: ChatViewModel by viewModels {
@@ -350,10 +354,14 @@ class ChatFragment : Fragment() {
     private fun setupRecyclerView() {
         val currentUserId = ServiceLocator.sessionManager.getUserId()
         val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
+        val initialRadius = ServiceLocator.sessionManager.getBubbleCornerRadiusDp()
+        val initialScale = ServiceLocator.sessionManager.getBubbleSizeScale()
 
         chatMessageAdapter = ChatMessageAdapter(
             currentUserId = currentUserId,
             isDark = isDark,
+            initialBubbleCornerRadiusDp = initialRadius,
+            initialBubbleSizeScale = initialScale,
             onPlayVoice = { message -> chatViewModel.playVoiceMessage(message) },
             onResolveUrl = { ref, callback -> chatViewModel.resolveMediaUrl(ref, callback) },
             onMediaClick = { message, resolvedUrl ->
@@ -367,10 +375,44 @@ class ChatFragment : Fragment() {
         binding.recyclerMessages.apply {
             layoutManager = LinearLayoutManager(requireContext()).apply {
                 stackFromEnd = true
+                reverseLayout = false
             }
             adapter = chatMessageAdapter
-            setHasFixedSize(true)
+            (itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
+            addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+                if (bottom != oldBottom && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 2)) {
+                    post {
+                        val b = _binding ?: return@post
+                        val count = chatMessageAdapter.itemCount
+                        if (count > 0) {
+                            b.recyclerMessages.scrollToPosition(count - 1)
+                        }
+                    }
+                }
+            }
         }
+        applyTypingIndicatorBubbleStyle(initialRadius, initialScale)
+    }
+
+    private fun isMessagesNearBottom(threshold: Int = 2): Boolean {
+        val count = chatMessageAdapter.itemCount
+        if (count <= 0) return true
+        val lm = binding.recyclerMessages.layoutManager as? LinearLayoutManager ?: return true
+        val lastVisible = lm.findLastVisibleItemPosition()
+        return lastVisible == androidx.recyclerview.widget.RecyclerView.NO_POSITION || lastVisible >= count - 1 - threshold
+    }
+
+    private fun applyTypingIndicatorBubbleStyle(cornerRadiusDp: Float, sizeScale: Float) {
+        val density = resources.displayMetrics.density
+        val radiusPx = cornerRadiusDp * density
+        val tailPx = (cornerRadiusDp * 0.25f).coerceIn(2f, 8f) * density
+        val bg = (binding.layoutTypingIndicator.background?.mutate() as? android.graphics.drawable.GradientDrawable)
+            ?: android.graphics.drawable.GradientDrawable()
+        bg.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        bg.setColor(ContextCompat.getColor(requireContext(), R.color.color_bubble_incoming))
+        bg.cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx)
+        binding.layoutTypingIndicator.background = bg
+        binding.textTypingLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f * sizeScale)
     }
 
     private fun setupInputBar() {
@@ -392,6 +434,18 @@ class ChatFragment : Fragment() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+
+        binding.etMessageInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+                binding.recyclerMessages.post {
+                    val b = _binding ?: return@post
+                    val count = chatMessageAdapter.itemCount
+                    if (count > 0) {
+                        b.recyclerMessages.scrollToPosition(count - 1)
+                    }
+                }
+            }
+        }
 
         binding.btnChatSendOrMic.setColorFilter(
             ContextCompat.getColor(requireContext(), R.color.color_composer_action_icon)
@@ -811,6 +865,17 @@ class ChatFragment : Fragment() {
                     }
                 }
                 launch {
+                    kotlinx.coroutines.flow.combine(
+                        ServiceLocator.sessionManager.bubbleCornerRadiusDp,
+                        ServiceLocator.sessionManager.bubbleSizeScale
+                    ) { radiusDp, sizeScale ->
+                        radiusDp to sizeScale
+                    }.collect { (radiusDp, sizeScale) ->
+                        chatMessageAdapter.updateBubbleStyle(radiusDp, sizeScale)
+                        applyTypingIndicatorBubbleStyle(radiusDp, sizeScale)
+                    }
+                }
+                launch {
                     chatViewModel.uiState.collect { state ->
                         renderState(state)
                     }
@@ -822,26 +887,33 @@ class ChatFragment : Fragment() {
     private fun renderState(state: ChatUiState) {
         val isContactDeleted = state.isContactDeleted
 
-        // Toolbar header info
-        binding.textChatContactName.text = state.contactName
-        com.msi.openchat.core.ui.AvatarHelper.loadAvatar(
-            imageView = binding.imgChatAvatar,
-            letterTextView = binding.textChatAvatar,
-            avatarUrl = com.msi.openchat.core.ui.AvatarHelper.resolveAvatarUrl(state.contactProfile),
-            displayName = state.contactName
-        )
+        // Toolbar header info (only reload avatar/title when values actually change)
+        val avatarUrl = com.msi.openchat.core.ui.AvatarHelper.resolveAvatarUrl(state.contactProfile)
+        val headerKey = Triple(state.contactName, avatarUrl, isContactDeleted)
+        if (headerKey != lastRenderedHeaderKey) {
+            lastRenderedHeaderKey = headerKey
+            binding.textChatContactName.text = state.contactName
+            com.msi.openchat.core.ui.AvatarHelper.loadAvatar(
+                imageView = binding.imgChatAvatar,
+                letterTextView = binding.textChatAvatar,
+                avatarUrl = avatarUrl,
+                displayName = state.contactName
+            )
+            binding.btnChatVideoCall.visibility = if (isContactDeleted) View.GONE else View.VISIBLE
+            binding.btnChatCall.visibility = if (isContactDeleted) View.GONE else View.VISIBLE
+        }
 
         val isOnline = !isContactDeleted && PresenceHelper.isUserOnline(state.contactProfile)
         binding.dotChatOnline.visibility = if (isOnline) View.VISIBLE else View.GONE
-        binding.btnChatVideoCall.visibility = if (isContactDeleted) View.GONE else View.VISIBLE
-        binding.btnChatCall.visibility = if (isContactDeleted) View.GONE else View.VISIBLE
 
         val statusText = if (!isContactDeleted && state.isContactTyping) {
             getString(R.string.chat_status_typing)
         } else {
             PresenceHelper.formatPresenceStatus(state.contactProfile)
         }
-        binding.textChatContactStatus.text = statusText
+        if (binding.textChatContactStatus.text?.toString() != statusText) {
+            binding.textChatContactStatus.text = statusText
+        }
         if (!isContactDeleted && state.isContactTyping) {
             binding.textChatContactStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_primary))
         } else if (isOnline) {
@@ -850,21 +922,35 @@ class ChatFragment : Fragment() {
             binding.textChatContactStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_toolbar_subtitle))
         }
 
-        // Messages list
-        val newTailId = state.messages.lastOrNull()?.id
-        val shouldScrollToBottom = state.messages.isNotEmpty() && newTailId != null && newTailId != lastTailMessageId
-        lastTailMessageId = newTailId
-        chatMessageAdapter.submitList(state.messages) {
-            if (shouldScrollToBottom) {
-                binding.recyclerMessages.scrollToPosition(state.messages.size - 1)
+        // Messages list (avoid keystroke submitList churn that cancels DiffUtil commit scroll callbacks)
+        val previousMessages = lastSubmittedMessages
+        if (previousMessages !== state.messages && previousMessages != state.messages) {
+            val newTailId = state.messages.lastOrNull()?.id
+            val tailSenderId = state.messages.lastOrNull()?.senderId
+            val currentUid = ServiceLocator.sessionManager.getUserId()
+            val shouldScrollToBottom = state.messages.isNotEmpty() &&
+                newTailId != null &&
+                newTailId != lastTailMessageId &&
+                (tailSenderId == currentUid || isMessagesNearBottom(threshold = 3))
+            lastTailMessageId = newTailId
+            lastSubmittedMessages = state.messages
+            chatMessageAdapter.submitList(state.messages) {
+                val b = _binding ?: return@submitList
+                if (shouldScrollToBottom && chatMessageAdapter.itemCount > 0) {
+                    b.recyclerMessages.scrollToPosition(chatMessageAdapter.itemCount - 1)
+                }
             }
         }
 
         // Playback progress update in adapter
-        chatMessageAdapter.updatePlaybackState(
-            state.currentlyPlayingMessageId,
-            state.playbackProgress
-        )
+        val playbackKey = state.currentlyPlayingMessageId to state.playbackProgress
+        if (playbackKey != lastPlaybackKey) {
+            lastPlaybackKey = playbackKey
+            chatMessageAdapter.updatePlaybackState(
+                state.currentlyPlayingMessageId,
+                state.playbackProgress
+            )
+        }
 
         // Real-time animated typing indicator
         if (!isContactDeleted && state.isContactTyping) {
@@ -875,15 +961,16 @@ class ChatFragment : Fragment() {
                 binding.layoutTypingIndicator.animate().alpha(1f).setDuration(220).start()
                 startTypingAnimation()
                 binding.recyclerMessages.post {
+                    val b = _binding ?: return@post
                     if (chatMessageAdapter.itemCount > 0) {
-                        binding.recyclerMessages.smoothScrollToPosition(chatMessageAdapter.itemCount - 1)
+                        b.recyclerMessages.smoothScrollToPosition(chatMessageAdapter.itemCount - 1)
                     }
                 }
             }
         } else {
             if (binding.layoutTypingIndicator.visibility == View.VISIBLE) {
                 binding.layoutTypingIndicator.animate().alpha(0f).setDuration(200).withEndAction {
-                    binding.layoutTypingIndicator.visibility = View.GONE
+                    _binding?.layoutTypingIndicator?.visibility = View.GONE
                     stopTypingAnimation()
                 }.start()
             } else {
@@ -903,46 +990,61 @@ class ChatFragment : Fragment() {
             binding.layoutDeletedUserNotice.visibility = View.VISIBLE
         } else {
             binding.layoutDeletedUserNotice.visibility = View.GONE
-            binding.btnChatAi.visibility = if (ServiceLocator.sessionManager.isOpenChatAiEnabled()) View.VISIBLE else View.GONE
+            val aiDesiredVis = if (ServiceLocator.sessionManager.isOpenChatAiEnabled()) View.VISIBLE else View.GONE
+            if (binding.btnChatAi.visibility != aiDesiredVis) {
+                binding.btnChatAi.visibility = aiDesiredVis
+            }
 
             if (state.isRecordingVoice) {
-                binding.layoutRecordingBar.visibility = View.VISIBLE
-                binding.layoutInputBar.visibility = View.GONE
+                if (binding.layoutRecordingBar.visibility != View.VISIBLE) {
+                    binding.layoutRecordingBar.visibility = View.VISIBLE
+                }
+                if (binding.layoutInputBar.visibility != View.GONE) {
+                    binding.layoutInputBar.visibility = View.GONE
+                }
                 val min = state.recordingDurationSeconds / 60
                 val sec = state.recordingDurationSeconds % 60
                 binding.textRecordingDuration.text = getString(R.string.chat_recording_timer, min, sec)
             } else {
-                binding.layoutRecordingBar.visibility = View.GONE
-                binding.layoutInputBar.visibility = View.VISIBLE
+                if (binding.layoutRecordingBar.visibility != View.GONE) {
+                    binding.layoutRecordingBar.visibility = View.GONE
+                }
+                if (binding.layoutInputBar.visibility != View.VISIBLE) {
+                    binding.layoutInputBar.visibility = View.VISIBLE
+                }
             }
 
             // AI Smart Replies strip
-            if (state.isGeneratingSmartReplies || state.smartReplies.isNotEmpty()) {
-                binding.layoutAiSmartReplies.visibility = View.VISIBLE
-                if (state.isGeneratingSmartReplies) {
-                    binding.progressAiSmartReplies.visibility = View.VISIBLE
-                    binding.textAiSmartRepliesStatus.visibility = View.VISIBLE
-                    binding.scrollAiSmartReplies.visibility = View.GONE
-                } else {
-                    binding.progressAiSmartReplies.visibility = View.GONE
-                    binding.textAiSmartRepliesStatus.visibility = View.GONE
-                    binding.scrollAiSmartReplies.visibility = View.VISIBLE
-                    binding.chipGroupSmartReplies.removeAllViews()
-                    for (reply in state.smartReplies) {
-                        val chip = com.google.android.material.chip.Chip(requireContext()).apply {
-                            text = reply
-                            isClickable = true
-                            setOnClickListener {
-                                binding.etMessageInput.setText(reply)
-                                binding.etMessageInput.setSelection(reply.length)
-                                chatViewModel.dismissSmartReplies()
+            val smartKey = state.isGeneratingSmartReplies to state.smartReplies
+            if (smartKey != lastSmartRepliesKey) {
+                lastSmartRepliesKey = smartKey
+                if (state.isGeneratingSmartReplies || state.smartReplies.isNotEmpty()) {
+                    binding.layoutAiSmartReplies.visibility = View.VISIBLE
+                    if (state.isGeneratingSmartReplies) {
+                        binding.progressAiSmartReplies.visibility = View.VISIBLE
+                        binding.textAiSmartRepliesStatus.visibility = View.VISIBLE
+                        binding.scrollAiSmartReplies.visibility = View.GONE
+                    } else {
+                        binding.progressAiSmartReplies.visibility = View.GONE
+                        binding.textAiSmartRepliesStatus.visibility = View.GONE
+                        binding.scrollAiSmartReplies.visibility = View.VISIBLE
+                        binding.chipGroupSmartReplies.removeAllViews()
+                        for (reply in state.smartReplies) {
+                            val chip = com.google.android.material.chip.Chip(requireContext()).apply {
+                                text = reply
+                                isClickable = true
+                                setOnClickListener {
+                                    binding.etMessageInput.setText(reply)
+                                    binding.etMessageInput.setSelection(reply.length)
+                                    chatViewModel.dismissSmartReplies()
+                                }
                             }
+                            binding.chipGroupSmartReplies.addView(chip)
                         }
-                        binding.chipGroupSmartReplies.addView(chip)
                     }
+                } else {
+                    binding.layoutAiSmartReplies.visibility = View.GONE
                 }
-            } else {
-                binding.layoutAiSmartReplies.visibility = View.GONE
             }
         }
 
@@ -980,10 +1082,8 @@ class ChatFragment : Fragment() {
             chatViewModel.clearErrorMessage()
         }
 
-        System.err.println("DIAG_CHAT_RENDER deleted=${state.isConversationDeleted} handled=$hasHandledConversationDeletion act=$activity")
         if (state.isConversationDeleted && !hasHandledConversationDeletion) {
             hasHandledConversationDeletion = true
-            System.err.println("DIAG_CHAT_CALLING_NAV_BACK")
             (activity as? MainActivity)?.navigateBackToChatList() ?: parentFragmentManager.popBackStack()
         }
     }
@@ -1037,6 +1137,11 @@ class ChatFragment : Fragment() {
 
     override fun onDestroyView() {
         stopTypingAnimation()
+        lastTailMessageId = null
+        lastSubmittedMessages = null
+        lastRenderedHeaderKey = null
+        lastPlaybackKey = null
+        lastSmartRepliesKey = null
         try {
             _binding?.videoPreviewPlayer?.stopPlayback()
         } catch (_: Exception) {}

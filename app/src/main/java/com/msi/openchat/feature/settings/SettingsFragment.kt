@@ -49,6 +49,7 @@ class SettingsFragment : Fragment() {
 
         setupProfileSection()
         setupThemeSection()
+        setupChatBubbleSection()
         setupAiSection()
         setupSecuritySection()
         setupStorageSection()
@@ -97,6 +98,69 @@ class SettingsFragment : Fragment() {
         binding.switchShowNavLabels.setOnClickListener {
             settingsViewModel.onToggleShowNavLabels(binding.switchShowNavLabels.isChecked)
         }
+    }
+
+    private fun setupChatBubbleSection() {
+        binding.sliderBubbleCornerRadius.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                settingsViewModel.onBubbleCornerRadiusChanged(value)
+            }
+        }
+        binding.sliderBubbleSize.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                settingsViewModel.onBubbleSizeScaleChanged(value / 100f)
+            }
+        }
+        binding.btnResetBubbleStyle.setOnClickListener {
+            settingsViewModel.resetBubblePreferences()
+        }
+    }
+
+    private fun renderChatBubblePreview(cornerRadiusDp: Float, sizeScale: Float) {
+        val radiusInt = kotlin.math.round(cornerRadiusDp).toInt()
+        val sizePctInt = kotlin.math.round(sizeScale * 100f).toInt()
+        binding.textBubbleCornerRadiusValue.text = getString(R.string.settings_bubble_radius_value, radiusInt)
+        binding.textBubbleSizeValue.text = getString(R.string.settings_bubble_size_value, sizePctInt)
+
+        val snappedRadius = radiusInt.toFloat().coerceIn(
+            com.msi.openchat.core.security.SessionManager.MIN_BUBBLE_CORNER_RADIUS_DP,
+            com.msi.openchat.core.security.SessionManager.MAX_BUBBLE_CORNER_RADIUS_DP
+        )
+        if (binding.sliderBubbleCornerRadius.value != snappedRadius) {
+            binding.sliderBubbleCornerRadius.value = snappedRadius
+        }
+        val snappedSizePct = (kotlin.math.round(sizeScale * 20f) * 5f).coerceIn(80f, 135f)
+        if (binding.sliderBubbleSize.value != snappedSizePct) {
+            binding.sliderBubbleSize.value = snappedSizePct
+        }
+
+        val density = resources.displayMetrics.density
+        val radiusPx = cornerRadiusDp * density
+        val tailPx = (cornerRadiusDp * 0.25f).coerceIn(2f, 8f) * density
+        val padH = (12f * sizeScale * density).toInt()
+        val padV = (8f * sizeScale * density).toInt()
+        val textSp = 14f * sizeScale
+
+        val incomingColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.color_bubble_incoming)
+        val outgoingColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.color_bubble_outgoing)
+
+        val incomingBg = (binding.textPreviewBubbleIncoming.background?.mutate() as? android.graphics.drawable.GradientDrawable)
+            ?: android.graphics.drawable.GradientDrawable()
+        incomingBg.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        incomingBg.setColor(incomingColor)
+        incomingBg.cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx)
+        binding.textPreviewBubbleIncoming.background = incomingBg
+        binding.textPreviewBubbleIncoming.setPaddingRelative(padH, padV, padH, padV)
+        binding.textPreviewBubbleIncoming.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSp)
+
+        val outgoingBg = (binding.textPreviewBubbleOutgoing.background?.mutate() as? android.graphics.drawable.GradientDrawable)
+            ?: android.graphics.drawable.GradientDrawable()
+        outgoingBg.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        outgoingBg.setColor(outgoingColor)
+        outgoingBg.cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx, radiusPx, radiusPx)
+        binding.textPreviewBubbleOutgoing.background = outgoingBg
+        binding.textPreviewBubbleOutgoing.setPaddingRelative(padH, padV, padH, padV)
+        binding.textPreviewBubbleOutgoing.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSp)
     }
 
     private fun setupAiSection() {
@@ -299,6 +363,9 @@ class SettingsFragment : Fragment() {
 
         // Show navigation text switch state
         binding.switchShowNavLabels.isChecked = state.showNavLabels
+
+        // Chat bubble sliders & live preview
+        renderChatBubblePreview(state.bubbleCornerRadiusDp, state.bubbleSizeScale)
 
         // OpenChat AI switch state
         binding.switchOpenchatAiEnabled.isChecked = state.isOpenChatAiEnabled
