@@ -2,13 +2,11 @@ package com.msi.openchat.data.local.entity
 
 import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.data.model.Message
-import com.squareup.moshi.JsonClass
 
 /**
  * Lightweight JSON-serializable entity for local persistence of chat messages
  * with per-conversation monotonic ordering and outbox reconciliation.
  */
-@JsonClass(generateAdapter = true)
 data class MessageEntity(
     val id: String,
     val userId: String = "",

@@ -33,6 +33,7 @@ data class HomeUiState(
     val friends: List<Friendship> = emptyList(),
     val pendingRequestCount: Int = 0,
     val isLoadingChats: Boolean = false,
+    val isRefreshingChats: Boolean = false,
     val isLoadingCalls: Boolean = false,
     val errorMessage: String? = null,
     val isNewChatDialogOpen: Boolean = false,
@@ -227,6 +228,55 @@ class HomeViewModel(
 
     fun loadData() {
         loadConversations()
+        loadCalls()
+        loadFriends()
+        loadPendingRequests()
+    }
+
+    fun refreshConversations() {
+        if (_uiState.value.isRefreshingChats) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isRefreshingChats = true,
+                errorMessage = null
+            )
+            try {
+                when (val res = chatRepository.getConversations()) {
+                    is Resource.Success -> {
+                        val sorted = DateTimeUtils.sortConversationsDescending(res.data)
+                        val validIds = sorted.map { it.id }.toSet()
+                        val prunedSelection = _uiState.value.selectedConversationIds.filter { it in validIds }.toSet()
+                        _uiState.value = _uiState.value.copy(
+                            conversations = sorted,
+                            isLoadingChats = false,
+                            isRefreshingChats = false,
+                            selectedConversationIds = prunedSelection
+                        )
+                        refreshObservedContactProfiles()
+                    }
+                    is Resource.Error -> {
+                        _uiState.value = _uiState.value.copy(
+                            isLoadingChats = false,
+                            isRefreshingChats = false,
+                            errorMessage = res.message
+                        )
+                    }
+                    else -> {
+                        _uiState.value = _uiState.value.copy(isRefreshingChats = false)
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingChats = false,
+                    isRefreshingChats = false,
+                    errorMessage = e.message
+                )
+            } finally {
+                if (_uiState.value.isRefreshingChats) {
+                    _uiState.value = _uiState.value.copy(isRefreshingChats = false)
+                }
+            }
+        }
         loadCalls()
         loadFriends()
         loadPendingRequests()

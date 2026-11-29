@@ -1132,4 +1132,51 @@ class OpenChatUnitTest {
         assertNotNull(profileBinding.btnProfileChat)
         assertNotNull(profileBinding.btnProfileCall)
     }
+
+    @Test
+    fun testChatsTabSwipeRefreshIntegration() = kotlinx.coroutines.runBlocking {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val themedContext = androidx.appcompat.view.ContextThemeWrapper(baseContext, com.example.R.style.Theme_MyApplication)
+        val inflater = android.view.LayoutInflater.from(themedContext)
+
+        val chatsBinding = com.example.databinding.FragmentChatsBinding.inflate(inflater)
+        assertNotNull(chatsBinding.swipeRefreshChats)
+        assertNotNull(chatsBinding.chatRecyclerView)
+        assertNotNull(chatsBinding.layoutEmptyChatsContainer)
+        assertNotNull(chatsBinding.textEmptyChats)
+        assertNotNull(chatsBinding.fabNewMessage)
+        // Verify SwipeRefreshLayout directly wraps a container containing both RecyclerView and empty container
+        assertTrue(chatsBinding.swipeRefreshChats.childCount >= 1)
+        assertEquals(
+            chatsBinding.chatRecyclerView.parent,
+            chatsBinding.layoutEmptyChatsContainer.parent
+        )
+        assertEquals(
+            chatsBinding.swipeRefreshChats,
+            chatsBinding.chatRecyclerView.parent.parent
+        )
+
+        com.msi.openchat.core.di.ServiceLocator.initialize(baseContext)
+        val sessionManager = com.msi.openchat.core.di.ServiceLocator.sessionManager
+        val uid = "user_chats_refresh_1"
+        sessionManager.saveSession("tok", "ref", uid, "refresh@openchat.app")
+        com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(uid)
+
+        val vm = com.msi.openchat.feature.home.HomeViewModel()
+        assertFalse(vm.uiState.value.isRefreshingChats)
+
+        // Trigger refresh and wait until coroutine settles while pumping Main Looper for ViewModelScope
+        vm.refreshConversations()
+        assertTrue(vm.uiState.value.isRefreshingChats)
+        val deadline = System.currentTimeMillis() + 12000L
+        while (vm.uiState.value.isRefreshingChats && System.currentTimeMillis() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            kotlinx.coroutines.delay(50)
+        }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(vm.uiState.value.isRefreshingChats)
+
+        com.msi.openchat.core.di.ServiceLocator.onUserLoggedOut()
+        sessionManager.clearSession()
+    }
 }

@@ -19,14 +19,15 @@
 }
 
 # Moshi & JSON models
+-keepattributes *Annotation*
+-keepclassmembers class kotlin.Metadata { *; }
 -keepclassmembers class * {
     @com.squareup.moshi.Json <fields>;
 }
 -keep class com.msi.openchat.data.model.** { *; }
 -keepclassmembers class com.msi.openchat.data.model.** { *; }
-
-# Room SQLite database entities and DAOs
--keep class com.msi.openchat.data.local.entity.** { *; }
+-keep class com.msi.openchat.data.local.** { *; }
+-keepclassmembers class com.msi.openchat.data.local.** { *; }
 -keep class * extends androidx.room.RoomDatabase
 -dontwarn androidx.room.paging.**
 

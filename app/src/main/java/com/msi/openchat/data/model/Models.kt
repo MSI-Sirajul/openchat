@@ -3,9 +3,7 @@ package com.msi.openchat.data.model
 import com.example.R
 import com.msi.openchat.core.di.ServiceLocator
 import com.squareup.moshi.Json
-import com.squareup.moshi.JsonClass
 
-@JsonClass(generateAdapter = true)
 data class AuthSession(
     @Json(name = "access_token") val accessToken: String,
     @Json(name = "refresh_token") val refreshToken: String? = null,
@@ -14,14 +12,12 @@ data class AuthSession(
     val user: AuthUser? = null
 )
 
-@JsonClass(generateAdapter = true)
 data class AuthUser(
     val id: String,
     val email: String? = null,
     @Json(name = "user_metadata") val userMetadata: Map<String, Any>? = null
 )
 
-@JsonClass(generateAdapter = true)
 data class Profile(
     val id: String,
     val username: String? = null,
@@ -62,7 +58,6 @@ enum class FriendRequestStatus {
     PENDING, ACCEPTED, DECLINED, CANCELLED
 }
 
-@JsonClass(generateAdapter = true)
 data class FriendRequest(
     val id: String,
     @Json(name = "sender_id") val senderId: String,
@@ -75,7 +70,6 @@ data class FriendRequest(
     val receiver: Profile? = null
 )
 
-@JsonClass(generateAdapter = true)
 data class Friendship(
     val id: String,
     @Json(name = "user1_id") val user1Id: String,
@@ -84,7 +78,6 @@ data class Friendship(
     val friendProfile: Profile? = null
 )
 
-@JsonClass(generateAdapter = true)
 data class Conversation(
     val id: String,
     val type: String = "direct",
@@ -99,7 +92,6 @@ data class Conversation(
     val unreadCount: Int = 0
 )
 
-@JsonClass(generateAdapter = true)
 data class Message(
     val id: String,
     @Json(name = "conversation_id") val conversationId: String,
@@ -123,7 +115,6 @@ data class Message(
     @Json(name = "sender_name") val senderName: String? = null
 )
 
-@JsonClass(generateAdapter = true)
 data class CallSession(
     val id: String,
     @Json(name = "caller_id") val callerId: String,
@@ -140,7 +131,6 @@ data class CallSession(
     val receiverProfile: Profile? = null
 )
 
-@JsonClass(generateAdapter = true)
 data class CallSignalingMessage(
     val id: String? = null,
     @Json(name = "call_id") val callId: String,

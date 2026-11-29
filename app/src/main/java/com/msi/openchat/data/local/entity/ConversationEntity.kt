@@ -5,12 +5,10 @@ import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.model.Conversation
 import com.msi.openchat.data.model.Profile
-import com.squareup.moshi.JsonClass
 
 /**
  * Lightweight JSON-serializable entity for local persistence of chat conversations.
  */
-@JsonClass(generateAdapter = true)
 data class ConversationEntity(
     val id: String,
     val userId: String = "",

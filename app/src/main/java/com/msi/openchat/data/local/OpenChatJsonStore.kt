@@ -12,8 +12,8 @@ import com.msi.openchat.data.model.FriendRequest
 import com.msi.openchat.data.model.Friendship
 import com.msi.openchat.data.model.Profile
 import com.squareup.moshi.Json
-import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +25,6 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-@JsonClass(generateAdapter = true)
 data class ConversationsJsonPayload(
     val version: Int = 1,
     @Json(name = "user_id") val userId: String = "",
@@ -33,7 +32,6 @@ data class ConversationsJsonPayload(
     val conversations: List<ConversationEntity> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
 data class MessagesJsonPayload(
     val version: Int = 1,
     @Json(name = "conversation_id") val conversationId: String = "",
@@ -41,7 +39,6 @@ data class MessagesJsonPayload(
     val messages: List<MessageEntity> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
 data class UserEnvironmentSnapshot(
     @Json(name = "user_id") val userId: String = "",
     @Json(name = "synced_at_ms") val syncedAtMs: Long = 0L,
@@ -55,7 +52,11 @@ data class UserEnvironmentSnapshot(
 )
 
 internal object OpenChatJsonMoshi {
-    val moshi: Moshi by lazy { Moshi.Builder().build() }
+    val moshi: Moshi by lazy {
+        Moshi.Builder()
+            .addLast(KotlinJsonAdapterFactory())
+            .build()
+    }
     val conversationsAdapter by lazy { moshi.adapter(ConversationsJsonPayload::class.java) }
     val messagesAdapter by lazy { moshi.adapter(MessagesJsonPayload::class.java) }
     val envAdapter by lazy { moshi.adapter(UserEnvironmentSnapshot::class.java) }

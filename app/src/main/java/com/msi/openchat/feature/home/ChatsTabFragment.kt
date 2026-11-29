@@ -70,9 +70,15 @@ class ChatsTabFragment : Fragment() {
             setHasFixedSize(true)
         }
 
-        binding.swipeRefreshChats.setOnRefreshListener {
-            viewModel.loadData()
-            binding.swipeRefreshChats.isRefreshing = false
+        binding.swipeRefreshChats.apply {
+            setColorSchemeResources(R.color.oc_blue, R.color.oc_blue_dark)
+            setProgressBackgroundColorSchemeResource(R.color.oc_surface)
+            setOnChildScrollUpCallback { _, _ ->
+                _binding?.chatRecyclerView?.canScrollVertically(-1) == true
+            }
+            setOnRefreshListener {
+                viewModel.refreshConversations()
+            }
         }
 
         binding.fabNewMessage.setOnClickListener {
@@ -106,12 +112,19 @@ class ChatsTabFragment : Fragment() {
                     val isEmpty = filteredChats.isEmpty()
                     binding.layoutEmptyChatsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
                     binding.textEmptyChats.visibility = if (isEmpty) View.VISIBLE else View.GONE
+
+                    binding.swipeRefreshChats.isEnabled = state.selectedConversationIds.isEmpty()
+                    if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
+                        binding.swipeRefreshChats.isRefreshing = state.isRefreshingChats
+                    }
                 }
             }
         }
     }
 
     override fun onDestroyView() {
+        _binding?.swipeRefreshChats?.setOnRefreshListener(null)
+        _binding?.swipeRefreshChats?.setOnChildScrollUpCallback(null)
         super.onDestroyView()
         _binding = null
     }

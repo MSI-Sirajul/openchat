@@ -155,46 +155,56 @@ class ChatRepository(
         val envStore = getUserEnvStore(userId)
         val merged = HashMap<String, Long>(envStore?.getAllClearedAtMs().orEmpty())
 
-        try {
-            val stateSnap = kotlinx.coroutines.withTimeoutOrNull(2500L) {
-                getSingleSnapshot(FirebaseManager.userChatStatesRef.child(userId))
-            }
-            if (stateSnap != null) {
-                for (convSnap in stateSnap.children) {
-                    val convId = convSnap.key.orEmpty()
-                    val clearedAt = (convSnap.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
-                    val deletedAt = (convSnap.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
-                    val watermark = maxOf(clearedAt, deletedAt)
-                    if (convId.isNotBlank() && watermark > 0L) {
-                        merged[convId] = maxOf(merged[convId] ?: 0L, watermark)
+        val (stateSnap, convsSnap) = coroutineScope {
+            val stateDeferred = async {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                        getSingleSnapshot(FirebaseManager.userChatStatesRef.child(userId))
                     }
+                } catch (e: Exception) {
+                    Log.w(tag, "syncUserChatStates user_chat_states notice: ${e.message}")
+                    null
                 }
             }
-        } catch (e: Exception) {
-            Log.w(tag, "syncUserChatStates user_chat_states notice: ${e.message}")
+            val convsDeferred = async {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                        getSingleSnapshot(conversationsRef.child(userId))
+                    }
+                } catch (e: Exception) {
+                    Log.w(tag, "syncUserChatStates conversations notice: ${e.message}")
+                    null
+                }
+            }
+            stateDeferred.await() to convsDeferred.await()
         }
 
-        try {
-            val convsSnap = kotlinx.coroutines.withTimeoutOrNull(2500L) {
-                getSingleSnapshot(conversationsRef.child(userId))
-            }
-            if (convsSnap != null) {
-                for (child in convsSnap.children) {
-                    val otherId = child.child("other_user_id").value?.toString()?.takeIf { it.isNotBlank() }
-                        ?: child.key.orEmpty()
-                    if (otherId.isBlank()) continue
-                    val canonicalId = if (userId < otherId) "direct_${userId}_${otherId}" else "direct_${otherId}_${userId}"
-                    val convId = child.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: canonicalId
-                    val clearedAt = (child.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
-                    val deletedAt = (child.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
-                    val watermark = maxOf(clearedAt, deletedAt)
-                    if (convId.isNotBlank() && watermark > 0L) {
-                        merged[convId] = maxOf(merged[convId] ?: 0L, watermark)
-                    }
+        if (stateSnap != null) {
+            for (convSnap in stateSnap.children) {
+                val convId = convSnap.key.orEmpty()
+                val clearedAt = (convSnap.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                val deletedAt = (convSnap.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+                val watermark = maxOf(clearedAt, deletedAt)
+                if (convId.isNotBlank() && watermark > 0L) {
+                    merged[convId] = maxOf(merged[convId] ?: 0L, watermark)
                 }
             }
-        } catch (e: Exception) {
-            Log.w(tag, "syncUserChatStates conversations notice: ${e.message}")
+        }
+
+        if (convsSnap != null) {
+            for (child in convsSnap.children) {
+                val otherId = child.child("other_user_id").value?.toString()?.takeIf { it.isNotBlank() }
+                    ?: child.key.orEmpty()
+                if (otherId.isBlank()) continue
+                val canonicalId = if (userId < otherId) "direct_${userId}_${otherId}" else "direct_${otherId}_${userId}"
+                val convId = child.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: canonicalId
+                val clearedAt = (child.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                val deletedAt = (child.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+                val watermark = maxOf(clearedAt, deletedAt)
+                if (convId.isNotBlank() && watermark > 0L) {
+                    merged[convId] = maxOf(merged[convId] ?: 0L, watermark)
+                }
+            }
         }
 
         if (merged.isNotEmpty()) {
@@ -274,7 +284,9 @@ class ChatRepository(
             val envStore = getUserEnvStore(currentUserId)
             syncUserChatStates(currentUserId)
 
-            val snapshot = getSingleSnapshot(conversationsRef.child(currentUserId))
+            val snapshot = kotlinx.coroutines.withTimeoutOrNull(5000L) {
+                getSingleSnapshot(conversationsRef.child(currentUserId))
+            }
             if (snapshot == null) {
                 return@withContext Resource.Success(localConversations)
             }
@@ -340,7 +352,11 @@ class ChatRepository(
                 }
             }
 
-            val profiles = userRepository.getUserProfiles(otherUserIds)
+            val profiles = kotlinx.coroutines.withTimeoutOrNull(4000L) {
+                userRepository.getUserProfiles(otherUserIds)
+            } ?: otherUserIds.distinct().mapNotNull { id ->
+                userRepository.getCachedProfile(id)?.let { id to it }
+            }.toMap()
             val populated = rawList.mapNotNull { conv ->
                 val otherId = if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
                 val clearedAt = envStore?.getClearedAtMs(conv.id) ?: 0L
