@@ -61,6 +61,15 @@ class AuthUiIntegrationTest {
         assertNotNull(binding.viewLogin.inputLoginIdentity)
         assertNotNull(binding.viewLogin.inputLoginPassword)
         assertNotNull(binding.viewLogin.checkRememberMe)
+        org.junit.Assert.assertNull(binding.viewLogin.checkRememberMe.buttonTintList)
+        org.junit.Assert.assertNull(binding.viewLogin.checkRememberMe.buttonIconDrawable)
+        val buttonDrawable = androidx.core.widget.CompoundButtonCompat.getButtonDrawable(binding.viewLogin.checkRememberMe)
+        assertNotNull(buttonDrawable)
+        org.junit.Assert.assertTrue(buttonDrawable is android.graphics.drawable.StateListDrawable)
+        binding.viewLogin.checkRememberMe.isChecked = false
+        org.junit.Assert.assertFalse(binding.viewLogin.checkRememberMe.isChecked)
+        binding.viewLogin.checkRememberMe.isChecked = true
+        org.junit.Assert.assertTrue(binding.viewLogin.checkRememberMe.isChecked)
         assertNotNull(binding.viewLogin.textForgotPassword)
         assertNotNull(binding.viewLogin.buttonLogin)
         assertNotNull(binding.viewLogin.textLoginSwitch)
