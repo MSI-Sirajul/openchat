@@ -186,6 +186,17 @@ class ProfileFragment : Fragment() {
             .show()
     }
 
+    private fun showUnfriendConfirmationDialog(displayName: String) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.profile_unfriend_confirm_title, displayName))
+            .setMessage(getString(R.string.profile_unfriend_confirm_message, displayName))
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .setPositiveButton(getString(R.string.profile_action_unfriend)) { _, _ ->
+                profileViewModel.unfriendUser()
+            }
+            .show()
+    }
+
     private fun showDeleteAccountReauthDialog() {
         val ctx = requireContext()
         val density = resources.displayMetrics.density
@@ -290,6 +301,8 @@ class ProfileFragment : Fragment() {
             binding.btnEditProfile.visibility = View.GONE
             binding.btnCancelEdit.visibility = View.GONE
             binding.layoutOtherUserActions.visibility = View.GONE
+            binding.btnProfileUnfriend.visibility = View.GONE
+            binding.btnProfileAddFriend.visibility = View.GONE
             return
         }
 
@@ -353,6 +366,8 @@ class ProfileFragment : Fragment() {
             binding.btnProfileMenu.visibility = View.VISIBLE
             binding.btnChangePhoto.visibility = View.VISIBLE
             binding.layoutOtherUserActions.visibility = View.GONE
+            binding.btnProfileUnfriend.visibility = View.GONE
+            binding.btnProfileAddFriend.visibility = View.GONE
             binding.btnEditProfile.visibility = View.VISIBLE
 
             if (state.isEditMode) {
@@ -410,6 +425,28 @@ class ProfileFragment : Fragment() {
                     contactId = profile.id,
                     contactName = name
                 )
+            }
+
+            if (state.isFriend) {
+                binding.btnProfileUnfriend.visibility = View.VISIBLE
+                binding.btnProfileUnfriend.isEnabled = !state.isFriendActionInProgress
+                binding.btnProfileAddFriend.visibility = View.GONE
+                binding.btnProfileUnfriend.setOnClickListener {
+                    showUnfriendConfirmationDialog(name)
+                }
+            } else {
+                binding.btnProfileUnfriend.visibility = View.GONE
+                binding.btnProfileAddFriend.visibility = View.VISIBLE
+                if (state.hasPendingFriendRequest) {
+                    binding.btnProfileAddFriend.text = getString(R.string.profile_action_request_sent)
+                    binding.btnProfileAddFriend.isEnabled = false
+                } else {
+                    binding.btnProfileAddFriend.text = getString(R.string.profile_action_add_friend)
+                    binding.btnProfileAddFriend.isEnabled = !state.isFriendActionInProgress
+                }
+                binding.btnProfileAddFriend.setOnClickListener {
+                    profileViewModel.sendFriendRequest()
+                }
             }
         }
     }

@@ -265,37 +265,70 @@ class UserRepository(
         val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid.orEmpty()
         val q = query.trim().lowercase()
 
-        suspendCancellableCoroutine { continuation ->
-            usersRef.addListenerForSingleValueEvent(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    val list = mutableListOf<Profile>()
-                    for (child in snapshot.children) {
-                        val uid = child.key ?: continue
-                        if (uid == currentUserId) continue // Exclude self
-                        if (isSnapshotDeleted(child)) continue // Exclude deleted accounts
+        val remoteResult = kotlinx.coroutines.withTimeoutOrNull(4500L) {
+            suspendCancellableCoroutine<Resource<List<Profile>>> { continuation ->
+                val listener = object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        val list = mutableListOf<Profile>()
+                        for (child in snapshot.children) {
+                            val uid = child.key ?: continue
+                            if (uid == currentUserId) continue // Exclude self
+                            if (isSnapshotDeleted(child)) continue // Exclude deleted accounts
 
-                        val profile = parseProfileSnapshot(child, uid)
-                        if (q.isBlank()) {
-                            list.add(profile)
-                        } else {
-                            val matchesName = profile.displayName.lowercase().contains(q)
-                            val matchesUsername = profile.username?.lowercase()?.contains(q) == true
-                            val matchesEmail = profile.email?.lowercase()?.contains(q) == true
-                            val matchesPhone = profile.phoneNumber?.contains(q) == true
-
-                            if (matchesName || matchesUsername || matchesEmail || matchesPhone) {
+                            val profile = parseProfileSnapshot(child, uid)
+                            if (q.isBlank()) {
                                 list.add(profile)
+                            } else {
+                                val matchesName = profile.displayName.lowercase().contains(q)
+                                val matchesUsername = profile.username?.lowercase()?.contains(q) == true
+                                val matchesEmail = profile.email?.lowercase()?.contains(q) == true
+                                val matchesPhone = profile.phoneNumber?.contains(q) == true
+
+                                if (matchesName || matchesUsername || matchesEmail || matchesPhone) {
+                                    list.add(profile)
+                                }
                             }
                         }
+                        if (continuation.isActive) continuation.resume(Resource.Success(list))
                     }
-                    continuation.resume(Resource.Success(list))
-                }
 
-                override fun onCancelled(error: DatabaseError) {
-                    continuation.resume(Resource.Error(error.message))
+                    override fun onCancelled(error: DatabaseError) {
+                        if (continuation.isActive) continuation.resume(Resource.Error(error.message))
+                    }
                 }
-            })
+                usersRef.addListenerForSingleValueEvent(listener)
+                continuation.invokeOnCancellation {
+                    usersRef.removeEventListener(listener)
+                }
+            }
         }
+        if (remoteResult != null) {
+            return@withContext remoteResult
+        }
+
+        val fallbackProfiles = LinkedHashMap<String, Profile>()
+        profileCache.values.forEach { fallbackProfiles[it.id] = it }
+        val ctx = ServiceLocator.contextOrNull()
+        if (ctx != null && currentUserId.isNotBlank()) {
+            try {
+                com.msi.openchat.data.local.OpenChatDatabase.getInstance(ctx, currentUserId)
+                    .userEnvironmentStore()
+                    .getCachedSnapshot()
+                    ?.peerProfiles
+                    ?.values
+                    ?.forEach { fallbackProfiles.putIfAbsent(it.id, it) }
+            } catch (_: Exception) {}
+        }
+        val filtered = fallbackProfiles.values.filter { profile ->
+            profile.id != currentUserId && !profile.isDeleted && (
+                q.isBlank() ||
+                    profile.displayName.lowercase().contains(q) ||
+                    profile.username?.lowercase()?.contains(q) == true ||
+                    profile.email?.lowercase()?.contains(q) == true ||
+                    profile.phoneNumber?.contains(q) == true
+                )
+        }
+        Resource.Success(filtered)
     }
 
     suspend fun updateProfile(

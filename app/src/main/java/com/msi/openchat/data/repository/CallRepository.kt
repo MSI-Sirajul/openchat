@@ -10,16 +10,22 @@ import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
+import com.msi.openchat.data.local.OpenChatDatabase
+import com.msi.openchat.data.local.UserEnvironmentJsonStore
 import com.msi.openchat.data.model.CallSession
 import com.msi.openchat.data.model.CallSignalingMessage
 import com.msi.openchat.data.model.IceServerConfig
 import com.msi.openchat.data.remote.firebase.FirebaseManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.coroutines.resume
 
@@ -40,6 +46,17 @@ class CallRepository(
     private val tag = "OpenChat_AudioCallRepo"
     private val audioCallsRef get() = FirebaseManager.audioCallsRef
     private val audioCallSignalingRef get() = FirebaseManager.audioCallSignalingRef
+    private val remoteSyncScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    private fun getUserEnvStore(userId: String? = sessionManager.getUserId()): UserEnvironmentJsonStore? {
+        val uid = userId?.takeIf { it.isNotBlank() } ?: return null
+        val ctx = ServiceLocator.contextOrNull() ?: return null
+        return try {
+            OpenChatDatabase.getInstance(ctx, uid).userEnvironmentStore()
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     suspend fun initiateAudioCall(receiverId: String): Resource<CallSession> =
         initiateCall(receiverId = receiverId, callType = "audio")
@@ -334,11 +351,106 @@ class CallRepository(
     }
 
     private suspend fun fetchCallsSnapshot(ref: com.google.firebase.database.DatabaseReference, limit: Int): DataSnapshot? {
-        return suspendCancellableCoroutine { continuation ->
-            ref.limitToLast(limit).addListenerForSingleValueEvent(object : ValueEventListener {
-                override fun onDataChange(snap: DataSnapshot) = continuation.resume(snap)
-                override fun onCancelled(error: DatabaseError) = continuation.resume(null)
-            })
+        return withTimeoutOrNull(4000L) {
+            suspendCancellableCoroutine<DataSnapshot?> { continuation ->
+                val listener = object : ValueEventListener {
+                    override fun onDataChange(snap: DataSnapshot) {
+                        if (continuation.isActive) continuation.resume(snap)
+                    }
+                    override fun onCancelled(error: DatabaseError) {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                }
+                val query = ref.limitToLast(limit)
+                query.addListenerForSingleValueEvent(listener)
+                continuation.invokeOnCancellation {
+                    query.removeEventListener(listener)
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchCallClearWatermarks(currentUserId: String): Pair<Long, Long> {
+        val envStore = getUserEnvStore(currentUserId)
+        var audioCleared = envStore?.getAudioCallsClearedAtMs() ?: 0L
+        var videoCleared = envStore?.getVideoCallsClearedAtMs() ?: 0L
+        try {
+            val snap = withTimeoutOrNull(2000L) {
+                suspendCancellableCoroutine<DataSnapshot?> { continuation ->
+                    val ref = FirebaseManager.userChatStatesRef.child(currentUserId).child("_call_history")
+                    val listener = object : ValueEventListener {
+                        override fun onDataChange(snapshot: DataSnapshot) {
+                            if (continuation.isActive) continuation.resume(snapshot)
+                        }
+                        override fun onCancelled(error: DatabaseError) {
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    }
+                    ref.addListenerForSingleValueEvent(listener)
+                    continuation.invokeOnCancellation {
+                        ref.removeEventListener(listener)
+                    }
+                }
+            }
+            if (snap != null && snap.exists()) {
+                val remoteAudio = (snap.child("audio_cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                val remoteVideo = (snap.child("video_cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                audioCleared = maxOf(audioCleared, remoteAudio)
+                videoCleared = maxOf(videoCleared, remoteVideo)
+                envStore?.mergeCallClearedWatermarks(audioCleared, videoCleared)
+            }
+        } catch (_: Exception) {}
+        return audioCleared to videoCleared
+    }
+
+    suspend fun clearCallHistory(isVideo: Boolean): Resource<Unit> = withContext(Dispatchers.IO) {
+        val currentUserId = FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: sessionManager.getUserId()?.takeIf { it.isNotBlank() }
+            ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
+
+        try {
+            val envStore = getUserEnvStore(currentUserId)
+            val existingCalls = envStore?.getCachedSnapshot()?.callHistory.orEmpty()
+            val maxExistingTs = existingCalls
+                .filter { (it.callType == "video" || it.id.startsWith("vid_")) == isVideo }
+                .maxOfOrNull { DateTimeUtils.parseTimestampEpochMsOrZero(it.startedAt ?: it.createdAt) }
+                ?: 0L
+
+            val serverNow = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
+            val clearTs = maxOf(serverNow, System.currentTimeMillis(), maxExistingTs, 1L)
+
+            envStore?.clearCallHistoryByType(isVideo = isVideo, clearedAtMs = clearTs)
+
+            remoteSyncScope.launch {
+                try {
+                    val updates = HashMap<String, Any?>()
+                    if (isVideo) {
+                        updates["video_cleared_at_ms"] = clearTs
+                    } else {
+                        updates["audio_cleared_at_ms"] = clearTs
+                    }
+                    updates["updated_at_ms"] = clearTs
+                    withTimeoutOrNull(2500L) {
+                        suspendCancellableCoroutine<Boolean> { continuation ->
+                            FirebaseManager.userChatStatesRef
+                                .child(currentUserId)
+                                .child("_call_history")
+                                .updateChildren(updates) { error, _ ->
+                                    if (continuation.isActive) {
+                                        continuation.resume(error == null)
+                                    }
+                                }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(tag, "clearCallHistory remote sync notice: ${e.message}")
+                }
+            }
+
+            Resource.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(tag, "clearCallHistory error: ${e.message}", e)
+            Resource.Error(e.message ?: ServiceLocator.getString(R.string.common_something_went_wrong), e)
         }
     }
 
@@ -347,9 +459,21 @@ class CallRepository(
             ?: sessionManager.getUserId()?.takeIf { it.isNotBlank() }
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
 
+        val (audioClearedAtMs, videoClearedAtMs) = fetchCallClearWatermarks(currentUserId)
+
         val audioSnap = fetchCallsSnapshot(audioCallsRef, 40)
         val videoSnap = fetchCallsSnapshot(FirebaseManager.videoCallsRef, 40)
         val legacySnap = fetchCallsSnapshot(FirebaseManager.callsRef, 20)
+
+        if (audioSnap == null && videoSnap == null && legacySnap == null) {
+            val cachedCalls = getUserEnvStore(currentUserId)?.getCachedSnapshot()?.callHistory.orEmpty()
+            val filteredCached = cachedCalls.filter { call ->
+                val isVideo = call.callType == "video" || call.id.startsWith("vid_")
+                val watermark = if (isVideo) videoClearedAtMs else audioClearedAtMs
+                if (watermark <= 0L) true else DateTimeUtils.parseTimestampEpochMsOrZero(call.startedAt ?: call.createdAt) > watermark
+            }
+            return@withContext Resource.Success(filteredCached)
+        }
 
         val callsById = LinkedHashMap<String, CallSession>()
         val userIdsToFetch = mutableSetOf<String>()
@@ -364,8 +488,16 @@ class CallRepository(
                     val callType = child.child("call_type").getValue(String::class.java) ?: defaultType
                     val status = child.child("status").getValue(String::class.java) ?: "ended"
                     val startedAt = child.child("started_at").getValue(String::class.java)
+                    val createdAt = child.child("created_at").getValue(String::class.java)
                     val endedAt = child.child("ended_at").getValue(String::class.java)
                     val duration = child.child("duration_seconds").getValue(Int::class.java) ?: 0
+
+                    val isVideo = callType == "video" || id.startsWith("vid_")
+                    val watermark = if (isVideo) videoClearedAtMs else audioClearedAtMs
+                    val callTs = DateTimeUtils.parseTimestampEpochMsOrZero(startedAt ?: createdAt)
+                    if (watermark > 0L && (callTs <= 0L || callTs <= watermark)) {
+                        continue
+                    }
 
                     callsById[id] = CallSession(
                         id = id,
@@ -373,6 +505,7 @@ class CallRepository(
                         receiverId = receiverId,
                         callType = callType,
                         status = status,
+                        createdAt = createdAt,
                         startedAt = startedAt,
                         endedAt = endedAt,
                         durationSeconds = duration
@@ -387,7 +520,11 @@ class CallRepository(
         collectFrom(legacySnap, "audio")
 
         val profiles = if (userIdsToFetch.isNotEmpty()) {
-            userRepository.getUserProfiles(userIdsToFetch.toList())
+            withTimeoutOrNull(3500L) {
+                userRepository.getUserProfiles(userIdsToFetch.toList())
+            } ?: userIdsToFetch.mapNotNull { uid ->
+                userRepository.getCachedProfile(uid)?.let { uid to it }
+            }.toMap()
         } else {
             emptyMap()
         }

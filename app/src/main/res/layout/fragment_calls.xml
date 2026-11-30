@@ -61,6 +61,21 @@
     </LinearLayout>
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabClearCalls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="@dimen/oc_fab_margin"
+        android:layout_marginBottom="@dimen/oc_fab_margin"
+        android:contentDescription="@string/calls_clear_list_cd"
+        android:src="@drawable/ic_delete_24"
+        android:visibility="gone"
+        app:backgroundTint="@color/color_danger_container"
+        app:elevation="6dp"
+        app:tint="@color/color_on_danger"
+        app:useCompatPadding="true" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fabAddCall"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

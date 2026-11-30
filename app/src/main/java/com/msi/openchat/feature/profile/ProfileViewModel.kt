@@ -10,7 +10,9 @@ import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.repository.AuthRepository
 import com.msi.openchat.data.repository.DeleteAccountResult
+import com.msi.openchat.data.repository.FriendsRepository
 import com.msi.openchat.data.repository.UserRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,9 @@ data class ProfileUiState(
     val avatarUploadProgress: Float = 0f,
     val isEditMode: Boolean = false,
     val isSelf: Boolean = false,
+    val isFriend: Boolean = false,
+    val hasPendingFriendRequest: Boolean = false,
+    val isFriendActionInProgress: Boolean = false,
     val isAccountActionInProgress: Boolean = false,
     val requiresDeleteReauth: Boolean = false,
     val isAccountSignedOutOrDeleted: Boolean = false,
@@ -36,6 +41,7 @@ class ProfileViewModel(
     val userId: String,
     private val userRepository: UserRepository = ServiceLocator.userRepository,
     private val authRepository: AuthRepository = ServiceLocator.authRepository,
+    private val friendsRepository: FriendsRepository = ServiceLocator.friendsRepository,
     private val sessionManager: com.msi.openchat.core.security.SessionManager = ServiceLocator.sessionManager
 ) : ViewModel() {
 
@@ -43,13 +49,31 @@ class ProfileViewModel(
     private val isSelfUser: Boolean get() = userId.isBlank() || userId == currentUserId
     private val resolvedTargetId: String get() = if (userId.isNotBlank()) userId else currentUserId
 
+    private fun isCachedFriend(targetId: String): Boolean {
+        if (targetId.isBlank() || targetId == currentUserId) return false
+        val ctx = ServiceLocator.contextOrNull() ?: return false
+        val uid = currentUserId.takeIf { it.isNotBlank() } ?: return false
+        return try {
+            val env = com.msi.openchat.data.local.OpenChatDatabase.getInstance(ctx, uid)
+                .userEnvironmentStore()
+                .getCachedSnapshot()
+            env?.friends?.any {
+                it.user2Id == targetId || it.user1Id == targetId || it.friendProfile?.id == targetId
+            } == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private val _uiState = MutableStateFlow(
         ProfileUiState(
             profile = resolvedTargetId.takeIf { it.isNotBlank() }?.let { userRepository.getCachedProfile(it) },
-            isSelf = isSelfUser
+            isSelf = isSelfUser,
+            isFriend = if (!isSelfUser) isCachedFriend(resolvedTargetId) else false
         )
     )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
+    private var friendRelationshipJob: Job? = null
 
     init {
         loadProfile(forceRefresh = true)
@@ -68,6 +92,11 @@ class ProfileViewModel(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+
+            if (!isSelfUser) {
+                friendRelationshipJob?.cancel()
+                friendRelationshipJob = launch { refreshFriendRelationship(targetId) }
+            }
 
             // 1. Direct fresh backend fetch
             when (val res = userRepository.getUserProfile(targetId, forceRefresh = forceRefresh)) {
@@ -271,6 +300,80 @@ class ProfileViewModel(
                         isAccountActionInProgress = false,
                         errorMessage = res.message
                     )
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshFriendRelationship(targetId: String) {
+        if (targetId.isBlank() || targetId == currentUserId) return
+        val friendNow = friendsRepository.isFriend(targetId)
+        val pendingNow = if (!friendNow) friendsRepository.hasPendingFriendRequest(targetId) else false
+        _uiState.value = _uiState.value.copy(
+            isFriend = friendNow,
+            hasPendingFriendRequest = pendingNow
+        )
+    }
+
+    fun unfriendUser() {
+        val targetId = resolvedTargetId
+        if (isSelfUser || targetId.isBlank() || _uiState.value.isFriendActionInProgress) return
+        friendRelationshipJob?.cancel()
+        val targetName = _uiState.value.profile?.getResolvedName()
+            ?.takeIf { it.isNotBlank() }
+            ?: ServiceLocator.getString(R.string.common_friend)
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isFriendActionInProgress = true, errorMessage = null)
+            when (val res = friendsRepository.unfriendUser(targetId)) {
+                is Resource.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isFriend = false,
+                        hasPendingFriendRequest = false,
+                        isFriendActionInProgress = false,
+                        successMessage = ServiceLocator.getString(R.string.profile_unfriend_success, targetName)
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isFriendActionInProgress = false,
+                        errorMessage = res.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isFriendActionInProgress = false)
+                }
+            }
+        }
+    }
+
+    fun sendFriendRequest() {
+        val targetId = resolvedTargetId
+        if (isSelfUser || targetId.isBlank() || _uiState.value.isFriendActionInProgress) return
+        friendRelationshipJob?.cancel()
+        val targetName = _uiState.value.profile?.getResolvedName()
+            ?.takeIf { it.isNotBlank() }
+            ?: ServiceLocator.getString(R.string.common_friend)
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isFriendActionInProgress = true, errorMessage = null)
+            when (val res = friendsRepository.sendFriendRequest(targetId)) {
+                is Resource.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isFriend = false,
+                        hasPendingFriendRequest = true,
+                        isFriendActionInProgress = false,
+                        successMessage = ServiceLocator.getString(R.string.friends_request_sent_to, targetName)
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isFriendActionInProgress = false,
+                        errorMessage = res.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isFriendActionInProgress = false)
                 }
             }
         }

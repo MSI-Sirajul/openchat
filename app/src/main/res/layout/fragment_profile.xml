@@ -395,6 +395,45 @@
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnProfileUnfriend"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/profile_action_unfriend"
+                android:textAllCaps="false"
+                android:textColor="@color/color_on_danger"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:backgroundTint="@color/color_danger_container"
+                app:cornerRadius="24dp"
+                app:icon="@drawable/ic_close_24"
+                app:iconGravity="textStart"
+                app:iconSize="18dp"
+                app:iconTint="@color/color_on_danger"
+                app:strokeColor="@color/color_danger_stroke"
+                app:strokeWidth="1.5dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnProfileAddFriend"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/profile_action_add_friend"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:backgroundTint="@color/openchat_blue"
+                app:cornerRadius="24dp"
+                app:icon="@drawable/ic_person_add_24"
+                app:iconGravity="textStart"
+                app:iconSize="18dp"
+                app:iconTint="@android:color/white" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnEditProfile"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"

@@ -62,6 +62,16 @@ class AddFriendFragment : Fragment() {
         observeViewModel()
     }
 
+    private var hasResumedOnce = false
+
+    override fun onResume() {
+        super.onResume()
+        if (hasResumedOnce) {
+            addFriendViewModel.refreshSearch()
+        }
+        hasResumedOnce = true
+    }
+
     private fun observeViewModel() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -76,9 +86,11 @@ class AddFriendFragment : Fragment() {
 
                         state.errorMessage?.let { error ->
                             Toast.makeText(requireContext(), error, Toast.LENGTH_SHORT).show()
+                            addFriendViewModel.clearMessages()
                         }
                         state.successMessage?.let { success ->
                             Toast.makeText(requireContext(), success, Toast.LENGTH_SHORT).show()
+                            addFriendViewModel.clearMessages()
                         }
                     }
                 }
@@ -88,6 +100,7 @@ class AddFriendFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        hasResumedOnce = false
         _binding = null
     }
 

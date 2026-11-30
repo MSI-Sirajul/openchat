@@ -78,6 +78,17 @@ class CallsTabFragment : Fragment() {
             showVoiceCallFriendPicker()
         }
 
+        binding.fabClearCalls.setOnClickListener {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.calls_clear_confirm_title))
+                .setMessage(getString(R.string.calls_clear_confirm_message))
+                .setNegativeButton(getString(R.string.common_cancel), null)
+                .setPositiveButton(getString(R.string.calls_clear_confirm_action)) { _, _ ->
+                    viewModel.clearAudioCallHistory()
+                }
+                .show()
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
@@ -101,6 +112,7 @@ class CallsTabFragment : Fragment() {
                     val isEmpty = filteredCalls.isEmpty()
                     binding.layoutEmptyCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
                     binding.textEmptyCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                    binding.fabClearCalls.visibility = if (voiceCalls.isEmpty()) View.GONE else View.VISIBLE
                 }
             }
         }

@@ -13,13 +13,18 @@ import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.core.ui.adapter.RelationshipStatus
 import com.msi.openchat.core.ui.adapter.UserSearchItem
+import com.msi.openchat.data.local.OpenChatDatabase
+import com.msi.openchat.data.local.UserEnvironmentJsonStore
 import com.msi.openchat.data.model.FriendRequest
 import com.msi.openchat.data.model.Friendship
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import com.msi.openchat.core.common.DateTimeUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.coroutines.resume
 
@@ -65,9 +70,30 @@ open class FriendRepository(
             }
         }
 
+    private fun getUserEnvStore(userId: String? = sessionManager.getUserId()): UserEnvironmentJsonStore? {
+        val uid = userId?.takeIf { it.isNotBlank() } ?: return null
+        val ctx = ServiceLocator.contextOrNull() ?: return null
+        return try {
+            OpenChatDatabase.getInstance(ctx, uid).userEnvironmentStore()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun getFriendIds(userId: String): Set<String> = withContext(Dispatchers.IO) {
         try {
-            val snapshot = getSingleSnapshot(friendsRef.child(userId)) ?: return@withContext emptySet()
+            val snapshot = withTimeoutOrNull(4000L) {
+                getSingleSnapshot(friendsRef.child(userId))
+            }
+            if (snapshot == null) {
+                return@withContext getUserEnvStore(userId)?.getCachedSnapshot()?.friends
+                    ?.mapNotNull { friendship ->
+                        val fid = if (friendship.user1Id == userId) friendship.user2Id else friendship.user1Id
+                        fid.takeIf { it.isNotBlank() && it != userId } ?: friendship.friendProfile?.id
+                    }
+                    ?.toSet()
+                    .orEmpty()
+            }
             val ids = mutableSetOf<String>()
             for (child in snapshot.children) {
                 val fid = child.key ?: continue
@@ -84,7 +110,9 @@ open class FriendRepository(
 
     suspend fun getPendingRequestUserIds(userId: String): Pair<Set<String>, Set<String>> = withContext(Dispatchers.IO) {
         try {
-            val snapshot = getSingleSnapshot(friendRequestsRef.child(userId)) ?: return@withContext Pair(emptySet(), emptySet())
+            val snapshot = withTimeoutOrNull(4000L) {
+                getSingleSnapshot(friendRequestsRef.child(userId))
+            } ?: return@withContext Pair(emptySet(), emptySet())
             val sentPending = mutableSetOf<String>()
             val receivedPending = mutableSetOf<String>()
             for (child in snapshot.children) {
@@ -106,6 +134,108 @@ open class FriendRepository(
         }
     }
 
+    open suspend fun isFriend(targetUserId: String): Boolean = withContext(Dispatchers.IO) {
+        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+            ?: return@withContext false
+        if (targetUserId.isBlank() || targetUserId == currentUserId) return@withContext false
+        try {
+            val snapshot = withTimeoutOrNull(3000L) {
+                getSingleSnapshot(friendsRef.child(currentUserId).child(targetUserId))
+            }
+            if (snapshot != null) {
+                return@withContext snapshot.exists() && snapshot.getValue(Boolean::class.java) == true
+            }
+        } catch (_: Exception) {}
+        getUserEnvStore(currentUserId)?.getCachedSnapshot()?.friends?.any {
+            it.user2Id == targetUserId || it.user1Id == targetUserId || it.friendProfile?.id == targetUserId
+        } == true
+    }
+
+    open suspend fun hasPendingFriendRequest(targetUserId: String): Boolean = withContext(Dispatchers.IO) {
+        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+            ?: return@withContext false
+        if (targetUserId.isBlank() || targetUserId == currentUserId) return@withContext false
+        val (sentPending, receivedPending) = getPendingRequestUserIds(currentUserId)
+        targetUserId in sentPending || targetUserId in receivedPending
+    }
+
+    open suspend fun unfriendUser(targetUserId: String): Resource<Unit> = withContext(Dispatchers.IO) {
+        val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid
+            ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
+        if (targetUserId.isBlank() || targetUserId == currentUserId) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.profile_unfriend_failed))
+        }
+
+        try {
+            // 1. Remove immediately from local UserEnvironmentJsonStore so Friends tab updates at once
+            getUserEnvStore(currentUserId)?.removeFriendFromSnapshot(targetUserId)
+
+            // 2. Remove bidirectional friendship nodes and any accepted/pending request records
+            // between the two users so sendFriendRequest can re-add cleanly later
+            val updates = HashMap<String, Any?>()
+            updates["/friends/$currentUserId/$targetUserId"] = null
+            updates["/friends/$targetUserId/$currentUserId"] = null
+
+            val (currentReqSnap, targetReqSnap) = coroutineScope {
+                val currentDeferred = async {
+                    try {
+                        withTimeoutOrNull(2000L) {
+                            getSingleSnapshot(friendRequestsRef.child(currentUserId))
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                val targetDeferred = async {
+                    try {
+                        withTimeoutOrNull(2000L) {
+                            getSingleSnapshot(friendRequestsRef.child(targetUserId))
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                currentDeferred.await() to targetDeferred.await()
+            }
+
+            if (currentReqSnap != null) {
+                for (child in currentReqSnap.children) {
+                    val reqId = child.key ?: continue
+                    val sId = child.child("sender_id").getValue(String::class.java).orEmpty()
+                    val rId = child.child("receiver_id").getValue(String::class.java).orEmpty()
+                    if ((sId == currentUserId && rId == targetUserId) ||
+                        (sId == targetUserId && rId == currentUserId)
+                    ) {
+                        updates["/friend_requests/$currentUserId/$reqId"] = null
+                        updates["/friend_requests/$targetUserId/$reqId"] = null
+                    }
+                }
+            }
+
+            if (targetReqSnap != null) {
+                for (child in targetReqSnap.children) {
+                    val reqId = child.key ?: continue
+                    val sId = child.child("sender_id").getValue(String::class.java).orEmpty()
+                    val rId = child.child("receiver_id").getValue(String::class.java).orEmpty()
+                    if ((sId == currentUserId && rId == targetUserId) ||
+                        (sId == targetUserId && rId == currentUserId)
+                    ) {
+                        updates["/friend_requests/$targetUserId/$reqId"] = null
+                        updates["/friend_requests/$currentUserId/$reqId"] = null
+                    }
+                }
+            }
+
+            withTimeoutOrNull(2500L) {
+                FirebaseManager.database.reference.updateChildren(updates).awaitTask()
+            }
+            Resource.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(tag, "unfriendUser error: ${e.message}", e)
+            Resource.Error(e.message ?: ServiceLocator.getString(R.string.profile_unfriend_failed), e)
+        }
+    }
+
     /**
      * Search users excluding current friends and current user.
      * Enforces backend exclusion of already-friends from search results.
@@ -115,10 +245,14 @@ open class FriendRepository(
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
 
         try {
-            val friendIds = getFriendIds(currentUserId)
-            val (sentPending, receivedPending) = getPendingRequestUserIds(currentUserId)
+            val (friendIds, pendingPair, searchRes) = coroutineScope {
+                val friendsDeferred = async { getFriendIds(currentUserId) }
+                val pendingDeferred = async { getPendingRequestUserIds(currentUserId) }
+                val searchDeferred = async { userRepository.searchUsers(query) }
+                Triple(friendsDeferred.await(), pendingDeferred.await(), searchDeferred.await())
+            }
+            val (sentPending, receivedPending) = pendingPair
 
-            val searchRes = userRepository.searchUsers(query)
             if (searchRes is Resource.Error) {
                 return@withContext Resource.Error(searchRes.message)
             }

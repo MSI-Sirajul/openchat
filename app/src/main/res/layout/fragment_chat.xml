@@ -206,16 +206,160 @@
                 app:indicatorColor="@color/color_primary" />
         </LinearLayout>
 
-        <!-- Messages Native RecyclerView -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/recycler_messages"
+        <!-- Messages & Empty State Container -->
+        <FrameLayout
+            android:id="@+id/container_chat_messages"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="6dp"
-            android:overScrollMode="ifContentScrolls" />
+            android:layout_weight="1">
+
+            <!-- Messages Native RecyclerView -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recycler_messages"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="6dp"
+                android:overScrollMode="ifContentScrolls" />
+
+            <!-- Conversation Empty State & Quick Starter Messages -->
+            <ScrollView
+                android:id="@+id/layout_chat_empty_state"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="24dp">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:cardBackgroundColor="@color/color_surface"
+                        app:cardCornerRadius="24dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/color_divider"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:padding="20dp">
+
+                            <FrameLayout
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_avatar_circle"
+                                android:backgroundTint="@color/color_avatar_bg">
+
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@string/chat_empty_icon_cd"
+                                    android:src="@drawable/ic_chat_24"
+                                    app:tint="@color/color_primary" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:id="@+id/text_chat_empty_title"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:fontFamily="sans-serif-bold"
+                                android:gravity="center"
+                                android:text="@string/chat_empty_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="18sp" />
+
+                            <TextView
+                                android:id="@+id/text_chat_empty_subtitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:gravity="center"
+                                android:lineSpacingExtra="2dp"
+                                android:text="@string/chat_empty_subtitle"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="13.5sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_chat_suggestion_1"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="16dp"
+                                android:minHeight="48dp"
+                                android:text="@string/chat_suggestion_1"
+                                android:textAllCaps="false"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14sp"
+                                app:backgroundTint="@color/color_surface_variant"
+                                app:cornerRadius="20dp"
+                                app:strokeColor="@color/color_divider"
+                                app:strokeWidth="1dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_chat_suggestion_2"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:minHeight="48dp"
+                                android:text="@string/chat_suggestion_2"
+                                android:textAllCaps="false"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14sp"
+                                app:backgroundTint="@color/color_surface_variant"
+                                app:cornerRadius="20dp"
+                                app:strokeColor="@color/color_divider"
+                                app:strokeWidth="1dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_chat_suggestion_3"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:minHeight="48dp"
+                                android:text="@string/chat_suggestion_3"
+                                android:textAllCaps="false"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14sp"
+                                app:backgroundTint="@color/color_surface_variant"
+                                app:cornerRadius="20dp"
+                                app:strokeColor="@color/color_divider"
+                                app:strokeWidth="1dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_chat_suggestion_4"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:minHeight="48dp"
+                                android:text="@string/chat_suggestion_4"
+                                android:textAllCaps="false"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14sp"
+                                app:backgroundTint="@color/color_surface_variant"
+                                app:cornerRadius="20dp"
+                                app:strokeColor="@color/color_divider"
+                                app:strokeWidth="1dp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
 
         <!-- Realtime Animated Typing Indicator Bubble -->
         <LinearLayout

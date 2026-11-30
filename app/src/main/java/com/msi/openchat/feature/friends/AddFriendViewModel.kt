@@ -98,4 +98,12 @@ class AddFriendViewModel(
             }
         }
     }
+
+    fun refreshSearch() {
+        searchUsers(_uiState.value.searchQuery)
+    }
+
+    fun clearMessages() {
+        _uiState.value = _uiState.value.copy(errorMessage = null, successMessage = null)
+    }
 }

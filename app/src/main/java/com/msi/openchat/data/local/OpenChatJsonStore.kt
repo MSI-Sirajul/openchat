@@ -48,6 +48,8 @@ data class UserEnvironmentSnapshot(
     @Json(name = "pending_requests") val pendingRequests: List<FriendRequest> = emptyList(),
     @Json(name = "call_history") val callHistory: List<CallSession> = emptyList(),
     @Json(name = "cleared_conversations") val clearedConversations: Map<String, Long> = emptyMap(),
+    @Json(name = "audio_calls_cleared_at_ms") val audioCallsClearedAtMs: Long = 0L,
+    @Json(name = "video_calls_cleared_at_ms") val videoCallsClearedAtMs: Long = 0L,
     @Json(name = "environment_ready") val environmentReady: Boolean = false
 )
 
@@ -158,7 +160,102 @@ class UserEnvironmentJsonStore(
         }
     }
 
+    fun getAudioCallsClearedAtMs(): Long = (_snapshotFlow.value ?: readFromDiskSafe())?.audioCallsClearedAtMs ?: 0L
+
+    fun getVideoCallsClearedAtMs(): Long = (_snapshotFlow.value ?: readFromDiskSafe())?.videoCallsClearedAtMs ?: 0L
+
+    private fun isVideoCallSession(call: CallSession): Boolean =
+        call.callType == "video" || call.id.startsWith("vid_")
+
+    private fun callEffectiveTsMs(call: CallSession): Long =
+        DateTimeUtils.parseTimestampEpochMsOrZero(call.startedAt ?: call.createdAt)
+
+    private fun filterCallHistory(
+        calls: List<CallSession>,
+        audioClearedAtMs: Long,
+        videoClearedAtMs: Long
+    ): List<CallSession> {
+        return calls.filter { call ->
+            val watermark = if (isVideoCallSession(call)) videoClearedAtMs else audioClearedAtMs
+            if (watermark <= 0L) {
+                true
+            } else {
+                val ts = callEffectiveTsMs(call)
+                ts > watermark
+            }
+        }
+    }
+
+    suspend fun clearCallHistoryByType(isVideo: Boolean, clearedAtMs: Long) = mutex.withLock {
+        val current = _snapshotFlow.value ?: readFromDiskSafe() ?: UserEnvironmentSnapshot(userId = userKey)
+        val effectiveAudio = if (!isVideo) maxOf(current.audioCallsClearedAtMs, clearedAtMs) else current.audioCallsClearedAtMs
+        val effectiveVideo = if (isVideo) maxOf(current.videoCallsClearedAtMs, clearedAtMs) else current.videoCallsClearedAtMs
+        val remainingCalls = current.callHistory.filter { call ->
+            val callIsVideo = isVideoCallSession(call)
+            if (callIsVideo != isVideo) {
+                true
+            } else {
+                val ts = callEffectiveTsMs(call)
+                ts > 0L && ts > clearedAtMs
+            }
+        }
+        val updated = current.copy(
+            callHistory = remainingCalls,
+            audioCallsClearedAtMs = effectiveAudio,
+            videoCallsClearedAtMs = effectiveVideo
+        )
+        _snapshotFlow.value = updated
+        try {
+            val json = OpenChatJsonMoshi.envAdapter.toJson(updated)
+            OpenChatJsonMoshi.writeAtomic(envFile, json)
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to update call clear watermark in user_env.json for $userKey: ${e.message}")
+        }
+    }
+
+    suspend fun mergeCallClearedWatermarks(audioClearedAtMs: Long, videoClearedAtMs: Long) = mutex.withLock {
+        val current = _snapshotFlow.value ?: readFromDiskSafe() ?: UserEnvironmentSnapshot(userId = userKey)
+        val mergedAudio = maxOf(current.audioCallsClearedAtMs, audioClearedAtMs)
+        val mergedVideo = maxOf(current.videoCallsClearedAtMs, videoClearedAtMs)
+        if (mergedAudio == current.audioCallsClearedAtMs && mergedVideo == current.videoCallsClearedAtMs) {
+            return@withLock
+        }
+        val filteredCalls = filterCallHistory(current.callHistory, mergedAudio, mergedVideo)
+        val updated = current.copy(
+            callHistory = filteredCalls,
+            audioCallsClearedAtMs = mergedAudio,
+            videoCallsClearedAtMs = mergedVideo
+        )
+        _snapshotFlow.value = updated
+        try {
+            val json = OpenChatJsonMoshi.envAdapter.toJson(updated)
+            OpenChatJsonMoshi.writeAtomic(envFile, json)
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to merge call clear watermarks in user_env.json for $userKey: ${e.message}")
+        }
+    }
+
+    suspend fun removeFriendFromSnapshot(friendUserId: String) = mutex.withLock {
+        if (friendUserId.isBlank()) return@withLock
+        val current = _snapshotFlow.value ?: readFromDiskSafe() ?: return@withLock
+        val remaining = current.friends.filterNot { friendship ->
+            friendship.user2Id == friendUserId ||
+                friendship.user1Id == friendUserId ||
+                friendship.friendProfile?.id == friendUserId
+        }
+        if (remaining.size == current.friends.size) return@withLock
+        val updated = current.copy(friends = remaining)
+        _snapshotFlow.value = updated
+        try {
+            val json = OpenChatJsonMoshi.envAdapter.toJson(updated)
+            OpenChatJsonMoshi.writeAtomic(envFile, json)
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to remove friend from user_env.json for $userKey: ${e.message}")
+        }
+    }
+
     suspend fun saveSnapshot(snapshot: UserEnvironmentSnapshot) = mutex.withLock {
+        val existing = _snapshotFlow.value ?: readFromDiskSafe()
         val mergedCleared = HashMap<String, Long>(clearedAtCache)
         snapshot.clearedConversations.forEach { (k, v) ->
             if (k.isNotBlank() && v > 0L) {
@@ -168,9 +265,20 @@ class UserEnvironmentJsonStore(
         clearedAtCache.clear()
         clearedAtCache.putAll(mergedCleared)
 
+        val mergedAudioClearedAtMs = maxOf(existing?.audioCallsClearedAtMs ?: 0L, snapshot.audioCallsClearedAtMs)
+        val mergedVideoClearedAtMs = maxOf(existing?.videoCallsClearedAtMs ?: 0L, snapshot.videoCallsClearedAtMs)
+        val filteredCallHistory = filterCallHistory(
+            calls = snapshot.callHistory,
+            audioClearedAtMs = mergedAudioClearedAtMs,
+            videoClearedAtMs = mergedVideoClearedAtMs
+        )
+
         val normalized = snapshot.copy(
             syncedAtMs = if (snapshot.syncedAtMs > 0L) snapshot.syncedAtMs else System.currentTimeMillis(),
-            clearedConversations = mergedCleared
+            callHistory = filteredCallHistory,
+            clearedConversations = mergedCleared,
+            audioCallsClearedAtMs = mergedAudioClearedAtMs,
+            videoCallsClearedAtMs = mergedVideoClearedAtMs
         )
         _snapshotFlow.value = normalized
         try {

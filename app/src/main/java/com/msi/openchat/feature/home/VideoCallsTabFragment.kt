@@ -69,6 +69,17 @@ class VideoCallsTabFragment : Fragment() {
             showVideoCallFriendPicker()
         }
 
+        binding.fabClearVideoCalls.setOnClickListener {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.video_calls_clear_confirm_title))
+                .setMessage(getString(R.string.video_calls_clear_confirm_message))
+                .setNegativeButton(getString(R.string.common_cancel), null)
+                .setPositiveButton(getString(R.string.calls_clear_confirm_action)) { _, _ ->
+                    viewModel.clearVideoCallHistory()
+                }
+                .show()
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
@@ -92,6 +103,7 @@ class VideoCallsTabFragment : Fragment() {
                     val isEmpty = filteredVideoCalls.isEmpty()
                     binding.layoutEmptyVideoCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
                     binding.textEmptyVideoCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                    binding.fabClearVideoCalls.visibility = if (videoCalls.isEmpty()) View.GONE else View.VISIBLE
                 }
             }
         }

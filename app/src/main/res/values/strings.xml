@@ -735,4 +735,33 @@
     <string name="settings_bg_color_slate">Deep Slate</string>
     <string name="settings_bg_color_plum">Twilight Plum</string>
     <string name="settings_bg_color_forest">Deep Forest</string>
+
+    <!-- Conversation Empty State & Quick Starter Messages -->
+    <string name="chat_empty_icon_cd">Start conversation</string>
+    <string name="chat_empty_title">Say hello to %1$s</string>
+    <string name="chat_empty_subtitle">No messages yet. Send a message or tap a quick starter below to begin chatting.</string>
+    <string name="chat_suggestion_1">Hey! How are you? 👋</string>
+    <string name="chat_suggestion_2">What\'s up? Free to talk?</string>
+    <string name="chat_suggestion_3">Nice connecting with you!</string>
+    <string name="chat_suggestion_4">Let\'s catch up soon!</string>
+
+    <!-- Profile Unfriend & Re-Add Friend -->
+    <string name="profile_action_unfriend">Unfriend</string>
+    <string name="profile_action_add_friend">Add Friend</string>
+    <string name="profile_action_request_sent">Request Sent</string>
+    <string name="profile_unfriend_confirm_title">Unfriend %1$s?</string>
+    <string name="profile_unfriend_confirm_message">Remove %1$s from your friends list? You can add them again anytime from Find Friends.</string>
+    <string name="profile_unfriend_success">%1$s removed from friends</string>
+    <string name="profile_unfriend_failed">Failed to remove friend</string>
+
+    <!-- Clear Call History (Audio & Video) -->
+    <string name="calls_clear_list_cd">Clear audio call history</string>
+    <string name="video_calls_clear_list_cd">Clear video call history</string>
+    <string name="calls_clear_confirm_title">Clear Audio Calls?</string>
+    <string name="calls_clear_confirm_message">This clears your audio call history from this device and your account.</string>
+    <string name="video_calls_clear_confirm_title">Clear Video Calls?</string>
+    <string name="video_calls_clear_confirm_message">This clears your video call history from this device and your account.</string>
+    <string name="calls_clear_confirm_action">Clear</string>
+    <string name="calls_cleared_toast">Audio call history cleared</string>
+    <string name="video_calls_cleared_toast">Video call history cleared</string>
 </resources>

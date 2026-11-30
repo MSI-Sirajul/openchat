@@ -535,11 +535,13 @@ class ChatRepository(
         val localMessages = localEntities.map { it.toDomain() }
 
         try {
-            val snapshot = getSingleSnapshot(
-                messagesRef.child(conversationId)
-                    .orderByChild("server_timestamp")
-                    .limitToLast(limit)
-            )
+            val snapshot = kotlinx.coroutines.withTimeoutOrNull(4500L) {
+                getSingleSnapshot(
+                    messagesRef.child(conversationId)
+                        .orderByChild("server_timestamp")
+                        .limitToLast(limit)
+                )
+            }
             if (snapshot == null) {
                 return@withContext Resource.Success(localMessages)
             }
@@ -619,13 +621,12 @@ class ChatRepository(
             } catch (_: Exception) {
                 0L
             }
-            val maxRemoteTs = fetchLatestRemoteMessageTs(conversationId)
-            val remoteConvTs = fetchConversationWatermarkTs(currentUserId, targetOtherId)
             val serverNow = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
-            val clearTs = maxOf(serverNow, maxLocalTs, maxRemoteTs, remoteConvTs, 1L)
+            val localClearTs = maxOf(serverNow, maxLocalTs, 1L)
 
-            // 1. Record per-user watermark locally and wipe local cached messages for this conversation
-            getUserEnvStore(currentUserId)?.setClearedAtMs(conversationId, clearTs)
+            // 1. Record per-user watermark locally and wipe local cached messages immediately
+            val envStore = getUserEnvStore(currentUserId)
+            envStore?.setClearedAtMs(conversationId, localClearTs)
             try {
                 messageDao?.deleteMessagesForConversation(conversationId)
             } catch (_: Exception) {}
@@ -633,44 +634,52 @@ class ChatRepository(
                 conversationDao?.updateLastMessageWithUnread(
                     conversationId = conversationId,
                     lastText = "",
-                    lastAt = java.time.Instant.ofEpochMilli(clearTs).toString(),
+                    lastAt = java.time.Instant.ofEpochMilli(localClearTs).toString(),
                     lastSenderId = "",
                     unreadCount = 0
                 )
             } catch (_: Exception) {}
 
-            // 2. Write directly to current user's /conversations/$currentUserId/$targetOtherId node
-            var remoteOk = true
-            if (targetOtherId.isNotBlank() && targetOtherId != conversationId) {
-                val convUpdates = HashMap<String, Any?>()
-                convUpdates["id"] = conversationId
-                convUpdates["type"] = "direct"
-                convUpdates["participant1_id"] = currentUserId
-                convUpdates["participant2_id"] = targetOtherId
-                convUpdates["other_user_id"] = targetOtherId
-                convUpdates["last_message_text"] = ""
-                convUpdates["last_message_sender_id"] = ""
-                convUpdates["unread_count"] = 0
-                convUpdates["cleared_at_ms"] = clearTs
-                remoteOk = updateChildrenAwait(conversationsRef.child(currentUserId).child(targetOtherId), convUpdates)
+            // 2. Sync watermark and cleared state to RTDB asynchronously without blocking UI/offline state
+            remoteSyncScope.launch {
+                try {
+                    val (maxRemoteTs, remoteConvTs) = coroutineScope {
+                        val remoteMsgDeferred = async { fetchLatestRemoteMessageTs(conversationId) }
+                        val remoteConvDeferred = async { fetchConversationWatermarkTs(currentUserId, targetOtherId) }
+                        remoteMsgDeferred.await() to remoteConvDeferred.await()
+                    }
+                    val finalClearTs = maxOf(localClearTs, maxRemoteTs, remoteConvTs)
+                    if (finalClearTs > localClearTs) {
+                        envStore?.setClearedAtMs(conversationId, finalClearTs)
+                    }
+
+                    if (targetOtherId.isNotBlank() && targetOtherId != conversationId) {
+                        val convUpdates = HashMap<String, Any?>()
+                        convUpdates["id"] = conversationId
+                        convUpdates["type"] = "direct"
+                        convUpdates["participant1_id"] = currentUserId
+                        convUpdates["participant2_id"] = targetOtherId
+                        convUpdates["other_user_id"] = targetOtherId
+                        convUpdates["last_message_text"] = ""
+                        convUpdates["last_message_sender_id"] = ""
+                        convUpdates["unread_count"] = 0
+                        convUpdates["cleared_at_ms"] = finalClearTs
+                        updateChildrenAwait(conversationsRef.child(currentUserId).child(targetOtherId), convUpdates)
+                    }
+
+                    val stateUpdates = HashMap<String, Any?>()
+                    stateUpdates["cleared_at_ms"] = finalClearTs
+                    stateUpdates["updated_at_ms"] = finalClearTs
+                    updateChildrenAwait(
+                        FirebaseManager.userChatStatesRef.child(currentUserId).child(conversationId),
+                        stateUpdates
+                    )
+                } catch (e: Exception) {
+                    Log.w(tag, "clearConversationForCurrentUser background sync notice: ${e.message}")
+                }
             }
 
-            // 3. Best-effort sync to /user_chat_states/$currentUserId/$conversationId
-            try {
-                val stateUpdates = HashMap<String, Any?>()
-                stateUpdates["cleared_at_ms"] = clearTs
-                stateUpdates["updated_at_ms"] = clearTs
-                updateChildrenAwait(
-                    FirebaseManager.userChatStatesRef.child(currentUserId).child(conversationId),
-                    stateUpdates
-                )
-            } catch (_: Exception) {}
-
-            if (remoteOk) {
-                Resource.Success(Unit)
-            } else {
-                Resource.Error(ServiceLocator.getString(R.string.chat_clear_failed))
-            }
+            Resource.Success(Unit)
         } catch (e: Exception) {
             Log.e(tag, "clearConversationForCurrentUser error: ${e.message}", e)
             Resource.Error(e.message ?: ServiceLocator.getString(R.string.chat_clear_failed), e)

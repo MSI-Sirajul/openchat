@@ -130,8 +130,8 @@ class HomeViewModel(
                 ServiceLocator.database.userEnvironmentStore().snapshotFlow.collect { env ->
                     if (env != null && env.environmentReady) {
                         _uiState.value = _uiState.value.copy(
-                            callHistory = if (env.callHistory.isNotEmpty() || _uiState.value.callHistory.isEmpty()) env.callHistory else _uiState.value.callHistory,
-                            friends = if (env.friends.isNotEmpty() || _uiState.value.friends.isEmpty()) env.friends else _uiState.value.friends,
+                            callHistory = env.callHistory,
+                            friends = env.friends,
                             pendingRequestCount = env.pendingRequests.size
                         )
                     }
@@ -340,6 +340,46 @@ class HomeViewModel(
                 }
                 is Resource.Error -> {
                     _uiState.value = _uiState.value.copy(isLoadingCalls = false)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun clearAudioCallHistory() {
+        viewModelScope.launch {
+            when (val res = callRepository.clearCallHistory(isVideo = false)) {
+                is Resource.Success -> {
+                    val remaining = _uiState.value.callHistory.filter {
+                        it.callType == "video" || it.id.startsWith("vid_")
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        callHistory = remaining,
+                        actionMessage = ServiceLocator.getString(R.string.calls_cleared_toast)
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(errorMessage = res.message)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun clearVideoCallHistory() {
+        viewModelScope.launch {
+            when (val res = callRepository.clearCallHistory(isVideo = true)) {
+                is Resource.Success -> {
+                    val remaining = _uiState.value.callHistory.filter {
+                        it.callType != "video" && !it.id.startsWith("vid_")
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        callHistory = remaining,
+                        actionMessage = ServiceLocator.getString(R.string.video_calls_cleared_toast)
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(errorMessage = res.message)
                 }
                 else -> Unit
             }

@@ -569,6 +569,21 @@ class ChatFragment : Fragment() {
         binding.btnDismissSmartReplies.setOnClickListener {
             chatViewModel.dismissSmartReplies()
         }
+
+        val suggestionButtons = listOf(
+            binding.btnChatSuggestion1,
+            binding.btnChatSuggestion2,
+            binding.btnChatSuggestion3,
+            binding.btnChatSuggestion4
+        )
+        suggestionButtons.forEach { suggestionButton ->
+            suggestionButton.setOnClickListener {
+                val text = suggestionButton.text?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty()) {
+                    chatViewModel.sendDirectMessage(text)
+                }
+            }
+        }
     }
 
     private fun setupRecordingBar() {
@@ -961,6 +976,22 @@ class ChatFragment : Fragment() {
                 if (shouldScrollToBottom && chatMessageAdapter.itemCount > 0) {
                     b.recyclerMessages.scrollToPosition(chatMessageAdapter.itemCount - 1)
                 }
+            }
+        }
+
+        val showEmptyState = !isContactDeleted && state.messages.isEmpty() && !state.isClearing
+        if (showEmptyState) {
+            val resolvedName = state.contactName.ifBlank { getString(R.string.common_friend) }
+            val titleText = getString(R.string.chat_empty_title, resolvedName)
+            if (binding.textChatEmptyTitle.text?.toString() != titleText) {
+                binding.textChatEmptyTitle.text = titleText
+            }
+            if (binding.layoutChatEmptyState.visibility != View.VISIBLE) {
+                binding.layoutChatEmptyState.visibility = View.VISIBLE
+            }
+        } else {
+            if (binding.layoutChatEmptyState.visibility != View.GONE) {
+                binding.layoutChatEmptyState.visibility = View.GONE
             }
         }
 

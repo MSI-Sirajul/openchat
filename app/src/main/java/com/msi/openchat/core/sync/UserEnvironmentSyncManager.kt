@@ -282,6 +282,8 @@ class UserEnvironmentSyncManager(
                     pendingRequests = pendingList,
                     callHistory = callHistoryList,
                     clearedConversations = envStore.getAllClearedAtMs(),
+                    audioCallsClearedAtMs = envStore.getAudioCallsClearedAtMs(),
+                    videoCallsClearedAtMs = envStore.getVideoCallsClearedAtMs(),
                     environmentReady = true
                 )
                 envStore.saveSnapshot(snapshot)
