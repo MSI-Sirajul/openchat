@@ -66,9 +66,7 @@ class HomeViewModel(
                 db.conversationDao()
                     .let { dao ->
                         val uid = sessionManager.getUserId().orEmpty()
-                        kotlinx.coroutines.runBlocking {
-                            if (uid.isNotBlank()) dao.getConversationsForUserList(uid) else dao.getAllConversationsList()
-                        }
+                        if (uid.isNotBlank()) dao.getConversationsForUserListSync(uid) else dao.getAllConversationsListSync()
                     }
                     .map { it.toDomain() }
             )

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
  */
 interface MessageDao {
     fun getMessagesForConversation(conversationId: String): Flow<List<MessageEntity>>
+    fun getMessagesListSync(conversationId: String): List<MessageEntity>
     suspend fun getMessagesListForConversation(conversationId: String): List<MessageEntity>
     suspend fun getMessageById(id: String): MessageEntity?
     suspend fun getMaxSeq(conversationId: String): Long?

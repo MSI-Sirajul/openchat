@@ -74,9 +74,7 @@ class ChatViewModel(
 
     private val initialCachedMessages: List<Message> = try {
         if (chatRepository.hasLocalStore() && ServiceLocator.contextOrNull() != null) {
-            kotlinx.coroutines.runBlocking {
-                ServiceLocator.messageDao.getMessagesListForConversation(conversationId).map { it.toDomain() }
-            }
+            ServiceLocator.messageDao.getMessagesListSync(conversationId).map { it.toDomain() }
         } else {
             emptyList()
         }

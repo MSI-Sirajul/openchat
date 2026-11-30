@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 interface ConversationDao {
     fun getAllConversations(): Flow<List<ConversationEntity>>
     fun getConversationsForUser(userId: String): Flow<List<ConversationEntity>>
+    fun getAllConversationsListSync(): List<ConversationEntity>
+    fun getConversationsForUserListSync(userId: String): List<ConversationEntity>
     suspend fun getAllConversationsList(): List<ConversationEntity>
     suspend fun getConversationsForUserList(userId: String): List<ConversationEntity>
     suspend fun getConversationById(id: String): ConversationEntity?

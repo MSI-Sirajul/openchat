@@ -22,7 +22,9 @@ import com.msi.openchat.data.local.entity.MessageEntity
 import com.msi.openchat.data.model.Conversation
 import com.msi.openchat.data.model.Message
 import com.msi.openchat.data.remote.firebase.FirebaseManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -50,6 +53,7 @@ class ChatRepository(
     private val conversationsRef get() = FirebaseManager.conversationsRef
     private val messagesRef get() = FirebaseManager.messagesRef
     private val typingRef get() = FirebaseManager.typingRef
+    private val remoteSyncScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     private fun getCurrentIsoTime(): String = DateTimeUtils.formatIsoCurrent()
 
@@ -701,7 +705,7 @@ class ChatRepository(
             try {
                 val envStore = getUserEnvStore(currentUserId)
                 val serverNow = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
-                var allRemoteOk = true
+                val syncTargets = ArrayList<Triple<Conversation, String, Long>>(conversations.size)
 
                 for (conv in conversations) {
                     val otherId = conv.otherUser?.id?.takeIf { it.isNotBlank() }
@@ -715,14 +719,9 @@ class ChatRepository(
                         0L
                     }
                     val convSortTs = DateTimeUtils.conversationSortKeyMs(conv.lastMessageAt, conv.createdAt)
-                    val (maxRemoteTs, remoteConvTs) = coroutineScope {
-                        val remoteMsgDeferred = async { fetchLatestRemoteMessageTs(conv.id) }
-                        val remoteConvDeferred = async { fetchConversationWatermarkTs(currentUserId, otherId) }
-                        remoteMsgDeferred.await() to remoteConvDeferred.await()
-                    }
-                    val deleteTs = maxOf(serverNow, maxLocalTs, maxRemoteTs, convSortTs, remoteConvTs, 1L)
+                    val localDeleteTs = maxOf(serverNow, maxLocalTs, convSortTs, 1L)
 
-                    envStore?.setClearedAtMs(conv.id, deleteTs)
+                    envStore?.setClearedAtMs(conv.id, localDeleteTs)
                     try {
                         messageDao?.deleteMessagesForConversation(conv.id)
                     } catch (_: Exception) {}
@@ -730,11 +729,25 @@ class ChatRepository(
                         conversationDao?.deleteConversationById(conv.id)
                     } catch (_: Exception) {}
 
-                    // Persist per-user tombstone directly on /conversations/$currentUserId/$otherId so
-                    // deleted state & watermark survive re-logins even if /user_chat_states is restricted.
-                    coroutineScope {
-                        val convWriteDeferred = if (otherId.isNotBlank() && otherId != conv.id) {
-                            async {
+                    syncTargets.add(Triple(conv, otherId, localDeleteTs))
+                }
+
+                // Sync watermarks & tombstones to RTDB asynchronously so UI navigation returns immediately
+                // even offline or on slow connections while preserving Firebase disk persistence.
+                remoteSyncScope.launch {
+                    for ((conv, otherId, localDeleteTs) in syncTargets) {
+                        try {
+                            val (maxRemoteTs, remoteConvTs) = coroutineScope {
+                                val remoteMsgDeferred = async { fetchLatestRemoteMessageTs(conv.id) }
+                                val remoteConvDeferred = async { fetchConversationWatermarkTs(currentUserId, otherId) }
+                                remoteMsgDeferred.await() to remoteConvDeferred.await()
+                            }
+                            val finalDeleteTs = maxOf(localDeleteTs, maxRemoteTs, remoteConvTs)
+                            if (finalDeleteTs > localDeleteTs) {
+                                envStore?.setClearedAtMs(conv.id, finalDeleteTs)
+                            }
+
+                            val convOk = if (otherId.isNotBlank() && otherId != conv.id) {
                                 val tombstoneUpdates = HashMap<String, Any?>()
                                 tombstoneUpdates["id"] = conv.id
                                 tombstoneUpdates["type"] = "direct"
@@ -744,41 +757,33 @@ class ChatRepository(
                                 tombstoneUpdates["last_message_text"] = ""
                                 tombstoneUpdates["last_message_sender_id"] = ""
                                 tombstoneUpdates["unread_count"] = 0
-                                tombstoneUpdates["cleared_at_ms"] = deleteTs
-                                tombstoneUpdates["deleted_at_ms"] = deleteTs
+                                tombstoneUpdates["cleared_at_ms"] = finalDeleteTs
+                                tombstoneUpdates["deleted_at_ms"] = finalDeleteTs
                                 tombstoneUpdates["is_deleted_for_user"] = true
                                 updateChildrenAwait(conversationsRef.child(currentUserId).child(otherId), tombstoneUpdates)
+                            } else {
+                                true
                             }
-                        } else {
-                            null
-                        }
 
-                        // Best-effort sync to /user_chat_states/$currentUserId/${conv.id}
-                        val stateWriteDeferred = async {
                             try {
                                 val stateUpdates = HashMap<String, Any?>()
-                                stateUpdates["cleared_at_ms"] = deleteTs
-                                stateUpdates["deleted_at_ms"] = deleteTs
+                                stateUpdates["cleared_at_ms"] = finalDeleteTs
+                                stateUpdates["deleted_at_ms"] = finalDeleteTs
                                 updateChildrenAwait(
                                     FirebaseManager.userChatStatesRef.child(currentUserId).child(conv.id),
                                     stateUpdates
                                 )
-                            } catch (_: Exception) {
-                                false
-                            }
-                        }
+                            } catch (_: Exception) {}
 
-                        val convOk = convWriteDeferred?.await() ?: true
-                        stateWriteDeferred.await()
-                        if (!convOk) {
-                            allRemoteOk = false
+                            if (!convOk) {
+                                Log.w(tag, "deleteConversationsForCurrentUser completed locally; remote RTDB sync queued/skipped for ${conv.id}")
+                            }
+                        } catch (e: Exception) {
+                            Log.w(tag, "deleteConversationsForCurrentUser background sync notice: ${e.message}")
                         }
                     }
                 }
 
-                if (!allRemoteOk) {
-                    Log.w(tag, "deleteConversationsForCurrentUser completed locally; remote RTDB sync queued/skipped")
-                }
                 Resource.Success(Unit)
             } catch (e: Exception) {
                 Log.e(tag, "deleteConversationsForCurrentUser error: ${e.message}", e)

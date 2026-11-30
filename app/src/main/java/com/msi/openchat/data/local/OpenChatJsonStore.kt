@@ -266,10 +266,16 @@ class JsonConversationDao(
         }
     }
 
-    override suspend fun getAllConversationsList(): List<ConversationEntity> = _conversationsFlow.value
+    override fun getAllConversationsListSync(): List<ConversationEntity> = _conversationsFlow.value
+
+    override fun getConversationsForUserListSync(userId: String): List<ConversationEntity> {
+        return _conversationsFlow.value.filter { it.userId == userId || it.userId.isBlank() }
+    }
+
+    override suspend fun getAllConversationsList(): List<ConversationEntity> = getAllConversationsListSync()
 
     override suspend fun getConversationsForUserList(userId: String): List<ConversationEntity> {
-        return _conversationsFlow.value.filter { it.userId == userId || it.userId.isBlank() }
+        return getConversationsForUserListSync(userId)
     }
 
     override suspend fun getConversationById(id: String): ConversationEntity? = conversationsMap[id]
@@ -462,8 +468,12 @@ class JsonMessageDao(
         }.asStateFlow()
     }
 
-    override suspend fun getMessagesListForConversation(conversationId: String): List<MessageEntity> {
+    override fun getMessagesListSync(conversationId: String): List<MessageEntity> {
         return sortedListForConversation(conversationId)
+    }
+
+    override suspend fun getMessagesListForConversation(conversationId: String): List<MessageEntity> {
+        return getMessagesListSync(conversationId)
     }
 
     override suspend fun getMessageById(id: String): MessageEntity? {

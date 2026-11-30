@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private var pendingPostSyncIntent: Intent? = null
+    private var pendingNavigateBackToChatList: Boolean = false
 
     private val fragmentLifecycleCallbacks = object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentResumed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
@@ -399,6 +400,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResumeFragments() {
+        super.onResumeFragments()
+        if (pendingNavigateBackToChatList) {
+            pendingNavigateBackToChatList = false
+            navigateBackToChatList()
+        }
+    }
+
     fun navigateBackToChatList() {
         try {
             val homeVm = ViewModelProvider(this)[com.msi.openchat.feature.home.HomeViewModel::class.java]
@@ -406,13 +415,19 @@ class MainActivity : AppCompatActivity() {
             homeVm.selectTab(0)
         } catch (_: Exception) {}
 
+        if (supportFragmentManager.isStateSaved) {
+            pendingNavigateBackToChatList = true
+            return
+        }
+
         try {
-            supportFragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
-            supportFragmentManager.executePendingTransactions()
+            supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
         } catch (_: IllegalStateException) {
+            pendingNavigateBackToChatList = true
             if (!isFinishing && !isDestroyed) {
                 window.decorView.post {
-                    if (!isFinishing && !isDestroyed && !supportFragmentManager.isDestroyed) {
+                    if (!isFinishing && !isDestroyed && !supportFragmentManager.isDestroyed && !supportFragmentManager.isStateSaved) {
+                        pendingNavigateBackToChatList = false
                         navigateBackToChatList()
                     }
                 }

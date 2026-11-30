@@ -853,14 +853,15 @@ class ChatFragment : Fragment() {
     }
 
     private fun observeViewModel() {
+        val vm = chatViewModel
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     ServiceLocator.sessionManager.openChatAiEnabled.collect { enabled ->
-                        val deleted = chatViewModel.uiState.value.isContactDeleted
+                        val deleted = vm.uiState.value.isContactDeleted
                         binding.btnChatAi.visibility = if (enabled && !deleted) View.VISIBLE else View.GONE
                         if (!enabled || deleted) {
-                            chatViewModel.dismissSmartReplies()
+                            vm.dismissSmartReplies()
                         }
                     }
                 }
@@ -876,7 +877,7 @@ class ChatFragment : Fragment() {
                     }
                 }
                 launch {
-                    chatViewModel.uiState.collect { state ->
+                    vm.uiState.collect { state ->
                         renderState(state)
                     }
                 }
