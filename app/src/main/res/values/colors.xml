@@ -61,6 +61,7 @@
 
     <!-- OpenChat AI Semantic Light Theme Tokens -->
     <color name="color_on_primary">#FFFFFF</color>
+    <color name="color_on_accent">#FFFFFF</color>
     <color name="color_ai_hero_start">#E3F1FC</color>
     <color name="color_ai_card_stroke">#D8E3EE</color>
     <color name="color_ai_pill_bg">#E3F1FC</color>
@@ -113,13 +114,15 @@
     <color name="openchat_success_stroke">#C8E6C9</color>
     <color name="openchat_success_text">#16834A</color>
 
-    <!-- Home Screen Redesign Tokens (Light Theme) -->
+    <!-- Home Screen Redesign Tokens (Light Theme: Crisp White Top Bar & Bottom Nav) -->
     <color name="oc_blue">#0866F5</color>
     <color name="oc_blue_dark">#064BC4</color>
-    <color name="oc_nav_selected">#FFFFFF</color>
-    <color name="oc_bottom_nav_unselected">#CCFFFFFF</color>
-    <color name="oc_toolbar_start">#0866F5</color>
-    <color name="oc_toolbar_end">#0866F5</color>
+    <color name="oc_nav_selected">#0866F5</color>
+    <color name="oc_bottom_nav_unselected">#637394</color>
+    <color name="oc_toolbar_start">#FFFFFF</color>
+    <color name="oc_toolbar_end">#FFFFFF</color>
+    <color name="oc_toolbar_fg">#17213B</color>
+    <color name="oc_toolbar_avatar_ring">#DCE3F0</color>
     <color name="oc_screen">#F1F5FF</color>
     <color name="oc_surface">#FFFFFF</color>
     <color name="oc_tabs">#F7F9FF</color>
@@ -136,11 +139,31 @@
     <color name="oc_toolbar_avatar_end">#054EC4</color>
     <color name="oc_search_bg">#F3F6FC</color>
     <color name="oc_search_stroke">#DFE7F5</color>
-    <color name="oc_bottom_nav_bg">#0866F5</color>
-    <color name="oc_bottom_nav_indicator">#33FFFFFF</color>
-    <color name="oc_bottom_nav_divider">#26FFFFFF</color>
-    <color name="oc_bottom_nav_ripple">#2EFFFFFF</color>
+    <color name="oc_bottom_nav_bg">#FFFFFF</color>
+    <color name="oc_bottom_nav_indicator">#E5EEFF</color>
+    <color name="oc_bottom_nav_divider">#E6ECF7</color>
+    <color name="oc_bottom_nav_ripple">#220866F5</color>
     <color name="oc_divider">#E6ECF7</color>
+
+    <!-- Pure Black (AMOLED) Palette (Monochrome Black & White) -->
+    <color name="amoled_black">#FF000000</color>
+    <color name="amoled_surface_elevated">#FF0D0D0D</color>
+    <color name="amoled_surface_variant">#FF141414</color>
+    <color name="amoled_surface_card_hover">#FF1C1C1C</color>
+    <color name="amoled_bubble_incoming">#FF141414</color>
+    <color name="amoled_bubble_outgoing">#FF262626</color>
+    <color name="amoled_white">#FFFFFFFF</color>
+    <color name="amoled_white_secondary">#FFA6A6A6</color>
+    <color name="amoled_white_muted">#FF8E8E8E</color>
+    <color name="amoled_white_subtle">#FFCCCCCC</color>
+    <color name="amoled_divider">#FF262626</color>
+    <color name="amoled_stroke">#FF2E2E2E</color>
+    <color name="amoled_ripple">#26FFFFFF</color>
+    <color name="amoled_avatar_ring">#4DFFFFFF</color>
+    <color name="amoled_error">#FFFF6B6B</color>
+    <color name="amoled_danger_bg">#FF1A1A1A</color>
+    <color name="amoled_danger_stroke">#FF3D3D3D</color>
+    <color name="amoled_wallpaper_tint">#08FFFFFF</color>
 
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>

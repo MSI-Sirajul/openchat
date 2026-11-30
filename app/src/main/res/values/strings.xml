@@ -326,6 +326,8 @@
     <string name="settings_theme_light_desc">Optimized crisp palette with high-contrast text and clean bubbles</string>
     <string name="settings_theme_dark">Dark Theme</string>
     <string name="settings_theme_dark_desc">Deep dark palette optimized for low-light comfort</string>
+    <string name="settings_theme_amoled">Pure Black (AMOLED)</string>
+    <string name="settings_theme_amoled_desc">Convert Dark Theme to pure #000000 black and crisp white</string>
     <string name="settings_show_nav_labels_title">Show Navigation Text</string>
     <string name="settings_show_nav_labels_desc">Show or hide text labels under bottom navigation bar icons</string>
     <string name="settings_nav_labels_shown_toast">Navigation text labels shown</string>

@@ -59,6 +59,7 @@
 
     <!-- OpenChat AI Semantic Dark Theme Tokens -->
     <color name="color_on_primary">#071A26</color>
+    <color name="color_on_accent">#FFFFFF</color>
     <color name="color_ai_hero_start">#1A3449</color>
     <color name="color_ai_card_stroke">#2A3C4E</color>
     <color name="color_ai_pill_bg">#1D3549</color>
@@ -118,6 +119,8 @@
     <color name="oc_bottom_nav_unselected">#B8CCE8</color>
     <color name="oc_toolbar_start">#132642</color>
     <color name="oc_toolbar_end">#132642</color>
+    <color name="oc_toolbar_fg">#FFFFFF</color>
+    <color name="oc_toolbar_avatar_ring">#CCFFFFFF</color>
     <color name="oc_screen">#0D1520</color>
     <color name="oc_surface">#121C2A</color>
     <color name="oc_tabs">#152233</color>

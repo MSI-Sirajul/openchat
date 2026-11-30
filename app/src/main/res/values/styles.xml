@@ -2,18 +2,18 @@
 <resources>
     <style name="OpenChat.Input" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="boxBackgroundMode">outline</item>
-        <item name="boxBackgroundColor">@color/openchat_input_bg</item>
+        <item name="boxBackgroundColor">?attr/ocAuthInputBg</item>
         <item name="boxCornerRadiusTopStart">22dp</item>
         <item name="boxCornerRadiusTopEnd">22dp</item>
         <item name="boxCornerRadiusBottomStart">22dp</item>
         <item name="boxCornerRadiusBottomEnd">22dp</item>
-        <item name="boxStrokeColor">@color/openchat_outline</item>
+        <item name="boxStrokeColor">?attr/ocAuthOutline</item>
         <item name="boxStrokeWidth">1dp</item>
         <item name="boxStrokeWidthFocused">1.5dp</item>
-        <item name="hintTextColor">@color/openchat_link_blue</item>
-        <item name="startIconTint">@color/openchat_secondary</item>
-        <item name="endIconTint">@color/openchat_secondary</item>
-        <item name="android:textColorHint">@color/openchat_secondary</item>
+        <item name="hintTextColor">?attr/ocLinkAccent</item>
+        <item name="startIconTint">?attr/ocMutedText</item>
+        <item name="endIconTint">?attr/ocMutedText</item>
+        <item name="android:textColorHint">?attr/ocMutedText</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
     </style>
@@ -24,21 +24,21 @@
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">18sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@android:color/white</item>
-        <item name="backgroundTint">@color/openchat_blue</item>
+        <item name="android:textColor">?attr/ocOnAccent</item>
+        <item name="backgroundTint">?attr/ocBrandAccent</item>
         <item name="cornerRadius">29dp</item>
-        <item name="iconTint">@android:color/white</item>
+        <item name="iconTint">?attr/ocOnAccent</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
     </style>
 
     <style name="OpenChatProfileTheme" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/openchat_blue</item>
-        <item name="colorSecondary">@color/openchat_blue</item>
+        <item name="colorPrimary">?attr/ocBrandAccent</item>
+        <item name="colorSecondary">?attr/ocBrandAccent</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">@color/openchat_screen_bg</item>
-        <item name="android:navigationBarColor">@color/openchat_screen_bg</item>
+        <item name="android:statusBarColor">?attr/ocAuthScreenBg</item>
+        <item name="android:navigationBarColor">?attr/ocAuthScreenBg</item>
     </style>
 
     <style name="TextAppearance.OpenChat.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
@@ -47,6 +47,6 @@
     </style>
 
     <style name="OpenChat.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:color">@color/oc_bottom_nav_indicator</item>
+        <item name="android:color">?attr/ocBottomNavIndicator</item>
     </style>
 </resources>
