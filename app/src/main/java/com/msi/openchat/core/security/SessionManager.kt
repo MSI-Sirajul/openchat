@@ -38,6 +38,12 @@ class SessionManager(val context: Context) {
     private val _bubbleSizeScale = MutableStateFlow(getBubbleSizeScale())
     val bubbleSizeScale: StateFlow<Float> = _bubbleSizeScale.asStateFlow()
 
+    private val _bubbleTransparencyPercent = MutableStateFlow(getBubbleTransparencyPercent())
+    val bubbleTransparencyPercent: StateFlow<Float> = _bubbleTransparencyPercent.asStateFlow()
+
+    private val _appBackgroundConfig = MutableStateFlow(getAppBackgroundConfig())
+    val appBackgroundConfig: StateFlow<com.msi.openchat.core.ui.AppBackgroundConfig> = _appBackgroundConfig.asStateFlow()
+
     fun saveSession(accessToken: String, refreshToken: String?, userId: String, email: String?) {
         prefs.edit()
             .putString(Constants.KEY_ACCESS_TOKEN, accessToken)
@@ -213,16 +219,74 @@ class SessionManager(val context: Context) {
         _bubbleSizeScale.value = clamped
     }
 
+    fun getBubbleTransparencyPercent(): Float {
+        return prefs.getFloat(KEY_BUBBLE_TRANSPARENCY_PERCENT, DEFAULT_BUBBLE_TRANSPARENCY_PERCENT)
+            .coerceIn(MIN_BUBBLE_TRANSPARENCY_PERCENT, MAX_BUBBLE_TRANSPARENCY_PERCENT)
+    }
+
+    fun setBubbleTransparencyPercent(percent: Float) {
+        val clamped = percent.coerceIn(MIN_BUBBLE_TRANSPARENCY_PERCENT, MAX_BUBBLE_TRANSPARENCY_PERCENT)
+        prefs.edit().putFloat(KEY_BUBBLE_TRANSPARENCY_PERCENT, clamped).apply()
+        _bubbleTransparencyPercent.value = clamped
+    }
+
+    fun getAppBackgroundConfig(): com.msi.openchat.core.ui.AppBackgroundConfig {
+        val type = prefs.getString(KEY_APP_BG_TYPE, com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_DEFAULT)
+            ?: com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_DEFAULT
+        val value = prefs.getString(KEY_APP_BG_VALUE, "").orEmpty()
+        val applyToHome = prefs.getBoolean(KEY_APP_BG_APPLY_HOME, true)
+        return com.msi.openchat.core.ui.AppBackgroundConfig(
+            type = type,
+            value = value,
+            applyToHome = applyToHome
+        )
+    }
+
+    fun setAppBackground(type: String, value: String) {
+        prefs.edit()
+            .putString(KEY_APP_BG_TYPE, type)
+            .putString(KEY_APP_BG_VALUE, value)
+            .apply()
+        _appBackgroundConfig.value = getAppBackgroundConfig()
+    }
+
+    fun setApplyBackgroundToHome(apply: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_BG_APPLY_HOME, apply).apply()
+        _appBackgroundConfig.value = getAppBackgroundConfig()
+    }
+
+    fun resetAppBackground() {
+        val previous = getAppBackgroundConfig()
+        prefs.edit()
+            .putString(KEY_APP_BG_TYPE, com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_DEFAULT)
+            .putString(KEY_APP_BG_VALUE, "")
+            .apply()
+        if (previous.type == com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_IMAGE && previous.value.isNotBlank()) {
+            try {
+                java.io.File(previous.value.removePrefix("file://")).delete()
+            } catch (_: Exception) {}
+        }
+        com.msi.openchat.core.ui.AppBackgroundManager.clearSavedBackgroundFiles(context)
+        _appBackgroundConfig.value = getAppBackgroundConfig()
+    }
+
     companion object {
         private const val KEY_OPENCHAT_AI_ENABLED = "openchat_ai_enabled"
         private const val KEY_SHOW_NAV_LABELS = "show_nav_labels"
         private const val KEY_BUBBLE_CORNER_RADIUS_DP = "chat_bubble_corner_radius_dp"
         private const val KEY_BUBBLE_SIZE_SCALE = "chat_bubble_size_scale"
+        private const val KEY_BUBBLE_TRANSPARENCY_PERCENT = "chat_bubble_transparency_percent"
+        private const val KEY_APP_BG_TYPE = "openchat_app_bg_type"
+        private const val KEY_APP_BG_VALUE = "openchat_app_bg_value"
+        private const val KEY_APP_BG_APPLY_HOME = "openchat_app_bg_apply_home"
         const val DEFAULT_BUBBLE_CORNER_RADIUS_DP = 16f
         const val MIN_BUBBLE_CORNER_RADIUS_DP = 4f
         const val MAX_BUBBLE_CORNER_RADIUS_DP = 28f
         const val DEFAULT_BUBBLE_SIZE_SCALE = 1.0f
         const val MIN_BUBBLE_SIZE_SCALE = 0.80f
         const val MAX_BUBBLE_SIZE_SCALE = 1.35f
+        const val DEFAULT_BUBBLE_TRANSPARENCY_PERCENT = 0f
+        const val MIN_BUBBLE_TRANSPARENCY_PERCENT = 0f
+        const val MAX_BUBBLE_TRANSPARENCY_PERCENT = 80f
     }
 }

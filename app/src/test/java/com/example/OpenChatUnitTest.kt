@@ -652,24 +652,42 @@ class OpenChatUnitTest {
     }
 
     @Test
-    fun testOpenChatAiOpenRouterDeepSeekAndSettingsToggle() = kotlinx.coroutines.runBlocking {
+    fun testOpenChatAiFirebaseAiLogicAndSettingsToggle() = kotlinx.coroutines.runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         com.msi.openchat.core.di.ServiceLocator.initialize(context)
         val sessionManager = com.msi.openchat.core.di.ServiceLocator.sessionManager
 
-        // Endpoint and DeepSeek model configuration
+        // Supported Gemini 3.x models (no OpenRouter API key required)
         assertEquals(
-            "https://openrouter.ai/api/v1/chat/completions",
-            com.msi.openchat.core.ai.OpenChatAiRepository.OPENROUTER_CHAT_COMPLETIONS_URL
+            "gemini-3.8-flash",
+            com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_GEMINI_FLASH
         )
         assertEquals(
-            "deepseek/deepseek-chat",
-            com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_DEEPSEEK_CHAT
+            "gemini-3.5-flash-lite",
+            com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_GEMINI_FLASH_LITE
         )
         assertEquals(
-            "deepseek/deepseek-r1-0528",
-            com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_DEEPSEEK_R1
+            "gemini-3.8-flash",
+            com.msi.openchat.core.ai.OpenChatAiRepository.resolveModelName(
+                com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_GEMINI_FLASH
+            )
         )
+        assertEquals(
+            "gemini-3.5-flash-lite",
+            com.msi.openchat.core.ai.OpenChatAiRepository.resolveModelName(
+                com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_GEMINI_FLASH_LITE
+            )
+        )
+
+        // App Check debug token intent helper persists token synchronously without crashing
+        val appCheckIntent = android.content.Intent().putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", "test-debug-token-123")
+        com.msi.openchat.core.ai.configureAppCheck(context, appCheckIntent)
+        val persistenceKey = com.google.firebase.FirebaseApp.getInstance().persistenceKey
+        val debugPrefs = context.getSharedPreferences(
+            "com.google.firebase.appcheck.debug.store.$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        assertEquals("test-debug-token-123", debugPrefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null))
 
         // Default should be enabled
         sessionManager.setOpenChatAiEnabled(true)
@@ -702,7 +720,8 @@ class OpenChatUnitTest {
         assertFalse(sessionManager.openChatAiEnabled.value)
         assertFalse(settingsViewModel.uiState.value.isOpenChatAiEnabled)
 
-        val repo = com.msi.openchat.core.ai.OpenChatAiRepository(apiKeyProvider = { "test-key" })
+        // Constructing OpenChatAiRepository succeeds lazily with no API key
+        val repo = com.msi.openchat.core.ai.OpenChatAiRepository()
         var blocked = false
         try {
             repo.polishDraft("Hello")
@@ -711,61 +730,11 @@ class OpenChatUnitTest {
         }
         assertTrue(blocked)
 
-        // Placeholder / empty key validation
-        val unconfiguredRepo = com.msi.openchat.core.ai.OpenChatAiRepository(
-            apiKeyProvider = { "OPENROUTER_API_KEY_DEFAULT_VALUE" }
+        // Structured JSON smart replies parsing works directly without regex or fence stripping
+        val parsedReplies = com.msi.openchat.core.ai.OpenChatAiRepository.parseSmartRepliesJson(
+            """{"replies":["Sounds good!","On my way","Talk soon!"]}"""
         )
-        var missingKeyError = false
-        try {
-            unconfiguredRepo.requireConfiguredApiKey()
-        } catch (e: IllegalStateException) {
-            missingKeyError = e.message?.contains("OPENROUTER_API_KEY", ignoreCase = false) == true
-        }
-        assertTrue(missingKeyError)
-
-        // Bounded max_tokens payload, affordable token extraction, and model fallback chain
-        val payloadJson = org.json.JSONObject(
-            repo.buildChatPayload(
-                model = com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_DEEPSEEK_CHAT,
-                messages = listOf(com.msi.openchat.core.ai.OpenChatAiApiMessage("user", "Hi")),
-                stream = false,
-                maxTokens = com.msi.openchat.core.ai.OpenChatAiRepository.SMART_REPLIES_MAX_TOKENS
-            )
-        )
-        assertEquals(256, payloadJson.getInt("max_tokens"))
-        assertEquals(
-            10854,
-            com.msi.openchat.core.ai.OpenChatAiRepository.extractAffordableMaxTokens(
-                "You requested up to 16384 tokens, but can only afford 10854."
-            )
-        )
-        assertTrue(
-            com.msi.openchat.core.ai.OpenChatAiRepository.isModelUnavailableError(
-                404,
-                "deepseek/deepseek-r1 is no longer available on OpenRouter: no provider serves this model anymore."
-            )
-        )
-        val candidates = com.msi.openchat.core.ai.OpenChatAiRepository.resolveCandidateModels(
-            com.msi.openchat.core.ai.OpenChatAiRepository.MODEL_DEEPSEEK_R1
-        )
-        assertEquals(
-            listOf(
-                "deepseek/deepseek-r1-0528",
-                "deepseek/deepseek-r1-0528:free",
-                "deepseek/deepseek-chat"
-            ),
-            candidates
-        )
-
-        // OpenRouter SSE & completion JSON parsing
-        val delta = com.msi.openchat.core.ai.OpenChatAiRepository.extractStreamDeltaText(
-            """{"choices":[{"delta":{"content":"Hello from DeepSeek"}}]}"""
-        )
-        assertEquals("Hello from DeepSeek", delta)
-        val completion = com.msi.openchat.core.ai.OpenChatAiRepository.extractCompletionText(
-            """{"choices":[{"message":{"content":"Polished reply"}}]}"""
-        )
-        assertEquals("Polished reply", completion)
+        assertEquals(listOf("Sounds good!", "On my way", "Talk soon!"), parsedReplies)
 
         // Re-enable restores state
         settingsViewModel.onToggleOpenChatAi(true)

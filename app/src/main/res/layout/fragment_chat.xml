@@ -7,6 +7,21 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_chat_wallpaper">
 
+    <!-- Customizable Chat Background Layer (Image / Preset / Solid Color) -->
+    <ImageView
+        android:id="@+id/img_chat_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/settings_app_background_cd"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/view_chat_background_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"

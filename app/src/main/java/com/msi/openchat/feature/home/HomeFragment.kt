@@ -198,6 +198,18 @@ class HomeFragment : Fragment() {
                     }
                 }
                 launch {
+                    ServiceLocator.sessionManager.appBackgroundConfig.collect { bgConfig ->
+                        val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
+                        com.msi.openchat.core.ui.AppBackgroundManager.applyBackground(
+                            imageView = binding.imgHomeBackground,
+                            scrimView = binding.viewHomeBackgroundScrim,
+                            config = bgConfig,
+                            isDark = isDark,
+                            forHome = true
+                        )
+                    }
+                }
+                launch {
                     viewModel.uiState.collect { state ->
                         val targetTab = state.selectedTab.coerceIn(0, 3)
                         if (binding.homePager.currentItem != targetTab) {

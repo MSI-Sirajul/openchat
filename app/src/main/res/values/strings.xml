@@ -610,14 +610,14 @@
 
     <!-- OpenChat AI Assistant & Smart Chat Helpers -->
     <string name="openchat_ai_title">OpenChat AI</string>
-    <string name="openchat_ai_subtitle_chat">DeepSeek Chat</string>
-    <string name="openchat_ai_subtitle_r1">DeepSeek R1 Reasoning</string>
-    <string name="openchat_ai_model_chat">DeepSeek</string>
-    <string name="openchat_ai_model_r1">DeepSeek R1</string>
+    <string name="openchat_ai_subtitle_chat">Smart Assistant</string>
+    <string name="openchat_ai_subtitle_r1">Fast Mode</string>
+    <string name="openchat_ai_model_chat">Smart</string>
+    <string name="openchat_ai_model_r1">Fast</string>
     <string name="openchat_ai_open_cd">Open OpenChat AI</string>
     <string name="openchat_ai_reset_cd">New OpenChat AI conversation</string>
     <string name="openchat_ai_empty_heading">Meet OpenChat AI</string>
-    <string name="openchat_ai_empty_body">Powered by DeepSeek. Craft thoughtful messages, translate instantly, or summarize discussions.</string>
+    <string name="openchat_ai_empty_body">Built-in assistant. Craft thoughtful messages, translate instantly, or summarize discussions.</string>
     <string name="openchat_ai_suggest_draft_title">Draft a Message</string>
     <string name="openchat_ai_suggest_draft_desc">Polite note when running late</string>
     <string name="openchat_ai_suggest_translate_title">Translate Text</string>
@@ -704,4 +704,35 @@
     <string name="settings_bubble_preview_incoming">Hey! Look how clean these bubbles look.</string>
     <string name="settings_bubble_preview_outgoing">Smooth corners and custom size!</string>
     <string name="settings_bubble_reset">Reset</string>
+    <string name="settings_bubble_transparency_title">Bubble Transparency</string>
+    <string name="settings_bubble_transparency_value" translatable="false">%1$d%%</string>
+
+    <!-- OpenChat Background Customization Settings -->
+    <string name="settings_app_background_header">OpenChat Background</string>
+    <string name="settings_app_background_title">Chat &amp; App Wallpaper</string>
+    <string name="settings_app_background_current">Current: %1$s</string>
+    <string name="settings_app_background_pick_image">Choose Image</string>
+    <string name="settings_app_background_pick_color">Solid Colors</string>
+    <string name="settings_app_background_apply_home_title">Show on Home Screen</string>
+    <string name="settings_app_background_apply_home_desc">Also apply custom background behind Home tabs</string>
+    <string name="settings_app_background_updated_toast">OpenChat background updated</string>
+    <string name="settings_app_background_reset_toast">Background reset to default</string>
+    <string name="settings_app_background_image_failed">Could not load selected image</string>
+    <string name="settings_app_background_cd">OpenChat background preview</string>
+    <string name="settings_bg_option_default">Default</string>
+    <string name="settings_bg_option_ocean">Ocean</string>
+    <string name="settings_bg_option_emerald">Emerald</string>
+    <string name="settings_bg_option_sunset">Sunset</string>
+    <string name="settings_bg_option_lavender">Lavender</string>
+    <string name="settings_bg_option_midnight">Midnight</string>
+    <string name="settings_bg_option_sand">Warm Sand</string>
+    <string name="settings_bg_option_custom_image">Custom Image</string>
+    <string name="settings_bg_option_custom_preset">Custom Theme</string>
+    <string name="settings_bg_color_sky">Soft Sky</string>
+    <string name="settings_bg_color_mint">Mint Mist</string>
+    <string name="settings_bg_color_ivory">Warm Ivory</string>
+    <string name="settings_bg_color_blush">Soft Blush</string>
+    <string name="settings_bg_color_slate">Deep Slate</string>
+    <string name="settings_bg_color_plum">Twilight Plum</string>
+    <string name="settings_bg_color_forest">Deep Forest</string>
 </resources>

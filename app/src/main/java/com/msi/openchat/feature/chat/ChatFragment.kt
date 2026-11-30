@@ -356,12 +356,14 @@ class ChatFragment : Fragment() {
         val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
         val initialRadius = ServiceLocator.sessionManager.getBubbleCornerRadiusDp()
         val initialScale = ServiceLocator.sessionManager.getBubbleSizeScale()
+        val initialTransparency = ServiceLocator.sessionManager.getBubbleTransparencyPercent()
 
         chatMessageAdapter = ChatMessageAdapter(
             currentUserId = currentUserId,
             isDark = isDark,
             initialBubbleCornerRadiusDp = initialRadius,
             initialBubbleSizeScale = initialScale,
+            initialBubbleTransparencyPercent = initialTransparency,
             onPlayVoice = { message -> chatViewModel.playVoiceMessage(message) },
             onResolveUrl = { ref, callback -> chatViewModel.resolveMediaUrl(ref, callback) },
             onMediaClick = { message, resolvedUrl ->
@@ -391,7 +393,7 @@ class ChatFragment : Fragment() {
                 }
             }
         }
-        applyTypingIndicatorBubbleStyle(initialRadius, initialScale)
+        applyTypingIndicatorBubbleStyle(initialRadius, initialScale, initialTransparency)
     }
 
     private fun isMessagesNearBottom(threshold: Int = 2): Boolean {
@@ -402,14 +404,20 @@ class ChatFragment : Fragment() {
         return lastVisible == androidx.recyclerview.widget.RecyclerView.NO_POSITION || lastVisible >= count - 1 - threshold
     }
 
-    private fun applyTypingIndicatorBubbleStyle(cornerRadiusDp: Float, sizeScale: Float) {
+    private fun applyTypingIndicatorBubbleStyle(
+        cornerRadiusDp: Float,
+        sizeScale: Float,
+        transparencyPercent: Float = ServiceLocator.sessionManager.getBubbleTransparencyPercent()
+    ) {
         val density = resources.displayMetrics.density
         val radiusPx = cornerRadiusDp * density
         val tailPx = (cornerRadiusDp * 0.25f).coerceIn(2f, 8f) * density
+        val bgAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBubbleBackgroundAlpha(transparencyPercent)
+        val baseColor = ContextCompat.getColor(requireContext(), R.color.color_bubble_incoming)
         val bg = (binding.layoutTypingIndicator.background?.mutate() as? android.graphics.drawable.GradientDrawable)
             ?: android.graphics.drawable.GradientDrawable()
         bg.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-        bg.setColor(ContextCompat.getColor(requireContext(), R.color.color_bubble_incoming))
+        bg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(baseColor, bgAlpha))
         bg.cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx)
         binding.layoutTypingIndicator.background = bg
         binding.textTypingLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f * sizeScale)
@@ -868,12 +876,25 @@ class ChatFragment : Fragment() {
                 launch {
                     kotlinx.coroutines.flow.combine(
                         ServiceLocator.sessionManager.bubbleCornerRadiusDp,
-                        ServiceLocator.sessionManager.bubbleSizeScale
-                    ) { radiusDp, sizeScale ->
-                        radiusDp to sizeScale
-                    }.collect { (radiusDp, sizeScale) ->
-                        chatMessageAdapter.updateBubbleStyle(radiusDp, sizeScale)
-                        applyTypingIndicatorBubbleStyle(radiusDp, sizeScale)
+                        ServiceLocator.sessionManager.bubbleSizeScale,
+                        ServiceLocator.sessionManager.bubbleTransparencyPercent
+                    ) { radiusDp, sizeScale, transparencyPercent ->
+                        Triple(radiusDp, sizeScale, transparencyPercent)
+                    }.collect { (radiusDp, sizeScale, transparencyPercent) ->
+                        chatMessageAdapter.updateBubbleStyle(radiusDp, sizeScale, transparencyPercent)
+                        applyTypingIndicatorBubbleStyle(radiusDp, sizeScale, transparencyPercent)
+                    }
+                }
+                launch {
+                    ServiceLocator.sessionManager.appBackgroundConfig.collect { bgConfig ->
+                        val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
+                        com.msi.openchat.core.ui.AppBackgroundManager.applyBackground(
+                            imageView = binding.imgChatBackground,
+                            scrimView = binding.viewChatBackgroundScrim,
+                            config = bgConfig,
+                            isDark = isDark,
+                            forHome = false
+                        )
                     }
                 }
                 launch {

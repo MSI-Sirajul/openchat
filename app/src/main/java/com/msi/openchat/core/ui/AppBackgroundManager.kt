@@ -1,0 +1,396 @@
+package com.msi.openchat.core.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.view.View
+import android.widget.ImageView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import coil.load
+import com.example.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+data class AppBackgroundConfig(
+    val type: String = TYPE_DEFAULT,
+    val value: String = "",
+    val applyToHome: Boolean = true
+) {
+    val isCustom: Boolean
+        get() = type != TYPE_DEFAULT && (type == TYPE_PRESET || type == TYPE_SOLID || type == TYPE_IMAGE) && value.isNotBlank()
+
+    companion object {
+        const val TYPE_DEFAULT = "default"
+        const val TYPE_PRESET = "preset"
+        const val TYPE_SOLID = "solid"
+        const val TYPE_IMAGE = "image"
+    }
+}
+
+data class BackgroundOption(
+    val id: String,
+    val type: String,
+    val value: String,
+    val labelRes: Int,
+    val startColor: Int,
+    val endColor: Int
+)
+
+object AppBackgroundManager {
+
+    private const val BACKGROUNDS_DIR = "backgrounds"
+    private const val MAX_IMAGE_DIMENSION_PX = 1920
+
+    val builtInPresets: List<BackgroundOption> = listOf(
+        BackgroundOption(
+            id = "default",
+            type = AppBackgroundConfig.TYPE_DEFAULT,
+            value = "",
+            labelRes = R.string.settings_bg_option_default,
+            startColor = Color.parseColor("#EFEAE2"),
+            endColor = Color.parseColor("#E2DDD4")
+        ),
+        BackgroundOption(
+            id = "ocean",
+            type = AppBackgroundConfig.TYPE_PRESET,
+            value = "ocean",
+            labelRes = R.string.settings_bg_option_ocean,
+            startColor = Color.parseColor("#1D63B8"),
+            endColor = Color.parseColor("#0D2B52")
+        ),
+        BackgroundOption(
+            id = "emerald",
+            type = AppBackgroundConfig.TYPE_PRESET,
+            value = "emerald",
+            labelRes = R.string.settings_bg_option_emerald,
+            startColor = Color.parseColor("#0F766E"),
+            endColor = Color.parseColor("#082F2C")
+        ),
+        BackgroundOption(
+            id = "sunset",
+            type = AppBackgroundConfig.TYPE_PRESET,
+            value = "sunset",
+            labelRes = R.string.settings_bg_option_sunset,
+            startColor = Color.parseColor("#9D3C63"),
+            endColor = Color.parseColor("#2E1938")
+        ),
+        BackgroundOption(
+            id = "lavender",
+            type = AppBackgroundConfig.TYPE_PRESET,
+            value = "lavender",
+            labelRes = R.string.settings_bg_option_lavender,
+            startColor = Color.parseColor("#6351A6"),
+            endColor = Color.parseColor("#241D47")
+        ),
+        BackgroundOption(
+            id = "midnight",
+            type = AppBackgroundConfig.TYPE_PRESET,
+            value = "midnight",
+            labelRes = R.string.settings_bg_option_midnight,
+            startColor = Color.parseColor("#1D2D44"),
+            endColor = Color.parseColor("#0B1320")
+        ),
+        BackgroundOption(
+            id = "sand",
+            type = AppBackgroundConfig.TYPE_PRESET,
+            value = "sand",
+            labelRes = R.string.settings_bg_option_sand,
+            startColor = Color.parseColor("#EAE0CC"),
+            endColor = Color.parseColor("#CFC0A3")
+        )
+    )
+
+    val solidColorOptions: List<BackgroundOption> = listOf(
+        BackgroundOption(
+            id = "solid_sky",
+            type = AppBackgroundConfig.TYPE_SOLID,
+            value = "#DCEBFB",
+            labelRes = R.string.settings_bg_color_sky,
+            startColor = Color.parseColor("#DCEBFB"),
+            endColor = Color.parseColor("#DCEBFB")
+        ),
+        BackgroundOption(
+            id = "solid_mint",
+            type = AppBackgroundConfig.TYPE_SOLID,
+            value = "#DCF2EA",
+            labelRes = R.string.settings_bg_color_mint,
+            startColor = Color.parseColor("#DCF2EA"),
+            endColor = Color.parseColor("#DCF2EA")
+        ),
+        BackgroundOption(
+            id = "solid_ivory",
+            type = AppBackgroundConfig.TYPE_SOLID,
+            value = "#F5EFE6",
+            labelRes = R.string.settings_bg_color_ivory,
+            startColor = Color.parseColor("#F5EFE6"),
+            endColor = Color.parseColor("#F5EFE6")
+        ),
+        BackgroundOption(
+            id = "solid_blush",
+            type = AppBackgroundConfig.TYPE_SOLID,
+            value = "#F5E1E8",
+            labelRes = R.string.settings_bg_color_blush,
+            startColor = Color.parseColor("#F5E1E8"),
+            endColor = Color.parseColor("#F5E1E8")
+        ),
+        BackgroundOption(
+            id = "solid_slate",
+            type = AppBackgroundConfig.TYPE_SOLID,
+            value = "#1B2635",
+            labelRes = R.string.settings_bg_color_slate,
+            startColor = Color.parseColor("#1B2635"),
+            endColor = Color.parseColor("#1B2635")
+        ),
+        BackgroundOption(
+            id = "solid_plum",
+            type = AppBackgroundConfig.TYPE_SOLID,
+            value = "#2A1B33",
+            labelRes = R.string.settings_bg_color_plum,
+            startColor = Color.parseColor("#2A1B33"),
+            endColor = Color.parseColor("#2A1B33")
+        ),
+        BackgroundOption(
+            id = "solid_forest",
+            type = AppBackgroundConfig.TYPE_SOLID,
+            value = "#122B24",
+            labelRes = R.string.settings_bg_color_forest,
+            startColor = Color.parseColor("#122B24"),
+            endColor = Color.parseColor("#122B24")
+        )
+    )
+
+    fun createDrawableForConfig(context: Context, config: AppBackgroundConfig): Drawable? {
+        if (!config.isCustom) return null
+        return when (config.type) {
+            AppBackgroundConfig.TYPE_PRESET -> {
+                val preset = builtInPresets.firstOrNull { it.value == config.value }
+                    ?: return null
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(preset.startColor, preset.endColor)
+                )
+            }
+            AppBackgroundConfig.TYPE_SOLID -> {
+                val parsed = parseColorOrNull(config.value) ?: return null
+                ColorDrawable(parsed)
+            }
+            else -> null
+        }
+    }
+
+    fun applyBackground(
+        imageView: ImageView,
+        scrimView: View?,
+        config: AppBackgroundConfig,
+        isDark: Boolean,
+        forHome: Boolean
+    ) {
+        val context = imageView.context
+        if (!config.isCustom || (forHome && !config.applyToHome)) {
+            imageView.setImageDrawable(null)
+            imageView.visibility = View.GONE
+            scrimView?.visibility = View.GONE
+            return
+        }
+
+        imageView.visibility = View.VISIBLE
+        when (config.type) {
+            AppBackgroundConfig.TYPE_PRESET, AppBackgroundConfig.TYPE_SOLID -> {
+                val drawable = createDrawableForConfig(context, config)
+                if (drawable == null) {
+                    imageView.setImageDrawable(null)
+                    imageView.visibility = View.GONE
+                    scrimView?.visibility = View.GONE
+                    return
+                }
+                imageView.setImageDrawable(drawable)
+                applyScrim(scrimView, context, isDark, forHome, isImage = false)
+            }
+            AppBackgroundConfig.TYPE_IMAGE -> {
+                val loaded = loadImageIntoView(imageView, config.value)
+                if (!loaded) {
+                    imageView.setImageDrawable(null)
+                    imageView.visibility = View.GONE
+                    scrimView?.visibility = View.GONE
+                    return
+                }
+                applyScrim(scrimView, context, isDark, forHome, isImage = true)
+            }
+            else -> {
+                imageView.setImageDrawable(null)
+                imageView.visibility = View.GONE
+                scrimView?.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun applyScrim(
+        scrimView: View?,
+        context: Context,
+        isDark: Boolean,
+        forHome: Boolean,
+        isImage: Boolean
+    ) {
+        if (scrimView == null) return
+        if (forHome) {
+            val surface = ContextCompat.getColor(context, R.color.oc_surface)
+            val scrimAlpha = if (isImage) 196 else 172
+            scrimView.setBackgroundColor(ColorUtils.setAlphaComponent(surface, scrimAlpha))
+            scrimView.visibility = View.VISIBLE
+        } else if (isImage) {
+            val scrimColor = if (isDark) Color.argb(72, 0, 0, 0) else Color.argb(38, 255, 255, 255)
+            scrimView.setBackgroundColor(scrimColor)
+            scrimView.visibility = View.VISIBLE
+        } else {
+            scrimView.visibility = View.GONE
+        }
+    }
+
+    private fun loadImageIntoView(imageView: ImageView, rawValue: String): Boolean {
+        if (rawValue.isBlank()) return false
+        val file = File(rawValue.removePrefix("file://"))
+        if (file.exists() && file.length() > 0L) {
+            val bitmap = decodeSampledBitmap(file.absolutePath, MAX_IMAGE_DIMENSION_PX, MAX_IMAGE_DIMENSION_PX)
+            if (bitmap != null) {
+                imageView.setImageBitmap(bitmap)
+                return true
+            }
+            imageView.load(file) { crossfade(false) }
+            return true
+        }
+        return if (rawValue.startsWith("content://") || rawValue.startsWith("http://") || rawValue.startsWith("https://")) {
+            imageView.load(Uri.parse(rawValue)) { crossfade(false) }
+            true
+        } else {
+            false
+        }
+    }
+
+    suspend fun saveBackgroundImageFromUri(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, BACKGROUNDS_DIR).apply { mkdirs() }
+        val targetFile = File(dir, "openchat_bg_${System.currentTimeMillis()}.jpg")
+
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+
+            val sampleSize = calculateInSampleSize(bounds, MAX_IMAGE_DIMENSION_PX, MAX_IMAGE_DIMENSION_PX)
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decodedBitmap: Bitmap? = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            }
+
+            if (decodedBitmap != null) {
+                FileOutputStream(targetFile).use { out ->
+                    decodedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                }
+                decodedBitmap.recycle()
+                cleanupOldBackgroundFiles(dir, keep = targetFile)
+                return@withContext targetFile.absolutePath
+            }
+
+            // Fallback raw stream copy if Bitmap decode is unavailable
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (targetFile.exists() && targetFile.length() > 0L) {
+                cleanupOldBackgroundFiles(dir, keep = targetFile)
+                return@withContext targetFile.absolutePath
+            }
+        } catch (_: Exception) {
+            try {
+                if (targetFile.exists()) targetFile.delete()
+            } catch (_: Exception) {}
+        }
+        null
+    }
+
+    fun clearSavedBackgroundFiles(context: Context) {
+        try {
+            val dir = File(context.filesDir, BACKGROUNDS_DIR)
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { it.delete() }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun cleanupOldBackgroundFiles(dir: File, keep: File) {
+        try {
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.absolutePath != keep.absolutePath) {
+                    file.delete()
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun decodeSampledBitmap(path: String, reqWidth: Int, reqHeight: Int): Bitmap? {
+        return try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, opts)
+            val sample = calculateInSampleSize(opts, reqWidth, reqHeight)
+            val loadOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFile(path, loadOpts)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {
+        val height = options.outHeight
+        val width = options.outWidth
+        var inSampleSize = 1
+        if (height > reqHeight || width > reqWidth) {
+            val halfHeight = height / 2
+            val halfWidth = width / 2
+            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                inSampleSize *= 2
+            }
+        }
+        return inSampleSize.coerceAtLeast(1)
+    }
+
+    private fun parseColorOrNull(hex: String): Int? {
+        return try {
+            Color.parseColor(hex)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun computeBubbleBackgroundAlpha(transparencyPercent: Float): Int {
+        val clamped = transparencyPercent.coerceIn(0f, 80f)
+        return (((100f - clamped) / 100f) * 255f).toInt().coerceIn(51, 255)
+    }
+
+    fun describeCurrentBackground(context: Context, config: AppBackgroundConfig): String {
+        if (!config.isCustom) return context.getString(R.string.settings_bg_option_default)
+        return when (config.type) {
+            AppBackgroundConfig.TYPE_IMAGE -> context.getString(R.string.settings_bg_option_custom_image)
+            AppBackgroundConfig.TYPE_PRESET -> {
+                val match = builtInPresets.firstOrNull { it.value == config.value }
+                if (match != null) context.getString(match.labelRes) else context.getString(R.string.settings_bg_option_custom_preset)
+            }
+            AppBackgroundConfig.TYPE_SOLID -> {
+                val match = solidColorOptions.firstOrNull { it.value.equals(config.value, ignoreCase = true) }
+                if (match != null) context.getString(match.labelRes) else config.value
+            }
+            else -> context.getString(R.string.settings_bg_option_default)
+        }
+    }
+}

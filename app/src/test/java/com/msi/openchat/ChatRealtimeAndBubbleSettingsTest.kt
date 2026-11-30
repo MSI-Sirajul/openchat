@@ -2,37 +2,49 @@ package com.msi.openchat
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Looper
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.example.R
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.msi.openchat.core.backend.BackendManager
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
+import com.msi.openchat.core.ui.AppBackgroundConfig
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.core.ui.adapter.ChatMessageAdapter
 import com.msi.openchat.data.local.OpenChatDatabase
 import com.msi.openchat.data.local.entity.MessageEntity
 import com.msi.openchat.data.model.Message
 import com.msi.openchat.feature.chat.ChatFragment
 import com.msi.openchat.feature.chat.ChatViewModel
+import com.msi.openchat.feature.home.HomeFragment
 import com.msi.openchat.feature.settings.SettingsFragment
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import java.io.File
+import java.io.FileOutputStream
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +79,9 @@ class ChatRealtimeAndBubbleSettingsTest {
         ServiceLocator.sessionManager.clearSession()
         ServiceLocator.sessionManager.setBubbleCornerRadiusDp(SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP)
         ServiceLocator.sessionManager.setBubbleSizeScale(SessionManager.DEFAULT_BUBBLE_SIZE_SCALE)
+        ServiceLocator.sessionManager.setBubbleTransparencyPercent(SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT)
+        ServiceLocator.sessionManager.resetAppBackground()
+        ServiceLocator.sessionManager.setApplyBackgroundToHome(true)
         ServiceLocator.userRepository.clearCache()
     }
 
@@ -347,5 +362,207 @@ class ChatRealtimeAndBubbleSettingsTest {
         pumpMainLooper(6)
         assertEquals(SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP, session.getBubbleCornerRadiusDp(), 0.01f)
         assertEquals(SessionManager.DEFAULT_BUBBLE_SIZE_SCALE, session.getBubbleSizeScale(), 0.01f)
+        assertEquals(SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT, session.getBubbleTransparencyPercent(), 0.01f)
+    }
+
+    @Test
+    fun `bubble transparency slider persists and updates bubble background alpha while keeping message text opaque`() {
+        val session = ServiceLocator.sessionManager
+
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val container = FrameLayout(activity).apply { id = View.generateViewId() }
+        activity.setContentView(container)
+
+        val fragment = SettingsFragment.newInstance()
+        activity.supportFragmentManager.beginTransaction()
+            .replace(container.id, fragment)
+            .commitNow()
+        pumpMainLooper(6)
+
+        val root = fragment.requireView()
+        val transparencySlider = root.findViewById<Slider>(R.id.slider_bubble_transparency)
+        val transparencyLabel = root.findViewById<TextView>(R.id.text_bubble_transparency_value)
+        val previewOutgoing = root.findViewById<TextView>(R.id.text_preview_bubble_outgoing)
+        val resetBtn = root.findViewById<View>(R.id.btn_reset_bubble_style)
+
+        assertNotNull(transparencySlider.contentDescription)
+        assertEquals(0f, transparencySlider.value, 0.01f)
+        assertEquals("0%", transparencyLabel.text.toString())
+
+        // Move bubble transparency to 60%
+        session.setBubbleTransparencyPercent(60f)
+        pumpMainLooper(6)
+
+        assertEquals(60f, transparencySlider.value, 0.01f)
+        assertEquals("60%", transparencyLabel.text.toString())
+
+        val expectedAlpha = AppBackgroundManager.computeBubbleBackgroundAlpha(60f)
+        val previewBg = previewOutgoing.background as GradientDrawable
+        assertEquals(expectedAlpha, previewBg.color?.defaultColor?.let { Color.alpha(it) })
+        assertEquals(1.0f, previewOutgoing.alpha, 0.01f)
+
+        // Verify ChatMessageAdapter applies transparency only to the bubble drawable background
+        val adapter = ChatMessageAdapter(
+            currentUserId = "u1",
+            isDark = false,
+            initialBubbleCornerRadiusDp = session.getBubbleCornerRadiusDp(),
+            initialBubbleSizeScale = session.getBubbleSizeScale(),
+            initialBubbleTransparencyPercent = session.getBubbleTransparencyPercent(),
+            onPlayVoice = {},
+            onResolveUrl = { _, _ -> }
+        )
+        adapter.submitList(
+            listOf(
+                Message(
+                    id = "bt1",
+                    conversationId = "c1",
+                    senderId = "u1",
+                    type = "text",
+                    content = "Translucent bubble test",
+                    createdAt = Instant.now().toString()
+                )
+            )
+        )
+        pumpMainLooper(4)
+
+        val parent = LinearLayout(context)
+        val holder = adapter.onCreateViewHolder(parent, 0)
+        adapter.onBindViewHolder(holder, 0)
+
+        val bubbleContainer = holder.itemView.findViewById<LinearLayout>(R.id.layoutBubbleContainer)
+        val bodyText = holder.itemView.findViewById<TextView>(R.id.textMessageBody)
+        val bubbleBg = bubbleContainer.background as GradientDrawable
+        assertEquals(expectedAlpha, bubbleBg.color?.defaultColor?.let { Color.alpha(it) })
+        assertEquals(1.0f, bodyText.alpha, 0.01f)
+
+        // Reset restores 0% transparency (fully opaque 255)
+        resetBtn.performClick()
+        pumpMainLooper(6)
+        assertEquals(0f, session.getBubbleTransparencyPercent(), 0.01f)
+        assertEquals(255, AppBackgroundManager.computeBubbleBackgroundAlpha(session.getBubbleTransparencyPercent()))
+    }
+
+    @Test
+    fun `SettingsFragment custom background presets, solid colors, custom image, and Home toggle persist and render in Chat and Home`() = runBlocking {
+        val session = ServiceLocator.sessionManager
+        val uid = "bg_test_user_1"
+        val peerId = "bg_test_peer_2"
+        val convId = "direct_${peerId}_${uid}"
+        session.saveSession("tok_bg", "ref_bg", uid, "bg@openchat.app")
+        ServiceLocator.onUserLoggedIn(uid)
+
+        val settingsController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val settingsActivity = settingsController.get()
+        try {
+            val container = FrameLayout(settingsActivity).apply { id = View.generateViewId() }
+            settingsActivity.setContentView(container)
+
+            val settingsFragment = SettingsFragment.newInstance()
+            settingsActivity.supportFragmentManager.beginTransaction()
+                .replace(container.id, settingsFragment)
+                .commitNow()
+            pumpMainLooper(6)
+
+            val root = settingsFragment.requireView()
+            val previewBg = root.findViewById<ImageView>(R.id.img_preview_background)
+            val currentBgLabel = root.findViewById<TextView>(R.id.text_app_background_current)
+            val presetsRow = root.findViewById<LinearLayout>(R.id.layout_background_presets_row)
+            val applyHomeSwitch = root.findViewById<MaterialSwitch>(R.id.switch_apply_bg_home)
+            val resetBgBtn = root.findViewById<View>(R.id.btn_reset_app_background)
+
+            assertEquals(View.GONE, previewBg.visibility)
+            assertEquals(AppBackgroundManager.builtInPresets.size, presetsRow.childCount)
+            assertTrue(applyHomeSwitch.isChecked)
+
+            // Click preset swatch ("ocean")
+            val oceanCard = root.findViewWithTag<View>("swatch_preset:ocean")
+            assertNotNull(oceanCard)
+            (oceanCard.parent as View).performClick()
+            pumpMainLooper(6)
+
+            assertEquals(AppBackgroundConfig.TYPE_PRESET, session.getAppBackgroundConfig().type)
+            assertEquals("ocean", session.getAppBackgroundConfig().value)
+            assertEquals(View.VISIBLE, previewBg.visibility)
+            assertTrue(previewBg.drawable is GradientDrawable)
+            assertTrue(currentBgLabel.text.toString().contains("Ocean"))
+
+            // Select solid color option via SessionManager
+            session.setAppBackground(AppBackgroundConfig.TYPE_SOLID, "#DCEBFB")
+            pumpMainLooper(6)
+            assertEquals(View.VISIBLE, previewBg.visibility)
+            assertTrue(previewBg.drawable is ColorDrawable)
+            assertTrue(currentBgLabel.text.toString().contains("Soft Sky"))
+
+            // Save custom image from temp URI via AppBackgroundManager
+            val sourceImg = File(context.cacheDir, "test_bg_pick.png")
+            val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(Color.parseColor("#336699"))
+            FileOutputStream(sourceImg).use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            bmp.recycle()
+
+            val savedPath = AppBackgroundManager.saveBackgroundImageFromUri(context, Uri.fromFile(sourceImg))
+            assertNotNull(savedPath)
+            assertTrue(File(savedPath!!).exists())
+
+            session.setAppBackground(AppBackgroundConfig.TYPE_IMAGE, savedPath)
+            pumpMainLooper(6)
+            assertEquals(View.VISIBLE, previewBg.visibility)
+            assertTrue(currentBgLabel.text.toString().contains("Custom Image"))
+
+            // Verify ChatFragment renders custom background
+            val chatController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+            val chatActivity = chatController.get()
+            try {
+                val chatContainer = FrameLayout(chatActivity).apply { id = View.generateViewId() }
+                chatActivity.setContentView(chatContainer)
+                val chatFragment = ChatFragment.newInstance(convId, "Peer BG", peerId)
+                chatActivity.supportFragmentManager.beginTransaction()
+                    .replace(chatContainer.id, chatFragment)
+                    .commitNow()
+                pumpMainLooper(6)
+
+                val chatBgView = chatFragment.requireView().findViewById<ImageView>(R.id.img_chat_background)
+                assertEquals(View.VISIBLE, chatBgView.visibility)
+                assertNotNull(chatBgView.drawable)
+            } finally {
+                chatController.pause().stop().destroy()
+            }
+
+            // Verify HomeFragment renders custom background when applyToHome = true, and hides it when toggled off
+            val homeController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+            val homeActivity = homeController.get()
+            try {
+                val homeContainer = FrameLayout(homeActivity).apply { id = View.generateViewId() }
+                homeActivity.setContentView(homeContainer)
+                val homeFragment = HomeFragment.newInstance()
+                homeActivity.supportFragmentManager.beginTransaction()
+                    .replace(homeContainer.id, homeFragment)
+                    .commitNow()
+                pumpMainLooper(6)
+
+                val homeBgView = homeFragment.requireView().findViewById<ImageView>(R.id.img_home_background)
+                assertEquals(View.VISIBLE, homeBgView.visibility)
+                assertNotNull(homeBgView.drawable)
+
+                applyHomeSwitch.performClick()
+                pumpMainLooper(6)
+                assertFalse(session.getAppBackgroundConfig().applyToHome)
+                assertEquals(View.GONE, homeBgView.visibility)
+            } finally {
+                homeController.pause().stop().destroy()
+            }
+
+            // Reset restores default background and cleans up saved file
+            resetBgBtn.performClick()
+            pumpMainLooper(6)
+            assertEquals(AppBackgroundConfig.TYPE_DEFAULT, session.getAppBackgroundConfig().type)
+            assertEquals(View.GONE, previewBg.visibility)
+            assertFalse(File(savedPath).exists())
+        } finally {
+            settingsController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 }

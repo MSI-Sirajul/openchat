@@ -235,12 +235,35 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/layout_search_box" />
 
+    <!-- Customizable Home Background Layer behind tabs -->
+    <ImageView
+        android:id="@+id/img_home_background"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:contentDescription="@string/settings_app_background_cd"
+        android:scaleType="centerCrop"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/homeBottomNavigation"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/searchDivider" />
+
+    <View
+        android:id="@+id/view_home_background_scrim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/homeBottomNavigation"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/searchDivider" />
+
     <!-- Swipable 4-Tab ViewPager2 -->
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/homePager"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@color/oc_surface"
+        android:background="@android:color/transparent"
         app:layout_constraintBottom_toTopOf="@id/homeBottomNavigation"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"

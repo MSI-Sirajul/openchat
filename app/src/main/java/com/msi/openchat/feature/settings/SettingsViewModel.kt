@@ -35,6 +35,8 @@ data class SettingsUiState(
     val showNavLabels: Boolean = false,
     val bubbleCornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
     val bubbleSizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
+    val bubbleTransparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,
+    val appBackgroundConfig: com.msi.openchat.core.ui.AppBackgroundConfig = com.msi.openchat.core.ui.AppBackgroundConfig(),
 
     // OpenChat AI
     val isOpenChatAiEnabled: Boolean = true,
@@ -62,6 +64,8 @@ class SettingsViewModel(
             showNavLabels = sessionManager.isShowNavLabelsEnabled(),
             bubbleCornerRadiusDp = sessionManager.getBubbleCornerRadiusDp(),
             bubbleSizeScale = sessionManager.getBubbleSizeScale(),
+            bubbleTransparencyPercent = sessionManager.getBubbleTransparencyPercent(),
+            appBackgroundConfig = sessionManager.getAppBackgroundConfig(),
             isOpenChatAiEnabled = sessionManager.isOpenChatAiEnabled()
         )
     )
@@ -110,6 +114,16 @@ class SettingsViewModel(
                 _uiState.value = _uiState.value.copy(bubbleSizeScale = scale)
             }
         }
+        viewModelScope.launch {
+            sessionManager.bubbleTransparencyPercent.collect { transparency ->
+                _uiState.value = _uiState.value.copy(bubbleTransparencyPercent = transparency)
+            }
+        }
+        viewModelScope.launch {
+            sessionManager.appBackgroundConfig.collect { bgConfig ->
+                _uiState.value = _uiState.value.copy(appBackgroundConfig = bgConfig)
+            }
+        }
     }
 
     fun selectThemeMode(mode: com.msi.openchat.core.theme.AppThemeMode, activity: android.app.Activity? = null) {
@@ -134,9 +148,43 @@ class SettingsViewModel(
         sessionManager.setBubbleSizeScale(scale)
     }
 
+    fun onBubbleTransparencyChanged(percent: Float) {
+        sessionManager.setBubbleTransparencyPercent(percent)
+    }
+
     fun resetBubblePreferences() {
         sessionManager.setBubbleCornerRadiusDp(com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP)
         sessionManager.setBubbleSizeScale(com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE)
+        sessionManager.setBubbleTransparencyPercent(com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT)
+    }
+
+    fun onSelectBackgroundOption(type: String, value: String) {
+        if (type == com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_DEFAULT) {
+            resetAppBackground()
+            return
+        }
+        sessionManager.setAppBackground(type, value)
+        _uiState.value = _uiState.value.copy(
+            message = ServiceLocator.getString(R.string.settings_app_background_updated_toast)
+        )
+    }
+
+    fun onCustomBackgroundImageSaved(path: String) {
+        sessionManager.setAppBackground(com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_IMAGE, path)
+        _uiState.value = _uiState.value.copy(
+            message = ServiceLocator.getString(R.string.settings_app_background_updated_toast)
+        )
+    }
+
+    fun onToggleApplyBackgroundToHome(apply: Boolean) {
+        sessionManager.setApplyBackgroundToHome(apply)
+    }
+
+    fun resetAppBackground() {
+        sessionManager.resetAppBackground()
+        _uiState.value = _uiState.value.copy(
+            message = ServiceLocator.getString(R.string.settings_app_background_reset_toast)
+        )
     }
 
     fun onToggleOpenChatAi(enabled: Boolean) {

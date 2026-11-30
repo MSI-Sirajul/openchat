@@ -69,6 +69,9 @@ class MainActivity : AppCompatActivity() {
 
         super.onCreate(savedInstanceState)
 
+        // Configure Firebase App Check with launch intent before any UI or Firebase operations
+        com.msi.openchat.core.ai.configureAppCheck(this, intent)
+
         // When activity is recreated (e.g. theme change), apply smooth fade transition
         if (savedInstanceState != null) {
             if (Build.VERSION.SDK_INT >= 34) {

@@ -20,6 +20,7 @@ class ChatMessageAdapter(
     private val isDark: Boolean = false,
     initialBubbleCornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
     initialBubbleSizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
+    initialBubbleTransparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,
     private val onPlayVoice: (Message) -> Unit,
     private val onResolveUrl: (ref: String, callback: (String?) -> Unit) -> Unit,
     private val onMediaClick: (message: Message, resolvedUrl: String) -> Unit = { _, _ -> },
@@ -30,17 +31,27 @@ class ChatMessageAdapter(
     private var playbackProgress: Float = 0f
     private var bubbleCornerRadiusDp: Float = initialBubbleCornerRadiusDp
     private var bubbleSizeScale: Float = initialBubbleSizeScale
+    private var bubbleTransparencyPercent: Float = initialBubbleTransparencyPercent
 
-    fun updateBubbleStyle(cornerRadiusDp: Float, sizeScale: Float) {
-        if (bubbleCornerRadiusDp != cornerRadiusDp || bubbleSizeScale != sizeScale) {
+    fun updateBubbleStyle(
+        cornerRadiusDp: Float,
+        sizeScale: Float,
+        transparencyPercent: Float = bubbleTransparencyPercent
+    ) {
+        if (bubbleCornerRadiusDp != cornerRadiusDp ||
+            bubbleSizeScale != sizeScale ||
+            bubbleTransparencyPercent != transparencyPercent
+        ) {
             bubbleCornerRadiusDp = cornerRadiusDp
             bubbleSizeScale = sizeScale
+            bubbleTransparencyPercent = transparencyPercent
             notifyDataSetChanged()
         }
     }
 
     fun getBubbleCornerRadiusDp(): Float = bubbleCornerRadiusDp
     fun getBubbleSizeScale(): Float = bubbleSizeScale
+    fun getBubbleTransparencyPercent(): Float = bubbleTransparencyPercent
 
     fun updatePlaybackState(playingId: String?, progress: Float) {
         val previousId = currentlyPlayingId
@@ -78,7 +89,8 @@ class ChatMessageAdapter(
             isPlaying = isPlaying,
             progress = if (isPlaying) playbackProgress else 0f,
             cornerRadiusDp = bubbleCornerRadiusDp,
-            sizeScale = bubbleSizeScale
+            sizeScale = bubbleSizeScale,
+            transparencyPercent = bubbleTransparencyPercent
         )
     }
 
@@ -98,7 +110,8 @@ class ChatMessageAdapter(
             isPlaying: Boolean,
             progress: Float,
             cornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
-            sizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE
+            sizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
+            transparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT
         ) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
@@ -161,10 +174,12 @@ class ChatMessageAdapter(
             } else {
                 floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx)
             }
+            val bgAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBubbleBackgroundAlpha(transparencyPercent)
+            val effectiveBubbleBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(bubbleBgColor, bgAlpha)
             val bg = (binding.layoutBubbleContainer.background?.mutate() as? GradientDrawable)
                 ?: GradientDrawable()
             bg.shape = GradientDrawable.RECTANGLE
-            bg.setColor(bubbleBgColor)
+            bg.setColor(effectiveBubbleBgColor)
             bg.cornerRadii = cornerRadii
             if (binding.layoutBubbleContainer.background !== bg) {
                 binding.layoutBubbleContainer.background = bg
