@@ -57,7 +57,7 @@
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:contentDescription="@string/call_history_status_cd"
-                android:src="@drawable/ic_call_24"
+                android:src="@drawable/outline_call_24"
                 app:tint="@color/color_active_call_banner_text" />
 
             <LinearLayout

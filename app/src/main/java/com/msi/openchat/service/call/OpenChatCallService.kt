@@ -487,6 +487,9 @@ class OpenChatCallService : Service(), SensorEventListener {
         // Idempotent guard: if this exact callId is already live in this service, DO NOT reconnect!
         if (currentCallId == callId && !hasEnded && _callUiState.value.isCallActive && webRtcManager != null) {
             Log.i(tag, "Re-attaching UI to already-active audio callId=$callId (no reconnect)")
+            if (currentIsWaitingAnswer && isAlreadyAnswered) {
+                acceptWaitingIncomingCall()
+            }
             if (contactName.isNotBlank() && currentContactName != contactName) {
                 currentContactName = contactName
                 publishState(_callUiState.value.copy(contactName = contactName))

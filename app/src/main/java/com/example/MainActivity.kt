@@ -221,7 +221,8 @@ class MainActivity : AppCompatActivity() {
 
         val isAudioActive = audioState.isCallActive &&
             audioState.callId.isNotBlank() &&
-            audioState.connectionState != WebRtcCallState.ENDED
+            audioState.connectionState != WebRtcCallState.ENDED &&
+            audioState.connectionState != WebRtcCallState.FAILED
         if (isAudioActive) {
             val peerName = audioState.contactName
                 .ifBlank { CallSessionCoordinator.contactName.value }
@@ -246,7 +247,7 @@ class MainActivity : AppCompatActivity() {
                     else R.color.color_active_call_banner_bg
                 )
             )
-            binding.imgActiveCallIcon.setImageResource(R.drawable.ic_call_24)
+            binding.imgActiveCallIcon.setImageResource(R.drawable.outline_call_24)
             binding.textActiveCallTitle.text = getString(R.string.active_call_voice_label, peerName)
             binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
             binding.textActiveCallDuration.text = durationText
@@ -274,7 +275,7 @@ class MainActivity : AppCompatActivity() {
                     else R.color.color_active_call_banner_bg
                 )
             )
-            binding.imgActiveCallIcon.setImageResource(R.drawable.ic_video_24)
+            binding.imgActiveCallIcon.setImageResource(R.drawable.baseline_videocam_24)
             binding.textActiveCallTitle.text = getString(R.string.active_call_video_label, peerName)
             binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
             binding.textActiveCallDuration.text = durationText
@@ -290,7 +291,8 @@ class MainActivity : AppCompatActivity() {
     ) {
         val isAudioActive = audioState.isCallActive &&
             audioState.callId.isNotBlank() &&
-            audioState.connectionState != WebRtcCallState.ENDED
+            audioState.connectionState != WebRtcCallState.ENDED &&
+            audioState.connectionState != WebRtcCallState.FAILED
         if (isAudioActive) {
             val peerId = audioState.contactId.ifBlank { CallSessionCoordinator.contactId.value }
             val peerName = audioState.contactName

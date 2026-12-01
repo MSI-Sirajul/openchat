@@ -342,7 +342,7 @@ class ChatMessageAdapter(
                             loadUriMedia(binding.imageAttachment, context, uri, isVideo)
                             isLoaded = true
                         } else {
-                            binding.imageAttachment.setImageResource(if (isVideo) R.drawable.ic_video_24 else R.drawable.ic_image_24)
+                            binding.imageAttachment.setImageResource(if (isVideo) R.drawable.baseline_videocam_24 else R.drawable.ic_image_24)
                             binding.imageAttachment.setColorFilter(bubbleTimeColor)
                             isLoaded = true
                         }

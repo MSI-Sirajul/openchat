@@ -387,7 +387,7 @@
                     android:textColor="@android:color/white"
                     android:textSize="15sp"
                     android:textStyle="bold"
-                    app:icon="@drawable/ic_call_24"
+                    app:icon="@drawable/outline_call_24"
                     app:iconSize="18dp"
                     app:iconTint="@android:color/white"
                     app:cornerRadius="24dp"

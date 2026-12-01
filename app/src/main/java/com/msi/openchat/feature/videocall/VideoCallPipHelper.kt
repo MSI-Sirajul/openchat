@@ -73,7 +73,7 @@ object VideoCallPipHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val switchCamAction = RemoteAction(
-            Icon.createWithResource(context, R.drawable.ic_cameraswitch_24),
+            Icon.createWithResource(context, R.drawable.baseline_cameraswitch_24),
             context.getString(R.string.call_video_pip_flip_camera),
             context.getString(R.string.call_video_pip_flip_camera_desc),
             switchCamPendingIntent

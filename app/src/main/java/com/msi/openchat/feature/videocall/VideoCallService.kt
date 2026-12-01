@@ -351,7 +351,7 @@ class VideoCallService : Service() {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ACTIVE_VIDEO)
-            .setSmallIcon(R.drawable.ic_video_24)
+            .setSmallIcon(R.drawable.baseline_videocam_24)
             .setContentTitle(getString(R.string.call_video_notif_title, peerName))
             .setContentText(statusText)
             .setOngoing(true)
@@ -359,7 +359,7 @@ class VideoCallService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentPendingIntent)
             .addAction(if (isMuted) R.drawable.ic_mic_off_24 else R.drawable.ic_mic_24, muteActionTitle, mutePendingIntent)
-            .addAction(R.drawable.ic_cameraswitch_24, getString(R.string.call_video_notif_flip_short), switchCamPendingIntent)
+            .addAction(R.drawable.baseline_cameraswitch_24, getString(R.string.call_video_notif_flip_short), switchCamPendingIntent)
             .addAction(R.drawable.ic_call_end_24, getString(R.string.call_end), endPendingIntent)
             .build()
     }

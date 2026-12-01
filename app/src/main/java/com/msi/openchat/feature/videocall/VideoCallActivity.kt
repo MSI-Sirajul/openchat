@@ -165,9 +165,10 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             peerName: String
         ): Intent {
             return Intent(context, VideoCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 putExtra("callId", callId)
                 putExtra("peerUserId", peerUserId)
                 putExtra(EXTRA_AUTO_ACCEPT, true)
@@ -185,9 +186,10 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             callerName: String
         ): Intent {
             return Intent(context, VideoCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 putExtra(EXTRA_IS_INCOMING, true)
                 putExtra(EXTRA_CALL_ID, callId)
                 putExtra("callId", callId)
@@ -217,7 +219,11 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                 return
             }
             val intent = Intent(context, VideoCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                flags = if (context !is android.app.Activity) {
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                } else {
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
                 putExtra(EXTRA_IS_OUTGOING, true)
                 putExtra(EXTRA_PEER_ID, peerId)
                 putExtra("peerUserId", peerId)
@@ -228,9 +234,10 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
         fun createResumeIntent(context: Context): Intent {
             return Intent(context, VideoCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
         }
     }
@@ -274,7 +281,10 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         setIntent(intent)
         val previousCallId = targetCallId
         parseIntentExtras(intent)
-        if (autoAccept || (targetCallId.isNotBlank() && targetCallId != previousCallId)) {
+        if (autoAccept ||
+            (isOutgoing && !VideoCallManager.isCallActive()) ||
+            (targetCallId.isNotBlank() && targetCallId != previousCallId)
+        ) {
             hasHandledCallStart = false
             isTerminating = false
             lastRenderedPhase = null
@@ -359,7 +369,9 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-            km?.requestDismissKeyguard(this, null)
+            if (km?.isKeyguardLocked == true) {
+                km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {})
+            }
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(
@@ -386,11 +398,10 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!isInPictureInPictureMode && isCallPipEligible()) {
-                    if (enterPipMode()) return
-                }
                 if (isCallPipEligible()) {
-                    moveTaskToBack(true)
+                    // Return to MainActivity so the top ongoing call status bar appears
+                    // and tapping it reopens the video call screen. (btnMinimize & Home enter PiP.)
+                    finish()
                     return
                 }
                 if (_uiState.value is CallUiState.IncomingRinging) {
@@ -855,11 +866,11 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                             }
 
                             if (key.isCameraEnabled) {
-                                binding.btnCameraToggle.setImageResource(R.drawable.ic_camera_24)
+                                binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_24)
                                 binding.btnCameraToggle.setColorFilter(0xFFFFFFFF.toInt())
                                 binding.layoutLocalCameraOff.visibility = View.GONE
                             } else {
-                                binding.btnCameraToggle.setImageResource(R.drawable.ic_videocam_off_24)
+                                binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_off_24)
                                 binding.btnCameraToggle.setColorFilter(0xFFFF8A80.toInt())
                                 binding.layoutLocalCameraOff.visibility = View.VISIBLE
                             }
@@ -993,7 +1004,7 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!isInPictureInPictureMode && isCallPipEligible()) {
+        if (!isFinishing && !isInPictureInPictureMode && isCallPipEligible()) {
             enterPipMode()
         }
     }

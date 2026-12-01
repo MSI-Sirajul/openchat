@@ -44,7 +44,7 @@
                 android:layout_height="32dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/home_empty_video_calls_cd"
-                android:src="@drawable/ic_video_24"
+                android:src="@drawable/baseline_videocam_24"
                 app:tint="@color/oc_blue_dark" />
         </com.google.android.material.card.MaterialCardView>
 

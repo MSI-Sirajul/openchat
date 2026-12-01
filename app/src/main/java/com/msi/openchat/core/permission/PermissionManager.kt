@@ -155,7 +155,7 @@ object PermissionManager {
                 permission = Manifest.permission.CAMERA,
                 title = context.getString(R.string.permissions_camera_title),
                 description = context.getString(R.string.permissions_camera_desc),
-                iconRes = R.drawable.ic_video_24,
+                iconRes = R.drawable.baseline_videocam_24,
                 isGranted = hasCam,
                 isHandled = hasCam
             )

@@ -419,7 +419,7 @@ object OpenChatNotificationManager {
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_INCOMING_VIDEO_CALLS)
             .setContentTitle(context.getString(R.string.call_video_incoming_title))
             .setContentText(context.getString(R.string.notif_incoming_video_body, callerName))
-            .setSmallIcon(R.drawable.ic_video_24)
+            .setSmallIcon(R.drawable.baseline_videocam_24)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setSound(ringtoneUri)
@@ -440,7 +440,7 @@ object OpenChatNotificationManager {
             )
         } else {
             builder.addAction(
-                R.drawable.ic_video_24,
+                R.drawable.baseline_videocam_24,
                 context.getString(R.string.friends_accept_button),
                 acceptPendingIntent
             )

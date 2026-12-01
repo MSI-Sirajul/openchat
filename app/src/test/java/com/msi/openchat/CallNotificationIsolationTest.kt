@@ -295,4 +295,191 @@ class CallNotificationIsolationTest {
         assertTrue(urls.contains("stun:stun3.l.google.com:19302"))
         assertTrue(urls.contains("stun:stun4.l.google.com:19302"))
     }
+
+    @Test
+    fun `unregisterActiveCall clears callId so subsequent outgoing AudioCallActivity stays open in OutgoingRinging`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(
+                context,
+                FirebaseOptions.Builder()
+                    .setApplicationId("1:123456789012:android:abcdef123456")
+                    .setApiKey("AIzaSyTestKeyForRobolectricUnitTestsOnly")
+                    .setProjectId("openchat-test-project")
+                    .setDatabaseUrl("https://openchat-test-project-default-rtdb.firebaseio.com")
+                    .build()
+            )
+        }
+        ServiceLocator.initialize(context)
+        val service = OpenChatCallService()
+        CallSessionCoordinator.registerService(service, "audio_call_prev_1", "peer_1", "Alice")
+        CallSessionCoordinator.updateUiState(
+            AudioCallSessionState(
+                callId = "audio_call_prev_1",
+                contactId = "peer_1",
+                contactName = "Alice",
+                isCaller = true,
+                connectionState = WebRtcCallState.CONNECTED,
+                callStatus = "Connected",
+                durationSeconds = 12,
+                isCallActive = true
+            )
+        )
+
+        CallSessionCoordinator.unregisterActiveCall("audio_call_prev_1")
+        assertEquals("", CallSessionCoordinator.uiState.value.callId)
+        assertFalse(CallSessionCoordinator.uiState.value.isCallActive)
+
+        val outgoingIntent = Intent(context, AudioCallActivity::class.java).apply {
+            putExtra(AudioCallActivity.EXTRA_MODE, AudioCallActivity.MODE_OUTGOING)
+            putExtra(AudioCallActivity.EXTRA_CONTACT_ID, "peer_2")
+            putExtra(AudioCallActivity.EXTRA_CONTACT_NAME, "Bob")
+            putExtra(AudioCallActivity.EXTRA_IS_INCOMING, false)
+        }
+        val controller = Robolectric.buildActivity(AudioCallActivity::class.java, outgoingIntent).setup()
+        try {
+            val activity = controller.get()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertFalse("Outgoing AudioCallActivity must not immediately finish after a prior ended call", activity.isFinishing)
+            assertTrue(activity.uiState.value is com.msi.openchat.service.call.CallUiState.OutgoingRinging)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_active_controls).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_incoming_controls).visibility)
+            assertTrue(activity.findViewById<View>(R.id.btn_end_call).isEnabled)
+            assertFalse(activity.findViewById<View>(R.id.btn_mute).isEnabled)
+            assertFalse(activity.findViewById<View>(R.id.btn_speaker).isEnabled)
+        } finally {
+            controller.pause().stop().destroy()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `MainActivity active call banner shows connecting incoming call and returns to AudioCallActivity`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(
+                context,
+                FirebaseOptions.Builder()
+                    .setApplicationId("1:123456789012:android:abcdef123456")
+                    .setApiKey("AIzaSyTestKeyForRobolectricUnitTestsOnly")
+                    .setProjectId("openchat-test-project")
+                    .setDatabaseUrl("https://openchat-test-project-default-rtdb.firebaseio.com")
+                    .build()
+            )
+        }
+        ServiceLocator.initialize(context)
+        ServiceLocator.sessionManager.saveSession(
+            accessToken = "test_token",
+            refreshToken = "test_refresh",
+            userId = "user_me",
+            email = "me@openchat.test"
+        )
+        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val banner = activity.findViewById<LinearLayout>(R.id.layout_active_call_banner)
+            val titleView = activity.findViewById<TextView>(R.id.text_active_call_title)
+            val durationView = activity.findViewById<TextView>(R.id.text_active_call_duration)
+
+            val connectingIncomingState = AudioCallSessionState(
+                callId = "audio_call_incoming_7",
+                contactId = "peer_zara",
+                contactName = "Zara",
+                isCaller = false,
+                isIncomingWaiting = false,
+                connectionState = WebRtcCallState.CONNECTING,
+                callStatus = "Connecting...",
+                durationSeconds = 0,
+                isCallActive = true
+            )
+            CallSessionCoordinator.updateUiState(connectingIncomingState)
+            activity.renderActiveCallBanner(connectingIncomingState, VideoCallUiState())
+
+            assertEquals(View.VISIBLE, banner.visibility)
+            assertEquals("Voice Call • Zara", titleView.text.toString())
+            assertEquals("Connecting...", durationView.text.toString())
+
+            banner.performClick()
+            val resumeIntent = shadowOf(activity).nextStartedActivity
+            assertNotNull(resumeIntent)
+            assertEquals(AudioCallActivity::class.java.name, resumeIntent.component?.className)
+            assertEquals("audio_call_incoming_7", resumeIntent.getStringExtra(AudioCallActivity.EXTRA_CALL_ID))
+        } finally {
+            CallSessionCoordinator.unregisterActiveCall(null)
+            controller.pause().stop().destroy()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            ServiceLocator.sessionManager.clearSession()
+        }
+    }
+
+    @Test
+    fun `accepting incoming AudioCallActivity stays Connected and Back finishes UI while call stays active`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(
+                context,
+                FirebaseOptions.Builder()
+                    .setApplicationId("1:123456789012:android:abcdef123456")
+                    .setApiKey("AIzaSyTestKeyForRobolectricUnitTestsOnly")
+                    .setProjectId("openchat-test-project")
+                    .setDatabaseUrl("https://openchat-test-project-default-rtdb.firebaseio.com")
+                    .build()
+            )
+        }
+        ServiceLocator.initialize(context)
+        val incomingIntent = AudioCallActivity.createIncomingIntent(
+            context = context,
+            callId = "audio_call_in_99",
+            callerId = "peer_99",
+            callerName = "Nina"
+        )
+        val controller = Robolectric.buildActivity(AudioCallActivity::class.java, incomingIntent).setup()
+        try {
+            val activity = controller.get()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertFalse(activity.isFinishing)
+            assertTrue(activity.uiState.value is com.msi.openchat.service.call.CallUiState.IncomingRinging)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_incoming_controls).visibility)
+
+            // Tap Receive/Accept before service emits active state — must NOT finish prematurely
+            activity.findViewById<View>(R.id.btn_accept).performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertFalse("AudioCallActivity must remain open after accepting incoming call", activity.isFinishing)
+            assertTrue(activity.uiState.value is com.msi.openchat.service.call.CallUiState.Connected)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_active_controls).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_incoming_controls).visibility)
+
+            // Simulate coordinator reporting connected session, then press Back -> finishes UI cleanly
+            val service = OpenChatCallService()
+            val liveState = AudioCallSessionState(
+                callId = "audio_call_in_99",
+                contactId = "peer_99",
+                contactName = "Nina",
+                isCaller = false,
+                isIncomingWaiting = false,
+                connectionState = WebRtcCallState.CONNECTED,
+                callStatus = "Connected",
+                durationSeconds = 4,
+                isCallActive = true
+            )
+            CallSessionCoordinator.registerService(service, "audio_call_in_99", "peer_99", "Nina")
+            CallSessionCoordinator.updateUiState(liveState)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            activity.onBackPressedDispatcher.onBackPressed()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertTrue("Back press during ongoing call should return to MainActivity", activity.isFinishing)
+            assertTrue("Back press must keep call active in CallSessionCoordinator", CallSessionCoordinator.isActive())
+        } finally {
+            CallSessionCoordinator.unregisterActiveCall(null)
+            controller.pause().stop().destroy()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+    }
 }

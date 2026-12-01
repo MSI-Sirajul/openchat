@@ -104,7 +104,7 @@
         android:background="@drawable/bg_oc_action_icon"
         android:padding="12dp"
         android:scaleType="fitCenter"
-        android:src="@drawable/ic_call_24"
+        android:src="@drawable/outline_call_24"
         android:contentDescription="@string/oc_row_action"
         app:tint="@color/oc_blue_dark" />
 </LinearLayout>

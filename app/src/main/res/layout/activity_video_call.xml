@@ -128,7 +128,7 @@
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:contentDescription="@string/call_video_camera_off"
-                    android:src="@drawable/ic_videocam_off_24"
+                    android:src="@drawable/baseline_videocam_off_24"
                     app:tint="#FFFFFF" />
 
                 <TextView
@@ -289,7 +289,7 @@
                 android:contentDescription="@string/call_video_toggle_camera_cd"
                 android:padding="12dp"
                 android:scaleType="centerInside"
-                android:src="@drawable/ic_camera_24"
+                android:src="@drawable/baseline_videocam_24"
                 app:tint="#FFFFFF" />
 
             <ImageButton
@@ -301,7 +301,7 @@
                 android:contentDescription="@string/call_video_switch_camera_cd"
                 android:padding="12dp"
                 android:scaleType="centerInside"
-                android:src="@drawable/ic_cameraswitch_24"
+                android:src="@drawable/baseline_cameraswitch_24"
                 app:tint="#FFFFFF" />
 
             <ImageButton
@@ -383,7 +383,7 @@
                     android:elevation="6dp"
                     android:padding="18dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_video_24"
+                    android:src="@drawable/baseline_videocam_24"
                     app:tint="#FFFFFF" />
 
                 <TextView

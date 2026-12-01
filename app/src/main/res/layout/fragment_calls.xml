@@ -44,7 +44,7 @@
                 android:layout_height="32dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/home_empty_calls_cd"
-                android:src="@drawable/ic_call_24"
+                android:src="@drawable/outline_call_24"
                 app:tint="@color/oc_online" />
         </com.google.android.material.card.MaterialCardView>
 

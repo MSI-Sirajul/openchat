@@ -82,6 +82,7 @@ class AudioCallActivity : AppCompatActivity() {
     private var isIncomingOrigin: Boolean = false
     private var hasAcceptedIncoming: Boolean = false
     private var hasStartedOutgoing: Boolean = false
+    private var hasObservedCoordinatorForCall: Boolean = false
     private var isTerminating: Boolean = false
 
     private var callService: OpenChatCallService? = null
@@ -161,7 +162,11 @@ class AudioCallActivity : AppCompatActivity() {
                 return
             }
             val intent = Intent(context, AudioCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                flags = if (context !is android.app.Activity) {
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                } else {
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
                 putExtra(EXTRA_MODE, MODE_OUTGOING)
                 putExtra(EXTRA_CONTACT_ID, contactId)
                 putExtra(EXTRA_CONTACT_NAME, contactName)
@@ -177,9 +182,10 @@ class AudioCallActivity : AppCompatActivity() {
             callerName: String
         ): Intent {
             return Intent(context, AudioCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 putExtra(EXTRA_MODE, MODE_INCOMING)
                 putExtra(EXTRA_CALL_ID, callId)
                 putExtra(EXTRA_CONTACT_ID, callerId)
@@ -196,7 +202,10 @@ class AudioCallActivity : AppCompatActivity() {
             isIncoming: Boolean
         ): Intent {
             return Intent(context, AudioCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 putExtra(EXTRA_MODE, MODE_ACTIVE)
                 putExtra(EXTRA_CALL_ID, callId)
                 putExtra(EXTRA_CONTACT_ID, contactId)
@@ -222,9 +231,10 @@ class AudioCallActivity : AppCompatActivity() {
                 else -> MODE_OUTGOING
             }
             return Intent(context, AudioCallActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 putExtra(EXTRA_MODE, resolvedMode)
                 putExtra(EXTRA_CALL_ID, callId)
                 putExtra(EXTRA_CONTACT_ID, contactId)
@@ -267,13 +277,18 @@ class AudioCallActivity : AppCompatActivity() {
             finish()
             return
         }
-        if (callId.isNotBlank() && callId != prevCallId) {
+        val isFreshOutgoing = mode == MODE_OUTGOING && !CallSessionCoordinator.isActive()
+        if (isFreshOutgoing || (callId.isNotBlank() && callId != prevCallId)) {
             hasStartedOutgoing = false
+            hasObservedCoordinatorForCall = false
             isTerminating = false
             lastRenderedPhase = null
             emitInitialState()
             startCallFlow()
         } else {
+            if (callId.isNotBlank()) {
+                CallSessionCoordinator.markUiPresented(callId)
+            }
             syncStateFromCoordinator(CallSessionCoordinator.uiState.value)
         }
     }
@@ -333,7 +348,9 @@ class AudioCallActivity : AppCompatActivity() {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-            km?.requestDismissKeyguard(this, null)
+            if (km?.isKeyguardLocked == true) {
+                km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {})
+            }
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(
@@ -454,7 +471,17 @@ class AudioCallActivity : AppCompatActivity() {
     private fun onMicPermissionGranted() {
         if (isTerminating) return
         if (mode == MODE_INCOMING && hasAcceptedIncoming) {
-            callService?.onPermissionGranted()
+            val svc = callService
+            if (svc != null) {
+                svc.onPermissionGranted()
+            } else if (callId.isNotBlank()) {
+                OpenChatCallService.acceptCallService(
+                    context = applicationContext,
+                    callId = callId,
+                    contactId = contactId,
+                    contactName = contactName
+                )
+            }
             return
         }
         if (callId.isNotBlank()) {
@@ -487,6 +514,13 @@ class AudioCallActivity : AppCompatActivity() {
                     contactId = contactId,
                     contactName = contactName
                 )
+                callService?.startOrAttachCallSession(
+                    callId = callId,
+                    contactId = contactId,
+                    contactName = contactName,
+                    isIncoming = false,
+                    isAlreadyAnswered = false
+                )
                 bindAudioCallService()
                 startOutgoingTimeoutFallback()
             } else {
@@ -507,6 +541,7 @@ class AudioCallActivity : AppCompatActivity() {
         hasAcceptedIncoming = true
         AppServiceManager.stopCallRinging(this)
         OpenChatNotificationManager.cancelIncomingCallNotification(this)
+        CallSessionCoordinator.markUiPresented(callId)
 
         val currentUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId()
         if (!currentUid.isNullOrBlank()) {
@@ -529,6 +564,14 @@ class AudioCallActivity : AppCompatActivity() {
             callId = callId,
             contactId = contactId,
             contactName = contactName
+        )
+        callService?.startOrAttachCallSession(
+            callId = callId,
+            contactId = contactId,
+            contactName = contactName,
+            isIncoming = true,
+            isAlreadyAnswered = true,
+            markAcceptedInDb = true
         )
         bindAudioCallService()
 
@@ -633,13 +676,23 @@ class AudioCallActivity : AppCompatActivity() {
 
     private fun syncStateFromCoordinator(coordState: AudioCallSessionState) {
         val targetId = callId
-        val matchesCall = targetId.isBlank() || coordState.callId == targetId || coordState.callId.isBlank()
-        if (!matchesCall) return
-        if (coordState.callId.isBlank() && coordState.isCallActive) return
-
-        // While outgoing initiation is pending before service emits, keep OutgoingRinging
-        if (coordState.callId.isBlank() && !coordState.isCallActive && _uiState.value !is CallUiState.Connected) {
-            return
+        if (coordState.callId.isBlank()) {
+            if (coordState.isCallActive) return
+            // Ignore blank/idle/reset coordinator snapshots unless this screen already observed
+            // an active coordinator session for its callId.
+            if (!hasObservedCoordinatorForCall) return
+        } else {
+            if (targetId.isBlank()) {
+                // Outgoing call awaiting Firebase callId must ignore stale ended or unrelated snapshots.
+                if (mode == MODE_OUTGOING || !coordState.isCallActive) return
+                callId = coordState.callId
+            } else if (coordState.callId != targetId) {
+                return
+            }
+            if (coordState.isCallActive) {
+                hasObservedCoordinatorForCall = true
+                CallSessionCoordinator.markUiPresented(coordState.callId)
+            }
         }
 
         if (coordState.isCallActive && !coordState.isIncomingWaiting && isIncomingOrigin) {

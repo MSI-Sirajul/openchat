@@ -177,7 +177,8 @@ object CallSessionCoordinator {
             _callState.value = WebRtcCallState.ENDED
             _durationSeconds.value = 0
             presentedUiCallId = null
-            _uiState.value = _uiState.value.copy(
+            _uiState.value = AudioCallSessionState(
+                callId = "",
                 connectionState = WebRtcCallState.ENDED,
                 isCallActive = false
             )

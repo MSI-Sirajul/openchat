@@ -6,11 +6,11 @@
         android:title="@string/oc_chats" />
     <item
         android:id="@+id/nav_calls"
-        android:icon="@drawable/ic_call_24"
+        android:icon="@drawable/outline_call_24"
         android:title="@string/oc_calls" />
     <item
         android:id="@+id/nav_video_calls"
-        android:icon="@drawable/ic_video_24"
+        android:icon="@drawable/baseline_videocam_24"
         android:title="@string/oc_video_calls" />
     <item
         android:id="@+id/nav_friends"
