@@ -167,7 +167,7 @@ class SecureStorageManager(context: Context) {
             .putString(KEY_ENCRYPTED_USER_ID, encrypt(userId))
             .putString(KEY_ENCRYPTED_USERNAME, encrypt(username))
             .apply()
-        Log.i(tag, "Securely saved user credentials for user=$userId, identifier=$identifier")
+        Log.i(tag, "Securely saved user credentials for user=$userId")
     }
 
     fun saveTokens(accessToken: String?, refreshToken: String?) {

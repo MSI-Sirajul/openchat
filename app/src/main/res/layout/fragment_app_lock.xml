@@ -110,6 +110,7 @@
         android:layout_width="280dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="32dp"
+        android:paddingLeft="5dp"
         android:stretchColumns="*"
         app:layout_constraintTop_toBottomOf="@id/text_lock_error"
         app:layout_constraintStart_toStartOf="parent"
@@ -122,15 +123,13 @@
                 android:layout_height="68dp"
                 android:text="@string/keypad_1"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
-                app:cornerRadius="34dp" />
+                app:cornerRadius="100dp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_key_2"
                 android:layout_width="68dp"
                 android:layout_height="68dp"
                 android:text="@string/keypad_2"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
                 app:cornerRadius="34dp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_key_3"
@@ -138,7 +137,7 @@
                 android:layout_height="68dp"
                 android:text="@string/keypad_3"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
+                
                 app:cornerRadius="34dp" />
         </TableRow>
 
@@ -149,7 +148,7 @@
                 android:layout_height="68dp"
                 android:text="@string/keypad_4"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
+                
                 app:cornerRadius="34dp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_key_5"
@@ -157,7 +156,7 @@
                 android:layout_height="68dp"
                 android:text="@string/keypad_5"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
+                
                 app:cornerRadius="34dp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_key_6"
@@ -165,7 +164,7 @@
                 android:layout_height="68dp"
                 android:text="@string/keypad_6"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
+                
                 app:cornerRadius="34dp" />
         </TableRow>
 
@@ -184,7 +183,7 @@
                 android:layout_height="68dp"
                 android:text="@string/keypad_8"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
+                
                 app:cornerRadius="34dp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_key_9"
@@ -192,7 +191,6 @@
                 android:layout_height="68dp"
                 android:text="@string/keypad_9"
                 android:textSize="22sp"
-                style="@style/Widget.Material3.Button.TonalButton"
                 app:cornerRadius="34dp" />
         </TableRow>
 
@@ -201,15 +199,18 @@
                 android:id="@+id/btn_key_biometric"
                 android:layout_width="68dp"
                 android:layout_height="68dp"
-                style="@style/Widget.Material3.Button.TonalButton"
-                app:icon="@drawable/ic_fingerprint_24"
+                app:icon="@drawable/baseline_fingerprint_24"
+                app:iconTint="@color/color_composer_icon"
                 app:iconGravity="textStart"
                 app:iconSize="28dp"
+                android:background="#00000000"
                 app:cornerRadius="34dp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_key_0"
                 android:layout_width="68dp"
                 android:layout_height="68dp"
+                android:paddingLeft="5dp"
+                android:paddingRight="5dp"
                 android:text="@string/keypad_0"
                 android:textSize="22sp"
                 style="@style/Widget.Material3.Button.TonalButton"
@@ -218,8 +219,9 @@
                 android:id="@+id/btn_key_backspace"
                 android:layout_width="68dp"
                 android:layout_height="68dp"
-                style="@style/Widget.Material3.Button.TonalButton"
-                app:icon="@drawable/ic_backspace_24"
+                android:background="#00000000"
+                app:icon="@drawable/baseline_keyboard_backspace_24"
+                app:iconTint="@color/color_composer_icon"
                 app:iconGravity="textStart"
                 app:iconSize="24dp"
                 app:cornerRadius="34dp" />

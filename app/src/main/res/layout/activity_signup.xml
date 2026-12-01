@@ -33,10 +33,10 @@
                     android:id="@+id/imgSignupLogo"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:padding="4dp"
+                    android:padding="1dp"
                     android:scaleType="fitCenter"
                     android:contentDescription="@string/auth_logo_cd"
-                    android:src="@drawable/ic_launcher_round" />
+                    android:src="@drawable/ic_launcher_round_foreground_inset" />
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
@@ -78,6 +78,7 @@
             android:background="@drawable/bg_signup_form"
             android:orientation="vertical"
             android:paddingStart="24dp"
+            android:elevation="2sp"
             android:paddingEnd="24dp"
             android:paddingTop="24dp"
             android:paddingBottom="28dp">
@@ -130,7 +131,7 @@
                 android:id="@+id/tilSignupName"
                 style="@style/OpenChat.Input"
                 android:hint="@string/auth_display_name"
-                app:startIconDrawable="@drawable/ic_person">
+                app:startIconDrawable="@drawable/ic_person_24">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputSignupName"
@@ -164,7 +165,7 @@
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="10dp"
                 android:hint="@string/auth_email_address"
-                app:startIconDrawable="@drawable/ic_email">
+                app:startIconDrawable="@drawable/outline_mail_24">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputSignupEmail"
@@ -181,7 +182,7 @@
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="10dp"
                 android:hint="@string/auth_phone_number"
-                app:startIconDrawable="@drawable/ic_phone">
+                app:startIconDrawable="@drawable/outline_call_24">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputSignupPhone"
@@ -198,7 +199,7 @@
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="10dp"
                 android:hint="@string/auth_password"
-                app:startIconDrawable="@drawable/ic_lock"
+                app:startIconDrawable="@drawable/outline_password_24"
                 app:endIconMode="password_toggle">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -216,7 +217,7 @@
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="10dp"
                 android:hint="@string/auth_confirm_password"
-                app:startIconDrawable="@drawable/ic_lock"
+                app:startIconDrawable="@drawable/outline_password_24"
                 app:endIconMode="password_toggle">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -234,8 +235,8 @@
                 style="@style/OpenChat.PrimaryButton"
                 android:layout_marginTop="16dp"
                 android:text="@string/auth_create_account"
-                app:icon="@drawable/ic_person_add"
-                app:iconGravity="textStart"
+                app:icon="@drawable/baseline_person_add_alt_1_24"
+                app:iconGravity="textEnd"
                 app:iconPadding="10dp" />
 
             <ProgressBar

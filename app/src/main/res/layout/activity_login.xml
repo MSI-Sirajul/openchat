@@ -40,10 +40,10 @@
                     android:id="@+id/imgLoginLogo"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:padding="4dp"
+                    android:padding="0dp"
                     android:scaleType="fitCenter"
                     android:contentDescription="@string/auth_logo_cd"
-                    android:src="@drawable/ic_launcher_round" />
+                    android:src="@drawable/ic_launcher_round_foreground_inset" />
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
@@ -150,7 +150,7 @@
             style="@style/OpenChat.Input"
             android:layout_marginTop="12dp"
             android:hint="@string/auth_password"
-            app:startIconDrawable="@drawable/ic_lock"
+            app:startIconDrawable="@drawable/outline_password_24"
             app:endIconMode="password_toggle">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -207,7 +207,7 @@
             style="@style/OpenChat.PrimaryButton"
             android:layout_marginTop="16dp"
             android:text="@string/auth_sign_in_button"
-            app:icon="@drawable/ic_login"
+            app:icon="@drawable/outline_login_24"
             app:iconGravity="textStart"
             app:iconPadding="12dp" />
 

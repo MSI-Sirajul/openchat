@@ -767,6 +767,18 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
+        // Phase 0 security fix: defer call / deep-link / notification navigation intents until the
+        // user is authenticated and the app lock is satisfied. Prevents unauthenticated apps or web
+        // pages from driving call or chat navigation through the exported activity.
+        val isWaitingOnAuthOrLock =
+            !ServiceLocator.sessionManager.isAuthenticated() ||
+            (ServiceLocator.sessionManager.secureStorage.isAppLockRequired() &&
+                !ServiceLocator.sessionManager.secureStorage.isAppUnlocked())
+        if (isWaitingOnAuthOrLock) {
+            pendingPostSyncIntent = intent
+            return
+        }
+
         val action = intent.action
         val callType = intent.getStringExtra("call_type") ?: intent.getStringExtra("incoming_call_type")
         val incomingCallId = intent.getStringExtra(OpenChatNotificationManager.EXTRA_CALL_ID)

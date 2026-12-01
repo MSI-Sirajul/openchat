@@ -915,7 +915,8 @@
                 android:text="@string/settings_logout"
                 android:textColor="#FFFFFF"
                 android:textSize="15sp"
-                app:icon="@drawable/ic_logout_24"
+                app:iconGravity="textEnd"
+                app:icon="@drawable/baseline_logout_24"
                 app:cornerRadius="14dp"
                 app:backgroundTint="@color/color_error" />
 

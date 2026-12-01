@@ -54,3 +54,4 @@
 # Firebase Messaging
 -dontwarn com.google.firebase.**
 -keep class com.google.firebase.messaging.** { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }

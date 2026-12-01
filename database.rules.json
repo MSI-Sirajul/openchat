@@ -115,7 +115,7 @@
     "messages": {
       "$conversationId": {
         ".read": "auth != null",
-        ".write": "auth != null"
+        ".write": "auth != null && newData.child('sender_id').val() == auth.uid"
       }
     },
 

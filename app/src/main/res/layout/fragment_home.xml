@@ -67,7 +67,7 @@
                         android:layout_gravity="center"
                         android:padding="1.5dp"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/ic_toolbar_avatar_placeholder"
+                        android:src="@drawable/ic_default_avatar"
                         app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
                         app:strokeColor="#CCFFFFFF"
                         app:strokeWidth="1.5dp" />
@@ -82,7 +82,7 @@
                     android:maxLines="1"
                     android:text="@string/app_name"
                     android:textAppearance="@style/TextAppearance.OpenChat.ToolbarTitle"
-                    android:textColor="@android:color/white"
+                    android:textColor="@color/openchat_tittle_bar"
                     android:textSize="21sp" />
 
                 <ImageButton
@@ -93,7 +93,7 @@
                     android:contentDescription="@string/openchat_ai_open_cd"
                     android:padding="12dp"
                     android:src="@drawable/ic_sparkles_24"
-                    app:tint="@android:color/white" />
+                    app:tint="@color/openchat_tittle_bar" />
 
                 <FrameLayout
                     android:id="@+id/btn_home_friend_requests"
@@ -108,7 +108,7 @@
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_group_24"
-                        app:tint="@android:color/white" />
+                        app:tint="@color/openchat_tittle_bar" />
 
                     <TextView
                         android:id="@+id/badge_request_count"
@@ -120,7 +120,7 @@
                         android:background="@drawable/bg_avatar_circle"
                         android:backgroundTint="@color/color_error"
                         android:gravity="center"
-                        android:textColor="@android:color/white"
+                        android:textColor="@color/openchat_tittle_bar"
                         android:textSize="10sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
@@ -134,7 +134,7 @@
                     android:contentDescription="@string/nav_settings"
                     android:padding="12dp"
                     android:src="@drawable/ic_settings_24"
-                    app:tint="@android:color/white" />
+                    app:tint="@color/openchat_tittle_bar" />
             </LinearLayout>
 
             <!-- Contextual Multi-Selection Toolbar -->
@@ -154,7 +154,7 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/home_close_selection_cd"
                     android:src="@drawable/ic_close_24"
-                    app:tint="@android:color/white" />
+                    app:tint="@color/openchat_tittle_bar" />
 
                 <TextView
                     android:id="@+id/text_selection_count"
@@ -163,7 +163,7 @@
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:fontFamily="sans-serif-bold"
-                    android:textColor="@android:color/white"
+                    android:textColor="@color/openchat_tittle_bar"
                     android:textSize="18sp"
                     tools:text="1 selected" />
 
@@ -174,7 +174,7 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/home_delete_selected_cd"
                     android:src="@drawable/ic_delete_24"
-                    app:tint="@android:color/white" />
+                    app:tint="@color/openchat_tittle_bar" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
     </LinearLayout>
@@ -184,10 +184,11 @@
         android:id="@+id/layout_search_box"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="@color/oc_surface"
-        android:paddingHorizontal="14dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp"
+        android:background="#00000000"
+        android:paddingHorizontal="1dp"
+        android:paddingTop="1dp"
+        android:elevation="10dp"
+        android:paddingBottom="1dp"
         android:visibility="visible"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -275,7 +276,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_oc_bottom_navigation"
-        android:elevation="8dp"
+        android:elevation="10dp"
         app:itemActiveIndicatorStyle="@style/OpenChat.BottomNavIndicator"
         app:itemIconTint="@color/oc_bottom_nav_tint"
         app:itemRippleColor="@color/oc_bottom_nav_ripple"

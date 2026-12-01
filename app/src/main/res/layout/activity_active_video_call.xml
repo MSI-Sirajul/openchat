@@ -83,16 +83,17 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
+            <!-- Local camera off placeholder -->
+
             <org.webrtc.SurfaceViewRenderer
                 android:id="@+id/local_video_view"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_width="104dp"
+                android:layout_height="156dp" />
 
-            <!-- Local camera off placeholder -->
             <LinearLayout
                 android:id="@+id/layout_local_camera_off"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_width="6dp"
+                android:layout_height="4dp"
                 android:background="#80000000"
                 android:gravity="center"
                 android:orientation="vertical"
@@ -102,7 +103,7 @@
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:contentDescription="@string/call_video_camera_off"
-                    android:src="@drawable/ic_videocam_off_24"
+                    android:src="@drawable/baseline_videocam_off_24"
                     app:tint="#FFFFFF" />
 
                 <TextView
@@ -257,7 +258,7 @@
             android:contentDescription="@string/call_video_toggle_camera_cd"
             android:padding="12dp"
             android:scaleType="centerInside"
-            android:src="@drawable/ic_camera_24"
+            android:src="@drawable/baseline_videocam_24"
             app:tint="#FFFFFF" />
 
         <!-- Switch Camera (Front/Back) -->
@@ -270,7 +271,7 @@
             android:contentDescription="@string/call_video_switch_camera_cd"
             android:padding="12dp"
             android:scaleType="centerInside"
-            android:src="@drawable/ic_cameraswitch_24"
+            android:src="@drawable/baseline_cameraswitch_24"
             app:tint="#FFFFFF" />
 
         <!-- Speakerphone Toggle -->

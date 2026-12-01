@@ -14,16 +14,19 @@ android {
 
   defaultConfig {
     applicationId = "com.msi.openchat"
-    minSdk = 24
-    targetSdk = 36
-    versionCode = 321000
-    versionName = "3.2.1"
+      minSdk = 25
+      targetSdk = 37
+      versionCode = 333000
+    versionName = "3.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     ndk {
       abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
     }
+      signingConfig = signingConfigs.getByName("debug")
+      proguardFiles("proguard-rules.pro")
+      multiDexEnabled = true
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -84,6 +87,7 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+    buildToolsVersion = "36.0.0"
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
@@ -106,7 +110,7 @@ dependencies {
   // implementation(libs.androidx.room.runtime)
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
+  debugImplementation(libs.firebase.appcheck.debug)
   implementation(libs.firebase.messaging)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.database)

@@ -15,7 +15,7 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Log.d(tag, "Refreshed FCM token: $token")
+        Log.d(tag, "Refreshed FCM token")
         val sessionManager = SessionManager(applicationContext)
         val userId = sessionManager.getUserId() ?: return
 
@@ -30,7 +30,7 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
-        Log.d(tag, "Received push message: ${remoteMessage.data}")
+        Log.d(tag, "Received push message type: ${remoteMessage.data["type"]}")
 
         val type = remoteMessage.data["type"] ?: "new_message"
         val title = remoteMessage.notification?.title

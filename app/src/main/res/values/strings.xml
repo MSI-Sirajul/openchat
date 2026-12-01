@@ -47,7 +47,7 @@
 
     <!-- Auth & Registration -->
     <string name="auth_logo_cd">OpenChat logo</string>
-    <string name="auth_brand_tagline">Connect • Chat • Share</string>
+    <string name="auth_brand_tagline">Your personal messaging app</string>
     <string name="auth_welcome_back">Welcome Back!</string>
     <string name="auth_login_subtitle">Sign in to continue your journey</string>
     <string name="auth_create_account">Create Account</string>

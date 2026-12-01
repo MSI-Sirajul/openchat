@@ -257,7 +257,7 @@ object BackendManager {
                     val uid = if (ctx != null) safeCurrentUid(ctx) else FirebaseManager.auth?.currentUser?.uid
                     if (!uid.isNullOrBlank() && !token.isNullOrBlank()) {
                         FirebaseManager.usersRef.child(uid).child("fcm_token").setValue(token)
-                        Log.d(TAG, "FCM token updated successfully: $token")
+                        Log.d(TAG, "FCM token updated successfully")
                     }
                 }
             }

@@ -131,7 +131,7 @@
     <color name="oc_online">#0AB86A</color>
     <color name="oc_ripple">#220866F5</color>
     <color name="oc_friend_button">#EAF1FF</color>
-    <color name="oc_avatar_bg">#E5EEFF</color>
+    <color name="oc_avatar_bg">#E6EEFB</color>
     <color name="oc_avatar_grad_start">#EEF4FF</color>
     <color name="oc_avatar_grad_end">#CFE1FF</color>
     <color name="oc_avatar_stroke">#C4D9FF</color>
@@ -167,4 +167,6 @@
 
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
+    <color name="openchat_tittle_bar">#637394</color>
+    <color name="tittle_bar_bg">D0D4DBFF</color>
 </resources>
