@@ -14,8 +14,8 @@
     <string name="common_back">Back</string>
     <string name="common_file">file</string>
     <string name="common_file_cap">File</string>
-    <string name="common_at_prefix" translatable="false">@</string>
-    <string name="common_handle_format" translatable="false">@%1$s</string>
+    <string name="common_at_prefix" translatable="false">\@</string>
+    <string name="common_handle_format" translatable="false">\@%1$s</string>
     <string name="common_unavailable">Unavailable</string>
     <string name="common_name_unavailable" translatable="false">%1$s (%2$s)</string>
     <string name="common_hi">Hi</string>
@@ -264,7 +264,7 @@
     <string name="friends_tab_sent">Sent</string>
     <string name="friends_status_requested">Requested</string>
     <string name="friends_status_add">Add</string>
-    <string name="friends_placeholder_handle" translatable="false">@username</string>
+    <string name="friends_placeholder_handle" translatable="false">\@username</string>
     <string name="friends_request_sent_to">Friend request sent to %1$s</string>
     <string name="friends_request_accepted_from">Accepted friend request from %1$s</string>
     <string name="friends_request_declined">Request declined</string>

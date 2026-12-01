@@ -168,5 +168,5 @@
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
     <color name="openchat_tittle_bar">#637394</color>
-    <color name="tittle_bar_bg">D0D4DBFF</color>
+    <color name="tittle_bar_bg">#D0D4DBFF</color>
 </resources>
