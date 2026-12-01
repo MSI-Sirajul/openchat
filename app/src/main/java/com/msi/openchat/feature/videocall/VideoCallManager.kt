@@ -178,6 +178,8 @@ object VideoCallManager {
     }
 
     private val isDisposing = AtomicBoolean(false)
+    @Volatile
+    private var sessionGeneration = 0L
     private val mediaLock = Any()
 
     fun initialize(context: Context) {
@@ -427,6 +429,7 @@ object VideoCallManager {
             return
         }
         resetStateJob?.cancel()
+        val callGen = ++sessionGeneration
         isDisposing.set(false)
         resetPerCallSignalingState()
         initialize(context)
@@ -444,6 +447,7 @@ object VideoCallManager {
 
         managerScope.launch {
             val res = signaling?.createVideoCall(receiverId, receiverName)
+            if (callGen != sessionGeneration || isDisposing.get()) return@launch
             if (res is Resource.Success && res.data != null) {
                 val session = res.data
                 val callId = session.id
@@ -484,6 +488,7 @@ object VideoCallManager {
             return
         }
         resetStateJob?.cancel()
+        val callGen = ++sessionGeneration
         isDisposing.set(false)
         resetPerCallSignalingState()
         initialize(context)
@@ -504,10 +509,12 @@ object VideoCallManager {
         )
 
         managerScope.launch {
+            if (callGen != sessionGeneration || isDisposing.get()) return@launch
             val uid = resolveCurrentUserId()
             if (uid.isNotBlank()) {
                 signaling?.clearIncomingVideoCall(uid)
             }
+            if (callGen != sessionGeneration || isDisposing.get()) return@launch
             signaling?.updateCallStatus(callId, "accepted")
             observeCallSession(callId, callerName)
             setupPeerConnection(isCaller = false, callId = callId, peerId = callerId)
@@ -1215,6 +1222,7 @@ object VideoCallManager {
      */
     fun endCall(reason: String = "") {
         if (!isDisposing.compareAndSet(false, true)) return
+        val endGen = ++sessionGeneration
         val effectiveReason = reason.ifBlank { ServiceLocator.getString(R.string.call_ended_sentence) }
 
         val state = _uiState.value
@@ -1231,7 +1239,8 @@ object VideoCallManager {
             if (callId.isNotBlank()) {
                 signaling?.updateCallStatus(callId, "ended", effectiveReason, duration)
                 if (peerId.isNotBlank()) {
-                    signaling?.sendSignaling(callId, peerId, "bye", "{\"reason\":\"$effectiveReason\"}")
+                    val byePayload = JSONObject().put("reason", effectiveReason).toString()
+                    signaling?.sendSignaling(callId, peerId, "bye", byePayload)
                 }
                 signaling?.clearIncomingCall(resolveCurrentUserId())
             }
@@ -1291,7 +1300,9 @@ object VideoCallManager {
                 } catch (_: Exception) {}
                 audioSource = null
 
-                resetPerCallSignalingState()
+                if (endGen == sessionGeneration) {
+                    resetPerCallSignalingState()
+                }
             } finally {
                 isDisposing.set(false)
             }
@@ -1312,7 +1323,7 @@ object VideoCallManager {
         resetStateJob?.cancel()
         resetStateJob = managerScope.launch {
             delay(1500)
-            if (_uiState.value.status is VideoCallStatus.Ended) {
+            if (endGen == sessionGeneration && _uiState.value.status is VideoCallStatus.Ended) {
                 _uiState.value = VideoCallUiState()
             }
         }

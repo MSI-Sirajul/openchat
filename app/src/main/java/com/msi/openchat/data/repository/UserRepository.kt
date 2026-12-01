@@ -102,6 +102,25 @@ class UserRepository(
         return snapshot.child("is_deleted").getValue(Boolean::class.java) == true
     }
 
+    private fun getStoredProfileFallback(userId: String): Profile? {
+        profileCache[userId]?.let { return it }
+        val ctx = ServiceLocator.contextOrNull() ?: return null
+        val ownerUid = sessionManager.getUserId()?.takeIf { it.isNotBlank() }
+            ?: FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: return null
+        return try {
+            val snap = com.msi.openchat.data.local.OpenChatDatabase.getInstance(ctx, ownerUid)
+                .userEnvironmentStore()
+                .getCachedSnapshot()
+            when {
+                userId == ownerUid -> snap?.currentUserProfile?.takeIf { it.id == userId }
+                else -> snap?.peerProfiles?.get(userId)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun getUserProfile(userId: String, forceRefresh: Boolean = false): Resource<Profile> = withContext(Dispatchers.IO) {
         if (!forceRefresh) {
             profileCache[userId]?.let { return@withContext Resource.Success(it) }
@@ -129,19 +148,16 @@ class UserRepository(
                     }
                 }
                 RemoteProfileFetchResult.Error -> {
-                    profileCache[userId]?.let { return@withContext Resource.Success(it) }
-                    if (userId == currentUid) {
-                        val bootstrapped = ensureCurrentUserProfile(userId)
-                        profileCache[userId] = bootstrapped
-                        Resource.Success(bootstrapped)
-                    } else {
-                        Resource.Error(ServiceLocator.getString(R.string.profile_fetch_failed))
+                    getStoredProfileFallback(userId)?.let { fallback ->
+                        profileCache[userId] = fallback
+                        return@withContext Resource.Success(fallback)
                     }
+                    Resource.Error(ServiceLocator.getString(R.string.profile_fetch_failed))
                 }
             }
         } catch (e: Exception) {
             Log.e(tag, "Error fetching user profile $userId: ${e.message}")
-            profileCache[userId]?.let { return@withContext Resource.Success(it) }
+            getStoredProfileFallback(userId)?.let { return@withContext Resource.Success(it) }
             Resource.Error(e.message ?: ServiceLocator.getString(R.string.profile_fetch_failed), e)
         }
     }
@@ -404,7 +420,8 @@ class UserRepository(
 
         val currentProfile = when (val p = getUserProfile(uid, forceRefresh = true)) {
             is Resource.Success -> p.data
-            else -> Profile(id = uid)
+            else -> getStoredProfileFallback(uid)
+                ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.profile_fetch_failed))
         }
 
         val updated = currentProfile.copy(

@@ -116,7 +116,7 @@ class ChatFragment : Fragment() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            com.msi.openchat.feature.calls.OutgoingAudioCallActivity.start(
+            com.msi.openchat.feature.calls.AudioCallActivity.startOutgoing(
                 context = requireContext(),
                 contactId = contactId,
                 contactName = contactName.ifBlank { getString(R.string.common_contact) }
@@ -206,7 +206,7 @@ class ChatFragment : Fragment() {
                 Toast.makeText(requireContext(), getString(R.string.call_video_already_active_alt), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            com.msi.openchat.feature.videocall.OutgoingVideoCallActivity.start(
+            com.msi.openchat.feature.videocall.VideoCallActivity.startOutgoing(
                 context = requireContext(),
                 peerId = contactId,
                 peerName = contactName.ifBlank { getString(R.string.common_contact) }
@@ -236,7 +236,7 @@ class ChatFragment : Fragment() {
             ) == PackageManager.PERMISSION_GRANTED
 
             if (hasMicPermission) {
-                com.msi.openchat.feature.calls.OutgoingAudioCallActivity.start(
+                com.msi.openchat.feature.calls.AudioCallActivity.startOutgoing(
                     context = requireContext(),
                     contactId = contactId,
                     contactName = contactName.ifBlank { getString(R.string.common_contact) }

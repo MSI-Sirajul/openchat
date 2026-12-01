@@ -97,13 +97,16 @@ object BackendManager {
     private var outboxQueue: ConversationOutboxQueue? = null
     private var inboxProcessor: ConversationInboxProcessor? = null
 
-    // Active conversation listeners cache for seamless re-subscription upon reconnect
-    private val activeConversationListeners = ConcurrentHashMap<String, com.google.firebase.database.Query>()
+    // Active conversation listeners cache for seamless re-subscription upon reconnect/logout
+    private val activeConversationListeners =
+        ConcurrentHashMap<String, Pair<com.google.firebase.database.Query, ChildEventListener>>()
     private var firebaseConnectedListener: ValueEventListener? = null
     private var serverTimeOffsetListener: ValueEventListener? = null
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
     private var heartbeatJob: Job? = null
+    @Volatile
     private var isNetworkAvailable = false
+    @Volatile
     private var isFirebaseConnected = false
     @Volatile
     private var lastReauthAttemptAtMs: Long = 0L
@@ -283,7 +286,15 @@ object BackendManager {
 
     fun onUserLoggedOut() {
         synchronized(this) {
+            val listenersSnapshot = activeConversationListeners.values.toList()
             activeConversationListeners.clear()
+            listenersSnapshot.forEach { (query, listener) ->
+                try {
+                    query.removeEventListener(listener)
+                } catch (_: Exception) {}
+            }
+            heartbeatJob?.cancel()
+            heartbeatJob = null
             outboxQueue?.clearAllQueues()
             outboxQueue = null
             inboxProcessor = null
@@ -307,6 +318,13 @@ object BackendManager {
             lastReauthAttemptAtMs = 0L
             reauthCredentialsRejected = false
             bindSubsystemsLocked(appCtx, newUserId)
+            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                isNetworkAvailable = evaluateNetworkAvailability(cm)
+            }
+            if (heartbeatJob?.isActive != true) {
+                startHeartbeatMonitor()
+            }
             refreshFcmToken()
             recomputeConnectionState()
             Log.i(TAG, "BackendManager re-bound to user: $newUserId")
@@ -333,8 +351,21 @@ object BackendManager {
     // 1. Unified Connectivity & Heartbeat
     // =========================================================================
 
+    private fun evaluateNetworkAvailability(cm: ConnectivityManager): Boolean {
+        return try {
+            val active = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(active) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun setupNetworkMonitoring(context: Context) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        isNetworkAvailable = evaluateNetworkAvailability(cm)
+        recomputeConnectionState()
+
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
@@ -342,15 +373,31 @@ object BackendManager {
         cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 Log.d(TAG, "Network interface connected")
+                val wasAvailable = isNetworkAvailable
                 isNetworkAvailable = true
                 recomputeConnectionState()
-                onNetworkRestored()
+                if (!wasAvailable || !isFirebaseConnected) {
+                    onNetworkRestored()
+                }
             }
 
             override fun onLost(network: Network) {
-                Log.d(TAG, "Network interface lost")
-                isNetworkAvailable = false
+                val stillAvailable = evaluateNetworkAvailability(cm)
+                Log.d(TAG, "Network interface lost (stillAvailable=$stillAvailable)")
+                isNetworkAvailable = stillAvailable
                 recomputeConnectionState()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val wasAvailable = isNetworkAvailable
+                val nowAvailable = evaluateNetworkAvailability(cm)
+                if (nowAvailable != wasAvailable) {
+                    isNetworkAvailable = nowAvailable
+                    recomputeConnectionState()
+                    if (nowAvailable) {
+                        onNetworkRestored()
+                    }
+                }
             }
         })
     }
@@ -537,7 +584,6 @@ object BackendManager {
             .child(conversationId)
             .orderByChild("server_timestamp")
             .limitToLast(150)
-        activeConversationListeners[conversationId] = messagesQuery
 
         val incomingChannel = Channel<Message>(Channel.UNLIMITED)
         val processorJob = launch {
@@ -577,6 +623,8 @@ object BackendManager {
             }
         }
 
+        val listenerEntry = messagesQuery to listener
+        activeConversationListeners[conversationId] = listenerEntry
         messagesQuery.addChildEventListener(listener)
 
         val authRecoveryJob = launch {
@@ -601,8 +649,10 @@ object BackendManager {
 
         awaitClose {
             authRecoveryJob.cancel()
-            messagesQuery.removeEventListener(listener)
-            activeConversationListeners.remove(conversationId)
+            try {
+                messagesQuery.removeEventListener(listener)
+            } catch (_: Exception) {}
+            activeConversationListeners.remove(conversationId, listenerEntry)
             incomingChannel.close()
             processorJob.cancel()
         }
@@ -846,6 +896,11 @@ object BackendManager {
                 ?: data["accepter_id"]
             val notifId = UUID.randomUUID().toString()
             val notifData = HashMap<String, Any?>()
+            data.forEach { (key, value) ->
+                if (key.isNotBlank()) {
+                    notifData[key] = value
+                }
+            }
             notifData["id"] = notifId
             if (!senderUid.isNullOrBlank()) {
                 notifData["sender_id"] = senderUid

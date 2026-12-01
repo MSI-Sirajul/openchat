@@ -34,6 +34,7 @@ class CallActionReceiver : BroadcastReceiver() {
         const val EXTRA_CALL_ID = "extra_call_id"
         const val EXTRA_CALLER_ID = "extra_caller_id"
         const val EXTRA_CALLER_NAME = "extra_caller_name"
+        const val EXTRA_DISMISS_REASON = "extra_dismiss_reason"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -56,6 +57,7 @@ class CallActionReceiver : BroadcastReceiver() {
                 context.sendBroadcast(Intent(ACTION_DISMISS_INCOMING_UI).apply {
                     setPackage(context.packageName)
                     putExtra(EXTRA_CALL_ID, callId)
+                    putExtra(EXTRA_DISMISS_REASON, "declined")
                 })
 
                 if (callId.isNotBlank()) {
@@ -97,6 +99,7 @@ class CallActionReceiver : BroadcastReceiver() {
                 context.sendBroadcast(Intent(ACTION_DISMISS_INCOMING_UI).apply {
                     setPackage(context.packageName)
                     putExtra(EXTRA_CALL_ID, callId)
+                    putExtra(EXTRA_DISMISS_REASON, "accepted")
                 })
 
                 // Connect audio immediately inside OpenChatCallService in background — NO Activity start
@@ -110,8 +113,11 @@ class CallActionReceiver : BroadcastReceiver() {
 
             ACTION_END_CALL -> {
                 Log.i(tag, "Ending active call via CallSessionCoordinator")
+                val wasActive = CallSessionCoordinator.isActive()
                 CallSessionCoordinator.endCall()
-                OpenChatCallService.stopCallService(context)
+                if (!wasActive) {
+                    OpenChatCallService.stopCallService(context)
+                }
             }
 
             ACTION_TOGGLE_SPEAKER -> {

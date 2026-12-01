@@ -26,8 +26,7 @@ import com.msi.openchat.core.common.Constants
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.service.AppServiceManager
 import com.msi.openchat.data.remote.firebase.FirebaseManager
-import com.msi.openchat.feature.calls.ActiveAudioCallActivity
-import com.msi.openchat.feature.calls.CallUiState
+import com.msi.openchat.feature.calls.AudioCallActivity
 import com.msi.openchat.feature.videocall.VideoCallManager
 import com.msi.openchat.service.notification.OpenChatNotificationManager
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +57,7 @@ import java.util.concurrent.ConcurrentHashMap
 class OpenChatCallService : Service(), SensorEventListener {
     private val tag = "OpenChatCallService"
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val remoteSyncScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     inner class LocalBinder : Binder() {
         fun getService(): OpenChatCallService = this@OpenChatCallService
@@ -91,8 +91,8 @@ class OpenChatCallService : Service(), SensorEventListener {
     private var cpuWakeLock: PowerManager.WakeLock? = null
     private var isProximityRegistered = false
 
-    private val _callUiState = MutableStateFlow(CallUiState(isCallActive = false))
-    val callUiState: StateFlow<CallUiState> = _callUiState.asStateFlow()
+    private val _callUiState = MutableStateFlow(AudioCallSessionState(isCallActive = false))
+    val callUiState: StateFlow<AudioCallSessionState> = _callUiState.asStateFlow()
 
     companion object {
         const val ACTION_START_CALL = "com.msi.openchat.action.START_CALL"
@@ -336,6 +336,7 @@ class OpenChatCallService : Service(), SensorEventListener {
                 sendBroadcast(Intent(CallActionReceiver.ACTION_DISMISS_INCOMING_UI).apply {
                     setPackage(packageName)
                     putExtra(CallActionReceiver.EXTRA_CALL_ID, callId)
+                    putExtra(CallActionReceiver.EXTRA_DISMISS_REASON, "accepted")
                 })
 
                 val initialNotification = buildOngoingCallNotification(
@@ -367,7 +368,12 @@ class OpenChatCallService : Service(), SensorEventListener {
                 val contactId = intent.getStringExtra(EXTRA_CONTACT_ID).orEmpty()
                 val contactName = intent.getStringExtra(EXTRA_CONTACT_NAME) ?: getString(R.string.call_service_notification_title)
 
-                if (callId.isBlank() || CallSessionGuard.isVideoCall(callId, null)) {
+                if (callId.isBlank() ||
+                    CallSessionGuard.isVideoCall(callId, null) ||
+                    CallSessionGuard.isVideoCallActive() ||
+                    VideoCallManager.isCallActive()
+                ) {
+                    Log.w(tag, "Blocked ACTION_START_OUTGOING for invalid/video-active callId=$callId")
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -403,7 +409,12 @@ class OpenChatCallService : Service(), SensorEventListener {
                 val isIncoming = intent.getBooleanExtra(EXTRA_IS_INCOMING, false)
                 val isAlreadyAnswered = intent.getBooleanExtra(EXTRA_IS_ALREADY_ANSWERED, true)
 
-                if (callId.isBlank() || CallSessionGuard.isVideoCall(callId, null)) {
+                if (callId.isBlank() ||
+                    CallSessionGuard.isVideoCall(callId, null) ||
+                    CallSessionGuard.isVideoCallActive() ||
+                    VideoCallManager.isCallActive()
+                ) {
+                    Log.w(tag, "Blocked ACTION_START_CALL for invalid/video-active callId=$callId")
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -507,7 +518,7 @@ class OpenChatCallService : Service(), SensorEventListener {
         }
 
         publishState(
-            CallUiState(
+            AudioCallSessionState(
                 callId = currentCallId,
                 contactId = currentContactId,
                 contactName = currentContactName,
@@ -601,23 +612,24 @@ class OpenChatCallService : Service(), SensorEventListener {
     }
 
     fun declineCall() {
+        if (hasEnded) return
         val cid = currentCallId
         val peer = currentContactId
         clearIncomingNode()
-        serviceScope.launch {
-            if (cid.isNotBlank()) {
+        endCallInternal(getString(R.string.call_declined_title), updateRemote = false)
+        if (cid.isNotBlank()) {
+            remoteSyncScope.launch {
                 try {
+                    if (peer.isNotBlank()) {
+                        ServiceLocator.callRepository.sendSignaling(cid, peer, "bye", "{\"reason\":\"declined\"}")
+                    }
                     ServiceLocator.callRepository.updateCallStatus(
                         cid,
                         "declined",
                         endReason = getString(R.string.call_declined_by_user)
                     )
-                    if (peer.isNotBlank()) {
-                        ServiceLocator.callRepository.sendSignaling(cid, peer, "bye", "{\"reason\":\"declined\"}")
-                    }
                 } catch (_: Exception) {}
             }
-            endCallInternal(getString(R.string.call_declined_title), updateRemote = false)
         }
     }
 
@@ -639,11 +651,13 @@ class OpenChatCallService : Service(), SensorEventListener {
     }
 
     fun endCall() {
+        if (hasEnded) return
         val cid = currentCallId
         val peer = currentContactId
         val duration = _callUiState.value.durationSeconds
-        serviceScope.launch {
-            if (cid.isNotBlank()) {
+        endCallInternal(getString(R.string.call_ended_sentence), updateRemote = false)
+        if (cid.isNotBlank()) {
+            remoteSyncScope.launch {
                 try {
                     if (peer.isNotBlank()) {
                         ServiceLocator.callRepository.sendSignaling(cid, peer, "bye", "{\"reason\":\"ended\"}")
@@ -656,7 +670,6 @@ class OpenChatCallService : Service(), SensorEventListener {
                     )
                 } catch (_: Exception) {}
             }
-            endCallInternal(getString(R.string.call_ended_sentence), updateRemote = false)
         }
     }
 
@@ -948,7 +961,7 @@ class OpenChatCallService : Service(), SensorEventListener {
         }
     }
 
-    private fun publishState(state: CallUiState) {
+    private fun publishState(state: AudioCallSessionState) {
         _callUiState.value = state
         CallSessionCoordinator.updateUiState(state)
     }
@@ -1030,8 +1043,8 @@ class OpenChatCallService : Service(), SensorEventListener {
             statusLabel.ifBlank { getString(R.string.common_connecting) }
         }
 
-        // Open/resume ActiveAudioCallActivity bound to this live service (no reconnect)
-        val resumeIntent = ActiveAudioCallActivity.createResumeIntent(
+        // Open/resume AudioCallActivity bound to this live service (no reconnect)
+        val resumeIntent = AudioCallActivity.createResumeIntent(
             context = this,
             callId = currentCallId,
             contactId = currentContactId,
@@ -1177,14 +1190,21 @@ class OpenChatCallService : Service(), SensorEventListener {
         hasEnded = true
 
         val cid = currentCallId
+        val peer = currentContactId
         val duration = _callUiState.value.durationSeconds
+        if (currentIsIncoming) {
+            clearIncomingNode()
+        }
         observerJob?.cancel()
         cleanupResourcesOnly()
         releaseServiceWakeLocksAndProximity()
 
         if (updateRemote && cid.isNotBlank()) {
-            CoroutineScope(Dispatchers.IO).launch {
+            remoteSyncScope.launch {
                 try {
+                    if (peer.isNotBlank()) {
+                        ServiceLocator.callRepository.sendSignaling(cid, peer, "bye", "{\"reason\":\"ended\"}")
+                    }
                     ServiceLocator.callRepository.updateCallStatus(
                         callId = cid,
                         status = "ended",

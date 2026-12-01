@@ -9,10 +9,14 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.msi.openchat.core.backend.BackendManager
+import com.msi.openchat.core.backend.ConnectionState
+import com.msi.openchat.core.common.NetworkMonitor
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.ui.AppBackgroundConfig
 import com.msi.openchat.core.ui.AppBackgroundManager
+import com.msi.openchat.service.call.CallSessionCoordinator
+import com.msi.openchat.service.call.CallSessionGuard
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -298,5 +302,47 @@ class AuthSyncAndRulesAuditTest {
         val stored = ServiceLocator.database.messageDao().getMessagesListForConversation(convId)
         assertTrue(stored.any { it.id == sent.id && it.content == "Hello Audit" })
         job.cancel()
+    }
+
+    @Test
+    fun `CallSessionGuard and CallSessionCoordinator unregister cleanly on blank or matching callId`() {
+        val audioId = CallSessionGuard.generateAudioCallId()
+        assertTrue(CallSessionGuard.isAudioCallId(audioId))
+        assertFalse(CallSessionGuard.isVideoCall(audioId, null))
+
+        CallSessionGuard.registerAudioCall(audioId)
+        assertTrue(CallSessionGuard.isAudioCallActive())
+        assertFalse(CallSessionGuard.isVideoCallActive())
+
+        // Passing blank callId to CallSessionCoordinator must clean up CallSessionGuard
+        CallSessionCoordinator.unregisterActiveCall("")
+        assertFalse(CallSessionGuard.isAnyCallActive())
+        assertNull(CallSessionCoordinator.currentCallId.value)
+
+        // Exact-ID unregister clears guard when only CallSessionGuard held it
+        val videoId = CallSessionGuard.generateVideoCallId()
+        assertTrue(CallSessionGuard.isVideoCall(videoId, null))
+        CallSessionGuard.registerVideoCall(videoId)
+        assertTrue(CallSessionGuard.isVideoCallActive())
+        CallSessionCoordinator.unregisterActiveCall(videoId)
+        assertFalse(CallSessionGuard.isAnyCallActive())
+    }
+
+    @Test
+    fun `BackendManager logout resets connection state cleanly and NetworkMonitor exposes status`() = runBlocking {
+        val uid = "audit_logout_user"
+        ServiceLocator.sessionManager.saveSession("tok_logout", null, uid, "logout@openchat.app")
+        BackendManager.onUserLoggedIn(context, uid)
+
+        val job = launch {
+            BackendManager.subscribeConversation("direct_${uid}_peer9").collect { }
+        }
+        BackendManager.onUserLoggedOut()
+        assertEquals(ConnectionState.Offline, BackendManager.connectionState.value)
+        assertNull(BackendManager.currentFirebaseUser.value)
+        job.cancel()
+
+        val monitor = NetworkMonitor(context)
+        assertNotNull(monitor.status.value)
     }
 }

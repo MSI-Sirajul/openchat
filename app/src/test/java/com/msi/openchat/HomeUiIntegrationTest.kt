@@ -417,8 +417,8 @@ class HomeUiIntegrationTest {
             lightActivity.window.navigationBarColor
         )
         val homeLightController = androidx.core.view.WindowInsetsControllerCompat(lightActivity.window, lightActivity.window.decorView)
-        assertFalse(homeLightController.isAppearanceLightStatusBars)
-        assertFalse(homeLightController.isAppearanceLightNavigationBars)
+        assertTrue(homeLightController.isAppearanceLightStatusBars)
+        assertTrue(homeLightController.isAppearanceLightNavigationBars)
 
         // Navigate to ChatFragment in Light Mode
         lightActivity.navigateToChat("direct_${uid}_peer", "Peer", "peer")

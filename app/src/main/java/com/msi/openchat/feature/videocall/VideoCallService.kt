@@ -305,11 +305,7 @@ class VideoCallService : Service() {
         isConnected: Boolean,
         isMuted: Boolean
     ): Notification {
-        val contentIntent = if (VideoCallManager.resumeActivityClassName == ActiveVideoCallActivity::class.java.name) {
-            ActiveVideoCallActivity.createResumeIntent(this)
-        } else {
-            VideoCallActivity.createResumeIntent(this)
-        }
+        val contentIntent = VideoCallActivity.createResumeIntent(this)
         val contentPendingIntent = PendingIntent.getActivity(
             this,
             Constants.REQ_VIDEO_ONGOING_CONTENT,

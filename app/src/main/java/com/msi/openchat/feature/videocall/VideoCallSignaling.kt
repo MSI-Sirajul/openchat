@@ -270,6 +270,9 @@ class VideoCallSignaling(
             }
 
             if (isTerminal) {
+                try {
+                    videoCallsRef.child(callId).child("status").onDisconnect().cancel()
+                } catch (_: Exception) {}
                 videoCallsRef.child(callId).child("receiver_id")
                     .addListenerForSingleValueEvent(object : ValueEventListener {
                         override fun onDataChange(snapshot: DataSnapshot) {
@@ -298,7 +301,11 @@ class VideoCallSignaling(
      */
     fun clearIncomingVideoCall(userId: String) {
         if (userId.isNotBlank()) {
-            usersRef.child(userId).child("incomingVideoCall").removeValue()
+            val node = usersRef.child(userId).child("incomingVideoCall")
+            try {
+                node.onDisconnect().cancel()
+            } catch (_: Exception) {}
+            node.removeValue()
         }
     }
 

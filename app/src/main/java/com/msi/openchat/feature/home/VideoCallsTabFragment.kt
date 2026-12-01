@@ -17,7 +17,7 @@ import com.example.R
 import com.example.databinding.FragmentVideoCallsBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.ui.adapter.CallHistoryAdapter
-import com.msi.openchat.feature.videocall.OutgoingVideoCallActivity
+import com.msi.openchat.feature.videocall.VideoCallActivity
 import kotlinx.coroutines.launch
 
 class VideoCallsTabFragment : Fragment() {
@@ -47,7 +47,7 @@ class VideoCallsTabFragment : Fragment() {
                 Toast.makeText(requireContext(), getString(R.string.call_deleted_user_unavailable), Toast.LENGTH_SHORT).show()
                 return@CallHistoryAdapter
             }
-            OutgoingVideoCallActivity.start(
+            VideoCallActivity.startOutgoing(
                 context = requireContext(),
                 peerId = contactId,
                 peerName = contactName
@@ -124,7 +124,7 @@ class VideoCallsTabFragment : Fragment() {
             .setTitle(getString(R.string.home_pick_contact_video_call))
             .setItems(labels) { _, index ->
                 val selected = friends.getOrNull(index) ?: return@setItems
-                OutgoingVideoCallActivity.start(
+                VideoCallActivity.startOutgoing(
                     context = requireContext(),
                     peerId = selected.id,
                     peerName = selected.getResolvedName()

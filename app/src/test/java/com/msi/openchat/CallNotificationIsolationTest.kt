@@ -12,15 +12,13 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.msi.openchat.core.common.Constants
 import com.msi.openchat.core.di.ServiceLocator
-import com.msi.openchat.feature.calls.ActiveAudioCallActivity
-import com.msi.openchat.feature.calls.CallUiState
-import com.msi.openchat.feature.videocall.ActiveVideoCallActivity
-import com.msi.openchat.feature.videocall.OutgoingVideoCallActivity
+import com.msi.openchat.feature.calls.AudioCallActivity
 import com.msi.openchat.feature.videocall.VideoCallActivity
 import com.msi.openchat.feature.videocall.VideoCallManager
 import com.msi.openchat.feature.videocall.VideoCallService
 import com.msi.openchat.feature.videocall.VideoCallStatus
 import com.msi.openchat.feature.videocall.VideoCallUiState
+import com.msi.openchat.service.call.AudioCallSessionState
 import com.msi.openchat.service.call.CallSessionCoordinator
 import com.msi.openchat.service.call.CallSessionGuard
 import com.msi.openchat.service.call.OpenChatCallService
@@ -97,7 +95,7 @@ class CallNotificationIsolationTest {
         val callId = "audio_call_reattach_1"
         CallSessionCoordinator.registerService(service, callId, "peer_1", "Alice")
         CallSessionCoordinator.updateUiState(
-            CallUiState(
+            AudioCallSessionState(
                 callId = callId,
                 contactId = "peer_1",
                 contactName = "Alice",
@@ -147,27 +145,36 @@ class CallNotificationIsolationTest {
     }
 
     @Test
-    fun `resume intents include reorder flag and target expected call activities`() {
+    fun `resume intents include reorder flag and target unified call activities`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val audioResume = ActiveAudioCallActivity.createResumeIntent(
+        val audioResume = AudioCallActivity.createResumeIntent(
             context = context,
             callId = "audio_call_1",
             contactId = "peer_1",
             contactName = "Alice",
             isIncoming = true
         )
-        assertEquals(ActiveAudioCallActivity::class.java.name, audioResume.component?.className)
+        assertEquals(AudioCallActivity::class.java.name, audioResume.component?.className)
         assertTrue((audioResume.flags and Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0)
-        assertTrue(audioResume.getBooleanExtra(ActiveAudioCallActivity.EXTRA_IS_INCOMING, false))
+        assertTrue(audioResume.getBooleanExtra(AudioCallActivity.EXTRA_IS_INCOMING, false))
 
-        val outgoingVideoResume = OutgoingVideoCallActivity.createResumeIntent(context, "peer_2", "Bob")
-        assertEquals(OutgoingVideoCallActivity::class.java.name, outgoingVideoResume.component?.className)
-        assertTrue((outgoingVideoResume.flags and Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0)
-        assertEquals("peer_2", outgoingVideoResume.getStringExtra(OutgoingVideoCallActivity.EXTRA_PEER_ID))
+        val incomingAudio = AudioCallActivity.createIncomingIntent(
+            context = context,
+            callId = "audio_call_2",
+            callerId = "peer_3",
+            callerName = "Charlie"
+        )
+        assertEquals(AudioCallActivity::class.java.name, incomingAudio.component?.className)
+        assertEquals(AudioCallActivity.MODE_INCOMING, incomingAudio.getStringExtra(AudioCallActivity.EXTRA_MODE))
 
-        val activeVideoResume = ActiveVideoCallActivity.createResumeIntent(context)
-        assertEquals(ActiveVideoCallActivity::class.java.name, activeVideoResume.component?.className)
-        assertTrue((activeVideoResume.flags and Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0)
+        val incomingVideo = VideoCallActivity.createIncomingIntent(
+            context = context,
+            callId = "vid_call_2",
+            callerId = "peer_4",
+            callerName = "Dana"
+        )
+        assertEquals(VideoCallActivity::class.java.name, incomingVideo.component?.className)
+        assertTrue(incomingVideo.getBooleanExtra(VideoCallActivity.EXTRA_IS_INCOMING, false))
 
         val videoResume = VideoCallActivity.createResumeIntent(context)
         assertEquals(VideoCallActivity::class.java.name, videoResume.component?.className)
@@ -215,8 +222,8 @@ class CallNotificationIsolationTest {
             // Initially hidden when no active call
             assertEquals(View.GONE, banner.visibility)
 
-            // 1. Active audio call renders banner & redirects to ActiveAudioCallActivity on click
-            val activeAudioState = CallUiState(
+            // 1. Active audio call renders banner & redirects to unified AudioCallActivity on click
+            val activeAudioState = AudioCallSessionState(
                 callId = "audio_call_abc",
                 contactId = "peer_alice",
                 contactName = "Alice",
@@ -237,12 +244,12 @@ class CallNotificationIsolationTest {
             banner.performClick()
             val startedAudio = shadowOf(activity).nextStartedActivity
             assertNotNull(startedAudio)
-            assertEquals(ActiveAudioCallActivity::class.java.name, startedAudio.component?.className)
-            assertEquals("audio_call_abc", startedAudio.getStringExtra(ActiveAudioCallActivity.EXTRA_CALL_ID))
+            assertEquals(AudioCallActivity::class.java.name, startedAudio.component?.className)
+            assertEquals("audio_call_abc", startedAudio.getStringExtra(AudioCallActivity.EXTRA_CALL_ID))
 
-            // 2. Active video call renders banner & redirects to ActiveVideoCallActivity on click
+            // 2. Active video call renders banner & redirects to unified VideoCallActivity on click
             CallSessionCoordinator.unregisterActiveCall(null)
-            VideoCallManager.resumeActivityClassName = ActiveVideoCallActivity::class.java.name
+            VideoCallManager.resumeActivityClassName = VideoCallActivity::class.java.name
             val activeVideoState = VideoCallUiState(
                 status = VideoCallStatus.Connected("vid_xyz", "Bob", durationSeconds = 125),
                 callId = "vid_xyz",
@@ -251,20 +258,20 @@ class CallNotificationIsolationTest {
                 durationSeconds = 125,
                 formattedDuration = "02:05"
             )
-            activity.renderActiveCallBanner(CallUiState(isCallActive = false), activeVideoState)
+            activity.renderActiveCallBanner(AudioCallSessionState(isCallActive = false), activeVideoState)
 
             assertEquals(View.VISIBLE, banner.visibility)
             assertEquals("Video Call • Bob", titleView.text.toString())
             assertEquals("02:05", durationView.text.toString())
 
-            activity.openActiveCallScreen(CallUiState(isCallActive = false), activeVideoState)
+            activity.openActiveCallScreen(AudioCallSessionState(isCallActive = false), activeVideoState)
             val startedVideo = shadowOf(activity).nextStartedActivity
             assertNotNull(startedVideo)
-            assertEquals(ActiveVideoCallActivity::class.java.name, startedVideo.component?.className)
+            assertEquals(VideoCallActivity::class.java.name, startedVideo.component?.className)
 
             // 3. Ended call hides banner again
             activity.renderActiveCallBanner(
-                CallUiState(isCallActive = false, connectionState = WebRtcCallState.ENDED),
+                AudioCallSessionState(isCallActive = false, connectionState = WebRtcCallState.ENDED),
                 VideoCallUiState(status = VideoCallStatus.Ended("Call ended"))
             )
             assertEquals(View.GONE, banner.visibility)

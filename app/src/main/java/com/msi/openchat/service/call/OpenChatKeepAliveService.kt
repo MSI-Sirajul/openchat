@@ -96,8 +96,12 @@ class OpenChatKeepAliveService : Service() {
         serviceScope.launch {
             BackendManager.currentFirebaseUser.collectLatest { fbUser ->
                 if (fbUser != null) {
+                    if (currentUserId != fbUser.uid || audioCallListener == null || videoCallListener == null) {
+                        observeSignalingAndIncoming()
+                    }
+                } else {
+                    removeListeners()
                     currentUserId = null
-                    observeSignalingAndIncoming()
                 }
             }
         }
@@ -353,11 +357,23 @@ class OpenChatKeepAliveService : Service() {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {}
 
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
+                val isDeletedForUser = snapshot.child("is_deleted_for_user").getValue(Boolean::class.java) == true
+                if (isDeletedForUser) return
+
                 val lastSenderId = snapshot.child("last_message_sender_id").getValue(String::class.java)
-                val unreadCount = snapshot.child("unread_count").getValue(Int::class.java) ?: 0
+                val unreadCount = (snapshot.child("unread_count").value as? Number)?.toInt() ?: 0
                 val convId = snapshot.child("id").getValue(String::class.java).orEmpty()
-                val lastText = snapshot.child("last_message_text").getValue(String::class.java)
-                    ?: getString(R.string.notif_new_message)
+                val rawLastText = snapshot.child("last_message_text").getValue(String::class.java).orEmpty()
+                if (convId.isBlank() || rawLastText.isBlank()) return
+
+                val clearedAt = (snapshot.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
+                val deletedAt = (snapshot.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
+                val watermark = maxOf(clearedAt, deletedAt)
+                if (watermark > 0L) {
+                    val lastAtIso = snapshot.child("last_message_at").getValue(String::class.java)
+                    val lastAtMs = com.msi.openchat.core.common.DateTimeUtils.parseTimestampEpochMsOrZero(lastAtIso)
+                    if (lastAtMs > 0L && lastAtMs <= watermark) return
+                }
 
                 if (!lastSenderId.isNullOrBlank() && lastSenderId != uid && unreadCount > 0) {
                     serviceScope.launch {
@@ -373,7 +389,7 @@ class OpenChatKeepAliveService : Service() {
                             conversationId = convId,
                             senderId = lastSenderId,
                             senderName = senderName,
-                            content = lastText,
+                            content = rawLastText,
                             messageType = "text"
                         )
                     }
@@ -392,15 +408,21 @@ class OpenChatKeepAliveService : Service() {
         // 3. Incoming Notifications listener on /notifications/{uid}
         val notifNode = FirebaseManager.database.reference.child("notifications").child(uid)
         val nListener = object : ChildEventListener {
+            private fun readField(snapshot: DataSnapshot, key: String): String {
+                return snapshot.child(key).getValue(String::class.java)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: snapshot.child("data").child(key).getValue(String::class.java).orEmpty()
+            }
+
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                 val notifKey = snapshot.key.orEmpty()
-                val type = snapshot.child("type").getValue(String::class.java).orEmpty()
+                val type = readField(snapshot, "type")
                 when (type) {
                     "friend_request" -> {
-                        val requestId = snapshot.child("request_id").getValue(String::class.java).orEmpty()
-                        val senderId = snapshot.child("sender_id").getValue(String::class.java).orEmpty()
-                        val senderName = snapshot.child("sender_name").getValue(String::class.java)
-                            ?: getString(R.string.common_someone)
+                        val requestId = readField(snapshot, "request_id")
+                        val senderId = readField(snapshot, "sender_id")
+                        val senderName = readField(snapshot, "sender_name")
+                            .ifBlank { getString(R.string.common_someone) }
                         OpenChatNotificationManager.showFriendRequestNotification(
                             context = applicationContext,
                             requestId = requestId,
@@ -409,10 +431,10 @@ class OpenChatKeepAliveService : Service() {
                         )
                     }
                     "friend_accepted" -> {
-                        val conversationId = snapshot.child("conversation_id").getValue(String::class.java).orEmpty()
-                        val accepterId = snapshot.child("accepter_id").getValue(String::class.java).orEmpty()
-                        val accepterName = snapshot.child("accepter_name").getValue(String::class.java)
-                            ?: getString(R.string.common_friend)
+                        val conversationId = readField(snapshot, "conversation_id")
+                        val accepterId = readField(snapshot, "accepter_id")
+                        val accepterName = readField(snapshot, "accepter_name")
+                            .ifBlank { getString(R.string.common_friend) }
                         OpenChatNotificationManager.showFriendAcceptedNotification(
                             context = applicationContext,
                             conversationId = conversationId,

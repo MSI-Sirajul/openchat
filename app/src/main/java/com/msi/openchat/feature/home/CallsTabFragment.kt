@@ -17,8 +17,8 @@ import com.example.R
 import com.example.databinding.FragmentCallsBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.ui.adapter.CallHistoryAdapter
-import com.msi.openchat.feature.calls.OutgoingAudioCallActivity
-import com.msi.openchat.feature.videocall.OutgoingVideoCallActivity
+import com.msi.openchat.feature.calls.AudioCallActivity
+import com.msi.openchat.feature.videocall.VideoCallActivity
 import kotlinx.coroutines.launch
 
 class CallsTabFragment : Fragment() {
@@ -49,13 +49,13 @@ class CallsTabFragment : Fragment() {
                 return@CallHistoryAdapter
             }
             if (callType == "video") {
-                OutgoingVideoCallActivity.start(
+                VideoCallActivity.startOutgoing(
                     context = requireContext(),
                     peerId = contactId,
                     peerName = contactName
                 )
             } else {
-                OutgoingAudioCallActivity.start(
+                AudioCallActivity.startOutgoing(
                     context = requireContext(),
                     contactId = contactId,
                     contactName = contactName
@@ -133,7 +133,7 @@ class CallsTabFragment : Fragment() {
             .setTitle(getString(R.string.home_pick_contact_voice_call))
             .setItems(labels) { _, index ->
                 val selected = friends.getOrNull(index) ?: return@setItems
-                OutgoingAudioCallActivity.start(
+                AudioCallActivity.startOutgoing(
                     context = requireContext(),
                     contactId = selected.id,
                     contactName = selected.getResolvedName()

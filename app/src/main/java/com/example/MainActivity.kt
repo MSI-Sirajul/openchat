@@ -23,9 +23,7 @@ import com.google.android.material.color.DynamicColors
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.permission.PermissionManager
 import com.msi.openchat.feature.auth.AuthFragment
-import com.msi.openchat.feature.calls.ActiveAudioCallActivity
-import com.msi.openchat.feature.calls.CallUiState
-import com.msi.openchat.feature.calls.IncomingAudioCallActivity
+import com.msi.openchat.feature.calls.AudioCallActivity
 import com.msi.openchat.feature.chat.ChatFragment
 import com.msi.openchat.feature.friends.AddFriendFragment
 import com.msi.openchat.feature.friends.FriendRequestsFragment
@@ -35,13 +33,11 @@ import com.msi.openchat.feature.profile.ProfileFragment
 import com.msi.openchat.feature.security.AppLockFragment
 import com.msi.openchat.feature.settings.SettingsFragment
 import com.msi.openchat.feature.sync.PostLoginSyncFragment
-import com.msi.openchat.feature.videocall.ActiveVideoCallActivity
-import com.msi.openchat.feature.videocall.IncomingVideoCallActivity
-import com.msi.openchat.feature.videocall.OutgoingVideoCallActivity
 import com.msi.openchat.feature.videocall.VideoCallActivity
 import com.msi.openchat.feature.videocall.VideoCallManager
 import com.msi.openchat.feature.videocall.VideoCallStatus
 import com.msi.openchat.feature.videocall.VideoCallUiState
+import com.msi.openchat.service.call.AudioCallSessionState
 import com.msi.openchat.service.call.CallSessionCoordinator
 import com.msi.openchat.service.call.WebRtcCallState
 import com.msi.openchat.service.notification.OpenChatNotificationManager
@@ -211,7 +207,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun renderActiveCallBanner(
-        audioState: CallUiState = CallSessionCoordinator.uiState.value,
+        audioState: AudioCallSessionState = CallSessionCoordinator.uiState.value,
         videoState: VideoCallUiState = VideoCallManager.uiState.value
     ) {
         val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
@@ -289,7 +285,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun openActiveCallScreen(
-        audioState: CallUiState = CallSessionCoordinator.uiState.value,
+        audioState: AudioCallSessionState = CallSessionCoordinator.uiState.value,
         videoState: VideoCallUiState = VideoCallManager.uiState.value
     ) {
         val isAudioActive = audioState.isCallActive &&
@@ -301,14 +297,14 @@ class MainActivity : AppCompatActivity() {
                 .ifBlank { CallSessionCoordinator.contactName.value }
                 .ifBlank { getString(R.string.common_contact) }
             val targetIntent = if (audioState.isIncomingWaiting) {
-                IncomingAudioCallActivity.createIntent(
+                AudioCallActivity.createIncomingIntent(
                     context = this,
                     callId = audioState.callId,
                     callerId = peerId,
                     callerName = peerName
                 )
             } else {
-                ActiveAudioCallActivity.createResumeIntent(
+                AudioCallActivity.createResumeIntent(
                     context = this,
                     callId = audioState.callId,
                     contactId = peerId,
@@ -324,22 +320,13 @@ class MainActivity : AppCompatActivity() {
         if (videoStatus !is VideoCallStatus.Idle && videoStatus !is VideoCallStatus.Ended) {
             val peerName = videoState.peerName.ifBlank { getString(R.string.common_contact) }
             val targetIntent = when (videoStatus) {
-                is VideoCallStatus.IncomingRinging -> IncomingVideoCallActivity.createIntent(
+                is VideoCallStatus.IncomingRinging -> VideoCallActivity.createIncomingIntent(
                     context = this,
                     callId = videoState.callId.ifBlank { videoStatus.callId },
                     callerId = videoState.peerId.ifBlank { videoStatus.callerId },
                     callerName = peerName
                 )
-                is VideoCallStatus.OutgoingCalling -> OutgoingVideoCallActivity.createResumeIntent(
-                    context = this,
-                    peerId = videoState.peerId.ifBlank { videoStatus.receiverId },
-                    peerName = peerName
-                )
-                else -> if (VideoCallManager.resumeActivityClassName == VideoCallActivity::class.java.name) {
-                    VideoCallActivity.createResumeIntent(this)
-                } else {
-                    ActiveVideoCallActivity.createResumeIntent(this)
-                }
+                else -> VideoCallActivity.createResumeIntent(this)
             }
             startActivity(targetIntent)
         }
@@ -521,7 +508,7 @@ class MainActivity : AppCompatActivity() {
         if (isIncoming && !callId.isNullOrBlank()) {
             if (isAlreadyAnswered) {
                 startActivity(
-                    com.msi.openchat.feature.calls.ActiveAudioCallActivity.createIntent(
+                    AudioCallActivity.createActiveIntent(
                         context = this,
                         callId = callId,
                         contactId = contactId,
@@ -531,7 +518,7 @@ class MainActivity : AppCompatActivity() {
                 )
             } else {
                 startActivity(
-                    com.msi.openchat.feature.calls.IncomingAudioCallActivity.createIntent(
+                    AudioCallActivity.createIncomingIntent(
                         context = this,
                         callId = callId,
                         callerId = contactId,
@@ -540,7 +527,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         } else {
-            com.msi.openchat.feature.calls.OutgoingAudioCallActivity.start(
+            AudioCallActivity.startOutgoing(
                 context = this,
                 contactId = contactId,
                 contactName = contactName
@@ -549,7 +536,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun navigateToVideoCall(peerId: String, peerName: String) {
-        com.msi.openchat.feature.videocall.OutgoingVideoCallActivity.start(this, peerId, peerName)
+        VideoCallActivity.startOutgoing(this, peerId, peerName)
     }
 
     fun navigateToAddFriends() {
@@ -659,7 +646,7 @@ class MainActivity : AppCompatActivity() {
             !activeAudioCallId.isNullOrBlank() &&
             !com.msi.openchat.service.call.CallSessionCoordinator.hasPresentedUiFor(activeAudioCallId)
         ) {
-            startActivity(com.msi.openchat.feature.calls.ActiveAudioCallActivity.createResumeIntent(this))
+            startActivity(AudioCallActivity.createResumeIntent(this))
         }
     }
 
@@ -697,8 +684,8 @@ class MainActivity : AppCompatActivity() {
             is HomeFragment -> {
                 statusBarBgColor = ContextCompat.getColor(this, R.color.oc_toolbar_start)
                 navBarBgColor = ContextCompat.getColor(this, R.color.oc_bottom_nav_bg)
-                lightStatusBars = false
-                lightNavBars = false
+                lightStatusBars = !isDark
+                lightNavBars = !isDark
             }
             is ChatFragment -> {
                 statusBarBgColor = ContextCompat.getColor(this, R.color.color_toolbar_background)
@@ -838,7 +825,7 @@ class MainActivity : AppCompatActivity() {
                         ServiceLocator.callRepository.clearIncomingAudioCall(uid)
                     }
                 }
-                val activeIntent = com.msi.openchat.feature.calls.ActiveAudioCallActivity.createIntent(
+                val activeIntent = AudioCallActivity.createActiveIntent(
                     context = this,
                     callId = incomingCallId,
                     contactId = incomingCallerId,
@@ -847,7 +834,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 startActivity(activeIntent)
             } else {
-                val incomingIntent = com.msi.openchat.feature.calls.IncomingAudioCallActivity.createIntent(
+                val incomingIntent = AudioCallActivity.createIncomingIntent(
                     context = this,
                     callId = incomingCallId,
                     callerId = incomingCallerId,

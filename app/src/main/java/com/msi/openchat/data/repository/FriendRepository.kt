@@ -486,8 +486,29 @@ open class FriendRepository(
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
 
         try {
-            val success = friendRequestsRef.child(currentUserId).child(requestId).child("status")
-                .setValue("declined").awaitTask()
+            val reqSnap = withTimeoutOrNull(2500L) {
+                getSingleSnapshot(friendRequestsRef.child(currentUserId).child(requestId))
+            }
+            val senderId = reqSnap?.child("sender_id")?.getValue(String::class.java).orEmpty()
+            val receiverId = reqSnap?.child("receiver_id")?.getValue(String::class.java).orEmpty()
+            val otherId = when {
+                senderId.isNotBlank() && senderId != currentUserId -> senderId
+                receiverId.isNotBlank() && receiverId != currentUserId -> receiverId
+                else -> ""
+            }
+
+            val updates = HashMap<String, Any?>()
+            updates["/friend_requests/$currentUserId/$requestId/status"] = "declined"
+            if (otherId.isNotBlank()) {
+                val otherExists = withTimeoutOrNull(1500L) {
+                    getSingleSnapshot(friendRequestsRef.child(otherId).child(requestId))
+                }?.exists() == true
+                if (otherExists) {
+                    updates["/friend_requests/$otherId/$requestId/status"] = "declined"
+                }
+            }
+
+            val success = FirebaseManager.database.reference.updateChildren(updates).awaitTask()
             if (success) Resource.Success(Unit)
             else Resource.Error(ServiceLocator.getString(R.string.friends_decline_failed))
         } catch (e: Exception) {
@@ -500,7 +521,24 @@ open class FriendRepository(
             ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_not_authenticated))
 
         try {
-            val success = friendRequestsRef.child(currentUserId).child(requestId).removeValue().awaitTask()
+            val reqSnap = withTimeoutOrNull(2500L) {
+                getSingleSnapshot(friendRequestsRef.child(currentUserId).child(requestId))
+            }
+            val senderId = reqSnap?.child("sender_id")?.getValue(String::class.java).orEmpty()
+            val receiverId = reqSnap?.child("receiver_id")?.getValue(String::class.java).orEmpty()
+            val otherId = when {
+                receiverId.isNotBlank() && receiverId != currentUserId -> receiverId
+                senderId.isNotBlank() && senderId != currentUserId -> senderId
+                else -> ""
+            }
+
+            val updates = HashMap<String, Any?>()
+            updates["/friend_requests/$currentUserId/$requestId"] = null
+            if (otherId.isNotBlank()) {
+                updates["/friend_requests/$otherId/$requestId"] = null
+            }
+
+            val success = FirebaseManager.database.reference.updateChildren(updates).awaitTask()
             if (success) Resource.Success(Unit)
             else Resource.Error(ServiceLocator.getString(R.string.friends_cancel_failed))
         } catch (e: Exception) {

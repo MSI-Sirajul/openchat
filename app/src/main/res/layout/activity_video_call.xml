@@ -18,61 +18,88 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Remote Video Placeholder (Shown when remote video is not playing or camera paused) -->
+    <!-- 2. Unified Peer Stage (Ringing / Connecting / Remote Camera Off) -->
     <LinearLayout
         android:id="@+id/layout_remote_placeholder"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="vertical"
-        android:visibility="gone"
+        android:padding="24dp"
+        android:visibility="visible"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        tools:visibility="visible">
+        app:layout_constraintVertical_bias="0.42">
 
         <FrameLayout
-            android:layout_width="120dp"
-            android:layout_height="120dp">
+            android:id="@+id/layout_avatar_container"
+            android:layout_width="160dp"
+            android:layout_height="160dp">
 
-            <ImageView
-                android:id="@+id/img_remote_avatar"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@string/common_avatar_cd"
-                android:scaleType="centerCrop" />
-
-            <TextView
-                android:id="@+id/text_remote_avatar_initial"
+            <View
+                android:id="@+id/ring_pulse"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:background="@drawable/bg_avatar_circle"
+                android:backgroundTint="#2600BCD4" />
+
+            <ImageView
+                android:id="@+id/img_remote_avatar"
+                android:layout_width="120dp"
+                android:layout_height="120dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/common_avatar_cd"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/text_remote_avatar_initial"
+                android:layout_width="120dp"
+                android:layout_height="120dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_avatar_circle"
+                android:backgroundTint="#00838F"
                 android:gravity="center"
                 android:textColor="#FFFFFF"
-                android:textSize="44sp"
+                android:textSize="48sp"
                 android:textStyle="bold"
                 tools:text="J" />
         </FrameLayout>
 
         <TextView
+            android:id="@+id/text_stage_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            tools:text="Jane Doe" />
+
+        <TextView
             android:id="@+id/text_placeholder_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_video_pill_status"
-            android:textColor="#E0E0E0"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="7dp"
+            android:textColor="#E0F7FA"
             android:textSize="14sp"
-            tools:text="Camera is off" />
+            android:textStyle="bold"
+            tools:text="Calling video..." />
     </LinearLayout>
 
-    <!-- 2. Draggable Local Self-View Preview Card -->
+    <!-- 3. Draggable Local Self-View Preview Card -->
     <androidx.cardview.widget.CardView
         android:id="@+id/card_local_preview"
         android:layout_width="110dp"
         android:layout_height="160dp"
         android:layout_marginEnd="16dp"
-        android:layout_marginBottom="110dp"
+        android:layout_marginBottom="120dp"
         app:cardBackgroundColor="#000000"
         app:cardCornerRadius="14dp"
         app:cardElevation="8dp"
@@ -88,7 +115,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- Local camera off placeholder -->
             <LinearLayout
                 android:id="@+id/layout_local_camera_off"
                 android:layout_width="match_parent"
@@ -116,7 +142,7 @@
         </FrameLayout>
     </androidx.cardview.widget.CardView>
 
-    <!-- 3. Top Bar Overlay -->
+    <!-- 4. Top Bar Overlay -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layout_top_bar"
         android:layout_width="0dp"
@@ -130,14 +156,14 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Minimize / PiP Button -->
+        <!-- Minimize / PiP Button (48dp touch target) -->
         <ImageButton
             android:id="@+id/btn_minimize"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/call_video_minimize_cd"
-            android:padding="10dp"
+            android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_pip_24"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -145,7 +171,7 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="#FFFFFF" />
 
-        <!-- Peer Info (Avatar + Name) -->
+        <!-- Peer Name -->
         <LinearLayout
             android:id="@+id/layout_peer_info"
             android:layout_width="0dp"
@@ -179,6 +205,8 @@
             android:background="@drawable/bg_video_pill_status"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent">
@@ -201,7 +229,7 @@
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- 4. Reconnecting / Poor Connection Banner -->
+    <!-- 5. Reconnecting Banner -->
     <TextView
         android:id="@+id/text_reconnecting_banner"
         android:layout_width="0dp"
@@ -218,14 +246,12 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/layout_top_bar" />
 
-    <!-- 5. Bottom Controls Overlay (Connected State) -->
-    <LinearLayout
+    <!-- 6. Single Shared Bottom Controls Container (Zero Layout Swap) -->
+    <FrameLayout
         android:id="@+id/layout_bottom_controls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="#4D000000"
-        android:gravity="center"
-        android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingTop="16dp"
         android:paddingEnd="16dp"
@@ -234,215 +260,89 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <!-- Mute Audio Toggle -->
-        <ImageButton
-            android:id="@+id/btn_mute"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginEnd="14dp"
-            android:background="@drawable/bg_video_call_control_circle"
-            android:contentDescription="@string/call_mute_audio_cd"
-            android:padding="12dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_mic_24"
-            app:tint="#FFFFFF" />
-
-        <!-- Camera On/Off Toggle -->
-        <ImageButton
-            android:id="@+id/btn_camera_toggle"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginEnd="14dp"
-            android:background="@drawable/bg_video_call_control_circle"
-            android:contentDescription="@string/call_video_toggle_camera_cd"
-            android:padding="12dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_camera_24"
-            app:tint="#FFFFFF" />
-
-        <!-- Switch Camera (Front/Back) -->
-        <ImageButton
-            android:id="@+id/btn_switch_camera"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginEnd="14dp"
-            android:background="@drawable/bg_video_call_control_circle"
-            android:contentDescription="@string/call_video_switch_camera_cd"
-            android:padding="12dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_cameraswitch_24"
-            app:tint="#FFFFFF" />
-
-        <!-- Speakerphone Toggle -->
-        <ImageButton
-            android:id="@+id/btn_speaker"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginEnd="18dp"
-            android:background="@drawable/bg_video_call_control_circle"
-            android:contentDescription="@string/call_speakerphone_cd"
-            android:padding="12dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_volume_up_24"
-            app:tint="#FFFFFF" />
-
-        <!-- End Call FAB (Red) -->
-        <ImageButton
-            android:id="@+id/btn_end_call"
-            android:layout_width="58dp"
-            android:layout_height="58dp"
-            android:background="@drawable/bg_video_call_end_circle"
-            android:contentDescription="@string/call_video_end_cd"
-            android:elevation="6dp"
-            android:padding="14dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_call_end_24"
-            app:tint="#FFFFFF" />
-    </LinearLayout>
-
-    <!-- 6. Outgoing Calling Overlay (Calling / Ringing state before answer) -->
-    <LinearLayout
-        android:id="@+id/layout_outgoing_overlay"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:background="#CC0A0E1A"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="32dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:visibility="gone">
-
-        <FrameLayout
-            android:layout_width="130dp"
-            android:layout_height="130dp">
-
-            <ImageView
-                android:id="@+id/img_outgoing_avatar"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@string/call_outgoing_avatar_cd"
-                android:scaleType="centerCrop" />
-
-            <TextView
-                android:id="@+id/text_outgoing_avatar_initial"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_avatar_circle"
-                android:gravity="center"
-                android:textColor="#FFFFFF"
-                android:textSize="50sp"
-                android:textStyle="bold"
-                tools:text="D" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/text_outgoing_name"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            tools:text="Jane Doe" />
-
-        <TextView
-            android:id="@+id/text_outgoing_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/call_calling_title"
-            android:textColor="#B0BEC5"
-            android:textSize="16sp" />
-
-        <ImageButton
-            android:id="@+id/btn_cancel_outgoing"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_marginTop="48dp"
-            android:background="@drawable/bg_video_call_end_circle"
-            android:contentDescription="@string/call_cancel_cd"
-            android:elevation="6dp"
-            android:padding="16dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_call_end_24"
-            app:tint="#FFFFFF" />
-    </LinearLayout>
-
-    <!-- 7. Incoming Video Call Overlay (Ringing State) -->
-    <LinearLayout
-        android:id="@+id/layout_incoming_overlay"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:background="#E60A0E1A"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="32dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:visibility="gone">
-
-        <FrameLayout
-            android:layout_width="140dp"
-            android:layout_height="140dp">
-
-            <ImageView
-                android:id="@+id/img_incoming_avatar"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@string/call_incoming_caller_avatar_cd"
-                android:scaleType="centerCrop" />
-
-            <TextView
-                android:id="@+id/text_incoming_avatar_initial"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_avatar_circle"
-                android:gravity="center"
-                android:textColor="#FFFFFF"
-                android:textSize="54sp"
-                android:textStyle="bold"
-                tools:text="J" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/text_incoming_name"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:textColor="#FFFFFF"
-            android:textSize="24sp"
-            android:textStyle="bold"
-            tools:text="Jane Doe" />
-
-        <TextView
-            android:id="@+id/text_incoming_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/call_video_incoming_ellipsis"
-            android:textColor="#80D8FF"
-            android:textSize="16sp" />
-
-        <!-- Accept & Decline Action Buttons -->
+        <!-- Active / Outgoing Controls Row (Mute + Video + SwitchCam + Speaker + End) -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:id="@+id/layout_active_controls"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="56dp"
             android:gravity="center"
             android:orientation="horizontal">
 
-            <!-- Decline Button -->
+            <ImageButton
+                android:id="@+id/btn_mute"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="14dp"
+                android:background="@drawable/bg_video_call_control_circle"
+                android:contentDescription="@string/call_mute_audio_cd"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_mic_24"
+                app:tint="#FFFFFF" />
+
+            <ImageButton
+                android:id="@+id/btn_camera_toggle"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="14dp"
+                android:background="@drawable/bg_video_call_control_circle"
+                android:contentDescription="@string/call_video_toggle_camera_cd"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_camera_24"
+                app:tint="#FFFFFF" />
+
+            <ImageButton
+                android:id="@+id/btn_switch_camera"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="14dp"
+                android:background="@drawable/bg_video_call_control_circle"
+                android:contentDescription="@string/call_video_switch_camera_cd"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_cameraswitch_24"
+                app:tint="#FFFFFF" />
+
+            <ImageButton
+                android:id="@+id/btn_speaker"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="18dp"
+                android:background="@drawable/bg_video_call_control_circle"
+                android:contentDescription="@string/call_speakerphone_cd"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_volume_up_24"
+                app:tint="#FFFFFF" />
+
+            <ImageButton
+                android:id="@+id/btn_end_call"
+                android:layout_width="58dp"
+                android:layout_height="58dp"
+                android:background="@drawable/bg_video_call_end_circle"
+                android:contentDescription="@string/call_video_end_cd"
+                android:elevation="6dp"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_call_end_24"
+                app:tint="#FFFFFF" />
+        </LinearLayout>
+
+        <!-- Incoming Controls Row (Decline + Receive) -->
+        <LinearLayout
+            android:id="@+id/layout_incoming_controls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            tools:visibility="gone">
+
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="48dp"
+                android:layout_marginEnd="56dp"
                 android:gravity="center"
                 android:orientation="vertical">
 
@@ -451,7 +351,7 @@
                     android:layout_width="68dp"
                     android:layout_height="68dp"
                     android:background="@drawable/bg_video_call_end_circle"
-                    android:contentDescription="@string/call_decline_cd"
+                    android:contentDescription="@string/call_video_decline_cd"
                     android:elevation="6dp"
                     android:padding="18dp"
                     android:scaleType="centerInside"
@@ -464,10 +364,10 @@
                     android:layout_marginTop="8dp"
                     android:text="@string/friends_decline_button"
                     android:textColor="#FF8A80"
-                    android:textSize="13sp" />
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Accept Button -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -492,9 +392,11 @@
                     android:layout_marginTop="8dp"
                     android:text="@string/friends_accept_button"
                     android:textColor="#B9F6CA"
-                    android:textSize="13sp" />
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+
+    </FrameLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,11 +1,26 @@
 package com.msi.openchat.service.call
 
 import android.util.Log
-import com.msi.openchat.feature.calls.CallUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
+
+data class AudioCallSessionState(
+    val callId: String = "",
+    val contactName: String = "",
+    val contactId: String = "",
+    val isCaller: Boolean = true,
+    val isIncomingWaiting: Boolean = false,
+    val connectionState: WebRtcCallState = WebRtcCallState.IDLE,
+    val callStatus: String = "",
+    val durationSeconds: Int = 0,
+    val isMuted: Boolean = false,
+    val isSpeakerOn: Boolean = false,
+    val isCallActive: Boolean = true,
+    val networkStats: CallNetworkStats = CallNetworkStats(),
+    val errorMessage: String? = null
+)
 
 /**
  * Single source of truth for active audio call state and controls.
@@ -38,8 +53,8 @@ object CallSessionCoordinator {
     private val _callState = MutableStateFlow(WebRtcCallState.IDLE)
     val callState: StateFlow<WebRtcCallState> = _callState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(CallUiState(isCallActive = false))
-    val uiState: StateFlow<CallUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(AudioCallSessionState(isCallActive = false))
+    val uiState: StateFlow<AudioCallSessionState> = _uiState.asStateFlow()
 
     @Volatile
     private var presentedUiCallId: String? = null
@@ -66,7 +81,7 @@ object CallSessionCoordinator {
         }
     }
 
-    fun updateUiState(state: CallUiState) {
+    fun updateUiState(state: AudioCallSessionState) {
         _uiState.value = state
         if (state.callId.isNotBlank() && state.isCallActive) {
             _currentCallId.value = state.callId
@@ -152,9 +167,11 @@ object CallSessionCoordinator {
             _uiState.value.isCallActive
 
     fun unregisterActiveCall(callId: String? = null) {
-        if (callId == null || _currentCallId.value == callId) {
-            Log.i(TAG, "Unregistering active audio call session: ${_currentCallId.value}")
-            CallSessionGuard.unregisterCall(callId ?: _currentCallId.value)
+        val normalizedId = callId?.takeIf { it.isNotBlank() }
+        val trackedId = _currentCallId.value
+        if (normalizedId == null || trackedId == normalizedId) {
+            Log.i(TAG, "Unregistering active audio call session: $trackedId")
+            CallSessionGuard.unregisterCall(normalizedId ?: trackedId)
             activeServiceRef = null
             _currentCallId.value = null
             _callState.value = WebRtcCallState.ENDED
@@ -164,6 +181,8 @@ object CallSessionCoordinator {
                 connectionState = WebRtcCallState.ENDED,
                 isCallActive = false
             )
+        } else if (CallSessionGuard.activeCallId.value == normalizedId) {
+            CallSessionGuard.unregisterCall(normalizedId)
         }
     }
 }

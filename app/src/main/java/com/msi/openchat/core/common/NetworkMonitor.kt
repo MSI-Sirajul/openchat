@@ -62,19 +62,18 @@ class NetworkMonitor(context: Context) {
         override fun onLost(network: Network) {
             super.onLost(network)
             Log.w(tag, "Network lost: $network")
-            broadcastNetworkState(
-                NetworkStatus(
-                    isConnected = false,
-                    connectionType = ConnectionType.NONE,
-                    isUnstable = true
-                )
-            )
+            broadcastNetworkState(checkCurrentNetwork())
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             super.onCapabilitiesChanged(network, capabilities)
-            val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val active = connectivityManager?.activeNetwork
+            if (active != null && active != network) {
+                broadcastNetworkState(checkCurrentNetwork())
+                return
+            }
+            val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            val isValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             val isWifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
             val isCell = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 
@@ -87,9 +86,9 @@ class NetworkMonitor(context: Context) {
             broadcastNetworkState(
                 NetworkStatus(
                     isConnected = hasInternet,
-                    connectionType = type,
+                    connectionType = if (hasInternet) type else ConnectionType.NONE,
                     isMetered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
-                    isUnstable = !hasInternet
+                    isUnstable = !hasInternet || !isValidated
                 )
             )
         }
@@ -108,17 +107,32 @@ class NetworkMonitor(context: Context) {
 
     private fun checkCurrentNetwork(): NetworkStatus {
         val cm = connectivityManager ?: return NetworkStatus(isConnected = true)
-        val activeNetwork = cm.activeNetwork ?: return NetworkStatus(isConnected = false, connectionType = ConnectionType.NONE)
-        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return NetworkStatus(isConnected = false, connectionType = ConnectionType.NONE)
+        val activeNetwork = cm.activeNetwork ?: return NetworkStatus(
+            isConnected = false,
+            connectionType = ConnectionType.NONE,
+            isUnstable = true
+        )
+        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return NetworkStatus(
+            isConnected = false,
+            connectionType = ConnectionType.NONE,
+            isUnstable = true
+        )
 
         val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         val isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
         val isCell = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 
         return NetworkStatus(
             isConnected = hasInternet,
-            connectionType = if (isWifi) ConnectionType.WIFI else if (isCell) ConnectionType.CELLULAR else ConnectionType.ETHERNET,
-            isMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            connectionType = when {
+                !hasInternet -> ConnectionType.NONE
+                isWifi -> ConnectionType.WIFI
+                isCell -> ConnectionType.CELLULAR
+                else -> ConnectionType.ETHERNET
+            },
+            isMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+            isUnstable = !hasInternet || !isValidated
         )
     }
 }

@@ -202,8 +202,8 @@ object OpenChatNotificationManager {
         initChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-        // 1. Full-screen intent pointing to dedicated full-screen IncomingAudioCallActivity
-        val fullScreenIntent = com.msi.openchat.feature.calls.IncomingAudioCallActivity.createIntent(
+        // 1. Full-screen intent pointing to unified AudioCallActivity (IncomingRinging)
+        val fullScreenIntent = com.msi.openchat.feature.calls.AudioCallActivity.createIncomingIntent(
             context = context,
             callId = callId,
             callerId = callerId,
@@ -308,7 +308,7 @@ object OpenChatNotificationManager {
             try {
                 context.startActivity(fullScreenIntent)
             } catch (e: Exception) {
-                Log.w(TAG, "Unable to directly launch IncomingCallActivity: ${e.message}")
+                Log.w(TAG, "Unable to directly launch AudioCallActivity: ${e.message}")
             }
         }
     }
@@ -369,7 +369,7 @@ object OpenChatNotificationManager {
         initChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-        val fullScreenIntent = com.msi.openchat.feature.videocall.IncomingVideoCallActivity.createIntent(
+        val fullScreenIntent = com.msi.openchat.feature.videocall.VideoCallActivity.createIncomingIntent(
             context = context,
             callId = callId,
             callerId = callerId,
@@ -462,7 +462,7 @@ object OpenChatNotificationManager {
             try {
                 context.startActivity(fullScreenIntent)
             } catch (e: Exception) {
-                Log.w(TAG, "Unable to directly launch IncomingVideoCallActivity: ${e.message}")
+                Log.w(TAG, "Unable to directly launch VideoCallActivity: ${e.message}")
             }
         }
     }

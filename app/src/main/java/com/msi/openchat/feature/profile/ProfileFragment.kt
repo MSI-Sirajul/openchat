@@ -420,7 +420,7 @@ class ProfileFragment : Fragment() {
             }
 
             binding.btnProfileCall.setOnClickListener {
-                com.msi.openchat.feature.calls.OutgoingAudioCallActivity.start(
+                com.msi.openchat.feature.calls.AudioCallActivity.startOutgoing(
                     context = requireContext(),
                     contactId = profile.id,
                     contactName = name

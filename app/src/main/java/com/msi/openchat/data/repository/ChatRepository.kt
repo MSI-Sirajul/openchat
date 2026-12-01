@@ -391,12 +391,21 @@ class ChatRepository(
                 val useCached = latestCachedMsg != null && cachedMsgEpoch > clearedAt && cachedMsgEpoch > convEpoch
                 val isClearedPreview = clearedAt > 0L && (latestCachedMsg == null || cachedMsgEpoch <= clearedAt) && convEpoch <= clearedAt
 
+                val cachedPreview = latestCachedMsg?.let { cached ->
+                    when (cached.type) {
+                        "image" -> "📷 Photo"
+                        "audio" -> "🎤 Voice message"
+                        "video" -> "📹 Video"
+                        "file" -> "📎 Document"
+                        else -> cached.content
+                    }
+                }
                 val reconciledLastAt = when {
                     useCached -> java.time.Instant.ofEpochMilli(cachedMsgEpoch).toString()
                     else -> conv.lastMessageAt
                 }
                 val reconciledLastText = when {
-                    useCached -> latestCachedMsg?.content ?: conv.lastMessageText
+                    useCached -> cachedPreview ?: conv.lastMessageText
                     isClearedPreview -> ""
                     else -> conv.lastMessageText
                 }

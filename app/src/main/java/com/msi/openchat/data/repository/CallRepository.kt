@@ -176,7 +176,7 @@ class CallRepository(
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val receiverId = snapshot.child("receiver_id").getValue(String::class.java)
                     if (!receiverId.isNullOrBlank()) {
-                        FirebaseManager.usersRef.child(receiverId).child("incomingAudioCall").removeValue()
+                        clearIncomingAudioCall(receiverId)
                     }
                 }
                 override fun onCancelled(error: DatabaseError) {}
@@ -186,7 +186,11 @@ class CallRepository(
 
     fun clearIncomingAudioCall(userId: String) {
         if (userId.isNotBlank()) {
-            FirebaseManager.usersRef.child(userId).child("incomingAudioCall").removeValue()
+            val node = FirebaseManager.usersRef.child(userId).child("incomingAudioCall")
+            try {
+                node.onDisconnect().cancel()
+            } catch (_: Exception) {}
+            node.removeValue()
         }
     }
 

@@ -87,21 +87,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Dedicated Full-Screen Incoming Audio Call Activity -->
+        <!-- Unified Full-Screen Audio Call Activity (Incoming, Outgoing, Connected, Ended) -->
         <activity
-            android:name="com.msi.openchat.feature.calls.IncomingAudioCallActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:launchMode="singleTop"
-            android:excludeFromRecents="true"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.OpenChat.CallScreen"
-            tools:ignore="DiscouragedApi,LockedOrientationActivity,UnusedAttribute" />
-
-        <!-- Dedicated Full-Screen Outgoing Audio Call Activity -->
-        <activity
-            android:name="com.msi.openchat.feature.calls.OutgoingAudioCallActivity"
+            android:name="com.msi.openchat.feature.calls.AudioCallActivity"
             android:exported="false"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
@@ -110,64 +98,7 @@
             android:theme="@style/Theme.OpenChat.CallScreen"
             tools:ignore="DiscouragedApi,LockedOrientationActivity,UnusedAttribute" />
 
-        <!-- Dedicated Full-Screen Active Ongoing Audio Call Activity -->
-        <activity
-            android:name="com.msi.openchat.feature.calls.ActiveAudioCallActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:launchMode="singleTop"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.OpenChat.CallScreen"
-            tools:ignore="DiscouragedApi,LockedOrientationActivity,UnusedAttribute" />
-
-        <!-- Dedicated Full-Screen Incoming Video Call Activity -->
-        <activity
-            android:name="com.msi.openchat.feature.videocall.IncomingVideoCallActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:launchMode="singleTop"
-            android:excludeFromRecents="true"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.OpenChat.CallScreen"
-            tools:ignore="DiscouragedApi,LockedOrientationActivity,UnusedAttribute" />
-
-        <!-- Dedicated Full-Screen Outgoing Video Call Activity -->
-        <activity
-            android:name="com.msi.openchat.feature.videocall.OutgoingVideoCallActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:launchMode="singleTop"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.OpenChat.CallScreen"
-            tools:ignore="DiscouragedApi,LockedOrientationActivity,UnusedAttribute" />
-
-        <!-- Dedicated Full-Screen Active Ongoing Video Call Activity with PiP -->
-        <activity
-            android:name="com.msi.openchat.feature.videocall.ActiveVideoCallActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:supportsPictureInPicture="true"
-            android:launchMode="singleTop"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
-            android:theme="@style/Theme.OpenChat.CallScreen"
-            tools:ignore="UnusedAttribute" />
-
-        <!-- Legacy Call Activities kept for backward compatibility -->
-        <activity
-            android:name="com.msi.openchat.feature.calls.IncomingCallActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:launchMode="singleTop"
-            android:excludeFromRecents="true"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.OpenChat.CallScreen"
-            tools:ignore="DiscouragedApi,LockedOrientationActivity,UnusedAttribute" />
-
+        <!-- Unified Full-Screen Video Call Activity with PiP (Incoming, Outgoing, Connected, Ended) -->
         <activity
             android:name="com.msi.openchat.feature.videocall.VideoCallActivity"
             android:exported="false"
