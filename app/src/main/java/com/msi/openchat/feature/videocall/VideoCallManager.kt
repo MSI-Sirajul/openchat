@@ -76,7 +76,11 @@ object VideoCallManager {
         try {
             EglBase.create(null, eglConfigAttributes)
         } catch (_: Throwable) {
-            EglBase.create()
+            try {
+                EglBase.create()
+            } catch (_: Throwable) {
+                EglBase.createEgl10(eglConfigAttributes)
+            }
         }
     }
 
@@ -136,7 +140,9 @@ object VideoCallManager {
     private var remoteVideoTrack: VideoTrack? = null
     private var remoteAudioTrack: AudioTrack? = null
 
+    @Volatile
     private var localRenderer: SurfaceViewRenderer? = null
+    @Volatile
     private var remoteRenderer: SurfaceViewRenderer? = null
 
     // Queued ICE candidates to prevent crashes if candidates arrive before remote SDP is set

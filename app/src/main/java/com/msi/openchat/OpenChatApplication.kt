@@ -60,6 +60,26 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         }
     }
 
+    private fun isEmulatorDevice(): Boolean {
+        return (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic")) ||
+            Build.FINGERPRINT.startsWith("generic") ||
+            Build.FINGERPRINT.startsWith("unknown") ||
+            Build.HARDWARE.contains("goldfish") ||
+            Build.HARDWARE.contains("ranchu") ||
+            Build.HARDWARE.contains("vsoc") ||
+            Build.HARDWARE.contains("cutf") ||
+            Build.DEVICE.contains("vsoc") ||
+            Build.DEVICE.contains("emu64") ||
+            Build.MODEL.contains("google_sdk") ||
+            Build.MODEL.contains("Emulator") ||
+            Build.MODEL.contains("Cuttlefish") ||
+            Build.MODEL.contains("Android SDK built for") ||
+            Build.MANUFACTURER.contains("Genymotion") ||
+            Build.PRODUCT.contains("sdk") ||
+            Build.PRODUCT.contains("emulator") ||
+            Build.PRODUCT.contains("simulator")
+    }
+
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .memoryCache {
@@ -74,6 +94,7 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
                     .build()
             }
             .respectCacheHeaders(false)
+            .allowHardware(!isEmulatorDevice())
             .allowRgb565(Build.VERSION.SDK_INT < Build.VERSION_CODES.O) // 50% RAM reduction on older/low-end devices
             .crossfade(true)
             .build()

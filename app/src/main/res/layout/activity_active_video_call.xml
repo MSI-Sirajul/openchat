@@ -87,13 +87,13 @@
 
             <org.webrtc.SurfaceViewRenderer
                 android:id="@+id/local_video_view"
-                android:layout_width="104dp"
-                android:layout_height="156dp" />
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
             <LinearLayout
                 android:id="@+id/layout_local_camera_off"
-                android:layout_width="6dp"
-                android:layout_height="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:background="#80000000"
                 android:gravity="center"
                 android:orientation="vertical"

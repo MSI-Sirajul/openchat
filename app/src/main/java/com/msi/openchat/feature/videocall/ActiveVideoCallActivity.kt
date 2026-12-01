@@ -309,24 +309,27 @@ class ActiveVideoCallActivity : AppCompatActivity(), SensorEventListener {
     private fun releaseLocalRenderer() {
         try {
             videoService?.detachLocalRenderer() ?: VideoCallManager.detachLocalRenderer()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
         if (localRendererAttached) {
             localRendererAttached = false
-            try { binding.localVideoView.release() } catch (_: Exception) {}
+            try { binding.localVideoView.clearImage() } catch (_: Throwable) {}
+            try { binding.localVideoView.release() } catch (_: Throwable) {}
         }
     }
 
     private fun releaseRenderers() {
         try {
             videoService?.detachRenderers() ?: VideoCallManager.detachRenderers()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
         if (localRendererAttached) {
             localRendererAttached = false
-            try { binding.localVideoView.release() } catch (_: Exception) {}
+            try { binding.localVideoView.clearImage() } catch (_: Throwable) {}
+            try { binding.localVideoView.release() } catch (_: Throwable) {}
         }
         if (remoteRendererAttached) {
             remoteRendererAttached = false
-            try { binding.remoteVideoView.release() } catch (_: Exception) {}
+            try { binding.remoteVideoView.clearImage() } catch (_: Throwable) {}
+            try { binding.remoteVideoView.release() } catch (_: Throwable) {}
         }
     }
 

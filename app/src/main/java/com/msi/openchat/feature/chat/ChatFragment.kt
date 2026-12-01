@@ -551,7 +551,10 @@ class ChatFragment : Fragment() {
     private fun closePreviewOverlay() {
         activePreviewJob?.cancel()
         activePreviewJob = null
-        try { binding.videoPreviewPlayer.stopPlayback() } catch (_: Exception) {}
+        try {
+            binding.videoPreviewPlayer.setMediaController(null)
+            binding.videoPreviewPlayer.stopPlayback()
+        } catch (_: Exception) {}
         binding.layoutFullscreenPreview.visibility = View.GONE
         binding.imgPreviewPhoto.visibility = View.GONE
         binding.videoPreviewPlayer.visibility = View.GONE
@@ -706,6 +709,14 @@ class ChatFragment : Fragment() {
             val mediaController = MediaController(requireContext())
             mediaController.setAnchorView(binding.videoPreviewPlayer)
             binding.videoPreviewPlayer.setMediaController(mediaController)
+            binding.videoPreviewPlayer.setOnErrorListener { _, _, _ ->
+                _binding?.let { b ->
+                    b.videoPreviewPlayer.visibility = View.GONE
+                    b.textPreviewError.visibility = View.VISIBLE
+                    b.textPreviewError.text = getString(R.string.chat_media_unavailable)
+                }
+                true
+            }
             binding.videoPreviewPlayer.setVideoURI(uri)
             binding.videoPreviewPlayer.setOnPreparedListener { mp ->
                 mp.isLooping = true
@@ -726,6 +737,14 @@ class ChatFragment : Fragment() {
             val mediaController = MediaController(requireContext())
             mediaController.setAnchorView(binding.videoPreviewPlayer)
             binding.videoPreviewPlayer.setMediaController(mediaController)
+            binding.videoPreviewPlayer.setOnErrorListener { _, _, _ ->
+                _binding?.let { b ->
+                    b.videoPreviewPlayer.visibility = View.GONE
+                    b.textPreviewError.visibility = View.VISIBLE
+                    b.textPreviewError.text = getString(R.string.chat_media_unavailable)
+                }
+                true
+            }
             binding.videoPreviewPlayer.setVideoURI(Uri.fromFile(file))
             binding.videoPreviewPlayer.setOnPreparedListener { mp ->
                 mp.isLooping = true
@@ -1131,6 +1150,7 @@ class ChatFragment : Fragment() {
         lastPlaybackKey = null
         lastSmartRepliesKey = null
         try {
+            _binding?.videoPreviewPlayer?.setMediaController(null)
             _binding?.videoPreviewPlayer?.stopPlayback()
         } catch (_: Exception) {}
         super.onDestroyView()
