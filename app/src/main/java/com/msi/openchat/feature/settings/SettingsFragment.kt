@@ -31,6 +31,7 @@ import com.example.databinding.DialogSetPinBinding
 import com.example.databinding.FragmentSettingsBinding
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.ui.AppBackgroundConfig
@@ -328,8 +329,7 @@ class SettingsFragment : Fragment() {
             checkIcon.visibility = if (selected) View.VISIBLE else View.GONE
         }
 
-        val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
         AppBackgroundManager.applyBackground(
             imageView = binding.imgPreviewBackground,
             scrimView = binding.viewPreviewBackgroundScrim,

@@ -28,6 +28,7 @@ public class FirebaseManager {
     public static DatabaseReference usersRef;
     public static DatabaseReference usernamesRef;
     public static DatabaseReference phoneNumbersRef;
+    public static DatabaseReference loginLookupRef;
     public static DatabaseReference emailsRef;
     public static DatabaseReference friendsRef;
     public static DatabaseReference friendRequestsRef;
@@ -117,6 +118,7 @@ public class FirebaseManager {
             usersRef = database.getReference("users");
             usernamesRef = database.getReference("usernames");
             phoneNumbersRef = database.getReference("phone_numbers");
+            loginLookupRef = database.getReference("login_lookup");
             emailsRef = database.getReference("emails");
             friendsRef = database.getReference("friends");
             friendRequestsRef = database.getReference("friend_requests");
@@ -173,6 +175,11 @@ public class FirebaseManager {
     public static DatabaseReference getPhoneNumbersRef() {
         if (phoneNumbersRef == null) init();
         return phoneNumbersRef;
+    }
+
+    public static DatabaseReference getLoginLookupRef() {
+        if (loginLookupRef == null) init();
+        return loginLookupRef;
     }
 
     public static DatabaseReference getEmailsRef() {

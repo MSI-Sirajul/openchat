@@ -19,7 +19,10 @@ import com.msi.openchat.data.remote.firebase.FirebaseManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
@@ -350,7 +353,9 @@ class CallRepository(
         awaitClose { ref.removeEventListener(listener) }
     }
 
-    private suspend fun fetchCallsSnapshot(ref: com.google.firebase.database.DatabaseReference, limit: Int): DataSnapshot? {
+    private suspend fun fetchQuerySnapshot(
+        query: com.google.firebase.database.Query
+    ): DataSnapshot? {
         return withTimeoutOrNull(4000L) {
             suspendCancellableCoroutine<DataSnapshot?> { continuation ->
                 val listener = object : ValueEventListener {
@@ -361,13 +366,26 @@ class CallRepository(
                         if (continuation.isActive) continuation.resume(null)
                     }
                 }
-                val query = ref.limitToLast(limit)
                 query.addListenerForSingleValueEvent(listener)
                 continuation.invokeOnCancellation {
                     query.removeEventListener(listener)
                 }
             }
         }
+    }
+
+    private suspend fun fetchUserCallsSnapshots(
+        ref: com.google.firebase.database.DatabaseReference,
+        userId: String,
+        limit: Int
+    ): List<DataSnapshot> = coroutineScope {
+        val asCaller = async {
+            fetchQuerySnapshot(ref.orderByChild("caller_id").equalTo(userId).limitToLast(limit))
+        }
+        val asReceiver = async {
+            fetchQuerySnapshot(ref.orderByChild("receiver_id").equalTo(userId).limitToLast(limit))
+        }
+        listOfNotNull(asCaller.await(), asReceiver.await())
     }
 
     private suspend fun fetchCallClearWatermarks(currentUserId: String): Pair<Long, Long> {
@@ -461,11 +479,14 @@ class CallRepository(
 
         val (audioClearedAtMs, videoClearedAtMs) = fetchCallClearWatermarks(currentUserId)
 
-        val audioSnap = fetchCallsSnapshot(audioCallsRef, 40)
-        val videoSnap = fetchCallsSnapshot(FirebaseManager.videoCallsRef, 40)
-        val legacySnap = fetchCallsSnapshot(FirebaseManager.callsRef, 20)
+        val (audioSnaps, videoSnaps, legacySnaps) = coroutineScope {
+            val audioDef = async { fetchUserCallsSnapshots(audioCallsRef, currentUserId, 40) }
+            val videoDef = async { fetchUserCallsSnapshots(FirebaseManager.videoCallsRef, currentUserId, 40) }
+            val legacyDef = async { fetchUserCallsSnapshots(FirebaseManager.callsRef, currentUserId, 20) }
+            Triple(audioDef.await(), videoDef.await(), legacyDef.await())
+        }
 
-        if (audioSnap == null && videoSnap == null && legacySnap == null) {
+        if (audioSnaps.isEmpty() && videoSnaps.isEmpty() && legacySnaps.isEmpty()) {
             val cachedCalls = getUserEnvStore(currentUserId)?.getCachedSnapshot()?.callHistory.orEmpty()
             val filteredCached = cachedCalls.filter { call ->
                 val isVideo = call.callType == "video" || call.id.startsWith("vid_")
@@ -515,9 +536,9 @@ class CallRepository(
             }
         }
 
-        collectFrom(audioSnap, "audio")
-        collectFrom(videoSnap, "video")
-        collectFrom(legacySnap, "audio")
+        audioSnaps.forEach { collectFrom(it, "audio") }
+        videoSnaps.forEach { collectFrom(it, "video") }
+        legacySnaps.forEach { collectFrom(it, "audio") }
 
         val profiles = if (userIdsToFetch.isNotEmpty()) {
             withTimeoutOrNull(3500L) {

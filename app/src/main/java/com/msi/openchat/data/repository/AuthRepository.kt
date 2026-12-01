@@ -386,9 +386,51 @@ class AuthRepository(
         }
     }
 
+    private suspend fun lookupEmailInLoginIndex(lookupKey: String): String? {
+        if (!isSafeRtdbKey(lookupKey)) return null
+        return try {
+            suspendCancellableCoroutine<String?> { cont ->
+                FirebaseManager.getLoginLookupRef().child(lookupKey)
+                    .addListenerForSingleValueEvent(object : ValueEventListener {
+                        override fun onDataChange(snapshot: DataSnapshot) {
+                            val email = snapshot.child("email").getValue(String::class.java)?.trim()
+                            if (cont.isActive) cont.resume(email?.takeIf { it.isNotBlank() })
+                        }
+
+                        override fun onCancelled(error: DatabaseError) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    })
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "login_lookup skipped for '$lookupKey': ${e.message}")
+            null
+        }
+    }
+
     internal suspend fun resolveEmailFromIdentifier(identifier: String): String? = withContext(Dispatchers.IO) {
         val trimmed = identifier.trim()
         val cleanUsername = trimmed.lowercase()
+
+        // 0. Pre-auth non-enumerable lookup index (/login_lookup/uname_{username} & /login_lookup/phone_{phone})
+        if (cleanUsername.isNotBlank()) {
+            lookupEmailInLoginIndex("uname_$cleanUsername")?.let { return@withContext it }
+        }
+
+        val cleanPhone = trimmed.replace(Regex("[^0-9+]"), "").replace("+", "p_")
+        if (cleanPhone.isNotBlank()) {
+            lookupEmailInLoginIndex("phone_$cleanPhone")?.let { return@withContext it }
+            val digitsOnlyPhone = trimmed.replace(Regex("[^0-9]"), "")
+            if (digitsOnlyPhone.isNotBlank() && digitsOnlyPhone != cleanPhone) {
+                lookupEmailInLoginIndex("phone_$digitsOnlyPhone")?.let { return@withContext it }
+                lookupEmailInLoginIndex("phone_p_$digitsOnlyPhone")?.let { return@withContext it }
+            }
+        }
+
+        // Remaining fallbacks require authenticated access to /users
+        if (auth.currentUser == null) {
+            return@withContext null
+        }
 
         // 1. Check usernames index (/usernames/{username}) when key is valid for RTDB
         if (isSafeRtdbKey(cleanUsername)) {
@@ -428,7 +470,6 @@ class AuthRepository(
         }
 
         // 2. Check phone_numbers index (/phone_numbers/{phone})
-        val cleanPhone = trimmed.replace(Regex("[^0-9+]"), "").replace("+", "p_")
         if (isSafeRtdbKey(cleanPhone)) {
             val fromPhone = try {
                 suspendCancellableCoroutine<String?> { cont ->
@@ -465,7 +506,7 @@ class AuthRepository(
             if (!fromPhone.isNullOrBlank()) return@withContext fromPhone
         }
 
-        // 3. Fallback scan on /users to match phone_number or username
+        // 3. Fallback scan on /users to match phone_number or username (only when authenticated)
         try {
             suspendCancellableCoroutine<String?> { cont ->
                 FirebaseManager.getUsersRef().addListenerForSingleValueEvent(object : ValueEventListener {
@@ -702,33 +743,39 @@ class AuthRepository(
 
                 val updates = HashMap<String, Any?>()
                 updates["/users/$uid"] = null
-                if (!username.isNullOrBlank()) {
+                if (!username.isNullOrBlank() && isSafeRtdbKey(username.lowercase())) {
                     updates["/usernames/${username.lowercase()}"] = null
+                    updates["/login_lookup/uname_${username.lowercase()}"] = null
                 }
-                if (!cleanPhone.isNullOrBlank()) {
+                if (!cleanPhone.isNullOrBlank() && isSafeRtdbKey(cleanPhone)) {
                     updates["/phone_numbers/$cleanPhone"] = null
+                    updates["/login_lookup/phone_$cleanPhone"] = null
                 }
                 updates["/friends/$uid"] = null
                 updates["/friend_requests/$uid"] = null
                 updates["/conversations/$uid"] = null
                 updates["/user_chat_states/$uid"] = null
                 updates["/notifications/$uid"] = null
+                updates["/media_metadata/$uid"] = null
 
                 val multiDeleteOk = updateChildrenAwait(FirebaseManager.database.reference, updates)
                 if (!multiDeleteOk) {
                     // Fallback per-node deletion in case strict rules disallow root multi-path updates
                     removeValueAwait(FirebaseManager.usersRef.child(uid))
-                    if (!username.isNullOrBlank()) {
+                    if (!username.isNullOrBlank() && isSafeRtdbKey(username.lowercase())) {
                         removeValueAwait(FirebaseManager.usernamesRef.child(username.lowercase()))
+                        removeValueAwait(FirebaseManager.getLoginLookupRef().child("uname_${username.lowercase()}"))
                     }
-                    if (!cleanPhone.isNullOrBlank()) {
+                    if (!cleanPhone.isNullOrBlank() && isSafeRtdbKey(cleanPhone)) {
                         removeValueAwait(FirebaseManager.phoneNumbersRef.child(cleanPhone))
+                        removeValueAwait(FirebaseManager.getLoginLookupRef().child("phone_$cleanPhone"))
                     }
                     removeValueAwait(FirebaseManager.friendsRef.child(uid))
                     removeValueAwait(FirebaseManager.friendRequestsRef.child(uid))
                     removeValueAwait(FirebaseManager.conversationsRef.child(uid))
                     removeValueAwait(FirebaseManager.userChatStatesRef.child(uid))
                     removeValueAwait(FirebaseManager.database.getReference("notifications").child(uid))
+                    removeValueAwait(FirebaseManager.mediaMetadataRef.child(uid))
                 }
 
                 // 3. Delete Firebase Auth account

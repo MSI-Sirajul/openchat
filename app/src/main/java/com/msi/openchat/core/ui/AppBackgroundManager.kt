@@ -48,6 +48,7 @@ object AppBackgroundManager {
 
     private const val BACKGROUNDS_DIR = "backgrounds"
     private const val MAX_IMAGE_DIMENSION_PX = 1920
+    private val bitmapCache = android.util.LruCache<String, Bitmap>(4)
 
     val builtInPresets: List<BackgroundOption> = listOf(
         BackgroundOption(
@@ -254,24 +255,58 @@ object AppBackgroundManager {
         }
     }
 
+    internal fun isAllowedLocalBackgroundFile(context: Context, file: File): Boolean {
+        return try {
+            val canonicalTarget = file.canonicalPath
+            val allowedRoots = listOf(
+                File(context.filesDir, BACKGROUNDS_DIR).canonicalPath,
+                context.filesDir.canonicalPath,
+                context.cacheDir.canonicalPath
+            )
+            allowedRoots.any { root ->
+                canonicalTarget == root || canonicalTarget.startsWith(root + File.separator)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun isAllowedBackgroundSource(rawValue: String): Boolean {
+        val trimmed = rawValue.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.startsWith("http://", ignoreCase = true)) return false
+        return trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("content://", ignoreCase = true) ||
+            trimmed.startsWith("file://", ignoreCase = true) ||
+            trimmed.startsWith("/")
+    }
+
     private fun loadImageIntoView(imageView: ImageView, rawValue: String): Boolean {
-        if (rawValue.isBlank()) return false
+        if (!isAllowedBackgroundSource(rawValue)) return false
+        val context = imageView.context
+        if (rawValue.startsWith("https://", ignoreCase = true) || rawValue.startsWith("content://", ignoreCase = true)) {
+            imageView.load(Uri.parse(rawValue)) { crossfade(false) }
+            return true
+        }
         val file = File(rawValue.removePrefix("file://"))
+        if (!isAllowedLocalBackgroundFile(context, file)) return false
         if (file.exists() && file.length() > 0L) {
+            val cacheKey = "${file.absolutePath}:${file.lastModified()}"
+            val cached = bitmapCache.get(cacheKey)
+            if (cached != null && !cached.isRecycled) {
+                imageView.setImageBitmap(cached)
+                return true
+            }
             val bitmap = decodeSampledBitmap(file.absolutePath, MAX_IMAGE_DIMENSION_PX, MAX_IMAGE_DIMENSION_PX)
             if (bitmap != null) {
+                bitmapCache.put(cacheKey, bitmap)
                 imageView.setImageBitmap(bitmap)
                 return true
             }
             imageView.load(file) { crossfade(false) }
             return true
         }
-        return if (rawValue.startsWith("content://") || rawValue.startsWith("http://") || rawValue.startsWith("https://")) {
-            imageView.load(Uri.parse(rawValue)) { crossfade(false) }
-            true
-        } else {
-            false
-        }
+        return false
     }
 
     suspend fun saveBackgroundImageFromUri(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
@@ -319,6 +354,7 @@ object AppBackgroundManager {
 
     fun clearSavedBackgroundFiles(context: Context) {
         try {
+            bitmapCache.evictAll()
             val dir = File(context.filesDir, BACKGROUNDS_DIR)
             if (dir.exists()) {
                 dir.listFiles()?.forEach { it.delete() }

@@ -126,36 +126,6 @@ class ChatFragment : Fragment() {
         }
     }
 
-    private var pendingMediaAction: (() -> Unit)? = null
-
-    private val mediaPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            pendingMediaAction?.invoke()
-        } else {
-            Toast.makeText(
-                requireContext(),
-                getString(R.string.chat_media_permission_needed),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        pendingMediaAction = null
-    }
-
-    private fun checkAndRequestMediaPermission(permission: String, onGranted: () -> Unit) {
-        val hasPerm = ContextCompat.checkSelfPermission(
-            requireContext(),
-            permission
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasPerm) {
-            onGranted()
-        } else {
-            pendingMediaAction = onGranted
-            mediaPermissionLauncher.launch(permission)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         arguments?.let {
@@ -485,45 +455,10 @@ class ChatFragment : Fragment() {
             popup.menu.add(0, 4, 3, getString(R.string.chat_attach_document))
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    1 -> {
-                        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            Manifest.permission.READ_MEDIA_IMAGES
-                        } else {
-                            Manifest.permission.READ_EXTERNAL_STORAGE
-                        }
-                        checkAndRequestMediaPermission(perm) {
-                            photoPickerLauncher.launch(arrayOf("image/*"))
-                        }
-                    }
-                    2 -> {
-                        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            Manifest.permission.READ_MEDIA_VIDEO
-                        } else {
-                            Manifest.permission.READ_EXTERNAL_STORAGE
-                        }
-                        checkAndRequestMediaPermission(perm) {
-                            videoPickerLauncher.launch(arrayOf("video/*"))
-                        }
-                    }
-                    3 -> {
-                        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            Manifest.permission.READ_MEDIA_AUDIO
-                        } else {
-                            Manifest.permission.READ_EXTERNAL_STORAGE
-                        }
-                        checkAndRequestMediaPermission(perm) {
-                            audioPickerLauncher.launch(arrayOf("audio/*"))
-                        }
-                    }
-                    4 -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            filePickerLauncher.launch(arrayOf("*/*"))
-                        } else {
-                            checkAndRequestMediaPermission(Manifest.permission.READ_EXTERNAL_STORAGE) {
-                                filePickerLauncher.launch(arrayOf("*/*"))
-                            }
-                        }
-                    }
+                    1 -> photoPickerLauncher.launch(arrayOf("image/*"))
+                    2 -> videoPickerLauncher.launch(arrayOf("video/*"))
+                    3 -> audioPickerLauncher.launch(arrayOf("audio/*"))
+                    4 -> filePickerLauncher.launch(arrayOf("*/*"))
                 }
                 true
             }

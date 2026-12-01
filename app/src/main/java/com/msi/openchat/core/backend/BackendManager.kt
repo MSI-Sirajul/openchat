@@ -105,6 +105,10 @@ object BackendManager {
     private var heartbeatJob: Job? = null
     private var isNetworkAvailable = false
     private var isFirebaseConnected = false
+    @Volatile
+    private var lastReauthAttemptAtMs: Long = 0L
+    @Volatile
+    private var reauthCredentialsRejected: Boolean = false
 
     @Volatile
     var serverTimeOffsetMs: Long = 0L
@@ -239,6 +243,17 @@ object BackendManager {
                 val user = fbAuth.currentUser
                 _currentFirebaseUser.value = user
                 Log.d(TAG, "Firebase AuthState changed: uid=${user?.uid}")
+                if (user != null) {
+                    reauthCredentialsRejected = false
+                    refreshFcmToken()
+                    scope.launch {
+                        try {
+                            outboxQueue?.drainAll()
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Outbox drain on auth restored notice: ${e.message}")
+                        }
+                    }
+                }
             }
             FirebaseManager.auth?.addAuthStateListener(listener)
             authStateListener = listener
@@ -274,6 +289,8 @@ object BackendManager {
             inboxProcessor = null
             boundUserKey = null
             boundContext = null
+            lastReauthAttemptAtMs = 0L
+            reauthCredentialsRejected = false
             _connectionState.value = ConnectionState.Offline
             _currentFirebaseUser.value = null
             Log.i(TAG, "BackendManager listeners, outbox, and session cleared on user logout")
@@ -287,6 +304,8 @@ object BackendManager {
         }
         synchronized(this) {
             appContext = appCtx
+            lastReauthAttemptAtMs = 0L
+            reauthCredentialsRejected = false
             bindSubsystemsLocked(appCtx, newUserId)
             refreshFcmToken()
             recomputeConnectionState()
@@ -408,15 +427,72 @@ object BackendManager {
         }
     }
 
-    private suspend fun restoreSessionIfNeeded() = withContext(Dispatchers.IO) {
-        val ctx = appContext ?: return@withContext
+    private suspend fun restoreSessionIfNeeded(): Boolean = withContext(Dispatchers.IO) {
+        val ctx = appContext ?: ServiceLocator.contextOrNull() ?: return@withContext false
         val sessionManager = SessionManager(ctx)
         val uid = sessionManager.getUserId()
-        if (uid.isNullOrBlank()) return@withContext
+        if (uid.isNullOrBlank()) return@withContext false
 
         try {
             FirebaseManager.database.goOnline()
         } catch (_: Exception) {}
+
+        val existingUser = try {
+            FirebaseManager.auth?.currentUser
+        } catch (_: Exception) {
+            null
+        }
+        if (existingUser != null) {
+            _currentFirebaseUser.value = existingUser
+            return@withContext true
+        }
+
+        if (reauthCredentialsRejected) {
+            return@withContext false
+        }
+
+        val cachedEmail = sessionManager.getUserEmail()?.takeIf { it.isNotBlank() }
+            ?: sessionManager.secureStorage.getCachedEmail()?.takeIf { it.isNotBlank() }
+        val cachedPass = sessionManager.secureStorage.getCachedPassword()?.takeIf { it.isNotEmpty() }
+        if (cachedEmail.isNullOrBlank() || cachedPass.isNullOrEmpty()) {
+            return@withContext false
+        }
+
+        val now = System.currentTimeMillis()
+        if (now - lastReauthAttemptAtMs < 10_000L) {
+            return@withContext false
+        }
+        lastReauthAttemptAtMs = now
+
+        return@withContext try {
+            val authInstance = FirebaseManager.getAuth()
+            val signedInUser = suspendCancellableCoroutine<FirebaseUser?> { cont ->
+                authInstance.signInWithEmailAndPassword(cachedEmail, cachedPass)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            reauthCredentialsRejected = false
+                            cont.resume(task.result?.user)
+                        } else {
+                            if (task.exception is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException ||
+                                task.exception is com.google.firebase.auth.FirebaseAuthInvalidUserException
+                            ) {
+                                reauthCredentialsRejected = true
+                            }
+                            Log.w(TAG, "Silent FirebaseAuth restore notice: ${task.exception?.message}")
+                            cont.resume(null)
+                        }
+                    }
+            }
+            if (signedInUser != null) {
+                _currentFirebaseUser.value = signedInUser
+                true
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "restoreSessionIfNeeded error: ${e.message}")
+            false
+        }
     }
 
     // =========================================================================
@@ -477,6 +553,8 @@ object BackendManager {
             }
         }
 
+        var needsReattachOnAuth = false
+
         val listener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                 val msg = parseMessageSnapshot(snapshot, conversationId)
@@ -491,13 +569,38 @@ object BackendManager {
             override fun onChildRemoved(snapshot: DataSnapshot) {}
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onCancelled(error: DatabaseError) {
-                Log.w(TAG, "Conversation subscription cancelled: ${error.message}")
+                Log.w(TAG, "Conversation subscription cancelled ($conversationId) code=${error.code}: ${error.message}")
+                needsReattachOnAuth = true
+                if (error.code == DatabaseError.PERMISSION_DENIED) {
+                    launch { restoreSessionIfNeeded() }
+                }
             }
         }
 
         messagesQuery.addChildEventListener(listener)
 
+        val authRecoveryJob = launch {
+            var hadUser = FirebaseManager.auth?.currentUser != null
+            currentFirebaseUser.collect { fbUser ->
+                if (fbUser != null && (needsReattachOnAuth || !hadUser)) {
+                    needsReattachOnAuth = false
+                    hadUser = true
+                    try {
+                        messagesQuery.removeEventListener(listener)
+                    } catch (_: Exception) {}
+                    try {
+                        messagesQuery.addChildEventListener(listener)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to reattach conversation listener: ${e.message}")
+                    }
+                } else if (fbUser == null) {
+                    hadUser = false
+                }
+            }
+        }
+
         awaitClose {
+            authRecoveryJob.cancel()
             messagesQuery.removeEventListener(listener)
             activeConversationListeners.remove(conversationId)
             incomingChannel.close()
@@ -557,9 +660,13 @@ object BackendManager {
 
     private suspend fun dispatchMessageToServer(message: MessageEntity): ConversationOutboxQueue.ServerAck? =
         withContext(Dispatchers.IO) {
+            if (FirebaseManager.auth?.currentUser == null) {
+                restoreSessionIfNeeded()
+            }
             val conversationId = message.conversationId
             val messageId = message.id
-            val senderId = message.senderId
+            val fbUid = FirebaseManager.auth?.currentUser?.uid?.takeIf { it.isNotBlank() }
+            val senderId = fbUid ?: message.senderId
             val estimatedNow = estimatedServerTimeMs()
             val nowIso = java.time.Instant.ofEpochMilli(estimatedNow).toString()
 
@@ -598,28 +705,30 @@ object BackendManager {
             val updates = HashMap<String, Any?>()
             updates["/messages/$conversationId/$messageId"] = msgData
 
-            // Ensure sender conversation node exists and unhides any prior deletion without resetting clear watermark
-            updates["/conversations/$senderId/$targetRecipientId/id"] = conversationId
-            updates["/conversations/$senderId/$targetRecipientId/type"] = "direct"
-            updates["/conversations/$senderId/$targetRecipientId/participant1_id"] = senderId
-            updates["/conversations/$senderId/$targetRecipientId/participant2_id"] = targetRecipientId
-            updates["/conversations/$senderId/$targetRecipientId/other_user_id"] = targetRecipientId
-            updates["/conversations/$senderId/$targetRecipientId/last_message_text"] = displaySummary
-            updates["/conversations/$senderId/$targetRecipientId/last_message_at"] = nowIso
-            updates["/conversations/$senderId/$targetRecipientId/last_message_sender_id"] = senderId
-            updates["/conversations/$senderId/$targetRecipientId/unread_count"] = 0
-            updates["/conversations/$senderId/$targetRecipientId/is_deleted_for_user"] = false
+            if (targetRecipientId.isNotBlank() && targetRecipientId != conversationId) {
+                // Ensure sender conversation node exists and unhides any prior deletion without resetting clear watermark
+                updates["/conversations/$senderId/$targetRecipientId/id"] = conversationId
+                updates["/conversations/$senderId/$targetRecipientId/type"] = "direct"
+                updates["/conversations/$senderId/$targetRecipientId/participant1_id"] = senderId
+                updates["/conversations/$senderId/$targetRecipientId/participant2_id"] = targetRecipientId
+                updates["/conversations/$senderId/$targetRecipientId/other_user_id"] = targetRecipientId
+                updates["/conversations/$senderId/$targetRecipientId/last_message_text"] = displaySummary
+                updates["/conversations/$senderId/$targetRecipientId/last_message_at"] = nowIso
+                updates["/conversations/$senderId/$targetRecipientId/last_message_sender_id"] = senderId
+                updates["/conversations/$senderId/$targetRecipientId/unread_count"] = 0
+                updates["/conversations/$senderId/$targetRecipientId/is_deleted_for_user"] = false
 
-            updates["/conversations/$targetRecipientId/$senderId/id"] = conversationId
-            updates["/conversations/$targetRecipientId/$senderId/type"] = "direct"
-            updates["/conversations/$targetRecipientId/$senderId/participant1_id"] = targetRecipientId
-            updates["/conversations/$targetRecipientId/$senderId/participant2_id"] = senderId
-            updates["/conversations/$targetRecipientId/$senderId/other_user_id"] = senderId
-            updates["/conversations/$targetRecipientId/$senderId/last_message_text"] = displaySummary
-            updates["/conversations/$targetRecipientId/$senderId/last_message_at"] = nowIso
-            updates["/conversations/$targetRecipientId/$senderId/last_message_sender_id"] = senderId
-            updates["/conversations/$targetRecipientId/$senderId/unread_count"] = ServerValue.increment(1)
-            updates["/conversations/$targetRecipientId/$senderId/is_deleted_for_user"] = false
+                updates["/conversations/$targetRecipientId/$senderId/id"] = conversationId
+                updates["/conversations/$targetRecipientId/$senderId/type"] = "direct"
+                updates["/conversations/$targetRecipientId/$senderId/participant1_id"] = targetRecipientId
+                updates["/conversations/$targetRecipientId/$senderId/participant2_id"] = senderId
+                updates["/conversations/$targetRecipientId/$senderId/other_user_id"] = senderId
+                updates["/conversations/$targetRecipientId/$senderId/last_message_text"] = displaySummary
+                updates["/conversations/$targetRecipientId/$senderId/last_message_at"] = nowIso
+                updates["/conversations/$targetRecipientId/$senderId/last_message_sender_id"] = senderId
+                updates["/conversations/$targetRecipientId/$senderId/unread_count"] = ServerValue.increment(1)
+                updates["/conversations/$targetRecipientId/$senderId/is_deleted_for_user"] = false
+            }
 
             val success = updateChildrenSuspend(FirebaseManager.database.reference, updates)
             if (success) {
@@ -671,6 +780,9 @@ object BackendManager {
     private suspend fun updateChildrenSuspend(ref: DatabaseReference, updates: Map<String, Any?>): Boolean =
         suspendCancellableCoroutine { cont ->
             ref.updateChildren(updates) { error, _ ->
+                if (error != null) {
+                    Log.w(TAG, "updateChildren failed code=${error.code}: ${error.message}")
+                }
                 if (cont.isActive) {
                     cont.resume(error == null)
                 }
@@ -728,9 +840,16 @@ object BackendManager {
         data: Map<String, String> = emptyMap()
     ): Boolean = withContext(Dispatchers.IO) {
         try {
+            val senderUid = FirebaseManager.auth?.currentUser?.uid
+                ?: appContext?.let { safeCurrentUid(it) }
+                ?: data["sender_id"]
+                ?: data["accepter_id"]
             val notifId = UUID.randomUUID().toString()
             val notifData = HashMap<String, Any?>()
             notifData["id"] = notifId
+            if (!senderUid.isNullOrBlank()) {
+                notifData["sender_id"] = senderUid
+            }
             notifData["title"] = title
             notifData["body"] = body
             notifData["data"] = data

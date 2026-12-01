@@ -89,6 +89,18 @@ class OpenChatKeepAliveService : Service() {
         promoteToForeground(getString(R.string.notif_keepalive_connecting))
         BackendManager.initialize(applicationContext)
         observeConnectionState()
+        observeAuthState()
+    }
+
+    private fun observeAuthState() {
+        serviceScope.launch {
+            BackendManager.currentFirebaseUser.collectLatest { fbUser ->
+                if (fbUser != null) {
+                    currentUserId = null
+                    observeSignalingAndIncoming()
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -370,7 +382,9 @@ class OpenChatKeepAliveService : Service() {
 
             override fun onChildRemoved(snapshot: DataSnapshot) {}
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(tag, "conversations listener cancelled: ${error.message}")
+            }
         }
         convNode.addChildEventListener(cnListener)
         convListener = cnListener
@@ -415,7 +429,9 @@ class OpenChatKeepAliveService : Service() {
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onChildRemoved(snapshot: DataSnapshot) {}
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(tag, "notifications listener cancelled: ${error.message}")
+            }
         }
         notifNode.addChildEventListener(nListener)
         notifListener = nListener

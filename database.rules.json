@@ -1,10 +1,11 @@
 {
   "rules": {
     "audioCalls": {
-      ".read": "auth != null",
+      ".indexOn": ["caller_id", "receiver_id"],
+      ".read": "auth != null && ((query.orderByChild == 'caller_id' && query.equalTo == auth.uid) || (query.orderByChild == 'receiver_id' && query.equalTo == auth.uid))",
       "$callId": {
-        ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
+        ".read": "auth != null && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('caller_id').val() == auth.uid) || (data.exists() && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)))",
         ".validate": "newData.hasChildren(['id', 'caller_id', 'receiver_id', 'call_type', 'status']) && newData.child('call_type').val() == 'audio'"
       }
     },
@@ -13,17 +14,18 @@
       "$callId": {
         ".read": "auth != null && (root.child('audioCalls').child($callId).child('caller_id').val() == auth.uid || root.child('audioCalls').child($callId).child('receiver_id').val() == auth.uid)",
         "$msgId": {
-          ".write": "auth != null && newData.child('sender_id').val() == auth.uid",
+          ".write": "auth != null && (root.child('audioCalls').child($callId).child('caller_id').val() == auth.uid || root.child('audioCalls').child($callId).child('receiver_id').val() == auth.uid) && newData.child('sender_id').val() == auth.uid",
           ".validate": "newData.hasChildren(['call_id', 'sender_id', 'receiver_id', 'type', 'payload'])"
         }
       }
     },
 
     "videoCalls": {
-      ".read": "auth != null",
+      ".indexOn": ["caller_id", "receiver_id"],
+      ".read": "auth != null && ((query.orderByChild == 'caller_id' && query.equalTo == auth.uid) || (query.orderByChild == 'receiver_id' && query.equalTo == auth.uid))",
       "$callId": {
-        ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
+        ".read": "auth != null && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('caller_id').val() == auth.uid) || (data.exists() && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)))",
         ".validate": "newData.hasChildren(['id', 'caller_id', 'receiver_id', 'call_type', 'status']) && newData.child('call_type').val() == 'video'"
       }
     },
@@ -32,23 +34,27 @@
       "$callId": {
         ".read": "auth != null && (root.child('videoCalls').child($callId).child('caller_id').val() == auth.uid || root.child('videoCalls').child($callId).child('receiver_id').val() == auth.uid)",
         "$msgId": {
-          ".write": "auth != null && newData.child('sender_id').val() == auth.uid",
+          ".write": "auth != null && (root.child('videoCalls').child($callId).child('caller_id').val() == auth.uid || root.child('videoCalls').child($callId).child('receiver_id').val() == auth.uid) && newData.child('sender_id').val() == auth.uid",
           ".validate": "newData.hasChildren(['call_id', 'sender_id', 'receiver_id', 'type', 'payload'])"
         }
       }
     },
 
     "calls": {
-      ".read": "auth != null",
+      ".indexOn": ["caller_id", "receiver_id"],
+      ".read": "auth != null && ((query.orderByChild == 'caller_id' && query.equalTo == auth.uid) || (query.orderByChild == 'receiver_id' && query.equalTo == auth.uid))",
       "$callId": {
-        ".write": "auth != null"
+        ".read": "auth != null && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('caller_id').val() == auth.uid) || (data.exists() && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)))"
       }
     },
 
     "call_signaling": {
       "$callId": {
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".read": "auth != null && (root.child('calls').child($callId).child('caller_id').val() == auth.uid || root.child('calls').child($callId).child('receiver_id').val() == auth.uid)",
+        "$msgId": {
+          ".write": "auth != null && (root.child('calls').child($callId).child('caller_id').val() == auth.uid || root.child('calls').child($callId).child('receiver_id').val() == auth.uid) && newData.child('sender_id').val() == auth.uid"
+        }
       }
     },
 
@@ -59,71 +65,94 @@
         ".write": "auth != null && auth.uid == $userId",
         "incomingAudioCall": {
           ".read": "auth != null && auth.uid == $userId",
-          ".write": "auth != null",
+          ".write": "auth != null && ((!newData.exists() && (auth.uid == $userId || data.child('caller_id').val() == auth.uid)) || (newData.exists() && newData.child('caller_id').val() == auth.uid && (!data.exists() || data.child('caller_id').val() == auth.uid)))",
           ".validate": "!newData.exists() || (newData.hasChildren(['call_id', 'caller_id', 'call_type']) && newData.child('call_type').val() == 'audio')"
         },
         "incomingVideoCall": {
           ".read": "auth != null && auth.uid == $userId",
-          ".write": "auth != null",
+          ".write": "auth != null && ((!newData.exists() && (auth.uid == $userId || data.child('caller_id').val() == auth.uid)) || (newData.exists() && newData.child('caller_id').val() == auth.uid && (!data.exists() || data.child('caller_id').val() == auth.uid)))",
           ".validate": "!newData.exists() || (newData.hasChildren(['call_id', 'caller_id', 'call_type']) && newData.child('call_type').val() == 'video')"
         }
       }
     },
 
     "usernames": {
-      ".read": true,
       "$username": {
-        ".write": "auth != null && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid"
+        ".read": true,
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() == auth.uid)) || (newData.exists() && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid))"
       }
     },
 
     "phone_numbers": {
-      ".read": true,
       "$phone": {
-        ".write": "auth != null && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid"
+        ".read": true,
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() == auth.uid)) || (newData.exists() && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid))"
+      }
+    },
+
+    "login_lookup": {
+      "$lookupKey": {
+        ".read": true,
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid)) || (newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid) && newData.child('uid').val() == auth.uid && newData.hasChildren(['uid', 'email'])))"
       }
     },
 
     "emails": {
       "$emailKey": {
-        ".read": "auth != null",
-        ".write": "auth != null && newData.val() == auth.uid"
+        ".read": "auth != null && data.val() == auth.uid",
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() == auth.uid)) || (newData.exists() && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid))"
       }
     },
 
     "friends": {
       "$userId": {
         ".read": "auth != null && auth.uid == $userId",
-        ".write": "auth != null"
+        ".write": "auth != null && auth.uid == $userId && !newData.exists()",
+        "$friendId": {
+          ".write": "auth != null && (auth.uid == $userId || auth.uid == $friendId)"
+        }
       }
     },
 
     "friend_requests": {
       "$userId": {
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId && !newData.exists()",
+        "$requestId": {
+          ".write": "auth != null && (auth.uid == $userId || (newData.exists() && (newData.child('sender_id').val() == auth.uid || data.child('sender_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)) || (!newData.exists() && (!data.exists() || data.child('sender_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)))"
+        }
       }
     },
 
     "conversations": {
       "$userId": {
         ".read": "auth != null && auth.uid == $userId",
-        ".write": "auth != null"
+        ".write": "auth != null && auth.uid == $userId && !newData.exists()",
+        "$otherUserId": {
+          ".write": "auth != null && (auth.uid == $userId || (auth.uid == $otherUserId && newData.exists() && (!newData.child('cleared_at_ms').exists() || newData.child('cleared_at_ms').val() == data.child('cleared_at_ms').val()) && (!newData.child('deleted_at_ms').exists() || newData.child('deleted_at_ms').val() == data.child('deleted_at_ms').val()) && (!newData.child('last_message_sender_id').exists() || newData.child('last_message_sender_id').val() == auth.uid || newData.child('last_message_sender_id').val() == data.child('last_message_sender_id').val())))"
+        }
       }
     },
 
     "messages": {
       "$conversationId": {
-        ".read": "auth != null",
-        ".write": "auth != null && newData.child('sender_id').val() == auth.uid"
+        ".indexOn": ["server_timestamp"],
+        ".read": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))",
+        "$messageId": {
+          ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && ((!data.exists() && newData.child('sender_id').val() == auth.uid) || (data.exists() && data.child('sender_id').val() == auth.uid))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['id', 'sender_id', 'type', 'created_at']) && newData.child('sender_id').isString() && newData.child('type').isString())",
+          "status": {
+            ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().exists() && (newData.val() == 'sending' || newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read' || newData.val() == 'failed')"
+          }
+        }
       }
     },
 
     "typing": {
       "$conversationId": {
-        ".read": "auth != null",
+        ".read": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))",
         "$userId": {
-          ".write": "auth != null && auth.uid == $userId"
+          ".write": "auth != null && auth.uid == $userId && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))"
         }
       }
     },
@@ -131,18 +160,25 @@
     "notifications": {
       "$userId": {
         ".read": "auth != null && auth.uid == $userId",
-        ".write": "auth != null"
+        ".write": "auth != null && auth.uid == $userId",
+        "$notifId": {
+          ".write": "auth != null && (auth.uid == $userId || (newData.exists() && !data.exists() && newData.hasChildren(['timestamp']) && (newData.child('sender_id').val() == auth.uid || newData.child('accepter_id').val() == auth.uid)))"
+        }
       }
     },
 
     "media_metadata": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId"
+      }
     },
 
     "conversation_media": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      "$conversationId": {
+        ".read": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))",
+        ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))"
+      }
     },
 
     "user_chat_states": {

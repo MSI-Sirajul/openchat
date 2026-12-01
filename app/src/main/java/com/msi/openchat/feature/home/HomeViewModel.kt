@@ -91,8 +91,26 @@ class HomeViewModel(
             refreshObservedContactProfiles()
         }
         observeRealtime()
+        observeAuthRecovery()
         observeNetwork()
         updatePresence()
+    }
+
+    private fun observeAuthRecovery() {
+        viewModelScope.launch {
+            var lastUid: String? = FirebaseManager.auth?.currentUser?.uid
+            com.msi.openchat.core.backend.BackendManager.currentFirebaseUser.collect { fbUser ->
+                val newUid = fbUser?.uid
+                if (newUid != null && newUid != lastUid) {
+                    lastUid = newUid
+                    observeRealtime()
+                    loadData()
+                    updatePresence()
+                } else if (newUid == null) {
+                    lastUid = null
+                }
+            }
+        }
     }
 
     private fun observeLocalConversations() {
@@ -477,7 +495,9 @@ class HomeViewModel(
                 skippedInitial = true
                 loadConversations()
             }
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                android.util.Log.w("HomeViewModel", "Conversation listener cancelled: ${error.message}")
+            }
         }
         convListener = cl
         FirebaseManager.conversationsRef.child(currentUserId).addValueEventListener(cl)
@@ -494,7 +514,9 @@ class HomeViewModel(
                 loadFriends()
                 loadPendingRequests()
             }
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                android.util.Log.w("HomeViewModel", "Friends listener cancelled: ${error.message}")
+            }
         }
         friendListener = fl
         FirebaseManager.friendsRef.child(currentUserId).addValueEventListener(fl)
@@ -510,7 +532,9 @@ class HomeViewModel(
                 loadFriends()
                 loadPendingRequests()
             }
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                android.util.Log.w("HomeViewModel", "Friend requests listener cancelled: ${error.message}")
+            }
         }
         reqListener = rl
         FirebaseManager.friendRequestsRef.child(currentUserId).addValueEventListener(rl)

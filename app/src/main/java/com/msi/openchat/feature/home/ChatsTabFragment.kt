@@ -37,8 +37,7 @@ class ChatsTabFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val isDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
+        val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
 
         conversationAdapter = ConversationAdapter(
             isDark = isDark,
