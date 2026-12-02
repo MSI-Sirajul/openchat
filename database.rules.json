@@ -136,13 +136,14 @@
 
     "messages": {
       "$conversationId": {
-        ".indexOn": ["server_timestamp"],
+        ".indexOn": ["server_timestamp", "status"],
         ".read": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))",
         "$messageId": {
           ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && ((!data.exists() && newData.child('sender_id').val() == auth.uid) || (data.exists() && data.child('sender_id').val() == auth.uid))",
-          ".validate": "!newData.exists() || (newData.hasChildren(['id', 'sender_id', 'type', 'created_at']) && newData.child('sender_id').isString() && newData.child('type').isString())",
+          ".validate": "!newData.exists() || (newData.hasChildren(['sender_id', 'type']) && newData.child('sender_id').isString() && newData.child('type').isString() && (!newData.child('id').exists() || newData.child('id').isString()) && (!newData.child('created_at').exists() || newData.child('created_at').isString()))",
           "status": {
-            ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().exists() && (newData.val() == 'sending' || newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read' || newData.val() == 'failed')"
+            ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().exists() && ((data.parent().child('sender_id').val() != auth.uid && (newData.val() == 'delivered' || newData.val() == 'read')) || (data.parent().child('sender_id').val() == auth.uid && (newData.val() == 'sending' || newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read' || newData.val() == 'failed')))",
+            ".validate": "(!newData.exists() && !newData.parent().exists()) || (newData.isString() && ((data.val() == 'read' && newData.val() == 'read') || (data.val() == 'delivered' && (newData.val() == 'delivered' || newData.val() == 'read')) || (data.val() == 'sent' && (newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read')) || (data.val() != 'read' && data.val() != 'delivered' && data.val() != 'sent' && (newData.val() == 'sending' || newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read' || newData.val() == 'failed'))))"
           }
         }
       }

@@ -128,16 +128,56 @@ class ChatRepository(
 
     private suspend fun updateChildrenAwait(
         ref: com.google.firebase.database.DatabaseReference,
-        updates: Map<String, Any?>
-    ): Boolean = kotlinx.coroutines.withTimeoutOrNull(2000L) {
+        updates: Map<String, Any?>,
+        timeoutMs: Long = 5000L
+    ): Boolean = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
         suspendCancellableCoroutine { continuation ->
             ref.updateChildren(updates) { error, _ ->
+                if (error != null) {
+                    Log.w(tag, "updateChildren error on ${ref.key} code=${error.code}: ${error.message}")
+                }
                 if (continuation.isActive) {
                     continuation.resume(error == null)
                 }
             }
         }
     } ?: false
+
+    private suspend fun updateMessageStatuses(
+        conversationId: String,
+        statusUpdates: Map<String, String>
+    ): Boolean {
+        if (statusUpdates.isEmpty()) return true
+        val convMessagesRef = messagesRef.child(conversationId)
+        val batchMap = HashMap<String, Any?>(statusUpdates.size)
+        statusUpdates.forEach { (msgKey, status) ->
+            batchMap["$msgKey/status"] = status
+        }
+        if (updateChildrenAwait(convMessagesRef, batchMap, timeoutMs = 5000L)) {
+            return true
+        }
+        if (statusUpdates.size <= 1) {
+            return false
+        }
+        // Fallback: isolate individual writes so one legacy/missing node never blocks other statuses
+        var anySucceeded = false
+        for ((msgKey, targetStatus) in statusUpdates) {
+            val singleOk = withTimeoutOrNull(2500L) {
+                suspendCancellableCoroutine<Boolean> { continuation ->
+                    convMessagesRef.child(msgKey).child("status").setValue(targetStatus) { error, _ ->
+                        if (error != null) {
+                            Log.w(tag, "Fallback status update error ($conversationId/$msgKey -> $targetStatus): ${error.message}")
+                        }
+                        if (continuation.isActive) {
+                            continuation.resume(error == null)
+                        }
+                    }
+                }
+            } ?: false
+            if (singleOk) anySucceeded = true
+        }
+        return anySucceeded
+    }
 
     private suspend fun fetchLatestRemoteMessageTs(conversationId: String): Long {
         return try {
@@ -1131,7 +1171,7 @@ class ChatRepository(
                 messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(100),
                 timeoutMs = 3500L
             ) ?: return@withContext
-            val updates = HashMap<String, Any?>()
+            val statusUpdates = LinkedHashMap<String, String>()
             for (child in snapshot.children) {
                 val msgKey = child.key ?: continue
                 val sender = child.child("sender_id").getValue(String::class.java)
@@ -1140,13 +1180,13 @@ class ChatRepository(
                     sender != currentUserId &&
                     status != MessageStatusUtils.STATUS_READ
                 ) {
-                    updates["$msgKey/status"] = MessageStatusUtils.STATUS_READ
+                    statusUpdates[msgKey] = MessageStatusUtils.STATUS_READ
                 }
             }
-            if (updates.isNotEmpty()) {
-                val ok = updateChildrenAwait(messagesRef.child(conversationId), updates)
+            if (statusUpdates.isNotEmpty()) {
+                val ok = updateMessageStatuses(conversationId, statusUpdates)
                 if (!ok) {
-                    Log.w(tag, "markMessagesAsRead RTDB updateChildren incomplete for $conversationId (${updates.size} items)")
+                    Log.w(tag, "markMessagesAsRead RTDB updateChildren incomplete for $conversationId (${statusUpdates.size} items)")
                 }
             }
         } catch (e: Exception) {
@@ -1179,7 +1219,7 @@ class ChatRepository(
                 messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(100),
                 timeoutMs = 3500L
             ) ?: return@withContext
-            val updates = HashMap<String, Any?>()
+            val statusUpdates = LinkedHashMap<String, String>()
             for (child in snapshot.children) {
                 val msgKey = child.key ?: continue
                 val sender = child.child("sender_id").getValue(String::class.java)
@@ -1188,13 +1228,13 @@ class ChatRepository(
                     sender != currentUserId &&
                     MessageStatusUtils.isPendingDelivery(status)
                 ) {
-                    updates["$msgKey/status"] = MessageStatusUtils.STATUS_DELIVERED
+                    statusUpdates[msgKey] = MessageStatusUtils.STATUS_DELIVERED
                 }
             }
-            if (updates.isNotEmpty()) {
-                val ok = updateChildrenAwait(messagesRef.child(conversationId), updates)
+            if (statusUpdates.isNotEmpty()) {
+                val ok = updateMessageStatuses(conversationId, statusUpdates)
                 if (!ok) {
-                    Log.w(tag, "markMessagesAsDelivered RTDB updateChildren incomplete for $conversationId (${updates.size} items)")
+                    Log.w(tag, "markMessagesAsDelivered RTDB updateChildren incomplete for $conversationId (${statusUpdates.size} items)")
                 }
             }
         } catch (e: Exception) {

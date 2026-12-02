@@ -96,7 +96,12 @@ class OpenChatKeepAliveService : Service() {
         serviceScope.launch {
             BackendManager.currentFirebaseUser.collectLatest { fbUser ->
                 if (fbUser != null) {
-                    if (currentUserId != fbUser.uid || audioCallListener == null || videoCallListener == null) {
+                    if (currentUserId != fbUser.uid ||
+                        audioCallListener == null ||
+                        videoCallListener == null ||
+                        convListener == null ||
+                        notifListener == null
+                    ) {
                         observeSignalingAndIncoming()
                     }
                 } else {
@@ -209,12 +214,26 @@ class OpenChatKeepAliveService : Service() {
     }
 
     private fun observeSignalingAndIncoming() {
-        val uid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId()
+        val fbUid = FirebaseManager.auth.currentUser?.uid
+        val uid = fbUid ?: ServiceLocator.sessionManager.getUserId()
         if (uid.isNullOrBlank()) {
             return
         }
+        if (fbUid == null) {
+            serviceScope.launch {
+                if (BackendManager.ensureAuthenticatedForBackgroundSync()) {
+                    observeSignalingAndIncoming()
+                }
+            }
+            return
+        }
 
-        if (currentUserId == uid && audioCallListener != null && videoCallListener != null) return
+        if (currentUserId == uid &&
+            audioCallListener != null &&
+            videoCallListener != null &&
+            convListener != null &&
+            notifListener != null
+        ) return
         currentUserId = uid
 
         removeListeners()
@@ -283,6 +302,10 @@ class OpenChatKeepAliveService : Service() {
 
             override fun onCancelled(error: DatabaseError) {
                 Log.w(tag, "incomingAudioCall listener cancelled: ${error.message}")
+                audioCallListener = null
+                if (error.code == DatabaseError.PERMISSION_DENIED) {
+                    serviceScope.launch { BackendManager.ensureAuthenticatedForBackgroundSync() }
+                }
             }
         }
         incomingAudioCallNode.addValueEventListener(aListener)
@@ -346,6 +369,10 @@ class OpenChatKeepAliveService : Service() {
 
             override fun onCancelled(error: DatabaseError) {
                 Log.w(tag, "incomingVideoCall listener cancelled: ${error.message}")
+                videoCallListener = null
+                if (error.code == DatabaseError.PERMISSION_DENIED) {
+                    serviceScope.launch { BackendManager.ensureAuthenticatedForBackgroundSync() }
+                }
             }
         }
         incomingVideoCallNode.addValueEventListener(vListener)
@@ -425,6 +452,10 @@ class OpenChatKeepAliveService : Service() {
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onCancelled(error: DatabaseError) {
                 Log.w(tag, "conversations listener cancelled: ${error.message}")
+                convListener = null
+                if (error.code == DatabaseError.PERMISSION_DENIED) {
+                    serviceScope.launch { BackendManager.ensureAuthenticatedForBackgroundSync() }
+                }
             }
         }
         convNode.addChildEventListener(cnListener)
@@ -478,6 +509,10 @@ class OpenChatKeepAliveService : Service() {
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onCancelled(error: DatabaseError) {
                 Log.w(tag, "notifications listener cancelled: ${error.message}")
+                notifListener = null
+                if (error.code == DatabaseError.PERMISSION_DENIED) {
+                    serviceScope.launch { BackendManager.ensureAuthenticatedForBackgroundSync() }
+                }
             }
         }
         notifNode.addChildEventListener(nListener)
