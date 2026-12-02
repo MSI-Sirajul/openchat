@@ -241,8 +241,8 @@ object VideoCallManager {
                 .createPeerConnectionFactory()
 
             Log.i(TAG, "PeerConnectionFactory initialized for video calling")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error initializing PeerConnectionFactory: ${e.message}", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error initializing PeerConnectionFactory: ${t.message}", t)
         }
     }
 
@@ -273,8 +273,8 @@ object VideoCallManager {
             renderer.setEnableHardwareScaler(!isEmulator())
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             renderer.setMirror(_uiState.value.isFrontCamera)
-        } catch (e: Exception) {
-            Log.w(TAG, "Local renderer already initialized or failed: ${e.message}")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Local renderer already initialized or failed: ${t.message}")
         }
 
         runOnRtc {
@@ -302,8 +302,8 @@ object VideoCallManager {
             renderer.setEnableHardwareScaler(!isEmulator())
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
             renderer.setMirror(false)
-        } catch (e: Exception) {
-            Log.w(TAG, "Remote renderer already initialized or failed: ${e.message}")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Remote renderer already initialized or failed: ${t.message}")
         }
 
         runOnRtc {

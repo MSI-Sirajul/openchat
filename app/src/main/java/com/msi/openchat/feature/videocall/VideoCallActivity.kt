@@ -22,6 +22,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -38,7 +39,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.example.databinding.ActivityVideoCallBinding
+import com.google.firebase.FirebaseApp
+import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.service.AppServiceManager
+import com.msi.openchat.core.ui.AvatarHelper
+import com.msi.openchat.data.model.Profile
 import com.msi.openchat.service.call.CallMediaType
 import com.msi.openchat.service.call.CallPhase
 import com.msi.openchat.service.call.CallSessionCoordinator
@@ -52,6 +57,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -96,11 +102,14 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
     private var pulseAnimator: ObjectAnimator? = null
     private var dismissReceiver: BroadcastReceiver? = null
     private var incomingSessionJob: Job? = null
+    private var peerProfileJob: Job? = null
 
-    private var initialTouchX = 0f
-    private var initialTouchY = 0f
-    private var initialCardX = 0f
-    private var initialCardY = 0f
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
+    private var lastTouchScreenX = 0f
+    private var lastTouchScreenY = 0f
+    private var hasDraggedPreview = false
+    private var pendingResizeCenterX: Float? = null
+    private var pendingResizeCenterY: Float? = null
 
     private var isOutgoing = false
     private var isIncoming = false
@@ -399,8 +408,11 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (isCallPipEligible()) {
-                    // Return to MainActivity so the top ongoing call status bar appears
-                    // and tapping it reopens the video call screen. (btnMinimize & Home enter PiP.)
+                    if (!isFinishing && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
+                        if (enterPipMode()) {
+                            return
+                        }
+                    }
                     finish()
                     return
                 }
@@ -413,11 +425,12 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         })
     }
 
-    private fun isCallPipEligible(): Boolean {
+    internal fun isCallPipEligible(): Boolean {
         val status = VideoCallManager.uiState.value.status
         return status is VideoCallStatus.Connected ||
             status is VideoCallStatus.Connecting ||
-            status is VideoCallStatus.Reconnecting
+            status is VideoCallStatus.Reconnecting ||
+            _uiState.value is CallUiState.Connected
     }
 
     private fun bindVideoService() {
@@ -533,12 +546,13 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
     private fun setupViews() {
         binding.localVideoView.setZOrderMediaOverlay(true)
+        applyLocalPreviewRoundedCorners()
         if (hasCameraAndMicPermissions()) {
             attachRenderers()
         }
 
-        binding.btnMinimize.setOnClickListener {
-            enterPipMode()
+        binding.btnBack.setOnClickListener {
+            onBackPressedDispatcher.onBackPressed()
         }
         binding.btnMute.setOnClickListener {
             videoService?.toggleMute() ?: VideoCallManager.toggleMute()
@@ -568,6 +582,13 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private fun applyLocalPreviewRoundedCorners() {
+        val cornerRadiusPx = LocalVideoPreviewLayoutHelper.CORNER_RADIUS_DP * resources.displayMetrics.density
+        LocalVideoPreviewLayoutHelper.applySmoothRoundedCorners(binding.cardLocalPreview, cornerRadiusPx)
+        LocalVideoPreviewLayoutHelper.applySmoothRoundedCorners(binding.localVideoView, cornerRadiusPx)
+        LocalVideoPreviewLayoutHelper.applySmoothRoundedCorners(binding.layoutLocalCameraOff, cornerRadiusPx)
+    }
+
     private fun endOrCancelCall(reason: String) {
         if (isTerminating) return
         isTerminating = true
@@ -580,42 +601,147 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupDraggablePreview() {
+        val density = resources.displayMetrics.density
+
+        binding.cardLocalPreview.addOnLayoutChangeListener { view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            val sizeChanged = (right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)
+            val boundsChanged = sizeChanged || left != oldLeft || top != oldTop
+            if (sizeChanged) {
+                applyLocalPreviewRoundedCorners()
+            }
+            val cx = pendingResizeCenterX
+            val cy = pendingResizeCenterY
+            if (boundsChanged && cx != null && cy != null) {
+                pendingResizeCenterX = null
+                pendingResizeCenterY = null
+                val pos = LocalVideoPreviewLayoutHelper.calculateCenteredPosition(
+                    centerX = cx,
+                    centerY = cy,
+                    widthPx = view.width,
+                    heightPx = view.height,
+                    parentWidthPx = binding.rootVideoCall.width,
+                    parentHeightPx = binding.rootVideoCall.height
+                )
+                view.x = pos.x
+                view.y = pos.y
+            }
+        }
+
+        val scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    binding.cardLocalPreview.animate().cancel()
+                    hasDraggedPreview = false
+                    return true
+                }
+
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val view = binding.cardLocalPreview
+                    val currentWidth = view.width.takeIf { it > 0 } ?: view.layoutParams.width
+                    val nextSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
+                        currentWidthPx = currentWidth,
+                        scaleFactor = detector.scaleFactor,
+                        density = density,
+                        parentWidthPx = binding.rootVideoCall.width,
+                        parentHeightPx = binding.rootVideoCall.height
+                    )
+                    val lp = view.layoutParams
+                    if (lp.width != nextSize.widthPx || lp.height != nextSize.heightPx) {
+                        val centerX = view.x + (view.width / 2f)
+                        val centerY = view.y + (view.height / 2f)
+                        pendingResizeCenterX = centerX
+                        pendingResizeCenterY = centerY
+                        lp.width = nextSize.widthPx
+                        lp.height = nextSize.heightPx
+                        view.layoutParams = lp
+                    }
+                    return true
+                }
+            }
+        )
+
         binding.cardLocalPreview.setOnTouchListener { view, event ->
-            when (event.action) {
+            scaleDetector.onTouchEvent(event)
+
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    initialTouchX = event.rawX
-                    initialTouchY = event.rawY
-                    initialCardX = view.x
-                    initialCardY = view.y
+                    view.animate().cancel()
+                    activePointerId = event.getPointerId(0)
+                    lastTouchScreenX = view.x + event.getX(0)
+                    lastTouchScreenY = view.y + event.getY(0)
+                    hasDraggedPreview = false
+                    true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    view.animate().cancel()
+                    hasDraggedPreview = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - initialTouchX
-                    val dy = event.rawY - initialTouchY
+                    if (!scaleDetector.isInProgress && event.pointerCount == 1) {
+                        val pointerIndex = event.findPointerIndex(activePointerId)
+                        if (pointerIndex >= 0) {
+                            val currentScreenX = view.x + event.getX(pointerIndex)
+                            val currentScreenY = view.y + event.getY(pointerIndex)
+                            val dx = currentScreenX - lastTouchScreenX
+                            val dy = currentScreenY - lastTouchScreenY
 
-                    val parentWidth = binding.rootVideoCall.width.toFloat()
-                    val parentHeight = binding.rootVideoCall.height.toFloat()
-                    val cardWidth = view.width.toFloat()
-                    val cardHeight = view.height.toFloat()
+                            val parentWidth = binding.rootVideoCall.width.toFloat()
+                            val parentHeight = binding.rootVideoCall.height.toFloat()
+                            val cardWidth = view.width.toFloat()
+                            val cardHeight = view.height.toFloat()
 
-                    val newX = (initialCardX + dx).coerceIn(0f, (parentWidth - cardWidth).coerceAtLeast(0f))
-                    val newY = (initialCardY + dy).coerceIn(0f, (parentHeight - cardHeight).coerceAtLeast(0f))
+                            view.x = (view.x + dx).coerceIn(0f, (parentWidth - cardWidth).coerceAtLeast(0f))
+                            view.y = (view.y + dy).coerceIn(0f, (parentHeight - cardHeight).coerceAtLeast(0f))
 
-                    view.x = newX
-                    view.y = newY
+                            lastTouchScreenX = view.x + event.getX(pointerIndex)
+                            lastTouchScreenY = view.y + event.getY(pointerIndex)
+                            if (kotlin.math.abs(dx) > 1f || kotlin.math.abs(dy) > 1f) {
+                                hasDraggedPreview = true
+                            }
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    val pointerIndex = event.actionIndex
+                    val pointerId = event.getPointerId(pointerIndex)
+                    if (pointerId == activePointerId) {
+                        val newPointerIndex = if (pointerIndex == 0) 1 else 0
+                        if (newPointerIndex < event.pointerCount) {
+                            activePointerId = event.getPointerId(newPointerIndex)
+                            lastTouchScreenX = view.x + event.getX(newPointerIndex)
+                            lastTouchScreenY = view.y + event.getY(newPointerIndex)
+                        }
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
                     val parentWidth = binding.rootVideoCall.width.toFloat()
                     val cardWidth = view.width.toFloat()
-                    val centerX = view.x + (cardWidth / 2f)
-                    val margin = 16f * resources.displayMetrics.density
-                    val targetX = if (centerX < (parentWidth / 2f)) {
-                        margin
-                    } else {
-                        (parentWidth - cardWidth - margin).coerceAtLeast(0f)
+                    if (parentWidth > 0f && cardWidth > 0f) {
+                        val margin = 16f * density
+                        val centerX = view.x + (cardWidth / 2f)
+                        val maxRightX = (parentWidth - cardWidth - margin).coerceAtLeast(0f)
+                        val targetX = if (hasDraggedPreview) {
+                            if (centerX < (parentWidth / 2f)) {
+                                margin.coerceAtMost(maxRightX)
+                            } else {
+                                maxRightX
+                            }
+                        } else {
+                            view.x.coerceIn(0f, (parentWidth - cardWidth).coerceAtLeast(0f))
+                        }
+                        view.animate().x(targetX).setDuration(200).start()
                     }
-                    view.animate().x(targetX).setDuration(200).start()
+                    hasDraggedPreview = false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                    hasDraggedPreview = false
                     true
                 }
                 else -> false
@@ -778,16 +904,18 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                         }
                 }
 
-                // 2. Peer identity
+                // 2. Peer identity & profile avatar
                 launch {
                     uiState
-                        .map { it.peerName }
+                        .map { it.peerId to it.peerName }
                         .distinctUntilChanged()
-                        .collect { name ->
+                        .collect { (peerId, name) ->
                             val resolved = name.ifBlank { getString(R.string.home_openchat_contact) }
                             binding.textPeerName.text = resolved
                             binding.textStageName.text = resolved
                             binding.textRemoteAvatarInitial.text = resolved.take(1).uppercase()
+                            binding.textTopPeerAvatar.text = resolved.take(1).uppercase()
+                            loadAndObservePeerProfile(peerId, resolved)
                         }
                 }
 
@@ -921,7 +1049,6 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                 CallUiAnimator.setControlEnabledInPlace(binding.btnCameraToggle, enabled = false, animate = false)
                 CallUiAnimator.setControlEnabledInPlace(binding.btnSwitchCamera, enabled = false, animate = false)
                 CallUiAnimator.setControlEnabledInPlace(binding.btnSpeaker, enabled = false, animate = false)
-                CallUiAnimator.setControlEnabledInPlace(binding.btnMinimize, enabled = false, animate = false)
 
                 if (pulseAnimator?.isRunning != true) {
                     pulseAnimator = CallUiAnimator.startPulseRing(binding.ringPulse)
@@ -934,7 +1061,6 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                     binding.layoutIncomingControls.visibility = View.VISIBLE
                     binding.cardLocalPreview.visibility = View.GONE
                 }
-                CallUiAnimator.setControlEnabledInPlace(binding.btnMinimize, enabled = false, animate = false)
 
                 if (pulseAnimator?.isRunning != true) {
                     pulseAnimator = CallUiAnimator.startPulseRing(binding.ringPulse)
@@ -952,8 +1078,6 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                         attachRenderers()
                     }
                 }
-
-                CallUiAnimator.setControlEnabledInPlace(binding.btnMinimize, enabled = true, animate = animate)
 
                 if (animate && prevPhase == CallPhase.INCOMING_RINGING) {
                     CallUiAnimator.crossFadeIncomingToActive(
@@ -1085,11 +1209,69 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         } catch (_: Exception) {}
     }
 
+    private fun loadAndObservePeerProfile(peerId: String, fallbackName: String) {
+        peerProfileJob?.cancel()
+        val cached = runCatching {
+            if (peerId.isNotBlank()) ServiceLocator.userRepository.getCachedProfile(peerId) else null
+        }.getOrNull()
+        renderPeerAvatar(cached, fallbackName)
+
+        if (peerId.isBlank()) return
+        if (runCatching { FirebaseApp.getApps(this).isEmpty() }.getOrDefault(true)) return
+
+        peerProfileJob = lifecycleScope.launch {
+            runCatching {
+                ServiceLocator.userRepository.observeUserProfile(peerId)
+                    .catch { }
+                    .collectLatest { profile ->
+                        if (profile != null) {
+                            renderPeerAvatar(profile, fallbackName)
+                        }
+                    }
+            }
+        }
+    }
+
+    private fun renderPeerAvatar(profile: Profile?, fallbackName: String) {
+        val resolvedName = when {
+            profile?.isDeleted == true -> profile.getResolvedName()
+            profile != null -> listOfNotNull(profile.name, profile.displayName, profile.username)
+                .firstOrNull { it.isNotBlank() } ?: fallbackName
+            else -> fallbackName
+        }
+        val avatarUrl = AvatarHelper.resolveAvatarUrl(profile)
+        binding.textPeerName.text = resolvedName
+        binding.textStageName.text = resolvedName
+        binding.textRemoteAvatarInitial.text = resolvedName.take(1).uppercase()
+
+        AvatarHelper.loadAvatar(
+            imageView = binding.imgTopPeerAvatar,
+            letterTextView = binding.textTopPeerAvatar,
+            avatarUrl = avatarUrl,
+            displayName = resolvedName,
+            fallbackDrawable = R.drawable.ic_call_avatar_placeholder
+        )
+
+        if (!avatarUrl.isNullOrBlank()) {
+            AvatarHelper.loadAvatar(
+                imageView = binding.imgRemoteAvatar,
+                letterTextView = binding.textRemoteAvatarInitial,
+                avatarUrl = avatarUrl,
+                displayName = resolvedName,
+                fallbackDrawable = R.drawable.ic_call_avatar_placeholder
+            )
+        } else {
+            binding.imgRemoteAvatar.visibility = View.GONE
+            binding.textRemoteAvatarInitial.visibility = View.VISIBLE
+        }
+    }
+
     override fun onDestroy() {
         AppServiceManager.stopCallRinging(this)
         pulseAnimator?.cancel()
         pulseAnimator = null
         incomingSessionJob?.cancel()
+        peerProfileJob?.cancel()
         dismissReceiver?.let {
             try { unregisterReceiver(it) } catch (_: Exception) {}
             dismissReceiver = null
