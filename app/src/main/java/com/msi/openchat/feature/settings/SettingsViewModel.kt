@@ -180,6 +180,10 @@ class SettingsViewModel(
         sessionManager.setApplyBackgroundToHome(apply)
     }
 
+    fun onAppBackgroundOpacityChanged(percent: Float) {
+        sessionManager.setAppBackgroundOpacityPercent(percent)
+    }
+
     fun resetAppBackground() {
         sessionManager.resetAppBackground()
         _uiState.value = _uiState.value.copy(

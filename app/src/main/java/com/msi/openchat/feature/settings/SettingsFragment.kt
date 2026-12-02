@@ -248,6 +248,12 @@ class SettingsFragment : Fragment() {
         binding.switchApplyBgHome.setOnClickListener {
             settingsViewModel.onToggleApplyBackgroundToHome(binding.switchApplyBgHome.isChecked)
         }
+
+        binding.sliderAppBackgroundOpacity.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                settingsViewModel.onAppBackgroundOpacityChanged(value)
+            }
+        }
     }
 
     private fun showSolidColorPickerDialog() {
@@ -309,6 +315,19 @@ class SettingsFragment : Fragment() {
         val currentLabel = AppBackgroundManager.describeCurrentBackground(requireContext(), config)
         binding.textAppBackgroundCurrent.text = getString(R.string.settings_app_background_current, currentLabel)
         binding.switchApplyBgHome.isChecked = config.applyToHome
+
+        val opacityInt = kotlin.math.round(config.opacityPercent).toInt()
+        binding.textAppBackgroundOpacityValue.text = getString(
+            R.string.settings_app_background_opacity_value,
+            opacityInt
+        )
+        val snappedOpacity = (kotlin.math.round(config.opacityPercent / 5f) * 5f).coerceIn(
+            SessionManager.MIN_APP_BG_OPACITY_PERCENT,
+            SessionManager.MAX_APP_BG_OPACITY_PERCENT
+        )
+        if (binding.sliderAppBackgroundOpacity.value != snappedOpacity) {
+            binding.sliderAppBackgroundOpacity.value = snappedOpacity
+        }
 
         val density = resources.displayMetrics.density
         val activeStrokeWidth = (2.5f * density).toInt().coerceAtLeast(2)

@@ -716,7 +716,9 @@
     <string name="settings_app_background_pick_image">Choose Image</string>
     <string name="settings_app_background_pick_color">Solid Colors</string>
     <string name="settings_app_background_apply_home_title">Show on Home Screen</string>
-    <string name="settings_app_background_apply_home_desc">Also apply custom background behind Home tabs</string>
+    <string name="settings_app_background_apply_home_desc">Also apply custom background across the full Home screen</string>
+    <string name="settings_app_background_opacity_title">Background Opacity</string>
+    <string name="settings_app_background_opacity_value" translatable="false">%1$d%%</string>
     <string name="settings_app_background_updated_toast">OpenChat background updated</string>
     <string name="settings_app_background_reset_toast">Background reset to default</string>
     <string name="settings_app_background_image_failed">Could not load selected image</string>

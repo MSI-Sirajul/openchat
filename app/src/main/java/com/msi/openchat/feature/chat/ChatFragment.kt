@@ -864,6 +864,7 @@ class ChatFragment : Fragment() {
                             isDark = isDark,
                             forHome = false
                         )
+                        applyFullScreenChromeForBackground(bgConfig)
                     }
                 }
                 launch {
@@ -872,6 +873,38 @@ class ChatFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    private fun applyFullScreenChromeForBackground(bgConfig: com.msi.openchat.core.ui.AppBackgroundConfig) {
+        val ctx = requireContext()
+        val toolbarColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
+            ctx,
+            R.attr.ocToolbarBackground,
+            R.color.color_toolbar_background
+        )
+        val composerColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
+            ctx,
+            R.attr.ocComposerBackground,
+            R.color.color_composer_background
+        )
+        val surfaceColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
+            ctx,
+            R.attr.ocColorSurface,
+            R.color.color_surface
+        )
+        if (bgConfig.isCustom) {
+            val opacityFraction = com.msi.openchat.core.ui.AppBackgroundManager.computeBackgroundAlpha(bgConfig.opacityPercent)
+            val barAlpha = kotlin.math.round(255f - (115f * opacityFraction)).toInt().coerceIn(120, 255)
+            binding.toolbarChat.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(toolbarColor, barAlpha))
+            binding.layoutInputBar.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(composerColor, barAlpha))
+            binding.layoutRecordingBar.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(composerColor, barAlpha))
+            binding.layoutAiSmartReplies.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(surfaceColor, barAlpha))
+        } else {
+            binding.toolbarChat.setBackgroundColor(toolbarColor)
+            binding.layoutInputBar.setBackgroundColor(composerColor)
+            binding.layoutRecordingBar.setBackgroundColor(composerColor)
+            binding.layoutAiSmartReplies.setBackgroundColor(surfaceColor)
         }
     }
 

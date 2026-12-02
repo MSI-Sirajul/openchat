@@ -468,11 +468,15 @@ class ChatRealtimeAndBubbleSettingsTest {
             val currentBgLabel = root.findViewById<TextView>(R.id.text_app_background_current)
             val presetsRow = root.findViewById<LinearLayout>(R.id.layout_background_presets_row)
             val applyHomeSwitch = root.findViewById<MaterialSwitch>(R.id.switch_apply_bg_home)
+            val bgOpacitySlider = root.findViewById<Slider>(R.id.slider_app_background_opacity)
+            val bgOpacityLabel = root.findViewById<TextView>(R.id.text_app_background_opacity_value)
             val resetBgBtn = root.findViewById<View>(R.id.btn_reset_app_background)
 
             assertEquals(View.GONE, previewBg.visibility)
             assertEquals(AppBackgroundManager.builtInPresets.size, presetsRow.childCount)
             assertTrue(applyHomeSwitch.isChecked)
+            assertEquals(100f, bgOpacitySlider.value, 0.01f)
+            assertEquals("100%", bgOpacityLabel.text.toString())
 
             // Click preset swatch ("ocean")
             val oceanCard = root.findViewWithTag<View>("swatch_preset:ocean")
@@ -507,11 +511,16 @@ class ChatRealtimeAndBubbleSettingsTest {
             assertTrue(File(savedPath!!).exists())
 
             session.setAppBackground(AppBackgroundConfig.TYPE_IMAGE, savedPath)
+            session.setAppBackgroundOpacityPercent(45f)
             pumpMainLooper(6)
             assertEquals(View.VISIBLE, previewBg.visibility)
+            assertEquals(45f, session.getAppBackgroundConfig().opacityPercent, 0.01f)
+            assertEquals(45f, bgOpacitySlider.value, 0.01f)
+            assertEquals("45%", bgOpacityLabel.text.toString())
+            assertEquals(0.45f, previewBg.alpha, 0.01f)
             assertTrue(currentBgLabel.text.toString().contains("Custom Image"))
 
-            // Verify ChatFragment renders custom background
+            // Verify ChatFragment renders custom background with opacity
             val chatController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
             val chatActivity = chatController.get()
             try {
@@ -525,12 +534,13 @@ class ChatRealtimeAndBubbleSettingsTest {
 
                 val chatBgView = chatFragment.requireView().findViewById<ImageView>(R.id.img_chat_background)
                 assertEquals(View.VISIBLE, chatBgView.visibility)
+                assertEquals(0.45f, chatBgView.alpha, 0.01f)
                 assertNotNull(chatBgView.drawable)
             } finally {
                 chatController.pause().stop().destroy()
             }
 
-            // Verify HomeFragment renders custom background when applyToHome = true, and hides it when toggled off
+            // Verify HomeFragment renders full-screen custom background with opacity when applyToHome = true, and hides it when toggled off
             val homeController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
             val homeActivity = homeController.get()
             try {
@@ -544,6 +554,7 @@ class ChatRealtimeAndBubbleSettingsTest {
 
                 val homeBgView = homeFragment.requireView().findViewById<ImageView>(R.id.img_home_background)
                 assertEquals(View.VISIBLE, homeBgView.visibility)
+                assertEquals(0.45f, homeBgView.alpha, 0.01f)
                 assertNotNull(homeBgView.drawable)
 
                 applyHomeSwitch.performClick()
@@ -554,10 +565,12 @@ class ChatRealtimeAndBubbleSettingsTest {
                 homeController.pause().stop().destroy()
             }
 
-            // Reset restores default background and cleans up saved file
+            // Reset restores default background, resets opacity to 100%, and cleans up saved file
             resetBgBtn.performClick()
             pumpMainLooper(6)
             assertEquals(AppBackgroundConfig.TYPE_DEFAULT, session.getAppBackgroundConfig().type)
+            assertEquals(100f, session.getAppBackgroundConfig().opacityPercent, 0.01f)
+            assertEquals(100f, bgOpacitySlider.value, 0.01f)
             assertEquals(View.GONE, previewBg.visibility)
             assertFalse(File(savedPath).exists())
         } finally {

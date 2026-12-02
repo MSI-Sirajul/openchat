@@ -207,6 +207,7 @@ class HomeFragment : Fragment() {
                             isDark = isDark,
                             forHome = true
                         )
+                        applyFullScreenChromeForBackground(bgConfig)
                     }
                 }
                 launch {
@@ -225,7 +226,6 @@ class HomeFragment : Fragment() {
                         binding.layoutHomeToolbarNormal.visibility = if (isSelecting) View.GONE else View.VISIBLE
                         binding.layoutHomeToolbarSelection.visibility = if (isSelecting) View.VISIBLE else View.GONE
                         binding.layoutSearchBox.visibility = if (isSelecting) View.GONE else View.VISIBLE
-                        binding.searchDivider.visibility = if (isSelecting) View.GONE else View.VISIBLE
                         binding.textSelectionCount.text = getString(R.string.home_selection_count, selectedCount)
                         binding.btnSelectionDelete.isEnabled = !state.isDeletingConversations
 
@@ -247,6 +247,42 @@ class HomeFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    private fun applyFullScreenChromeForBackground(bgConfig: com.msi.openchat.core.ui.AppBackgroundConfig) {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val searchBgColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
+            ctx,
+            R.attr.ocSearchBg,
+            R.color.oc_search_bg
+        )
+        if (bgConfig.isCustom && bgConfig.applyToHome) {
+            val opacityFraction = com.msi.openchat.core.ui.AppBackgroundManager.computeBackgroundAlpha(bgConfig.opacityPercent)
+            val toolbarColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
+                ctx,
+                R.attr.ocToolbarStart,
+                R.color.oc_toolbar_start
+            )
+            val navBgColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
+                ctx,
+                R.attr.ocBottomNavBg,
+                R.color.oc_bottom_nav_bg
+            )
+            val barAlpha = kotlin.math.round(255f - (140f * opacityFraction)).toInt().coerceIn(96, 255)
+            val searchAlpha = kotlin.math.round(255f - (40f * opacityFraction)).toInt().coerceIn(200, 255)
+            binding.appBarHome.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(toolbarColor, barAlpha))
+            binding.appBarHome.elevation = 0f
+            binding.homeBottomNavigation.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(navBgColor, barAlpha))
+            binding.homeBottomNavigation.elevation = 0f
+            binding.layoutSearchBox.boxBackgroundColor = androidx.core.graphics.ColorUtils.setAlphaComponent(searchBgColor, searchAlpha)
+        } else {
+            binding.appBarHome.setBackgroundResource(R.drawable.bg_oc_toolbar)
+            binding.appBarHome.elevation = 2f * density
+            binding.homeBottomNavigation.setBackgroundResource(R.drawable.bg_oc_bottom_navigation)
+            binding.homeBottomNavigation.elevation = 10f * density
+            binding.layoutSearchBox.boxBackgroundColor = searchBgColor
         }
     }
 

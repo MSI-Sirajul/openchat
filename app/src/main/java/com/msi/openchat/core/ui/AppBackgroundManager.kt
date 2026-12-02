@@ -22,7 +22,8 @@ import java.io.FileOutputStream
 data class AppBackgroundConfig(
     val type: String = TYPE_DEFAULT,
     val value: String = "",
-    val applyToHome: Boolean = true
+    val applyToHome: Boolean = true,
+    val opacityPercent: Float = DEFAULT_OPACITY_PERCENT
 ) {
     val isCustom: Boolean
         get() = type != TYPE_DEFAULT && (type == TYPE_PRESET || type == TYPE_SOLID || type == TYPE_IMAGE) && value.isNotBlank()
@@ -32,6 +33,9 @@ data class AppBackgroundConfig(
         const val TYPE_PRESET = "preset"
         const val TYPE_SOLID = "solid"
         const val TYPE_IMAGE = "image"
+        const val DEFAULT_OPACITY_PERCENT = 100f
+        const val MIN_OPACITY_PERCENT = 0f
+        const val MAX_OPACITY_PERCENT = 100f
     }
 }
 
@@ -197,40 +201,66 @@ object AppBackgroundManager {
         val context = imageView.context
         if (!config.isCustom || (forHome && !config.applyToHome)) {
             imageView.setImageDrawable(null)
+            imageView.alpha = 1f
             imageView.visibility = View.GONE
             scrimView?.visibility = View.GONE
             return
         }
 
+        val alphaFraction = computeBackgroundAlpha(config.opacityPercent)
+        imageView.alpha = alphaFraction
         imageView.visibility = View.VISIBLE
         when (config.type) {
             AppBackgroundConfig.TYPE_PRESET, AppBackgroundConfig.TYPE_SOLID -> {
                 val drawable = createDrawableForConfig(context, config)
                 if (drawable == null) {
                     imageView.setImageDrawable(null)
+                    imageView.alpha = 1f
                     imageView.visibility = View.GONE
                     scrimView?.visibility = View.GONE
                     return
                 }
                 imageView.setImageDrawable(drawable)
-                applyScrim(scrimView, context, isDark, forHome, isImage = false)
+                applyScrim(scrimView, context, isDark, forHome, isImage = false, opacityFraction = alphaFraction)
             }
             AppBackgroundConfig.TYPE_IMAGE -> {
                 val loaded = loadImageIntoView(imageView, config.value)
                 if (!loaded) {
                     imageView.setImageDrawable(null)
+                    imageView.alpha = 1f
                     imageView.visibility = View.GONE
                     scrimView?.visibility = View.GONE
                     return
                 }
-                applyScrim(scrimView, context, isDark, forHome, isImage = true)
+                applyScrim(scrimView, context, isDark, forHome, isImage = true, opacityFraction = alphaFraction)
             }
             else -> {
                 imageView.setImageDrawable(null)
+                imageView.alpha = 1f
                 imageView.visibility = View.GONE
                 scrimView?.visibility = View.GONE
             }
         }
+    }
+
+    fun computeBackgroundAlpha(opacityPercent: Float): Float {
+        return (opacityPercent.coerceIn(
+            AppBackgroundConfig.MIN_OPACITY_PERCENT,
+            AppBackgroundConfig.MAX_OPACITY_PERCENT
+        ) / 100f).coerceIn(0f, 1f)
+    }
+
+    fun resolveThemeColor(context: Context, attrRes: Int, fallbackColorRes: Int): Int {
+        val typedValue = android.util.TypedValue()
+        if (context.theme.resolveAttribute(attrRes, typedValue, true)) {
+            if (typedValue.type in android.util.TypedValue.TYPE_FIRST_COLOR_INT..android.util.TypedValue.TYPE_LAST_COLOR_INT) {
+                return typedValue.data
+            }
+            if (typedValue.resourceId != 0) {
+                return ContextCompat.getColor(context, typedValue.resourceId)
+            }
+        }
+        return ContextCompat.getColor(context, fallbackColorRes)
     }
 
     private fun applyScrim(
@@ -238,18 +268,26 @@ object AppBackgroundManager {
         context: Context,
         isDark: Boolean,
         forHome: Boolean,
-        isImage: Boolean
+        isImage: Boolean,
+        opacityFraction: Float
     ) {
         if (scrimView == null) return
+        if (opacityFraction <= 0.01f) {
+            scrimView.visibility = View.GONE
+            return
+        }
         if (forHome) {
-            val surface = ContextCompat.getColor(context, R.color.oc_surface)
-            val scrimAlpha = if (isImage) 196 else 172
+            val surface = resolveThemeColor(context, R.attr.ocSurface, R.color.oc_surface)
+            val baseAlpha = if (isImage) 76f else 56f
+            val scrimAlpha = kotlin.math.round(baseAlpha * opacityFraction).toInt().coerceIn(0, 255)
             scrimView.setBackgroundColor(ColorUtils.setAlphaComponent(surface, scrimAlpha))
-            scrimView.visibility = View.VISIBLE
+            scrimView.visibility = if (scrimAlpha > 0) View.VISIBLE else View.GONE
         } else if (isImage) {
-            val scrimColor = if (isDark) Color.argb(72, 0, 0, 0) else Color.argb(38, 255, 255, 255)
+            val baseAlpha = if (isDark) 52f else 28f
+            val scrimAlpha = kotlin.math.round(baseAlpha * opacityFraction).toInt().coerceIn(0, 255)
+            val scrimColor = if (isDark) Color.argb(scrimAlpha, 0, 0, 0) else Color.argb(scrimAlpha, 255, 255, 255)
             scrimView.setBackgroundColor(scrimColor)
-            scrimView.visibility = View.VISIBLE
+            scrimView.visibility = if (scrimAlpha > 0) View.VISIBLE else View.GONE
         } else {
             scrimView.visibility = View.GONE
         }

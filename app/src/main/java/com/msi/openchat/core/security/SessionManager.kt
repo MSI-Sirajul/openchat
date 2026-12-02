@@ -235,10 +235,13 @@ class SessionManager(val context: Context) {
             ?: com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_DEFAULT
         val value = prefs.getString(KEY_APP_BG_VALUE, "").orEmpty()
         val applyToHome = prefs.getBoolean(KEY_APP_BG_APPLY_HOME, true)
+        val opacityPercent = prefs.getFloat(KEY_APP_BG_OPACITY_PERCENT, DEFAULT_APP_BG_OPACITY_PERCENT)
+            .coerceIn(MIN_APP_BG_OPACITY_PERCENT, MAX_APP_BG_OPACITY_PERCENT)
         return com.msi.openchat.core.ui.AppBackgroundConfig(
             type = type,
             value = value,
-            applyToHome = applyToHome
+            applyToHome = applyToHome,
+            opacityPercent = opacityPercent
         )
     }
 
@@ -255,11 +258,18 @@ class SessionManager(val context: Context) {
         _appBackgroundConfig.value = getAppBackgroundConfig()
     }
 
+    fun setAppBackgroundOpacityPercent(percent: Float) {
+        val clamped = percent.coerceIn(MIN_APP_BG_OPACITY_PERCENT, MAX_APP_BG_OPACITY_PERCENT)
+        prefs.edit().putFloat(KEY_APP_BG_OPACITY_PERCENT, clamped).apply()
+        _appBackgroundConfig.value = getAppBackgroundConfig()
+    }
+
     fun resetAppBackground() {
         val previous = getAppBackgroundConfig()
         prefs.edit()
             .putString(KEY_APP_BG_TYPE, com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_DEFAULT)
             .putString(KEY_APP_BG_VALUE, "")
+            .putFloat(KEY_APP_BG_OPACITY_PERCENT, DEFAULT_APP_BG_OPACITY_PERCENT)
             .apply()
         if (previous.type == com.msi.openchat.core.ui.AppBackgroundConfig.TYPE_IMAGE && previous.value.isNotBlank()) {
             try {
@@ -279,6 +289,7 @@ class SessionManager(val context: Context) {
         private const val KEY_APP_BG_TYPE = "openchat_app_bg_type"
         private const val KEY_APP_BG_VALUE = "openchat_app_bg_value"
         private const val KEY_APP_BG_APPLY_HOME = "openchat_app_bg_apply_home"
+        private const val KEY_APP_BG_OPACITY_PERCENT = "openchat_app_bg_opacity_percent"
         const val DEFAULT_BUBBLE_CORNER_RADIUS_DP = 16f
         const val MIN_BUBBLE_CORNER_RADIUS_DP = 4f
         const val MAX_BUBBLE_CORNER_RADIUS_DP = 28f
@@ -288,5 +299,8 @@ class SessionManager(val context: Context) {
         const val DEFAULT_BUBBLE_TRANSPARENCY_PERCENT = 0f
         const val MIN_BUBBLE_TRANSPARENCY_PERCENT = 0f
         const val MAX_BUBBLE_TRANSPARENCY_PERCENT = 80f
+        const val DEFAULT_APP_BG_OPACITY_PERCENT = 100f
+        const val MIN_APP_BG_OPACITY_PERCENT = 0f
+        const val MAX_APP_BG_OPACITY_PERCENT = 100f
     }
 }
