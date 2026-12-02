@@ -153,6 +153,7 @@ class ChatMessageAdapter(
             val bubbleBgColor = if (isOutgoing) outgoingBg else incomingBg
 
             val maxBubbleMargin = (48f * density).toInt()
+            val metaEdgeMargin = (4f * density).toInt()
             val targetGravity = if (isOutgoing) Gravity.END else Gravity.START
             val targetMarginStart = if (isOutgoing) maxBubbleMargin else 0
             val targetMarginEnd = if (isOutgoing) 0 else maxBubbleMargin
@@ -164,6 +165,20 @@ class ChatMessageAdapter(
                 params.marginStart = targetMarginStart
                 params.marginEnd = targetMarginEnd
                 binding.layoutBubbleContainer.layoutParams = params
+            }
+
+            // Align external timestamp + tick row cleanly directly below the bubble
+            val metaParams = binding.layoutMessageMeta.layoutParams as LinearLayout.LayoutParams
+            val metaMarginStart = if (isOutgoing) maxBubbleMargin else metaEdgeMargin
+            val metaMarginEnd = if (isOutgoing) metaEdgeMargin else maxBubbleMargin
+            if (metaParams.gravity != targetGravity ||
+                metaParams.marginStart != metaMarginStart ||
+                metaParams.marginEnd != metaMarginEnd
+            ) {
+                metaParams.gravity = targetGravity
+                metaParams.marginStart = metaMarginStart
+                metaParams.marginEnd = metaMarginEnd
+                binding.layoutMessageMeta.layoutParams = metaParams
             }
 
             // Dynamic corner radius & tail styling
@@ -185,16 +200,15 @@ class ChatMessageAdapter(
                 binding.layoutBubbleContainer.background = bg
             }
 
-            // Dynamic bubble size scaling (padding + typography + media/attachment sizing)
+            // Dynamic compact bubble size scaling (symmetric top/bottom padding since metadata sits outside)
             val padH = (12f * sizeScale * density).toInt()
-            val padTop = (8f * sizeScale * density).toInt()
-            val padBottom = (6f * sizeScale * density).toInt()
+            val padV = (7f * sizeScale * density).toInt()
             if (binding.layoutBubbleContainer.paddingStart != padH ||
-                binding.layoutBubbleContainer.paddingTop != padTop ||
+                binding.layoutBubbleContainer.paddingTop != padV ||
                 binding.layoutBubbleContainer.paddingEnd != padH ||
-                binding.layoutBubbleContainer.paddingBottom != padBottom
+                binding.layoutBubbleContainer.paddingBottom != padV
             ) {
-                binding.layoutBubbleContainer.setPaddingRelative(padH, padTop, padH, padBottom)
+                binding.layoutBubbleContainer.setPaddingRelative(padH, padV, padH, padV)
             }
 
             binding.textMessageBody.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f * sizeScale)
@@ -240,37 +254,47 @@ class ChatMessageAdapter(
 
             binding.textMessageTime.text = DateTimeUtils.formatMessageTime(context, message.createdAt)
 
-            // Message Status & Read Receipts (Single / Double tick with uniform stroke)
+            // Message Status & Read Receipts (shown before external timestamp on outgoing messages)
+            binding.textSeenStatus.visibility = View.GONE
             if (isOutgoing) {
                 binding.imageMessageStatus.visibility = View.VISIBLE
-                when (message.status) {
+                val effectiveStatus = when {
+                    message.status == "read" -> "read"
+                    message.status == "delivered" -> "delivered"
+                    message.status == "sent" || message.outboxStatus == "sent" -> "sent"
+                    message.status == "failed" || message.outboxStatus == "failed" -> "failed"
+                    else -> "sending"
+                }
+                when (effectiveStatus) {
                     "read" -> {
-                        binding.textSeenStatus.visibility = View.GONE
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
                         binding.imageMessageStatus.setColorFilter(readTickColor)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_read)
                     }
                     "delivered" -> {
-                        binding.textSeenStatus.visibility = View.GONE
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
                         binding.imageMessageStatus.setColorFilter(tickColor)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_delivered)
                     }
                     "sending" -> {
-                        binding.textSeenStatus.visibility = View.GONE
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
                         binding.imageMessageStatus.setColorFilter(tickColor)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
                     }
+                    "failed" -> {
+                        binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
+                        binding.imageMessageStatus.setColorFilter(
+                            androidx.core.content.ContextCompat.getColor(context, R.color.color_error)
+                        )
+                        binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
+                    }
                     else -> { // "sent"
-                        binding.textSeenStatus.visibility = View.GONE
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_check_single_16)
                         binding.imageMessageStatus.setColorFilter(tickColor)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sent)
                     }
                 }
             } else {
-                binding.textSeenStatus.visibility = View.GONE
                 binding.imageMessageStatus.visibility = View.GONE
             }
 

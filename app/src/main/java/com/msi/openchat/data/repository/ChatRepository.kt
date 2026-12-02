@@ -8,8 +8,10 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
 import com.example.R
+import com.msi.openchat.core.common.ActiveChatTracker
 import com.msi.openchat.core.common.Constants
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.common.MessageStatusUtils
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.coroutines.resume
 
@@ -73,6 +76,29 @@ class ChatRepository(
                 query.removeEventListener(listener)
             }
         }
+
+    private suspend fun getFreshSnapshot(
+        query: com.google.firebase.database.Query,
+        timeoutMs: Long = 3000L
+    ): DataSnapshot? {
+        val serverSnap = try {
+            withTimeoutOrNull(timeoutMs) {
+                suspendCancellableCoroutine<DataSnapshot?> { continuation ->
+                    query.get().addOnCompleteListener { task ->
+                        if (continuation.isActive) {
+                            continuation.resume(if (task.isSuccessful) task.result else null)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (serverSnap != null) return serverSnap
+        return withTimeoutOrNull(1500L) {
+            getSingleSnapshot(query)
+        }
+    }
 
     private suspend fun Task<*>.awaitTask(): Boolean =
         suspendCancellableCoroutine { continuation ->
@@ -288,9 +314,7 @@ class ChatRepository(
             val envStore = getUserEnvStore(currentUserId)
             syncUserChatStates(currentUserId)
 
-            val snapshot = kotlinx.coroutines.withTimeoutOrNull(5000L) {
-                getSingleSnapshot(conversationsRef.child(currentUserId))
-            }
+            val snapshot = getFreshSnapshot(conversationsRef.child(currentUserId), timeoutMs = 4500L)
             if (snapshot == null) {
                 return@withContext Resource.Success(localConversations)
             }
@@ -434,6 +458,23 @@ class ChatRepository(
                 Log.w(tag, "JSON store caching notice: ${e.message}")
             }
 
+            // Mark incoming unread conversations as delivered on background sync (without opening chat)
+            val conversationsPendingDelivery = sortedPopulated.filter { conv ->
+                conv.unreadCount > 0 &&
+                    !conv.lastMessageSenderId.isNullOrBlank() &&
+                    conv.lastMessageSenderId != currentUserId &&
+                    !ActiveChatTracker.isActivelyViewing(conv.id)
+            }
+            if (conversationsPendingDelivery.isNotEmpty()) {
+                remoteSyncScope.launch {
+                    conversationsPendingDelivery.forEach { conv ->
+                        try {
+                            markMessagesAsDelivered(conv.id)
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+
             Resource.Success(sortedPopulated)
         } catch (e: Exception) {
             Log.e(tag, "getConversations error: ${e.message}", e)
@@ -544,13 +585,12 @@ class ChatRepository(
         val localMessages = localEntities.map { it.toDomain() }
 
         try {
-            val snapshot = kotlinx.coroutines.withTimeoutOrNull(4500L) {
-                getSingleSnapshot(
-                    messagesRef.child(conversationId)
-                        .orderByChild("server_timestamp")
-                        .limitToLast(limit)
-                )
-            }
+            val snapshot = getFreshSnapshot(
+                messagesRef.child(conversationId)
+                    .orderByChild("server_timestamp")
+                    .limitToLast(limit),
+                timeoutMs = 4500L
+            )
             if (snapshot == null) {
                 return@withContext Resource.Success(localMessages)
             }
@@ -568,8 +608,9 @@ class ChatRepository(
             val localMap = localEntities.associateBy { it.id }
             val missingOrUpdated = remoteMessages.filter { msg ->
                 val localMatch = localMap[msg.id]
+                val mergedStatus = MessageStatusUtils.mergeMonotonic(localMatch?.status, msg.status)
                 localMatch == null ||
-                    localMatch.status != msg.status ||
+                    localMatch.status != mergedStatus ||
                     (msg.serverTimestampMs > 0L && localMatch.serverTimestampMs != msg.serverTimestampMs) ||
                     (msg.mediaUrl != null && localMatch.mediaUrl != msg.mediaUrl) ||
                     (msg.content != null && localMatch.content != msg.content)
@@ -581,11 +622,7 @@ class ChatRepository(
                     val entities = missingOrUpdated.map { msg ->
                         val existing = localMap[msg.id]
                         val resolvedSeq = if ((existing?.seq ?: 0L) > 0L) existing!!.seq else msg.seq
-                        val resolvedStatus = when {
-                            existing?.status == "read" -> "read"
-                            existing?.status == "delivered" && msg.status == "sent" -> "delivered"
-                            else -> msg.status
-                        }
+                        val resolvedStatus = MessageStatusUtils.mergeMonotonic(existing?.status, msg.status)
                         MessageEntity.fromDomain(
                             msg.copy(
                                 seq = resolvedSeq,
@@ -1046,24 +1083,71 @@ class ChatRepository(
     }
 
     suspend fun markMessagesAsRead(conversationId: String) = withContext(Dispatchers.IO) {
+        if (conversationId.isBlank()) return@withContext
         val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid ?: return@withContext
-        val recipientId = extractRecipientId(conversationId, currentUserId)
-        conversationsRef.child(currentUserId).child(recipientId).child("unread_count").setValue(0)
 
         try {
-            val snapshot = getSingleSnapshot(
-                messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(60)
+            messageDao?.markMessagesAsRead(conversationId, currentUserId)
+        } catch (e: Exception) {
+            Log.w(tag, "Local markMessagesAsRead notice: ${e.message}")
+        }
+        try {
+            val localConv = conversationDao?.getConversationById(conversationId)
+            if (localConv != null && localConv.unreadCount > 0) {
+                conversationDao.updateConversation(localConv.copy(unreadCount = 0))
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "Local unread reset notice: ${e.message}")
+        }
+
+        val fbUser = try {
+            if (FirebaseManager.auth.currentUser == null) {
+                com.msi.openchat.core.backend.BackendManager.ensureAuthenticatedForBackgroundSync()
+            }
+            FirebaseManager.auth.currentUser
+        } catch (_: Exception) {
+            null
+        }
+        if (fbUser == null) return@withContext
+
+        val recipientId = extractRecipientId(conversationId, currentUserId)
+        if (recipientId.isNotBlank() && recipientId != conversationId) {
+            val convUnreadOk = try {
+                updateChildrenAwait(
+                    conversationsRef.child(currentUserId).child(recipientId),
+                    mapOf("unread_count" to 0)
+                )
+            } catch (e: Exception) {
+                Log.w(tag, "Remote unread_count reset notice: ${e.message}")
+                false
+            }
+            if (!convUnreadOk) {
+                Log.w(tag, "Remote unread_count=0 sync incomplete for $conversationId")
+            }
+        }
+
+        try {
+            val snapshot = getFreshSnapshot(
+                messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(100),
+                timeoutMs = 3500L
             ) ?: return@withContext
             val updates = HashMap<String, Any?>()
             for (child in snapshot.children) {
+                val msgKey = child.key ?: continue
                 val sender = child.child("sender_id").getValue(String::class.java)
                 val status = child.child("status").getValue(String::class.java)
-                if (sender != null && sender != currentUserId && status != "read") {
-                    updates["${child.key}/status"] = "read"
+                if (!sender.isNullOrBlank() &&
+                    sender != currentUserId &&
+                    status != MessageStatusUtils.STATUS_READ
+                ) {
+                    updates["$msgKey/status"] = MessageStatusUtils.STATUS_READ
                 }
             }
             if (updates.isNotEmpty()) {
-                messagesRef.child(conversationId).updateChildren(updates)
+                val ok = updateChildrenAwait(messagesRef.child(conversationId), updates)
+                if (!ok) {
+                    Log.w(tag, "markMessagesAsRead RTDB updateChildren incomplete for $conversationId (${updates.size} items)")
+                }
             }
         } catch (e: Exception) {
             Log.w(tag, "markMessagesAsRead notice: ${e.message}")
@@ -1071,21 +1155,47 @@ class ChatRepository(
     }
 
     suspend fun markMessagesAsDelivered(conversationId: String) = withContext(Dispatchers.IO) {
+        if (conversationId.isBlank()) return@withContext
         val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid ?: return@withContext
+
         try {
-            val snapshot = getSingleSnapshot(
-                messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(60)
+            messageDao?.markMessagesAsDelivered(conversationId, currentUserId)
+        } catch (e: Exception) {
+            Log.w(tag, "Local markMessagesAsDelivered notice: ${e.message}")
+        }
+
+        val fbUser = try {
+            if (FirebaseManager.auth.currentUser == null) {
+                com.msi.openchat.core.backend.BackendManager.ensureAuthenticatedForBackgroundSync()
+            }
+            FirebaseManager.auth.currentUser
+        } catch (_: Exception) {
+            null
+        }
+        if (fbUser == null) return@withContext
+
+        try {
+            val snapshot = getFreshSnapshot(
+                messagesRef.child(conversationId).orderByChild("server_timestamp").limitToLast(100),
+                timeoutMs = 3500L
             ) ?: return@withContext
             val updates = HashMap<String, Any?>()
             for (child in snapshot.children) {
+                val msgKey = child.key ?: continue
                 val sender = child.child("sender_id").getValue(String::class.java)
                 val status = child.child("status").getValue(String::class.java)
-                if (sender != null && sender != currentUserId && (status == "sent" || status == "sending" || status == null)) {
-                    updates["${child.key}/status"] = "delivered"
+                if (!sender.isNullOrBlank() &&
+                    sender != currentUserId &&
+                    MessageStatusUtils.isPendingDelivery(status)
+                ) {
+                    updates["$msgKey/status"] = MessageStatusUtils.STATUS_DELIVERED
                 }
             }
             if (updates.isNotEmpty()) {
-                messagesRef.child(conversationId).updateChildren(updates)
+                val ok = updateChildrenAwait(messagesRef.child(conversationId), updates)
+                if (!ok) {
+                    Log.w(tag, "markMessagesAsDelivered RTDB updateChildren incomplete for $conversationId (${updates.size} items)")
+                }
             }
         } catch (e: Exception) {
             Log.w(tag, "markMessagesAsDelivered notice: ${e.message}")

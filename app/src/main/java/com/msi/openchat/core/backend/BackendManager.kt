@@ -474,6 +474,14 @@ object BackendManager {
         }
     }
 
+    suspend fun ensureAuthenticatedForBackgroundSync(): Boolean = withContext(Dispatchers.IO) {
+        val ctx = appContext ?: ServiceLocator.contextOrNull()
+        if (!isInitialized && ctx != null) {
+            initialize(ctx)
+        }
+        restoreSessionIfNeeded()
+    }
+
     private suspend fun restoreSessionIfNeeded(): Boolean = withContext(Dispatchers.IO) {
         val ctx = appContext ?: ServiceLocator.contextOrNull() ?: return@withContext false
         val sessionManager = SessionManager(ctx)
@@ -580,8 +588,11 @@ object BackendManager {
      */
     fun subscribeConversation(conversationId: String): Flow<Message> = callbackFlow {
         ensureBoundForCurrentUser()
-        val messagesQuery = FirebaseManager.messagesRef
-            .child(conversationId)
+        val convMessagesRef = FirebaseManager.messagesRef.child(conversationId)
+        try {
+            convMessagesRef.keepSynced(true)
+        } catch (_: Exception) {}
+        val messagesQuery = convMessagesRef
             .orderByChild("server_timestamp")
             .limitToLast(150)
 
@@ -651,6 +662,9 @@ object BackendManager {
             authRecoveryJob.cancel()
             try {
                 messagesQuery.removeEventListener(listener)
+            } catch (_: Exception) {}
+            try {
+                convMessagesRef.keepSynced(false)
             } catch (_: Exception) {}
             activeConversationListeners.remove(conversationId, listenerEntry)
             incomingChannel.close()

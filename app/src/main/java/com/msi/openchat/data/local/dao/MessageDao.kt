@@ -28,7 +28,8 @@ interface MessageDao {
     suspend fun reconcileServerAck(
         id: String,
         serverTimestampMs: Long,
-        mediaUrl: String? = null
+        mediaUrl: String? = null,
+        status: String = "sent"
     )
     suspend fun updateUploadProgress(id: String, progress: Float, outboxStatus: String)
     suspend fun updateLocalFilePath(id: String, localPath: String)
@@ -42,5 +43,6 @@ interface MessageDao {
     suspend fun clearAllMessages()
     fun searchMessages(conversationId: String, query: String): Flow<List<MessageEntity>>
     suspend fun getMessageCount(conversationId: String): Int
+    suspend fun markMessagesAsDelivered(conversationId: String, currentUserId: String)
     suspend fun markMessagesAsRead(conversationId: String, currentUserId: String)
 }

@@ -659,22 +659,30 @@ class JsonMessageDao(
         }
     }
 
-    override suspend fun reconcileServerAck(id: String, serverTimestampMs: Long, mediaUrl: String?) =
-        mutex.withLock {
-            mutateMessageLocked(id) {
-                val bestServerTs = when {
-                    it.serverTimestampMs > 0L -> it.serverTimestampMs
-                    serverTimestampMs > 0L -> serverTimestampMs
-                    else -> it.timestampMs
-                }
-                it.copy(
-                    outboxStatus = "sent",
-                    status = if (it.status == "read" || it.status == "delivered") it.status else "sent",
-                    serverTimestampMs = bestServerTs,
-                    mediaUrl = mediaUrl ?: it.mediaUrl
-                )
+    override suspend fun reconcileServerAck(
+        id: String,
+        serverTimestampMs: Long,
+        mediaUrl: String?,
+        status: String
+    ) = mutex.withLock {
+        mutateMessageLocked(id) {
+            val bestServerTs = when {
+                it.serverTimestampMs > 0L -> it.serverTimestampMs
+                serverTimestampMs > 0L -> serverTimestampMs
+                else -> it.timestampMs
             }
+            val resolvedStatus = com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic(
+                it.status,
+                status.ifBlank { com.msi.openchat.core.common.MessageStatusUtils.STATUS_SENT }
+            )
+            it.copy(
+                outboxStatus = "sent",
+                status = resolvedStatus,
+                serverTimestampMs = bestServerTs,
+                mediaUrl = mediaUrl ?: it.mediaUrl
+            )
         }
+    }
 
     override suspend fun updateUploadProgress(id: String, progress: Float, outboxStatus: String) =
         mutex.withLock {
@@ -766,12 +774,28 @@ class JsonMessageDao(
         return messagesByConversation[conversationId]?.size ?: 0
     }
 
+    override suspend fun markMessagesAsDelivered(conversationId: String, currentUserId: String) = mutex.withLock {
+        val map = messagesByConversation[conversationId] ?: return@withLock
+        var changed = false
+        map.forEach { (id, entity) ->
+            if (entity.senderId != currentUserId &&
+                com.msi.openchat.core.common.MessageStatusUtils.isPendingDelivery(entity.status)
+            ) {
+                map[id] = entity.copy(status = com.msi.openchat.core.common.MessageStatusUtils.STATUS_DELIVERED)
+                changed = true
+            }
+        }
+        if (changed) {
+            persistConversationLocked(conversationId)
+        }
+    }
+
     override suspend fun markMessagesAsRead(conversationId: String, currentUserId: String) = mutex.withLock {
         val map = messagesByConversation[conversationId] ?: return@withLock
         var changed = false
         map.forEach { (id, entity) ->
-            if (entity.senderId != currentUserId && entity.status != "read") {
-                map[id] = entity.copy(status = "read")
+            if (entity.senderId != currentUserId && entity.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ) {
+                map[id] = entity.copy(status = com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ)
                 changed = true
             }
         }

@@ -111,14 +111,35 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
                 }
             }
             "new_message" -> {
-                OpenChatNotificationManager.showMessageNotification(
-                    context = applicationContext,
-                    conversationId = conversationId.orEmpty(),
-                    senderId = senderId.orEmpty(),
-                    senderName = title,
-                    content = body,
-                    messageType = remoteMessage.data["message_type"] ?: "text"
-                )
+                val convId = conversationId.orEmpty()
+                if (convId.isNotBlank()) {
+                    try {
+                        ServiceLocator.initialize(applicationContext)
+                        com.msi.openchat.core.backend.BackendManager.initialize(applicationContext)
+                        kotlinx.coroutines.runBlocking {
+                            kotlinx.coroutines.withTimeoutOrNull(4000L) {
+                                com.msi.openchat.core.backend.BackendManager.ensureAuthenticatedForBackgroundSync()
+                                if (com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId)) {
+                                    ServiceLocator.chatRepository.markMessagesAsRead(convId)
+                                } else {
+                                    ServiceLocator.chatRepository.markMessagesAsDelivered(convId)
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.w(tag, "Failed background delivery ack for conv=$convId: ${e.message}")
+                    }
+                }
+                if (!com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId)) {
+                    OpenChatNotificationManager.showMessageNotification(
+                        context = applicationContext,
+                        conversationId = convId,
+                        senderId = senderId.orEmpty(),
+                        senderName = title,
+                        content = body,
+                        messageType = remoteMessage.data["message_type"] ?: "text"
+                    )
+                }
             }
             "friend_request" -> {
                 val requestId = remoteMessage.data["request_id"] ?: remoteMessage.data["id"].orEmpty()

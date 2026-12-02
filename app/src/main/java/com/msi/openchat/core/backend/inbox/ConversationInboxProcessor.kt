@@ -66,10 +66,11 @@ class ConversationInboxProcessor(
 
                 val currentUid = currentUserIdProvider()
                 val existing = messageDao.getMessageById(message.id)
+                val isNewMessage = existing == null
 
                 if (existing != null) {
                     // Message already exists locally. Deduplicate and reconcile.
-                    // Preserve local read status if already read or local pending states.
+                    // Preserve higher status monotonically (read > delivered > sent).
                     val isLocalOutgoing = existing.senderId == currentUid
                     if (isLocalOutgoing && existing.outboxStatus in listOf("pending", "uploading", "sending")) {
                         // Server is broadcasting our own pending message back!
@@ -82,21 +83,22 @@ class ConversationInboxProcessor(
                         messageDao.reconcileServerAck(
                             id = existing.id,
                             serverTimestampMs = serverTs,
-                            mediaUrl = message.mediaUrl ?: existing.mediaUrl
+                            mediaUrl = message.mediaUrl ?: existing.mediaUrl,
+                            status = message.status
                         )
-                        Log.d(tag, "Reconciled local pending message ${existing.id} with server event.")
+                        Log.d(tag, "Reconciled local pending message ${existing.id} with server status=${message.status}.")
                         return@withLock true
                     }
 
-                    // Existing message update (e.g. read receipt or status update)
-                    val effectiveStatus = when {
-                        existing.status == "read" -> "read"
-                        existing.status == "delivered" && message.status == "sent" -> "delivered"
-                        else -> message.status
-                    }
+                    // Existing message update (e.g. delivered or read receipt)
+                    val effectiveStatus = com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic(
+                        existing.status,
+                        message.status
+                    )
 
                     val updatedEntity = existing.copy(
                         status = effectiveStatus,
+                        outboxStatus = if (existing.outboxStatus == "sent" || isLocalOutgoing) "sent" else existing.outboxStatus,
                         serverTimestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else existing.serverTimestampMs,
                         mediaUrl = message.mediaUrl ?: existing.mediaUrl,
                         content = message.content ?: existing.content,
@@ -142,8 +144,8 @@ class ConversationInboxProcessor(
                     }
                 }
 
-                // Update conversation summary
-                updateConversationSummary(expectedConversationId, message)
+                // Update conversation summary without inflating unread count on status-only updates
+                updateConversationSummary(expectedConversationId, message, isNewMessage = isNewMessage)
                 true
             } catch (e: Exception) {
                 Log.e(tag, "Failed to process incoming message ${message.id}: ${e.message}", e)
@@ -152,7 +154,11 @@ class ConversationInboxProcessor(
         }
     }
 
-    private suspend fun updateConversationSummary(conversationId: String, message: Message) {
+    private suspend fun updateConversationSummary(
+        conversationId: String,
+        message: Message,
+        isNewMessage: Boolean
+    ) {
         if (conversationDao == null) return
         try {
             val conv = conversationDao.getConversationById(conversationId)
@@ -165,7 +171,11 @@ class ConversationInboxProcessor(
                 } else {
                     message.createdAt ?: ""
                 }
-                val newUnread = if (isFromOther && message.status != "read") conv.unreadCount + 1 else conv.unreadCount
+                val newUnread = if (isNewMessage && isFromOther && message.status != "read") {
+                    conv.unreadCount + 1
+                } else {
+                    conv.unreadCount
+                }
                 conversationDao.updateLastMessageWithUnread(
                     conversationId = conversationId,
                     lastText = message.content ?: context.getString(R.string.notif_new_message),

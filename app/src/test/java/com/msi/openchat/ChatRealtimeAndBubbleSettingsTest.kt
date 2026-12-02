@@ -578,4 +578,170 @@ class ChatRealtimeAndBubbleSettingsTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
     }
+
+    @Test
+    fun `chat bubble shows only message inside bubble with ticks before external timestamp below`() {
+        val adapter = ChatMessageAdapter(
+            currentUserId = "me_1",
+            isDark = false,
+            onPlayVoice = {},
+            onResolveUrl = { _, _ -> }
+        )
+        val ts = Instant.now().toString()
+        val messages = listOf(
+            Message(id = "m_sending", conversationId = "c1", senderId = "me_1", content = "Queued", status = "sending", outboxStatus = "pending", createdAt = ts),
+            Message(id = "m_sent", conversationId = "c1", senderId = "me_1", content = "Sent to DB", status = "sent", outboxStatus = "sent", createdAt = ts),
+            Message(id = "m_delivered", conversationId = "c1", senderId = "me_1", content = "Delivered to phone", status = "delivered", outboxStatus = "sent", createdAt = ts),
+            Message(id = "m_read", conversationId = "c1", senderId = "me_1", content = "Read in chat", status = "read", outboxStatus = "sent", createdAt = ts),
+            Message(id = "m_incoming", conversationId = "c1", senderId = "peer_2", content = "Incoming reply", status = "delivered", outboxStatus = "sent", createdAt = ts)
+        )
+        adapter.submitList(messages)
+        pumpMainLooper(4)
+
+        val parent = LinearLayout(context)
+        val expectedDescriptions = listOf(
+            context.getString(R.string.chat_status_sending),
+            context.getString(R.string.chat_status_sent),
+            context.getString(R.string.chat_status_delivered),
+            context.getString(R.string.chat_status_read)
+        )
+
+        for (pos in messages.indices) {
+            val holder = adapter.onCreateViewHolder(parent, 0)
+            adapter.onBindViewHolder(holder, pos)
+
+            val root = holder.itemView as LinearLayout
+            val bubbleContainer = root.findViewById<LinearLayout>(R.id.layoutBubbleContainer)
+            val metaContainer = root.findViewById<LinearLayout>(R.id.layoutMessageMeta)
+            val tickView = root.findViewById<ImageView>(R.id.imageMessageStatus)
+            val timeView = root.findViewById<TextView>(R.id.textMessageTime)
+
+            // Timestamp & ticks must NOT be inside the bubble container
+            assertEquals(null, bubbleContainer.findViewById<View>(R.id.textMessageTime))
+            assertEquals(null, bubbleContainer.findViewById<View>(R.id.imageMessageStatus))
+
+            // Timestamp row sits directly below bubble container inside root
+            val bubbleIndex = root.indexOfChild(bubbleContainer)
+            val metaIndex = root.indexOfChild(metaContainer)
+            assertTrue("Expected meta row below bubble container", metaIndex > bubbleIndex)
+
+            // Tick icon sits BEFORE timestamp inside layoutMessageMeta
+            val tickIndex = metaContainer.indexOfChild(tickView)
+            val timeIndex = metaContainer.indexOfChild(timeView)
+            assertTrue("Expected tick icon before timestamp", tickIndex in 0 until timeIndex)
+            assertEquals(View.VISIBLE, timeView.visibility)
+
+            if (pos < 4) {
+                assertEquals(View.VISIBLE, tickView.visibility)
+                assertEquals(expectedDescriptions[pos], tickView.contentDescription.toString())
+            } else {
+                assertEquals(View.GONE, tickView.visibility)
+            }
+        }
+    }
+
+    @Test
+    fun `status progression is strictly monotonic and never inflates unread count on status updates`() = runBlocking {
+        val uid = "mono_sender_1"
+        val peerId = "mono_receiver_2"
+        val convId = "direct_${uid}_${peerId}"
+        ServiceLocator.sessionManager.saveSession("tok_m", "ref_m", uid, "mono@openchat.app")
+        ServiceLocator.onUserLoggedIn(uid)
+
+        val db = OpenChatDatabase.getInstance(context, uid)
+        val msgDao = db.messageDao()
+        val convDao = db.conversationDao()
+
+        convDao.insertConversation(
+            com.msi.openchat.data.local.entity.ConversationEntity(
+                id = convId,
+                userId = uid,
+                participant1Id = uid,
+                participant2Id = peerId,
+                lastMessageText = "",
+                lastMessageSenderId = "",
+                unreadCount = 0
+            )
+        )
+
+        val now = System.currentTimeMillis()
+        // 1. Outbox inserts sending message
+        msgDao.insertMessage(
+            MessageEntity(
+                id = "msg_m1",
+                userId = uid,
+                conversationId = convId,
+                senderId = uid,
+                content = "Ping",
+                status = "sending",
+                outboxStatus = "pending",
+                createdAt = Instant.ofEpochMilli(now).toString(),
+                timestampMs = now
+            )
+        )
+
+        // 2. Incoming/RTDB reports delivered then read, followed by late stale 'sent' ACK -> must remain 'read'
+        assertEquals("sent", com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic("sending", "sent"))
+        assertEquals("delivered", com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic("sent", "delivered"))
+        assertEquals("read", com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic("delivered", "read"))
+        assertEquals("read", com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic("read", "sent"))
+
+        msgDao.updateMessageStatus("msg_m1", "read")
+        msgDao.reconcileServerAck("msg_m1", serverTimestampMs = now + 100L, status = "sent")
+        assertEquals("read", msgDao.getMessageById("msg_m1")?.status)
+        assertEquals("sent", msgDao.getMessageById("msg_m1")?.outboxStatus)
+
+        // 3. Incoming peer message processed as new (sent -> delivered -> read) increments unread only once
+        val peerMsg = Message(
+            id = "peer_m1",
+            conversationId = convId,
+            senderId = peerId,
+            type = "text",
+            content = "Hello!",
+            status = "sent",
+            createdAt = Instant.ofEpochMilli(now + 200L).toString(),
+            serverTimestampMs = now + 200L
+        )
+        assertTrue(BackendManager.inbox.processIncomingMessage(convId, peerMsg))
+        assertEquals(1, convDao.getConversationById(convId)?.unreadCount)
+
+        // Status change only ('delivered') must NOT increment unreadCount again
+        assertTrue(BackendManager.inbox.processIncomingMessage(convId, peerMsg.copy(status = "delivered")))
+        assertEquals(1, convDao.getConversationById(convId)?.unreadCount)
+        assertEquals("delivered", msgDao.getMessageById("peer_m1")?.status)
+
+        // Stale 'sent' update must NOT downgrade local 'delivered'
+        assertTrue(BackendManager.inbox.processIncomingMessage(convId, peerMsg.copy(status = "sent")))
+        assertEquals("delivered", msgDao.getMessageById("peer_m1")?.status)
+
+        // Foreground gating: when ChatViewModel is paused (backgrounded), incoming messages become 'delivered', NOT 'read'
+        val vm = ChatViewModel(
+            conversationId = convId,
+            contactName = "Peer Mono",
+            contactId = peerId
+        )
+        pumpMainLooper(6)
+        vm.setChatForeground(false)
+        assertFalse(com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId))
+
+        val incomingWhileBg = Message(
+            id = "peer_bg_2",
+            conversationId = convId,
+            senderId = peerId,
+            type = "text",
+            content = "While backgrounded",
+            status = "sent",
+            createdAt = Instant.ofEpochMilli(now + 400L).toString(),
+            serverTimestampMs = now + 400L
+        )
+        assertTrue(BackendManager.inbox.processIncomingMessage(convId, incomingWhileBg))
+        pumpMainLooper(8)
+        assertEquals("delivered", msgDao.getMessageById("peer_bg_2")?.status)
+
+        // Returning to foreground marks incoming unread messages as 'read' and updates ActiveChatTracker
+        vm.setChatForeground(true)
+        assertTrue(com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId))
+        pumpMainLooper(8)
+        assertEquals("read", msgDao.getMessageById("peer_bg_2")?.status)
+    }
 }

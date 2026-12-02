@@ -71,6 +71,11 @@ class ChatViewModel(
     private var typingStopJob: Job? = null
     private var contactTypingTimeoutJob: Job? = null
     private var lastTypingSentTime: Long = 0L
+    @Volatile
+    private var isChatForeground: Boolean = true
+    private var markReadJob: Job? = null
+    @Volatile
+    private var markReadPending: Boolean = false
 
     private val initialCachedMessages: List<Message> = try {
         if (chatRepository.hasLocalStore() && ServiceLocator.contextOrNull() != null) {
@@ -115,9 +120,51 @@ class ChatViewModel(
         observeNetwork()
     }
 
+    fun setChatForeground(foreground: Boolean) {
+        isChatForeground = foreground
+        if (foreground) {
+            com.msi.openchat.core.common.ActiveChatTracker.setActiveConversation(conversationId)
+            val currentUid = sessionManager.getUserId()
+            val hasUnreadIncoming = _uiState.value.messages.any {
+                it.senderId != currentUid && it.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ
+            }
+            if (hasUnreadIncoming) {
+                markMessagesAsRead()
+            }
+        } else {
+            com.msi.openchat.core.common.ActiveChatTracker.clearActiveConversation(conversationId)
+        }
+    }
+
     fun markMessagesAsRead() {
+        if (!isChatForeground) {
+            markMessagesAsDelivered()
+            return
+        }
+        if (markReadJob?.isActive == true) {
+            markReadPending = true
+            val uid = sessionManager.getUserId()
+            if (!uid.isNullOrBlank() && chatRepository.hasLocalStore()) {
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        ServiceLocator.messageDao.markMessagesAsRead(conversationId, uid)
+                    } catch (_: Exception) {}
+                }
+            }
+            return
+        }
+        markReadPending = false
+        markReadJob = viewModelScope.launch {
+            do {
+                markReadPending = false
+                chatRepository.markMessagesAsRead(conversationId)
+            } while (markReadPending && isChatForeground)
+        }
+    }
+
+    fun markMessagesAsDelivered() {
         viewModelScope.launch {
-            chatRepository.markMessagesAsRead(conversationId)
+            chatRepository.markMessagesAsDelivered(conversationId)
         }
     }
 
@@ -125,7 +172,16 @@ class ChatViewModel(
         val list = existing.toMutableList()
         val index = list.indexOfFirst { it.id == incoming.id }
         val resolved = if (index != -1) {
-            incoming.copy(localFilePath = list[index].localFilePath ?: incoming.localFilePath)
+            val prev = list[index]
+            val mergedStatus = com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic(prev.status, incoming.status)
+            val mergedOutbox = if (prev.outboxStatus == "sent" || incoming.outboxStatus == "sent") "sent" else incoming.outboxStatus
+            incoming.copy(
+                status = mergedStatus,
+                outboxStatus = mergedOutbox,
+                serverTimestampMs = maxOf(prev.serverTimestampMs, incoming.serverTimestampMs),
+                seq = if (prev.seq > 0L) prev.seq else incoming.seq,
+                localFilePath = prev.localFilePath ?: incoming.localFilePath
+            )
         } else {
             incoming
         }
@@ -147,13 +203,23 @@ class ChatViewModel(
         viewModelScope.launch {
             chatRepository.observeLocalMessages(conversationId).collect { localList ->
                 val currentUid = sessionManager.getUserId()
-                val hasUnreadIncoming = localList.any { it.senderId != currentUid && it.status != "read" }
+                val hasUnreadIncoming = localList.any {
+                    it.senderId != currentUid && it.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ
+                }
                 _uiState.value = _uiState.value.copy(
                     messages = localList,
                     isLoading = false
                 )
                 if (hasUnreadIncoming) {
-                    markMessagesAsRead()
+                    if (isChatForeground) {
+                        markMessagesAsRead()
+                    } else if (localList.any {
+                            it.senderId != currentUid &&
+                                com.msi.openchat.core.common.MessageStatusUtils.isPendingDelivery(it.status)
+                        }
+                    ) {
+                        markMessagesAsDelivered()
+                    }
                 }
             }
         }
@@ -226,9 +292,19 @@ class ChatViewModel(
                         _uiState.value = _uiState.value.copy(isLoading = false)
                     }
                     val currentUid = sessionManager.getUserId()
-                    val hasUnreadIncoming = res.data.any { it.senderId != currentUid && it.status != "read" }
+                    val hasUnreadIncoming = res.data.any {
+                        it.senderId != currentUid && it.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ
+                    }
                     if (hasUnreadIncoming) {
-                        markMessagesAsRead()
+                        if (isChatForeground) {
+                            markMessagesAsRead()
+                        } else if (res.data.any {
+                                it.senderId != currentUid &&
+                                    com.msi.openchat.core.common.MessageStatusUtils.isPendingDelivery(it.status)
+                            }
+                        ) {
+                            markMessagesAsDelivered()
+                        }
                     }
                 }
                 is Resource.Error -> {
@@ -246,8 +322,12 @@ class ChatViewModel(
         viewModelScope.launch {
             chatRepository.observeRealtimeMessages(conversationId).collect { msg ->
                 val currentUid = sessionManager.getUserId()
-                if (msg.senderId != currentUid && msg.status != "read") {
-                    markMessagesAsRead()
+                if (msg.senderId != currentUid) {
+                    if (isChatForeground && msg.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ) {
+                        markMessagesAsRead()
+                    } else if (!isChatForeground && com.msi.openchat.core.common.MessageStatusUtils.isPendingDelivery(msg.status)) {
+                        markMessagesAsDelivered()
+                    }
                 }
 
                 // Always ensure real-time incoming/echoed messages reflect in UI immediately;
@@ -912,6 +992,8 @@ class ChatViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        com.msi.openchat.core.common.ActiveChatTracker.clearActiveConversation(conversationId)
+        markReadJob?.cancel()
         contactTypingTimeoutJob?.cancel()
         typingStopJob?.cancel()
         val currentUid = sessionManager.getUserId()

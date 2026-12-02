@@ -353,47 +353,72 @@ class OpenChatKeepAliveService : Service() {
 
         // 2. Incoming Messages listener on /conversations/{uid}
         val convNode = FirebaseManager.conversationsRef.child(uid)
+        val keepAliveAttachedAtMs = System.currentTimeMillis()
         val cnListener = object : ChildEventListener {
-            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {}
-
-            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
+            private fun handleConversationEvent(snapshot: DataSnapshot, isInitialAdd: Boolean) {
                 val isDeletedForUser = snapshot.child("is_deleted_for_user").getValue(Boolean::class.java) == true
                 if (isDeletedForUser) return
 
                 val lastSenderId = snapshot.child("last_message_sender_id").getValue(String::class.java)
                 val unreadCount = (snapshot.child("unread_count").value as? Number)?.toInt() ?: 0
-                val convId = snapshot.child("id").getValue(String::class.java).orEmpty()
+                val otherUserId = snapshot.child("other_user_id").getValue(String::class.java)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: snapshot.key.orEmpty()
+                val canonicalId = if (otherUserId.isNotBlank()) {
+                    if (uid < otherUserId) "direct_${uid}_${otherUserId}" else "direct_${otherUserId}_${uid}"
+                } else {
+                    ""
+                }
+                val convId = snapshot.child("id").getValue(String::class.java)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: canonicalId
                 val rawLastText = snapshot.child("last_message_text").getValue(String::class.java).orEmpty()
                 if (convId.isBlank() || rawLastText.isBlank()) return
 
+                val lastAtIso = snapshot.child("last_message_at").getValue(String::class.java)
+                val lastAtMs = com.msi.openchat.core.common.DateTimeUtils.parseTimestampEpochMsOrZero(lastAtIso)
                 val clearedAt = (snapshot.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
                 val deletedAt = (snapshot.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
                 val watermark = maxOf(clearedAt, deletedAt)
-                if (watermark > 0L) {
-                    val lastAtIso = snapshot.child("last_message_at").getValue(String::class.java)
-                    val lastAtMs = com.msi.openchat.core.common.DateTimeUtils.parseTimestampEpochMsOrZero(lastAtIso)
-                    if (lastAtMs > 0L && lastAtMs <= watermark) return
-                }
+                if (watermark > 0L && lastAtMs > 0L && lastAtMs <= watermark) return
 
                 if (!lastSenderId.isNullOrBlank() && lastSenderId != uid && unreadCount > 0) {
                     serviceScope.launch {
-                        ServiceLocator.chatRepository.markMessagesAsDelivered(convId)
-                        val senderProfile = when (val p = ServiceLocator.userRepository.getUserProfile(lastSenderId)) {
-                            is com.msi.openchat.core.common.Resource.Success -> p.data
-                            else -> null
+                        if (com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId)) {
+                            ServiceLocator.chatRepository.markMessagesAsRead(convId)
+                            return@launch
                         }
-                        val senderName = senderProfile?.displayName ?: getString(R.string.common_friend)
 
-                        OpenChatNotificationManager.showMessageNotification(
-                            context = applicationContext,
-                            conversationId = convId,
-                            senderId = lastSenderId,
-                            senderName = senderName,
-                            content = rawLastText,
-                            messageType = "text"
-                        )
+                        // Phone received the incoming message / notification -> mark delivered immediately
+                        ServiceLocator.chatRepository.markMessagesAsDelivered(convId)
+
+                        val shouldNotify = !isInitialAdd || lastAtMs == 0L || lastAtMs >= (keepAliveAttachedAtMs - 10_000L)
+                        if (shouldNotify) {
+                            val senderProfile = when (val p = ServiceLocator.userRepository.getUserProfile(lastSenderId)) {
+                                is com.msi.openchat.core.common.Resource.Success -> p.data
+                                else -> null
+                            }
+                            val senderName = senderProfile?.displayName ?: getString(R.string.common_friend)
+
+                            OpenChatNotificationManager.showMessageNotification(
+                                context = applicationContext,
+                                conversationId = convId,
+                                senderId = lastSenderId,
+                                senderName = senderName,
+                                content = rawLastText,
+                                messageType = "text"
+                            )
+                        }
                     }
                 }
+            }
+
+            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
+                handleConversationEvent(snapshot, isInitialAdd = true)
+            }
+
+            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
+                handleConversationEvent(snapshot, isInitialAdd = false)
             }
 
             override fun onChildRemoved(snapshot: DataSnapshot) {}

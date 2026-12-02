@@ -165,6 +165,7 @@ class ChatFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         (activity as? MainActivity)?.syncStatusBarColor()
+        chatViewModel.setChatForeground(true)
     }
 
     private fun setupToolbar() {
@@ -1168,6 +1169,7 @@ class ChatFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        chatViewModel.setChatForeground(false)
         try {
             if (_binding?.videoPreviewPlayer?.isPlaying == true) {
                 _binding?.videoPreviewPlayer?.pause()

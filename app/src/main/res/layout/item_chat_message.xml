@@ -30,7 +30,7 @@
         tools:visibility="visible"
         tools:text="Yesterday" />
 
-    <!-- Message Bubble Container Row -->
+    <!-- Message Bubble Container Row (Compact: Message Content Only) -->
     <LinearLayout
         android:id="@+id/layoutBubbleContainer"
         android:layout_width="wrap_content"
@@ -40,8 +40,8 @@
         android:background="@drawable/bg_bubble_outgoing"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp">
 
         <!-- Sender Name (shown for incoming messages in group chats) -->
         <TextView
@@ -187,56 +187,58 @@
                 tools:text="Project_Report.pdf" />
         </LinearLayout>
 
-        <!-- Text Message Body (Enhanced Typography & Line Height) -->
+        <!-- Text Message Body (Compact Typography & Line Height) -->
         <TextView
             android:id="@+id/textMessageBody"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="15.5sp"
-            android:lineSpacingExtra="3dp"
+            android:lineSpacingExtra="2dp"
             android:fontFamily="sans-serif"
             android:textColor="@color/color_bubble_outgoing_text"
             tools:text="Hey, checking in on the performance updates!" />
+    </LinearLayout>
 
-        <!-- Timestamp and Status Row -->
-        <LinearLayout
+    <!-- External Status Ticks & Timestamp Row (Below Bubble) -->
+    <LinearLayout
+        android:id="@+id/layoutMessageMeta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginTop="2dp"
+        android:layout_marginStart="48dp"
+        android:layout_marginEnd="4dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/imageMessageStatus"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="@string/chat_message_status_cd"
+            android:visibility="gone"
+            tools:visibility="visible"
+            tools:src="@drawable/ic_check_double_16" />
+
+        <TextView
+            android:id="@+id/textMessageTime"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginTop="3dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:textSize="11sp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/color_timestamp_outgoing"
+            tools:text="14:32" />
 
-            <TextView
-                android:id="@+id/textMessageTime"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="11sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/color_timestamp_outgoing"
-                tools:text="14:32" />
-
-            <TextView
-                android:id="@+id/textSeenStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:textSize="10sp"
-                android:fontFamily="sans-serif-bold"
-                android:textColor="@color/color_status_online"
-                android:text="@string/chat_status_seen"
-                android:visibility="gone"
-                tools:visibility="visible" />
-
-            <ImageView
-                android:id="@+id/imageMessageStatus"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginStart="4dp"
-                android:contentDescription="@string/chat_message_status_cd"
-                android:visibility="gone"
-                tools:visibility="visible"
-                tools:src="@drawable/ic_check_double_16" />
-        </LinearLayout>
+        <TextView
+            android:id="@+id/textSeenStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:textSize="10sp"
+            android:fontFamily="sans-serif-bold"
+            android:textColor="@color/color_status_online"
+            android:text="@string/chat_status_seen"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

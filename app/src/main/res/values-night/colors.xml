@@ -40,12 +40,12 @@
     <color name="color_bubble_outgoing">#005C4B</color>
     <color name="color_bubble_incoming_text">#E9EDEF</color>
     <color name="color_bubble_outgoing_text">#E9EDEF</color>
-    <color name="color_timestamp_incoming">#8696A0</color>
-    <color name="color_timestamp_outgoing">#8696A0</color>
+    <color name="color_timestamp_incoming">#9AA8B1</color>
+    <color name="color_timestamp_outgoing">#9AA8B1</color>
     <color name="color_date_capsule_bg">#182229</color>
-    <color name="color_date_capsule_text">#8696A0</color>
-    <color name="color_read_tick">#53BDEB</color>
-    <color name="color_delivered_tick">#8696A0</color>
+    <color name="color_date_capsule_text">#9AA8B1</color>
+    <color name="color_read_tick">#38BDF8</color>
+    <color name="color_delivered_tick">#8E9DA7</color>
     <color name="color_media_container_bg">#182229</color>
     <color name="color_media_scrim_overlay">#80000000</color>
     <color name="color_voice_seek_active">#00A884</color>

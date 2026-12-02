@@ -54,7 +54,12 @@ class NotificationReplyReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 ServiceLocator.initialize(context.applicationContext)
-                ServiceLocator.chatRepository.sendTextMessage(conversationId, replyText)
+                ServiceLocator.chatRepository.markMessagesAsRead(conversationId)
+                ServiceLocator.chatRepository.sendTextMessage(
+                    conversationId = conversationId,
+                    content = replyText,
+                    recipientId = recipientId.takeIf { it.isNotBlank() }
+                )
                 Log.i(tag, "Inline reply successfully sent to $conversationId")
 
                 // Update notification to provide immediate visual feedback to the user
