@@ -191,6 +191,9 @@ class ThemeRuntime(
                 ThemeCategory.BUBBLES -> config.copy(
                     bubbles = BubbleThemeTokens()
                 )
+                ThemeCategory.PROFILE -> config.copy(
+                    profile = ProfileThemeTokens()
+                )
                 ThemeCategory.COMPONENTS -> config.copy(
                     componentOverrides = emptyMap()
                 )

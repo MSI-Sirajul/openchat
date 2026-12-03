@@ -775,11 +775,6 @@
     <string name="settings_customize_theme_desc_custom">%1$s • %2$d Customizations</string>
     <string name="settings_customize_theme_amoled_tag">%1$s (AMOLED)</string>
     <string name="customize_theme_title">Customize Theme</string>
-    <string name="theme_tab_global">Theme &amp; Global</string>
-    <string name="theme_tab_home">Home Screen</string>
-    <string name="theme_tab_chat">Chat Screen</string>
-    <string name="theme_tab_bubbles">Message Bubbles</string>
-    <string name="theme_tab_components">Components</string>
 
     <string name="theme_preview_home">Home Preview</string>
     <string name="theme_preview_chat">Chat Preview</string>
@@ -904,6 +899,44 @@
     <string name="theme_token_bubble_voice_accent">Voice Player &amp; Typing Accent</string>
     <string name="theme_token_bubble_date_bg">Date Capsule Background</string>
     <string name="theme_token_bubble_date_text">Date Capsule Text</string>
+
+    <string name="theme_tab_global">Theme &amp; Global</string>
+    <string name="theme_tab_home">Home Screen</string>
+    <string name="theme_tab_chat">Chat Screen</string>
+    <string name="theme_tab_bubbles">Message Bubbles</string>
+    <string name="theme_tab_profile">Profile</string>
+    <string name="theme_tab_components">Components</string>
+
+    <string name="theme_preview_home_title_bar">Home Title Bar</string>
+    <string name="theme_preview_home_bottom_nav">Bottom Nav</string>
+    <string name="theme_preview_home_full">Home</string>
+    <string name="theme_preview_chat_title_bar">Chat Bar</string>
+    <string name="theme_preview_chat_bubbles">Bubbles</string>
+    <string name="theme_preview_chat_composer">Composer</string>
+    <string name="theme_preview_profile">Profile</string>
+
+    <string name="theme_section_profile_layout">Profile Layout &amp; Shape</string>
+    <string name="theme_profile_show_wave_title">Decorative Header Wave</string>
+    <string name="theme_profile_show_wave_desc">Show layered curved banner wave at the top and bottom of Profile</string>
+    <string name="theme_profile_card_radius_title">Profile Card Corner Radius</string>
+    <string name="theme_section_profile_header">Profile Header &amp; Avatar</string>
+    <string name="theme_section_profile_card">Profile Cards &amp; Text</string>
+    <string name="theme_section_profile_actions">Profile Action Buttons</string>
+    <string name="theme_token_profile_bg">Profile Screen Background</string>
+    <string name="theme_token_profile_wave">Header Wave Accent</string>
+    <string name="theme_token_profile_top_icons">Back &amp; Menu Icons</string>
+    <string name="theme_token_profile_avatar_ring">Avatar Ring Border</string>
+    <string name="theme_token_profile_camera_bg">Camera Badge Fill</string>
+    <string name="theme_token_profile_camera_icon">Camera Badge Icon</string>
+    <string name="theme_token_profile_name_text">Profile Display Name</string>
+    <string name="theme_token_profile_username_text">Username Handle Text</string>
+    <string name="theme_token_profile_card_bg">Details &amp; Edit Card Fill</string>
+    <string name="theme_token_profile_card_stroke">Details Card Border</string>
+    <string name="theme_token_profile_detail_icon">Detail Row Icons</string>
+    <string name="theme_token_profile_detail_label">Detail Row Labels</string>
+    <string name="theme_token_profile_detail_value">Detail Row Values</string>
+    <string name="theme_token_profile_action_bg">Primary Button Fill</string>
+    <string name="theme_token_profile_action_text">Primary Button Text &amp; Icon</string>
 
     <string name="theme_component_card">Cards</string>
     <string name="theme_component_card_desc">Settings cards, empty state panels, and surface containers</string>

@@ -108,22 +108,29 @@ class CustomizeThemeActivity : ThemedActivity() {
     }
 
     private fun setupEdgeToEdgeInsets() {
+        val density = resources.displayMetrics.density
+        val baseToolbarHeightPx = (56 * density).toInt()
+        val horizontalBarPadPx = (16 * density).toInt()
+        val topBarPadPx = (8 * density).toInt()
+        val bottomBarPadPx = (8 * density).toInt()
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.customizeThemeRoot) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            binding.toolbarCustomizeTheme.setPadding(
-                binding.toolbarCustomizeTheme.paddingLeft,
-                bars.top,
-                binding.toolbarCustomizeTheme.paddingRight,
-                0
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+                    or WindowInsetsCompat.Type.displayCutout()
+                    or WindowInsetsCompat.Type.ime()
             )
+            binding.toolbarCustomizeTheme.setPadding(bars.left, bars.top, bars.right, 0)
+            binding.toolbarCustomizeTheme.minimumHeight = baseToolbarHeightPx + bars.top
             binding.layoutCustomizeBottomBar.setPadding(
-                binding.layoutCustomizeBottomBar.paddingLeft,
-                binding.layoutCustomizeBottomBar.paddingTop,
-                binding.layoutCustomizeBottomBar.paddingRight,
-                bars.bottom + (10 * resources.displayMetrics.density).toInt()
+                horizontalBarPadPx + bars.left,
+                topBarPadPx,
+                horizontalBarPadPx + bars.right,
+                bars.bottom + bottomBarPadPx
             )
             insets
         }
+        ViewCompat.requestApplyInsets(binding.customizeThemeRoot)
     }
 
     private fun setupToolbarAndActions() {
@@ -131,11 +138,26 @@ class CustomizeThemeActivity : ThemedActivity() {
             handleCloseRequest()
         }
 
-        binding.btnPreviewModeHome.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.HOME)
+        binding.btnPreviewHomeTitleBar.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.HOME_TITLE_BAR)
         }
-        binding.btnPreviewModeChat.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.CHAT)
+        binding.btnPreviewHomeBottomNav.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.HOME_BOTTOM_NAV)
+        }
+        binding.btnPreviewHomeFull.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.HOME_SCREEN)
+        }
+        binding.btnPreviewChatTitleBar.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.CHAT_TITLE_BAR)
+        }
+        binding.btnPreviewChatBubbles.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.CHAT_BUBBLES)
+        }
+        binding.btnPreviewChatComposer.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.CHAT_COMPOSER)
+        }
+        binding.btnPreviewProfile.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.PROFILE)
         }
 
         binding.btnResetSectionTheme.setOnClickListener {
@@ -263,7 +285,7 @@ class CustomizeThemeActivity : ThemedActivity() {
         binding.cardThemePreview.setCardBackgroundColor(cardTheme.backgroundColor)
         binding.cardThemePreview.strokeColor = cardTheme.borderColor
         binding.cardThemePreview.radius = cardTheme.cornerRadiusDp * resources.displayMetrics.density
-        binding.textPreviewBadge.setTextColor(g.secondaryText)
+        binding.cardPreviewStage.strokeColor = g.divider
 
         binding.tabLayoutThemeCategories.setBackgroundColor(g.surface)
         binding.tabLayoutThemeCategories.setTabTextColors(g.secondaryText, g.primary)

@@ -5,6 +5,7 @@ enum class ThemeDomain {
     HOME,
     CHAT,
     BUBBLES,
+    PROFILE,
     WALLPAPER,
     SYSTEM_BARS,
     COMPONENTS
@@ -53,6 +54,11 @@ object ThemeDomainDiff {
 
         if (oldResolved.bubbles != newResolved.bubbles) {
             changed.add(ThemeDomain.BUBBLES)
+        }
+
+        if (oldResolved.profile != newResolved.profile) {
+            changed.add(ThemeDomain.PROFILE)
+            changed.add(ThemeDomain.SYSTEM_BARS)
         }
 
         if (oldResolved.global.wallpaper != newResolved.global.wallpaper ||

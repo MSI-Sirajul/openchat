@@ -11,6 +11,7 @@ enum class ThemeCategory(
     HOME("home", R.string.theme_tab_home),
     CHAT("chat", R.string.theme_tab_chat),
     BUBBLES("bubbles", R.string.theme_tab_bubbles),
+    PROFILE("profile", R.string.theme_tab_profile),
     COMPONENTS("components", R.string.theme_tab_components)
 }
 
@@ -557,6 +558,142 @@ object ThemeRegistry {
             readResolved = { it.bubbles.dateCapsuleText },
             readContrastPartner = { it.bubbles.dateCapsuleBg },
             write = { cfg, v -> cfg.copy(bubbles = cfg.bubbles.copy(dateCapsuleTextColor = v)) }
+        ),
+
+        // ---------------- PROFILE ----------------
+        ThemeTokenDescriptor(
+            id = "profile.screenBgColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_bg,
+            readRaw = { it.profile.screenBgColor },
+            readResolved = { it.profile.screenBg },
+            readContrastPartner = { it.profile.nameText },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(screenBgColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.headerWaveColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_wave,
+            readRaw = { it.profile.headerWaveColor },
+            readResolved = { it.profile.headerWaveAccent },
+            readContrastPartner = { it.profile.topBarIcon },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(headerWaveColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.topBarIconColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_top_icons,
+            readRaw = { it.profile.topBarIconColor },
+            readResolved = { it.profile.topBarIcon },
+            readContrastPartner = { it.profile.statusBarColor },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(topBarIconColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.avatarRingColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_avatar_ring,
+            readRaw = { it.profile.avatarRingColor },
+            readResolved = { it.profile.avatarRing },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(avatarRingColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.cameraBadgeBgColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_camera_bg,
+            readRaw = { it.profile.cameraBadgeBgColor },
+            readResolved = { it.profile.cameraBadgeBg },
+            readContrastPartner = { it.profile.cameraBadgeIcon },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(cameraBadgeBgColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.cameraBadgeIconColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_camera_icon,
+            readRaw = { it.profile.cameraBadgeIconColor },
+            readResolved = { it.profile.cameraBadgeIcon },
+            readContrastPartner = { it.profile.cameraBadgeBg },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(cameraBadgeIconColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.nameTextColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_name_text,
+            readRaw = { it.profile.nameTextColor },
+            readResolved = { it.profile.nameText },
+            readContrastPartner = { it.profile.screenBg },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(nameTextColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.usernameTextColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_username_text,
+            readRaw = { it.profile.usernameTextColor },
+            readResolved = { it.profile.usernameText },
+            readContrastPartner = { it.profile.screenBg },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(usernameTextColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.cardBgColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_card_bg,
+            readRaw = { it.profile.cardBgColor },
+            readResolved = { it.profile.cardBg },
+            readContrastPartner = { it.profile.detailValue },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(cardBgColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.cardStrokeColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_card_stroke,
+            supportsAlpha = true,
+            readRaw = { it.profile.cardStrokeColor },
+            readResolved = { it.profile.cardStroke },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(cardStrokeColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.detailIconColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_detail_icon,
+            readRaw = { it.profile.detailIconColor },
+            readResolved = { it.profile.detailIcon },
+            readContrastPartner = { it.profile.cardBg },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(detailIconColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.detailLabelColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_detail_label,
+            readRaw = { it.profile.detailLabelColor },
+            readResolved = { it.profile.detailLabel },
+            readContrastPartner = { it.profile.cardBg },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(detailLabelColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.detailValueColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_detail_value,
+            readRaw = { it.profile.detailValueColor },
+            readResolved = { it.profile.detailValue },
+            readContrastPartner = { it.profile.cardBg },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(detailValueColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.actionButtonBgColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_action_bg,
+            readRaw = { it.profile.actionButtonBgColor },
+            readResolved = { it.profile.actionButtonBg },
+            readContrastPartner = { it.profile.actionButtonText },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(actionButtonBgColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "profile.actionButtonTextColor",
+            category = ThemeCategory.PROFILE,
+            labelRes = R.string.theme_token_profile_action_text,
+            readRaw = { it.profile.actionButtonTextColor },
+            readResolved = { it.profile.actionButtonText },
+            readContrastPartner = { it.profile.actionButtonBg },
+            write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(actionButtonTextColor = v)) }
         )
     )
 

@@ -741,6 +741,10 @@ class MainActivity : AppCompatActivity() {
                     navBarBgColor = resolved.chat.composerBg
                 }
             }
+            is ProfileFragment -> {
+                statusBarBgColor = resolved.profile.statusBarColor
+                navBarBgColor = resolved.profile.screenBg
+            }
             else -> {
                 statusBarBgColor = resolved.global.surface
                 navBarBgColor = resolved.global.surface

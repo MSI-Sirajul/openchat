@@ -15,6 +15,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
@@ -22,7 +25,10 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentChatBinding
 import com.example.databinding.FragmentHomeBinding
+import com.example.databinding.FragmentProfileBinding
 import com.example.databinding.FragmentSettingsBinding
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
@@ -39,6 +45,7 @@ import com.msi.openchat.core.theme.ChatThemeTokens
 import com.msi.openchat.core.theme.ComponentThemeOverride
 import com.msi.openchat.core.theme.GlobalThemeTokens
 import com.msi.openchat.core.theme.HomeThemeTokens
+import com.msi.openchat.core.theme.ProfileThemeTokens
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeAware
 import com.msi.openchat.core.theme.ThemeCategory
@@ -52,6 +59,7 @@ import com.msi.openchat.core.ui.adapter.ChatMessageAdapter
 import com.msi.openchat.data.model.Message
 import com.msi.openchat.feature.chat.ChatFragment
 import com.msi.openchat.feature.home.HomeFragment
+import com.msi.openchat.feature.profile.ProfileFragment
 import com.msi.openchat.feature.settings.ColorPickerDialogHelper
 import com.msi.openchat.feature.settings.CustomizeThemeActivity
 import com.msi.openchat.feature.settings.CustomizeThemeViewModel
@@ -370,17 +378,32 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(6)
             val studioVm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
-            assertEquals(5, tabs.tabCount)
+            assertEquals(6, tabs.tabCount)
 
-            // Switch tabs -> HOME updates preview to Home, CHAT updates preview to Chat
+            // Switch tabs -> CHAT updates preview to Chat Title Bar, BUBBLES to Bubbles, HOME to Home Title Bar, PROFILE to Profile
             tabs.getTabAt(ThemeCategory.CHAT.ordinal)?.select()
             pumpMainLooper(3)
-            assertEquals(PreviewMode.CHAT, studioVm.previewMode.value)
+            assertEquals(PreviewMode.CHAT_TITLE_BAR, studioVm.previewMode.value)
+            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_chat_title_bar).visibility)
+
+            tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.CHAT_BUBBLES, studioVm.previewMode.value)
             assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_chat).visibility)
+
+            tabs.getTabAt(ThemeCategory.PROFILE.ordinal)?.select()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.PROFILE, studioVm.previewMode.value)
+            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_profile).visibility)
 
             tabs.getTabAt(ThemeCategory.HOME.ordinal)?.select()
             pumpMainLooper(3)
-            assertEquals(PreviewMode.HOME, studioVm.previewMode.value)
+            assertEquals(PreviewMode.HOME_TITLE_BAR, studioVm.previewMode.value)
+            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_home_title_bar).visibility)
+
+            studio.findViewById<View>(R.id.btn_preview_home_full).performClick()
+            pumpMainLooper(2)
+            assertEquals(PreviewMode.HOME_SCREEN, studioVm.previewMode.value)
             assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_home).visibility)
 
             // Customize Home toolbar, bottom nav selected/unselected icon & text, Chat toolbar & composer, and PILL bubbles
@@ -689,6 +712,175 @@ class ThemeEngineAndCustomizationTest {
             val outLp = outBubble.layoutParams as LinearLayout.LayoutParams
             assertTrue("Outgoing bubble topMargin should reflect itemSpacing", outLp.topMargin > 0)
             assertTrue("Outgoing bubble marginStart should reflect narrower maxWidth", outLp.marginStart > 0)
+        } finally {
+            studioController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `CustomizeThemeActivity toolbar expands for displayCutout top insets without clipping and switches all 7 compact previews`() {
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = studioController.get()
+        try {
+            pumpMainLooper(5)
+            val root = studio.findViewById<View>(R.id.customize_theme_root)
+            val toolbar = studio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
+            val bottomBar = studio.findViewById<View>(R.id.layout_customize_bottom_bar)
+            val previewStageCard = studio.findViewById<MaterialCardView>(R.id.card_preview_stage)
+            val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+
+            // Toolbar uses WRAP_CONTENT height so status bar + display cutout padding pushes content down cleanly
+            assertEquals(LinearLayout.LayoutParams.WRAP_CONTENT, toolbar.layoutParams.height)
+            val baseToolbarPx = (56 * studio.resources.displayMetrics.density).toInt()
+            val syntheticInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 120, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, 120, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 64))
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(root, syntheticInsets)
+            pumpMainLooper(3)
+
+            assertEquals(120, toolbar.paddingTop)
+            assertTrue(
+                "Expected toolbar minimumHeight >= ${baseToolbarPx + 120}, got ${toolbar.minimumHeight}",
+                toolbar.minimumHeight >= baseToolbarPx + 120
+            )
+            assertTrue("Expected bottomBar paddingBottom >= 64, got ${bottomBar.paddingBottom}", bottomBar.paddingBottom >= 64)
+            assertTrue(previewStageCard.layoutParams.height <= (120 * studio.resources.displayMetrics.density).toInt())
+
+            // Verify every compact preview pill activates its exact component stage exclusively
+            val stagePairs = listOf(
+                Triple(R.id.btn_preview_home_title_bar, PreviewMode.HOME_TITLE_BAR, R.id.layout_preview_home_title_bar),
+                Triple(R.id.btn_preview_home_bottom_nav, PreviewMode.HOME_BOTTOM_NAV, R.id.layout_preview_home_bottom_nav),
+                Triple(R.id.btn_preview_home_full, PreviewMode.HOME_SCREEN, R.id.layout_preview_home),
+                Triple(R.id.btn_preview_chat_title_bar, PreviewMode.CHAT_TITLE_BAR, R.id.layout_preview_chat_title_bar),
+                Triple(R.id.btn_preview_chat_bubbles, PreviewMode.CHAT_BUBBLES, R.id.layout_preview_chat),
+                Triple(R.id.btn_preview_chat_composer, PreviewMode.CHAT_COMPOSER, R.id.layout_preview_chat_composer),
+                Triple(R.id.btn_preview_profile, PreviewMode.PROFILE, R.id.layout_preview_profile)
+            )
+            val allStageIds = stagePairs.map { it.third }
+
+            stagePairs.forEach { (btnId, expectedMode, activeStageId) ->
+                studio.findViewById<View>(btnId).performClick()
+                pumpMainLooper(2)
+                assertEquals(expectedMode, vm.previewMode.value)
+                allStageIds.forEach { stageId ->
+                    val expectedVis = if (stageId == activeStageId) View.VISIBLE else View.GONE
+                    assertEquals("Stage mismatch for $expectedMode", expectedVis, studio.findViewById<View>(stageId).visibility)
+                }
+            }
+        } finally {
+            studioController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `Profile theme tokens persist, render in Profile preview and live ProfileFragment, and reset cleanly`() {
+        val uid = "profile_theme_user"
+        ServiceLocator.sessionManager.saveSession("tok_pr", "ref_pr", uid, "pr@openchat.app")
+        ServiceLocator.onUserLoggedIn(uid)
+
+        val customScreenBg = Color.parseColor("#FF0B1120")
+        val customWave = Color.parseColor("#FF1D4ED8")
+        val customCardBg = Color.parseColor("#FF1E293B")
+        val customCardStroke = Color.parseColor("#FF334155")
+        val customBtnBg = Color.parseColor("#FF10B981")
+        val customBtnText = Color.parseColor("#FF052E16")
+        val customName = Color.parseColor("#FFF8FAFC")
+
+        // 1. Repository round-trip persistence for ProfileThemeTokens
+        val repo = ThemeRepository(context)
+        val savedCfg = ThemeConfig(
+            profile = ProfileThemeTokens(
+                screenBgColor = customScreenBg,
+                headerWaveColor = customWave,
+                nameTextColor = customName,
+                cardBgColor = customCardBg,
+                cardStrokeColor = customCardStroke,
+                actionButtonBgColor = customBtnBg,
+                actionButtonTextColor = customBtnText,
+                showHeaderWave = false,
+                cardCornerRadiusDp = 28f
+            )
+        )
+        repo.saveConfig(savedCfg)
+        val reloaded = ThemeRepository(context).loadConfig()
+        assertFalse(reloaded.profile.showHeaderWave)
+        assertEquals(28f, reloaded.profile.cardCornerRadiusDp, 0.01f)
+        assertEquals(customScreenBg, reloaded.profile.screenBgColor)
+        assertEquals(customCardBg, reloaded.profile.cardBgColor)
+        assertEquals(customBtnBg, reloaded.profile.actionButtonBgColor)
+
+        val resolvedProfile = ThemeResolver().resolve(context, reloaded).profile
+        assertFalse(resolvedProfile.showHeaderWave)
+        assertEquals(customScreenBg, resolvedProfile.statusBarColor)
+        assertEquals(customBtnBg, resolvedProfile.actionButtonBg)
+        assertEquals(customBtnText, resolvedProfile.actionButtonText)
+
+        // 2. CustomizeThemeActivity Profile tab edits live preview and applies to live ProfileFragment
+        ServiceLocator.themeRuntime.resetAll()
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = studioController.get()
+        try {
+            pumpMainLooper(5)
+            val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            tabs.getTabAt(ThemeCategory.PROFILE.ordinal)?.select()
+            pumpMainLooper(4)
+            assertEquals(PreviewMode.PROFILE, vm.previewMode.value)
+
+            vm.setProfileShowHeaderWave(false)
+            vm.setProfileCardCornerRadius(28f)
+            vm.updateTokenColor("profile.screenBgColor", customScreenBg)
+            vm.updateTokenColor("profile.cardBgColor", customCardBg)
+            vm.updateTokenColor("profile.actionButtonBgColor", customBtnBg)
+            vm.updateTokenColor("profile.actionButtonTextColor", customBtnText)
+            vm.updateTokenColor("profile.nameTextColor", customName)
+            pumpMainLooper(4)
+
+            val previewStage = studio.findViewById<View>(R.id.layout_preview_profile)
+            val previewWave = studio.findViewById<View>(R.id.preview_profile_wave)
+            val previewCard = studio.findViewById<MaterialCardView>(R.id.preview_profile_card)
+            val previewActionText = studio.findViewById<TextView>(R.id.preview_profile_action_text)
+            assertEquals(customScreenBg, (previewStage.background as ColorDrawable).color)
+            assertEquals(View.GONE, previewWave.visibility)
+            assertEquals(customCardBg, previewCard.cardBackgroundColor.defaultColor)
+            assertEquals(customBtnText, previewActionText.currentTextColor)
+
+            // Apply and verify live ProfileFragment consumes ResolvedProfileTheme
+            studio.findViewById<View>(R.id.btn_apply_theme).performClick()
+            pumpMainLooper(5)
+
+            val hostController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+            val host = hostController.get()
+            try {
+                val container = FrameLayout(host).apply { id = View.generateViewId() }
+                host.setContentView(container)
+                val profileFragment = ProfileFragment.newInstance(uid)
+                host.supportFragmentManager.beginTransaction()
+                    .replace(container.id, profileFragment)
+                    .commitNow()
+                pumpMainLooper(6)
+
+                val pBinding = FragmentProfileBinding.bind(profileFragment.requireView())
+                assertEquals(customScreenBg, (pBinding.root.background as ColorDrawable).color)
+                assertEquals(View.GONE, pBinding.imgProfileHeaderWave.visibility)
+                assertEquals(customCardBg, pBinding.profileDetailsCard.cardBackgroundColor.defaultColor)
+                assertEquals(28f * context.resources.displayMetrics.density, pBinding.profileDetailsCard.radius, 0.5f)
+                assertEquals(customBtnBg, (pBinding.btnEditProfile.background as GradientDrawable).color?.defaultColor)
+                assertEquals(customBtnText, pBinding.btnEditProfile.currentTextColor)
+            } finally {
+                hostController.pause().stop().destroy()
+            }
+
+            // Section reset restores wave + default radius
+            vm.resetCurrentSection()
+            pumpMainLooper(4)
+            assertTrue(vm.draftConfig.value.profile.showHeaderWave)
+            assertEquals(ProfileThemeTokens.DEFAULT_CARD_CORNER_RADIUS_DP, vm.draftConfig.value.profile.cardCornerRadiusDp, 0.01f)
+            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.preview_profile_wave).visibility)
         } finally {
             studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()

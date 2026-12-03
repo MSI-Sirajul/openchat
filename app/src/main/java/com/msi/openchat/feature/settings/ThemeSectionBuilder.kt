@@ -36,6 +36,7 @@ import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.theme.BubbleCornerStyle
 import com.msi.openchat.core.theme.BubbleThemeTokens
 import com.msi.openchat.core.theme.ComponentThemeOverride
+import com.msi.openchat.core.theme.ProfileThemeTokens
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeCategory
 import com.msi.openchat.core.theme.ThemeConfig
@@ -71,6 +72,7 @@ class ThemeSectionBuilder(
             ThemeCategory.HOME -> buildHomeSection(container, config, resolved)
             ThemeCategory.CHAT -> buildChatSection(container, config, resolved)
             ThemeCategory.BUBBLES -> buildBubblesSection(container, config, resolved)
+            ThemeCategory.PROFILE -> buildProfileSection(container, config, resolved)
             ThemeCategory.COMPONENTS -> buildComponentsSection(container, config, resolved, selectedComponentId)
         }
         updateSection(config, resolved)
@@ -170,7 +172,10 @@ class ThemeSectionBuilder(
                     subtitle = { context.getString(R.string.settings_show_nav_labels_desc) },
                     readChecked = { cfg -> cfg.home.showNavLabels },
                     readEnabled = { true },
-                    onToggle = { enabled -> viewModel.setShowNavLabels(enabled) }
+                    onToggle = { enabled ->
+                        viewModel.selectPreviewMode(PreviewMode.HOME_BOTTOM_NAV)
+                        viewModel.setShowNavLabels(enabled)
+                    }
                 )
             )
             inner.addView(divider())
@@ -189,6 +194,9 @@ class ThemeSectionBuilder(
             val et = TextInputEditText(til.context).apply {
                 setText(config.home.toolbarSubtitleText.orEmpty())
                 maxLines = 1
+                setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus) viewModel.selectPreviewMode(PreviewMode.HOME_TITLE_BAR)
+                }
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -219,10 +227,23 @@ class ThemeSectionBuilder(
 
         val allHomeTokens = ThemeRegistry.tokensForCategory(ThemeCategory.HOME)
         container.addView(sectionLabel(R.string.theme_section_home_toolbar))
-        container.addView(tokenListCard(allHomeTokens.filter { it.id.startsWith("home.toolbar") }))
+        container.addView(
+            tokenListCard(allHomeTokens.filter { it.id.startsWith("home.toolbar") }) {
+                viewModel.selectPreviewMode(PreviewMode.HOME_TITLE_BAR)
+            }
+        )
 
         container.addView(sectionLabel(R.string.theme_section_home_nav))
-        container.addView(tokenListCard(allHomeTokens.filter { !it.id.startsWith("home.toolbar") }))
+        container.addView(
+            tokenListCard(allHomeTokens.filter { !it.id.startsWith("home.toolbar") }) { token ->
+                val targetMode = if (token.id.startsWith("home.search")) {
+                    PreviewMode.HOME_TITLE_BAR
+                } else {
+                    PreviewMode.HOME_BOTTOM_NAV
+                }
+                viewModel.selectPreviewMode(targetMode)
+            }
+        )
     }
 
     private fun buildChatSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
@@ -261,11 +282,17 @@ class ThemeSectionBuilder(
         container.addView(
             tokenListCard(
                 chatTokens.filter { it.id.startsWith("chat.toolbar") || it.id == "chat.chatBackgroundColor" }
-            )
+            ) {
+                viewModel.selectPreviewMode(PreviewMode.CHAT_TITLE_BAR)
+            }
         )
 
         container.addView(sectionLabel(R.string.theme_section_chat_composer))
-        container.addView(tokenListCard(chatTokens.filter { it.id.startsWith("chat.composer") }))
+        container.addView(
+            tokenListCard(chatTokens.filter { it.id.startsWith("chat.composer") }) {
+                viewModel.selectPreviewMode(PreviewMode.CHAT_COMPOSER)
+            }
+        )
     }
 
     private fun buildBubblesSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
@@ -389,7 +416,81 @@ class ThemeSectionBuilder(
         })
 
         container.addView(sectionLabel(R.string.theme_section_bubble_colors))
-        container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.BUBBLES)))
+        container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.BUBBLES)) {
+            viewModel.selectPreviewMode(PreviewMode.CHAT_BUBBLES)
+        })
+    }
+
+    private fun buildProfileSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
+        container.addView(sectionLabel(R.string.theme_section_profile_layout))
+        container.addView(styledCard().apply {
+            val inner = verticalColumn()
+            inner.addView(
+                switchRow(
+                    title = { context.getString(R.string.theme_profile_show_wave_title) },
+                    subtitle = { context.getString(R.string.theme_profile_show_wave_desc) },
+                    readChecked = { cfg -> cfg.profile.showHeaderWave },
+                    readEnabled = { true },
+                    onToggle = { show ->
+                        viewModel.selectPreviewMode(PreviewMode.PROFILE)
+                        viewModel.setProfileShowHeaderWave(show)
+                    }
+                )
+            )
+            inner.addView(divider())
+            inner.addView(
+                sliderRow(
+                    title = context.getString(R.string.theme_profile_card_radius_title),
+                    from = ProfileThemeTokens.MIN_CARD_CORNER_RADIUS_DP,
+                    to = ProfileThemeTokens.MAX_CARD_CORNER_RADIUS_DP,
+                    step = 2f,
+                    readValue = { cfg, _ -> cfg.profile.cardCornerRadiusDp },
+                    formatValue = { context.getString(R.string.theme_dp_value, round(it).toInt()) }
+                ) {
+                    viewModel.selectPreviewMode(PreviewMode.PROFILE)
+                    viewModel.setProfileCardCornerRadius(it)
+                }
+            )
+            addView(inner)
+        })
+
+        val profileTokens = ThemeRegistry.tokensForCategory(ThemeCategory.PROFILE)
+        val headerIds = setOf(
+            "profile.screenBgColor",
+            "profile.headerWaveColor",
+            "profile.topBarIconColor",
+            "profile.avatarRingColor",
+            "profile.cameraBadgeBgColor",
+            "profile.cameraBadgeIconColor"
+        )
+        val cardIds = setOf(
+            "profile.nameTextColor",
+            "profile.usernameTextColor",
+            "profile.cardBgColor",
+            "profile.cardStrokeColor",
+            "profile.detailIconColor",
+            "profile.detailLabelColor",
+            "profile.detailValueColor"
+        )
+        val actionIds = setOf(
+            "profile.actionButtonBgColor",
+            "profile.actionButtonTextColor"
+        )
+
+        container.addView(sectionLabel(R.string.theme_section_profile_header))
+        container.addView(tokenListCard(profileTokens.filter { it.id in headerIds }) {
+            viewModel.selectPreviewMode(PreviewMode.PROFILE)
+        })
+
+        container.addView(sectionLabel(R.string.theme_section_profile_card))
+        container.addView(tokenListCard(profileTokens.filter { it.id in cardIds }) {
+            viewModel.selectPreviewMode(PreviewMode.PROFILE)
+        })
+
+        container.addView(sectionLabel(R.string.theme_section_profile_actions))
+        container.addView(tokenListCard(profileTokens.filter { it.id in actionIds }) {
+            viewModel.selectPreviewMode(PreviewMode.PROFILE)
+        })
     }
 
     private fun buildComponentsSection(
@@ -535,7 +636,10 @@ class ThemeSectionBuilder(
         })
     }
 
-    private fun tokenListCard(tokens: List<ThemeTokenDescriptor>): MaterialCardView {
+    private fun tokenListCard(
+        tokens: List<ThemeTokenDescriptor>,
+        onFocusToken: ((ThemeTokenDescriptor) -> Unit)? = null
+    ): MaterialCardView {
         return styledCard().apply {
             val inner = verticalColumn()
             tokens.forEachIndexed { idx, token ->
@@ -546,6 +650,7 @@ class ThemeSectionBuilder(
                         readRaw = token.readRaw,
                         readResolved = token.readResolved,
                         readContrastPartner = token.readContrastPartner,
+                        onFocus = { onFocusToken?.invoke(token) },
                         onSelectColor = { picked -> viewModel.updateTokenColor(token.id, picked) },
                         onResetColor = { viewModel.resetTokenColor(token.id) }
                     )
@@ -562,6 +667,7 @@ class ThemeSectionBuilder(
         readRaw: (ThemeConfig) -> Int?,
         readResolved: (ResolvedTheme) -> Int,
         readContrastPartner: ((ResolvedTheme) -> Int)?,
+        onFocus: (() -> Unit)? = null,
         onSelectColor: (Int) -> Unit,
         onResetColor: () -> Unit
     ): View {
@@ -579,6 +685,7 @@ class ThemeSectionBuilder(
                 setBackgroundResource(outValue.resourceId)
             }
             setOnClickListener {
+                onFocus?.invoke()
                 ColorPickerDialogHelper.show(
                     context = context,
                     title = label,

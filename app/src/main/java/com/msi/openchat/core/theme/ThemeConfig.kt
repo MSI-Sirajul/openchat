@@ -185,6 +185,32 @@ data class BubbleThemeTokens(
     }
 }
 
+data class ProfileThemeTokens(
+    @ColorInt val screenBgColor: Int? = null,
+    @ColorInt val headerWaveColor: Int? = null,
+    @ColorInt val topBarIconColor: Int? = null,
+    @ColorInt val avatarRingColor: Int? = null,
+    @ColorInt val cameraBadgeBgColor: Int? = null,
+    @ColorInt val cameraBadgeIconColor: Int? = null,
+    @ColorInt val nameTextColor: Int? = null,
+    @ColorInt val usernameTextColor: Int? = null,
+    @ColorInt val cardBgColor: Int? = null,
+    @ColorInt val cardStrokeColor: Int? = null,
+    @ColorInt val detailIconColor: Int? = null,
+    @ColorInt val detailLabelColor: Int? = null,
+    @ColorInt val detailValueColor: Int? = null,
+    @ColorInt val actionButtonBgColor: Int? = null,
+    @ColorInt val actionButtonTextColor: Int? = null,
+    val showHeaderWave: Boolean = true,
+    val cardCornerRadiusDp: Float = DEFAULT_CARD_CORNER_RADIUS_DP
+) {
+    companion object {
+        const val DEFAULT_CARD_CORNER_RADIUS_DP = 20f
+        const val MIN_CARD_CORNER_RADIUS_DP = 8f
+        const val MAX_CARD_CORNER_RADIUS_DP = 32f
+    }
+}
+
 data class ComponentThemeOverride(
     @ColorInt val backgroundColor: Int? = null,
     @ColorInt val textColor: Int? = null,
@@ -211,6 +237,7 @@ data class ThemeConfig(
     val home: HomeThemeTokens = HomeThemeTokens(),
     val chat: ChatThemeTokens = ChatThemeTokens(),
     val bubbles: BubbleThemeTokens = BubbleThemeTokens(),
+    val profile: ProfileThemeTokens = ProfileThemeTokens(),
     val componentOverrides: Map<String, ComponentThemeOverride> = emptyMap(),
     val updatedAtMs: Long = 0L
 ) {
@@ -257,6 +284,10 @@ data class ThemeConfig(
                 dateCapsuleBgColor = null,
                 dateCapsuleTextColor = null,
                 senderNameColor = null
+            ),
+            profile = ProfileThemeTokens(
+                showHeaderWave = profile.showHeaderWave,
+                cardCornerRadiusDp = profile.cardCornerRadiusDp
             ),
             componentOverrides = clearedComponents
         )
@@ -309,6 +340,12 @@ data class ThemeConfig(
                     AppBackgroundConfig.MIN_OPACITY_PERCENT,
                     AppBackgroundConfig.MAX_OPACITY_PERCENT
                 )
+            )
+        ),
+        profile = profile.copy(
+            cardCornerRadiusDp = profile.cardCornerRadiusDp.coerceIn(
+                ProfileThemeTokens.MIN_CARD_CORNER_RADIUS_DP,
+                ProfileThemeTokens.MAX_CARD_CORNER_RADIUS_DP
             )
         ),
         componentOverrides = componentOverrides.filterValues { !it.isEmpty }
@@ -368,6 +405,16 @@ data class ThemeConfig(
         if (bubbles.itemSpacingDp != BubbleThemeTokens.DEFAULT_ITEM_SPACING_DP) count++
         if (bubbles.maxWidthPercent != BubbleThemeTokens.DEFAULT_MAX_WIDTH_PERCENT) count++
         if (bubbles.cornerStyle != BubbleCornerStyle.ROUNDED_TAIL) count++
+
+        listOf(
+            profile.screenBgColor, profile.headerWaveColor, profile.topBarIconColor,
+            profile.avatarRingColor, profile.cameraBadgeBgColor, profile.cameraBadgeIconColor,
+            profile.nameTextColor, profile.usernameTextColor, profile.cardBgColor,
+            profile.cardStrokeColor, profile.detailIconColor, profile.detailLabelColor,
+            profile.detailValueColor, profile.actionButtonBgColor, profile.actionButtonTextColor
+        ).forEach { if (it != null) count++ }
+        if (!profile.showHeaderWave) count++
+        if (profile.cardCornerRadiusDp != ProfileThemeTokens.DEFAULT_CARD_CORNER_RADIUS_DP) count++
 
         componentOverrides.values.forEach { ov ->
             listOf(

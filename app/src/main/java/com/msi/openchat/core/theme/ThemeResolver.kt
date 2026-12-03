@@ -116,6 +116,31 @@ data class ResolvedBubbleTheme(
         get() = hashCode()
 }
 
+data class ResolvedProfileTheme(
+    @ColorInt val screenBg: Int,
+    @ColorInt val statusBarColor: Int,
+    @ColorInt val headerWaveAccent: Int,
+    @ColorInt val headerWaveLight: Int,
+    @ColorInt val headerWaveMid: Int,
+    @ColorInt val topBarIcon: Int,
+    @ColorInt val avatarRing: Int,
+    @ColorInt val avatarBg: Int,
+    @ColorInt val cameraBadgeBg: Int,
+    @ColorInt val cameraBadgeIcon: Int,
+    @ColorInt val nameText: Int,
+    @ColorInt val usernameText: Int,
+    @ColorInt val cardBg: Int,
+    @ColorInt val cardStroke: Int,
+    @ColorInt val divider: Int,
+    @ColorInt val detailIcon: Int,
+    @ColorInt val detailLabel: Int,
+    @ColorInt val detailValue: Int,
+    @ColorInt val actionButtonBg: Int,
+    @ColorInt val actionButtonText: Int,
+    val showHeaderWave: Boolean,
+    val cardCornerRadiusDp: Float
+)
+
 data class ResolvedComponentTheme(
     @ColorInt val backgroundColor: Int,
     @ColorInt val textColor: Int,
@@ -135,6 +160,7 @@ data class ResolvedTheme(
     val home: ResolvedHomeTheme,
     val chat: ResolvedChatTheme,
     val bubbles: ResolvedBubbleTheme,
+    val profile: ResolvedProfileTheme,
     val components: Map<String, ResolvedComponentTheme>
 ) {
     fun component(componentId: String): ResolvedComponentTheme {
@@ -213,6 +239,7 @@ class ThemeResolver {
         val h = config.home
         val ch = config.chat
         val b = config.bubbles
+        val p = config.profile
 
         // 1. Base palette per mode (Light / Dark / Pure Black AMOLED)
         val baseBg = if (isAmoled) c(R.color.amoled_black) else c(R.color.color_background)
@@ -446,6 +473,57 @@ class ThemeResolver {
             cornerStyle = b.cornerStyle
         )
 
+        // 4b. Profile screen cascading resolution
+        val defaultProfileScreenBg = if (isAmoled) c(R.color.amoled_black) else c(R.color.openchat_profile_bg_start)
+        val defaultProfileWave = if (isAmoled) {
+            c(R.color.amoled_surface_elevated)
+        } else if (isDark) {
+            ColorUtils.blendARGB(resolvedPrimary, resolvedBg, 0.72f)
+        } else {
+            c(R.color.openchat_profile_wave_mid)
+        }
+        val profileScreenBg = p.screenBgColor ?: g.backgroundColor ?: defaultProfileScreenBg
+        val profileWaveAccent = p.headerWaveColor ?: g.primaryColor?.let {
+            if (isDark) ColorUtils.blendARGB(it, profileScreenBg, 0.70f)
+            else ColorUtils.blendARGB(it, profileScreenBg, 0.74f)
+        } ?: defaultProfileWave
+        val profileWaveLight = ColorUtils.blendARGB(profileWaveAccent, profileScreenBg, 0.45f)
+        val profileWaveMid = profileWaveAccent
+        val profileStatusBar = if (p.showHeaderWave) profileWaveLight else profileScreenBg
+        val profileCardBg = p.cardBgColor ?: g.surfaceColor ?: if (isAmoled) c(R.color.amoled_surface_elevated) else c(R.color.openchat_surface)
+        val profileActionBg = p.actionButtonBgColor ?: g.primaryColor ?: if (isAmoled) c(R.color.amoled_white) else c(R.color.openchat_blue)
+        val profileActionText = p.actionButtonTextColor ?: suggestReadableOnColor(profileActionBg)
+        val profileCameraBg = p.cameraBadgeBgColor ?: p.actionButtonBgColor ?: g.primaryColor ?: if (isAmoled) c(R.color.amoled_white) else c(R.color.openchat_blue)
+        val profileCameraIcon = p.cameraBadgeIconColor ?: suggestReadableOnColor(profileCameraBg)
+
+        val resolvedProfile = ResolvedProfileTheme(
+            screenBg = profileScreenBg,
+            statusBarColor = profileStatusBar,
+            headerWaveAccent = profileWaveAccent,
+            headerWaveLight = profileWaveLight,
+            headerWaveMid = profileWaveMid,
+            topBarIcon = p.topBarIconColor ?: g.primaryTextColor ?: if (isAmoled) c(R.color.amoled_white) else c(R.color.openchat_profile_navy),
+            avatarRing = p.avatarRingColor ?: g.primaryColor ?: if (isAmoled) c(R.color.amoled_avatar_ring) else c(R.color.openchat_profile_avatar_ring),
+            avatarBg = profileActionBg,
+            cameraBadgeBg = profileCameraBg,
+            cameraBadgeIcon = profileCameraIcon,
+            nameText = p.nameTextColor ?: resolvedPrimaryText,
+            usernameText = p.usernameTextColor ?: resolvedSecondaryText,
+            cardBg = profileCardBg,
+            cardStroke = p.cardStrokeColor ?: resolvedCardStroke,
+            divider = resolvedDivider,
+            detailIcon = p.detailIconColor ?: g.primaryColor ?: if (isAmoled) c(R.color.amoled_white) else c(R.color.openchat_profile_icon),
+            detailLabel = p.detailLabelColor ?: resolvedSecondaryText,
+            detailValue = p.detailValueColor ?: resolvedPrimaryText,
+            actionButtonBg = profileActionBg,
+            actionButtonText = profileActionText,
+            showHeaderWave = p.showHeaderWave,
+            cardCornerRadiusDp = p.cardCornerRadiusDp.coerceIn(
+                ProfileThemeTokens.MIN_CARD_CORNER_RADIUS_DP,
+                ProfileThemeTokens.MAX_CARD_CORNER_RADIUS_DP
+            )
+        )
+
         // 5. Component-level overrides inheriting from resolvedGlobal
         val baseComponents = mapOf(
             ThemeConfig.COMPONENT_CARD to ResolvedComponentTheme(
@@ -541,6 +619,7 @@ class ThemeResolver {
             home = resolvedHome,
             chat = resolvedChat,
             bubbles = resolvedBubbles,
+            profile = resolvedProfile,
             components = resolvedComponents
         )
     }

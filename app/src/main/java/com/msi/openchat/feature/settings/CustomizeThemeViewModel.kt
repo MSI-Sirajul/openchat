@@ -20,8 +20,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class PreviewMode {
-    HOME,
-    CHAT
+    HOME_TITLE_BAR,
+    HOME_BOTTOM_NAV,
+    HOME_SCREEN,
+    CHAT_TITLE_BAR,
+    CHAT_BUBBLES,
+    CHAT_COMPOSER,
+    PROFILE
 }
 
 class CustomizeThemeViewModel(
@@ -41,7 +46,7 @@ class CustomizeThemeViewModel(
     private val _selectedCategory = MutableStateFlow(ThemeCategory.GLOBAL)
     val selectedCategory: StateFlow<ThemeCategory> = _selectedCategory.asStateFlow()
 
-    private val _previewMode = MutableStateFlow(PreviewMode.HOME)
+    private val _previewMode = MutableStateFlow(PreviewMode.HOME_TITLE_BAR)
     val previewMode: StateFlow<PreviewMode> = _previewMode.asStateFlow()
 
     private val _selectedComponentId = MutableStateFlow(ThemeConfig.COMPONENT_CARD)
@@ -53,9 +58,12 @@ class CustomizeThemeViewModel(
     fun selectCategory(category: ThemeCategory) {
         _selectedCategory.value = category
         when (category) {
-            ThemeCategory.HOME -> _previewMode.value = PreviewMode.HOME
-            ThemeCategory.CHAT, ThemeCategory.BUBBLES -> _previewMode.value = PreviewMode.CHAT
-            ThemeCategory.GLOBAL, ThemeCategory.COMPONENTS -> Unit
+            ThemeCategory.GLOBAL -> _previewMode.value = PreviewMode.HOME_SCREEN
+            ThemeCategory.HOME -> _previewMode.value = PreviewMode.HOME_TITLE_BAR
+            ThemeCategory.CHAT -> _previewMode.value = PreviewMode.CHAT_TITLE_BAR
+            ThemeCategory.BUBBLES -> _previewMode.value = PreviewMode.CHAT_BUBBLES
+            ThemeCategory.PROFILE -> _previewMode.value = PreviewMode.PROFILE
+            ThemeCategory.COMPONENTS -> Unit
         }
     }
 
@@ -262,6 +270,17 @@ class CustomizeThemeViewModel(
     fun setBubbleMaxWidthPercent(pct: Int) {
         if (_draftConfig.value.bubbles.maxWidthPercent == pct) return
         updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(maxWidthPercent = pct)) }
+    }
+
+    fun setProfileShowHeaderWave(show: Boolean) {
+        if (_draftConfig.value.profile.showHeaderWave == show) return
+        updateDraft { cfg -> cfg.copy(profile = cfg.profile.copy(showHeaderWave = show)) }
+    }
+
+    fun setProfileCardCornerRadius(radiusDp: Float) {
+        val clean = kotlin.math.round(radiusDp)
+        if (_draftConfig.value.profile.cardCornerRadiusDp == clean) return
+        updateDraft { cfg -> cfg.copy(profile = cfg.profile.copy(cardCornerRadiusDp = clean)) }
     }
 
     fun updateComponentOverride(

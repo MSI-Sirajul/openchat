@@ -31,8 +31,8 @@ import com.google.android.material.textfield.TextInputLayout
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.presence.PresenceHelper
+import com.msi.openchat.core.theme.ProfileThemeAdapter
 import com.msi.openchat.core.theme.ResolvedTheme
-import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
 import kotlinx.coroutines.launch
@@ -264,43 +264,8 @@ class ProfileFragment : Fragment() {
     }
 
     private fun applyProfileTheme(resolved: ResolvedTheme) {
-        val g = resolved.global
-        val cfg = ServiceLocator.themeRuntime.config.value
-        val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
-        val primaryBtnTheme = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
-        val density = resources.displayMetrics.density
-
-        if (resolved.isAmoled || cfg.global.backgroundColor != null) {
-            binding.root.setBackgroundColor(g.background)
-        }
-
-        listOf(
-            binding.profileDetailsCard,
-            binding.cardProfileEditForm,
-            binding.cardProfileUnavailable
-        ).forEach { card ->
-            card.setCardBackgroundColor(cardTheme.backgroundColor)
-            card.strokeColor = cardTheme.borderColor
-            card.radius = cardTheme.cornerRadiusDp * density
-        }
-
-        binding.txtProfileName.setTextColor(g.primaryText)
-        binding.txtProfileUsername.setTextColor(g.secondaryText)
-        binding.txtProfileUnavailableTitle.setTextColor(g.primaryText)
-        binding.txtProfileUnavailableSubtitle.setTextColor(g.secondaryText)
-
-        binding.btnProfileChat.backgroundTintList = ColorStateList.valueOf(primaryBtnTheme.backgroundColor)
-        binding.btnProfileChat.setTextColor(primaryBtnTheme.textColor)
-        binding.btnProfileChat.iconTint = ColorStateList.valueOf(primaryBtnTheme.iconColor)
-
-        binding.btnProfileCall.backgroundTintList = ColorStateList.valueOf(g.online)
-
-        binding.btnProfileAddFriend.backgroundTintList = ColorStateList.valueOf(primaryBtnTheme.backgroundColor)
-        binding.btnProfileAddFriend.setTextColor(primaryBtnTheme.textColor)
-        binding.btnProfileAddFriend.iconTint = ColorStateList.valueOf(primaryBtnTheme.iconColor)
-
-        binding.btnCancelEdit.setTextColor(g.primaryText)
-        binding.btnCancelEdit.strokeColor = ColorStateList.valueOf(g.cardStroke)
+        ProfileThemeAdapter.apply(binding, resolved)
+        (activity as? MainActivity)?.syncStatusBarColor()
     }
 
     private fun renderState(state: ProfileUiState) {
