@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.example.R
 import com.msi.openchat.core.common.Constants
 import com.msi.openchat.core.di.ServiceLocator
@@ -126,13 +127,13 @@ class VideoCallService : Service() {
 
         when (intent?.action) {
             ACTION_STOP -> {
-                stopForeground(true)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_END_CALL -> {
                 VideoCallManager.endCall(getString(R.string.call_ended_from_notif))
-                stopForeground(true)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -371,7 +372,7 @@ class VideoCallService : Service() {
                 when (state.status) {
                     is VideoCallStatus.Ended,
                     is VideoCallStatus.Idle -> {
-                        stopForeground(true)
+                        ServiceCompat.stopForeground(this@VideoCallService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
                     else -> {

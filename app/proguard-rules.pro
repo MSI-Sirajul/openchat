@@ -19,7 +19,6 @@
 }
 
 # Moshi & JSON models
--keepattributes *Annotation*
 -keepclassmembers class kotlin.Metadata { *; }
 -keepclassmembers class * {
     @com.squareup.moshi.Json <fields>;
@@ -28,8 +27,6 @@
 -keepclassmembers class com.msi.openchat.data.model.** { *; }
 -keep class com.msi.openchat.data.local.** { *; }
 -keepclassmembers class com.msi.openchat.data.local.** { *; }
--keep class * extends androidx.room.RoomDatabase
--dontwarn androidx.room.paging.**
 
 # OkHttp & Coroutines
 -dontwarn okhttp3.**
@@ -45,8 +42,7 @@
     public static *** bind(...);
 }
 
-# AndroidX Navigation & ViewModel preservation
--keep class androidx.navigation.** { *; }
+# ViewModel preservation
 -keepclassmembers class * extends androidx.lifecycle.ViewModel {
     <init>(...);
 }
@@ -54,4 +50,3 @@
 # Firebase Messaging
 -dontwarn com.google.firebase.**
 -keep class com.google.firebase.messaging.** { *; }
--keep class * extends androidx.room.RoomDatabase { *; }

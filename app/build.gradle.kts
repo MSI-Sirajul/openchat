@@ -26,7 +26,6 @@ android {
     }
       signingConfig = signingConfigs.getByName("debug")
       proguardFiles("proguard-rules.pro")
-      multiDexEnabled = true
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -99,7 +98,7 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
-// Unused Compose dependencies commented out to minimize APK size
+// Unused Compose/Room/Google-Sign-In dependencies commented out to minimize APK size
 dependencies {
   
   implementation(platform(libs.firebase.bom))
@@ -115,10 +114,11 @@ dependencies {
   implementation(libs.firebase.auth)
   implementation(libs.firebase.database)
   implementation(libs.firebase.storage)
-  implementation(libs.play.services.auth)
-  implementation(libs.androidx.credentials)
-  implementation(libs.androidx.credentials.play.services)
-  implementation(libs.googleid)
+  // Unused Google Sign-In / Credential Manager dependencies commented out to reduce APK size
+  // implementation(libs.play.services.auth)
+  // implementation(libs.androidx.credentials)
+  // implementation(libs.androidx.credentials.play.services)
+  // implementation(libs.googleid)
   implementation(libs.stream.webrtc)
   implementation(libs.okhttp)
   implementation(libs.androidx.biometric)

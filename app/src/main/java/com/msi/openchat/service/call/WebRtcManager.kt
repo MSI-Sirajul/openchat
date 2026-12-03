@@ -705,7 +705,7 @@ class WebRtcManager(
         Log.d(tag, "Draining ${candidatesToApply.size} queued ICE candidates")
         for (candidate in candidatesToApply) {
             try {
-                if (candidate != null && !candidate.sdp.isNullOrBlank()) {
+                if (!candidate.sdp.isNullOrBlank()) {
                     pc.addIceCandidate(candidate)
                 }
             } catch (t: Throwable) {

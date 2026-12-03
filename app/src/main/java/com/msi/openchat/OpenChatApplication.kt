@@ -51,11 +51,12 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         } catch (_: Exception) {}
 
         // Migrate legacy local media files to URIs and delete internal storage copies
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        CoroutineScope(Dispatchers.IO).launch {
             try {
-                ServiceLocator.messageDao?.let { dao ->
-                    com.msi.openchat.core.media.PersistableUriManager.migrateLegacyMediaToUris(this@OpenChatApplication, dao)
-                }
+                com.msi.openchat.core.media.PersistableUriManager.migrateLegacyMediaToUris(
+                    this@OpenChatApplication,
+                    ServiceLocator.messageDao
+                )
             } catch (_: Exception) {}
         }
     }

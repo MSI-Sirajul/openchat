@@ -27,30 +27,30 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class ConversationsJsonPayload(
     val version: Int = 1,
-    @Json(name = "user_id") val userId: String = "",
-    @Json(name = "updated_at_ms") val updatedAtMs: Long = 0L,
+    @param:Json(name = "user_id") val userId: String = "",
+    @param:Json(name = "updated_at_ms") val updatedAtMs: Long = 0L,
     val conversations: List<ConversationEntity> = emptyList()
 )
 
 data class MessagesJsonPayload(
     val version: Int = 1,
-    @Json(name = "conversation_id") val conversationId: String = "",
-    @Json(name = "updated_at_ms") val updatedAtMs: Long = 0L,
+    @param:Json(name = "conversation_id") val conversationId: String = "",
+    @param:Json(name = "updated_at_ms") val updatedAtMs: Long = 0L,
     val messages: List<MessageEntity> = emptyList()
 )
 
 data class UserEnvironmentSnapshot(
-    @Json(name = "user_id") val userId: String = "",
-    @Json(name = "synced_at_ms") val syncedAtMs: Long = 0L,
-    @Json(name = "current_user_profile") val currentUserProfile: Profile? = null,
-    @Json(name = "peer_profiles") val peerProfiles: Map<String, Profile> = emptyMap(),
+    @param:Json(name = "user_id") val userId: String = "",
+    @param:Json(name = "synced_at_ms") val syncedAtMs: Long = 0L,
+    @param:Json(name = "current_user_profile") val currentUserProfile: Profile? = null,
+    @param:Json(name = "peer_profiles") val peerProfiles: Map<String, Profile> = emptyMap(),
     val friends: List<Friendship> = emptyList(),
-    @Json(name = "pending_requests") val pendingRequests: List<FriendRequest> = emptyList(),
-    @Json(name = "call_history") val callHistory: List<CallSession> = emptyList(),
-    @Json(name = "cleared_conversations") val clearedConversations: Map<String, Long> = emptyMap(),
-    @Json(name = "audio_calls_cleared_at_ms") val audioCallsClearedAtMs: Long = 0L,
-    @Json(name = "video_calls_cleared_at_ms") val videoCallsClearedAtMs: Long = 0L,
-    @Json(name = "environment_ready") val environmentReady: Boolean = false
+    @param:Json(name = "pending_requests") val pendingRequests: List<FriendRequest> = emptyList(),
+    @param:Json(name = "call_history") val callHistory: List<CallSession> = emptyList(),
+    @param:Json(name = "cleared_conversations") val clearedConversations: Map<String, Long> = emptyMap(),
+    @param:Json(name = "audio_calls_cleared_at_ms") val audioCallsClearedAtMs: Long = 0L,
+    @param:Json(name = "video_calls_cleared_at_ms") val videoCallsClearedAtMs: Long = 0L,
+    @param:Json(name = "environment_ready") val environmentReady: Boolean = false
 )
 
 internal object OpenChatJsonMoshi {
