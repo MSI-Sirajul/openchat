@@ -16,6 +16,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentCallsBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.HomeThemeAdapter
 import com.msi.openchat.core.ui.adapter.CallHistoryAdapter
 import com.msi.openchat.feature.calls.AudioCallActivity
 import com.msi.openchat.feature.videocall.VideoCallActivity
@@ -91,28 +93,43 @@ class CallsTabFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    val query = state.searchQuery.trim().lowercase()
-                    val voiceCalls = state.callHistory.filter {
-                        it.callType != "video" && !it.id.startsWith("vid_")
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        HomeThemeAdapter.applyTabChrome(
+                            resolved = resolved,
+                            swipeRefresh = binding.swipeRefreshCalls,
+                            fab = binding.fabAddCall,
+                            emptyCard = binding.cardEmptyCalls,
+                            emptyIcon = binding.imgEmptyCalls,
+                            emptyTitle = binding.textEmptyCalls
+                        )
+                        callHistoryAdapter.updateTheme(resolved)
                     }
-                    val filteredCalls = if (query.isBlank()) {
-                        voiceCalls
-                    } else {
-                        voiceCalls.filter { call ->
-                            val other = call.callerProfile ?: call.receiverProfile
-                            val name = other?.getResolvedName().orEmpty().lowercase()
-                            val username = other?.username.orEmpty().lowercase()
-                            name.contains(query) || username.contains(query)
+                }
+                launch {
+                    viewModel.uiState.collect { state ->
+                        val query = state.searchQuery.trim().lowercase()
+                        val voiceCalls = state.callHistory.filter {
+                            it.callType != "video" && !it.id.startsWith("vid_")
                         }
+                        val filteredCalls = if (query.isBlank()) {
+                            voiceCalls
+                        } else {
+                            voiceCalls.filter { call ->
+                                val other = call.callerProfile ?: call.receiverProfile
+                                val name = other?.getResolvedName().orEmpty().lowercase()
+                                val username = other?.username.orEmpty().lowercase()
+                                name.contains(query) || username.contains(query)
+                            }
+                        }
+
+                        callHistoryAdapter.submitList(filteredCalls)
+
+                        val isEmpty = filteredCalls.isEmpty()
+                        binding.layoutEmptyCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.textEmptyCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.fabClearCalls.visibility = if (voiceCalls.isEmpty()) View.GONE else View.VISIBLE
                     }
-
-                    callHistoryAdapter.submitList(filteredCalls)
-
-                    val isEmpty = filteredCalls.isEmpty()
-                    binding.layoutEmptyCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                    binding.textEmptyCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                    binding.fabClearCalls.visibility = if (voiceCalls.isEmpty()) View.GONE else View.VISIBLE
                 }
             }
         }

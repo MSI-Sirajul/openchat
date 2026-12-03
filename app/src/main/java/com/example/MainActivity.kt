@@ -20,7 +20,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.databinding.ActivityMainBinding
 import com.google.android.material.color.DynamicColors
+import android.content.res.Configuration
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.SystemBarsThemeAdapter
+import com.msi.openchat.core.theme.ThemeResolver
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.core.permission.PermissionManager
 import com.msi.openchat.feature.auth.AuthFragment
 import com.msi.openchat.feature.calls.AudioCallActivity
@@ -84,6 +88,10 @@ class MainActivity : AppCompatActivity() {
         // Material You dynamic colors
         DynamicColors.applyToActivityIfAvailable(this)
 
+        if (ServiceLocator.themeManager.isAmoledMode(this)) {
+            theme.applyStyle(R.style.ThemeOverlay_OpenChat_Amoled, true)
+        }
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -135,11 +143,28 @@ class MainActivity : AppCompatActivity() {
         observeNetwork()
         observeAuthState()
         observeActiveCall()
+        observeTheme()
 
         if (savedInstanceState == null) {
             setupInitialFragment()
             handleIntent(intent)
         }
+    }
+
+    private fun observeTheme() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ServiceLocator.themeRuntime.resolvedTheme.collect {
+                    syncStatusBarColor()
+                    refreshActiveCallBanner()
+                }
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        ServiceLocator.themeRuntime.refreshForConfiguration(this)
     }
 
     private fun observeAuthState() {
@@ -674,77 +699,61 @@ class MainActivity : AppCompatActivity() {
 
     fun syncStatusBarColor() {
         val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
-        val isDark = ServiceLocator.themeManager.isDarkMode(this)
-        val surfaceColor = ContextCompat.getColor(this, R.color.color_surface)
+        val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
 
         val statusBarBgColor: Int
         val navBarBgColor: Int
-        val lightStatusBars: Boolean
-        val lightNavBars: Boolean
 
         when (currentFragment) {
             is HomeFragment -> {
-                statusBarBgColor = ContextCompat.getColor(this, R.color.oc_toolbar_start)
-                navBarBgColor = ContextCompat.getColor(this, R.color.oc_bottom_nav_bg)
-                lightStatusBars = !isDark
-                lightNavBars = !isDark
+                val wallpaperCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+                if (wallpaperCfg.isCustom && wallpaperCfg.applyToHome) {
+                    val alphaFrac = AppBackgroundManager.computeBackgroundAlpha(wallpaperCfg.opacityPercent)
+                    val barAlpha = kotlin.math.round(255f - (140f * alphaFrac)).toInt().coerceIn(96, 255)
+                    statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        resolved.home.toolbarBackground,
+                        barAlpha
+                    )
+                    navBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        resolved.home.bottomNavBg,
+                        barAlpha
+                    )
+                } else {
+                    statusBarBgColor = resolved.home.toolbarBackground
+                    navBarBgColor = resolved.home.bottomNavBg
+                }
             }
             is ChatFragment -> {
-                statusBarBgColor = ContextCompat.getColor(this, R.color.color_toolbar_background)
-                navBarBgColor = ContextCompat.getColor(this, R.color.color_composer_background)
-                lightStatusBars = !isDark
-                lightNavBars = !isDark
+                val wallpaperCfg = resolved.chat.effectiveWallpaper.toAppBackgroundConfig()
+                if (wallpaperCfg.isCustom) {
+                    val alphaFrac = AppBackgroundManager.computeBackgroundAlpha(wallpaperCfg.opacityPercent)
+                    val barAlpha = kotlin.math.round(255f - (115f * alphaFrac)).toInt().coerceIn(120, 255)
+                    statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        resolved.chat.toolbarBackground,
+                        barAlpha
+                    )
+                    navBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        resolved.chat.composerBg,
+                        barAlpha
+                    )
+                } else {
+                    statusBarBgColor = resolved.chat.toolbarBackground
+                    navBarBgColor = resolved.chat.composerBg
+                }
             }
             else -> {
-                statusBarBgColor = surfaceColor
-                navBarBgColor = surfaceColor
-                lightStatusBars = !isDark
-                lightNavBars = !isDark
+                statusBarBgColor = resolved.global.surface
+                navBarBgColor = resolved.global.surface
             }
         }
 
-        if (::binding.isInitialized) {
-            binding.rootCoordinator.background = SystemBarsSplitDrawable(statusBarBgColor, navBarBgColor)
-        }
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
-        @Suppress("DEPRECATION")
-        window.statusBarColor = statusBarBgColor
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = navBarBgColor
-        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = lightStatusBars
-            isAppearanceLightNavigationBars = lightNavBars
-        }
-    }
-
-    private class SystemBarsSplitDrawable(
-        private val topColor: Int,
-        private val bottomColor: Int
-    ) : Drawable() {
-        private val topPaint = Paint().apply { color = topColor }
-        private val bottomPaint = Paint().apply { color = bottomColor }
-
-        override fun draw(canvas: Canvas) {
-            val b = bounds
-            val midY = b.top + (b.height() / 2f)
-            canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), midY, topPaint)
-            canvas.drawRect(b.left.toFloat(), midY, b.right.toFloat(), b.bottom.toFloat(), bottomPaint)
-        }
-
-        override fun setAlpha(alpha: Int) {
-            topPaint.alpha = alpha
-            bottomPaint.alpha = alpha
-        }
-
-        override fun setColorFilter(colorFilter: ColorFilter?) {
-            topPaint.colorFilter = colorFilter
-            bottomPaint.colorFilter = colorFilter
-        }
-
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity(): Int = PixelFormat.OPAQUE
+        val rootView = if (::binding.isInitialized) binding.rootCoordinator else null
+        SystemBarsThemeAdapter.apply(
+            activity = this,
+            rootView = rootView,
+            statusBarColor = statusBarBgColor,
+            navigationBarColor = navBarBgColor
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

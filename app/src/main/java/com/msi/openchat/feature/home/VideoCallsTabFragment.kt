@@ -16,6 +16,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentVideoCallsBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.HomeThemeAdapter
 import com.msi.openchat.core.ui.adapter.CallHistoryAdapter
 import com.msi.openchat.feature.videocall.VideoCallActivity
 import kotlinx.coroutines.launch
@@ -82,28 +84,43 @@ class VideoCallsTabFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    val query = state.searchQuery.trim().lowercase()
-                    val videoCalls = state.callHistory.filter {
-                        it.callType == "video" || it.id.startsWith("vid_")
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        HomeThemeAdapter.applyTabChrome(
+                            resolved = resolved,
+                            swipeRefresh = binding.swipeRefreshVideoCalls,
+                            fab = binding.fabStartVideoCall,
+                            emptyCard = binding.cardEmptyVideoCalls,
+                            emptyIcon = binding.imgEmptyVideoCalls,
+                            emptyTitle = binding.textEmptyVideoCalls
+                        )
+                        callHistoryAdapter.updateTheme(resolved)
                     }
-                    val filteredVideoCalls = if (query.isBlank()) {
-                        videoCalls
-                    } else {
-                        videoCalls.filter { call ->
-                            val other = call.callerProfile ?: call.receiverProfile
-                            val name = other?.getResolvedName().orEmpty().lowercase()
-                            val username = other?.username.orEmpty().lowercase()
-                            name.contains(query) || username.contains(query)
+                }
+                launch {
+                    viewModel.uiState.collect { state ->
+                        val query = state.searchQuery.trim().lowercase()
+                        val videoCalls = state.callHistory.filter {
+                            it.callType == "video" || it.id.startsWith("vid_")
                         }
+                        val filteredVideoCalls = if (query.isBlank()) {
+                            videoCalls
+                        } else {
+                            videoCalls.filter { call ->
+                                val other = call.callerProfile ?: call.receiverProfile
+                                val name = other?.getResolvedName().orEmpty().lowercase()
+                                val username = other?.username.orEmpty().lowercase()
+                                name.contains(query) || username.contains(query)
+                            }
+                        }
+
+                        callHistoryAdapter.submitList(filteredVideoCalls)
+
+                        val isEmpty = filteredVideoCalls.isEmpty()
+                        binding.layoutEmptyVideoCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.textEmptyVideoCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.fabClearVideoCalls.visibility = if (videoCalls.isEmpty()) View.GONE else View.VISIBLE
                     }
-
-                    callHistoryAdapter.submitList(filteredVideoCalls)
-
-                    val isEmpty = filteredVideoCalls.isEmpty()
-                    binding.layoutEmptyVideoCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                    binding.textEmptyVideoCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                    binding.fabClearVideoCalls.visibility = if (videoCalls.isEmpty()) View.GONE else View.VISIBLE
                 }
             }
         }

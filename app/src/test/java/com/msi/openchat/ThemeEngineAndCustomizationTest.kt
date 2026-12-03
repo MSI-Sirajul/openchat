@@ -1,0 +1,547 @@
+package com.msi.openchat
+
+import android.content.Context
+import android.content.DialogInterface
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.os.Looper
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ApplicationProvider
+import com.example.MainActivity
+import com.example.R
+import com.example.databinding.FragmentChatBinding
+import com.example.databinding.FragmentHomeBinding
+import com.example.databinding.FragmentSettingsBinding
+import com.google.android.material.slider.Slider
+import com.google.android.material.tabs.TabLayout
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.msi.openchat.core.backend.BackendManager
+import com.msi.openchat.core.common.Constants
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.AppThemeMode
+import com.msi.openchat.core.theme.BubbleCornerStyle
+import com.msi.openchat.core.theme.BubbleThemeAdapter
+import com.msi.openchat.core.theme.BubbleThemeTokens
+import com.msi.openchat.core.theme.ChatThemeTokens
+import com.msi.openchat.core.theme.ComponentThemeOverride
+import com.msi.openchat.core.theme.GlobalThemeTokens
+import com.msi.openchat.core.theme.HomeThemeTokens
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeAware
+import com.msi.openchat.core.theme.ThemeCategory
+import com.msi.openchat.core.theme.ThemeConfig
+import com.msi.openchat.core.theme.ThemeDomain
+import com.msi.openchat.core.theme.ThemeRepository
+import com.msi.openchat.core.theme.ThemeResolver
+import com.msi.openchat.core.theme.WallpaperConfig
+import com.msi.openchat.core.ui.AppBackgroundConfig
+import com.msi.openchat.core.ui.adapter.ChatMessageAdapter
+import com.msi.openchat.data.model.Message
+import com.msi.openchat.feature.chat.ChatFragment
+import com.msi.openchat.feature.home.HomeFragment
+import com.msi.openchat.feature.settings.ColorPickerDialogHelper
+import com.msi.openchat.feature.settings.CustomizeThemeActivity
+import com.msi.openchat.feature.settings.CustomizeThemeViewModel
+import com.msi.openchat.feature.settings.PreviewMode
+import com.msi.openchat.feature.settings.SettingsFragment
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import java.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ThemeEngineAndCustomizationTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(
+                context,
+                FirebaseOptions.Builder()
+                    .setApiKey("AIzaSyDummyTestKeyForRobolectric000000")
+                    .setApplicationId("1:1234567890:android:abcdef123456")
+                    .setProjectId("openchat-test")
+                    .setDatabaseUrl("https://openchat-test-default-rtdb.firebaseio.com")
+                    .build()
+            )
+        }
+        ServiceLocator.initialize(context)
+        BackendManager.initialize(context)
+        ServiceLocator.sessionManager.clearSession()
+        ServiceLocator.themeRuntime.resetAll()
+        ServiceLocator.userRepository.clearCache()
+    }
+
+    @After
+    fun tearDown() {
+        try {
+            ServiceLocator.themeRuntime.resetAll()
+            ServiceLocator.onUserLoggedOut()
+            ServiceLocator.sessionManager.clearSession()
+            ServiceLocator.userRepository.clearCache()
+        } catch (_: Exception) {}
+    }
+
+    private fun pumpMainLooper(rounds: Int = 5) {
+        repeat(rounds) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(15)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun `ThemeRepository migrates legacy preferences and persists full schema-v2 Moshi JSON`() {
+        // Clear engine prefs and seed legacy preferences
+        context.getSharedPreferences(ThemeRepository.ENGINE_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        context.getSharedPreferences(ThemeRepository.LEGACY_THEME_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(ThemeRepository.KEY_LEGACY_THEME_MODE, AppThemeMode.DARK.storageKey).commit()
+        context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("show_nav_labels", true)
+            .putFloat("chat_bubble_corner_radius_dp", 22f)
+            .putFloat("chat_bubble_size_scale", 1.15f)
+            .putFloat("chat_bubble_transparency_percent", 35f)
+            .putString("openchat_app_bg_type", AppBackgroundConfig.TYPE_PRESET)
+            .putString("openchat_app_bg_value", "ocean")
+            .putBoolean("openchat_app_bg_apply_home", false)
+            .putFloat("openchat_app_bg_opacity_percent", 70f)
+            .commit()
+
+        val repo = ThemeRepository(context)
+        val migrated = repo.loadConfig()
+        assertEquals(ThemeConfig.CURRENT_SCHEMA_VERSION, migrated.schemaVersion)
+        assertEquals(AppThemeMode.DARK, migrated.mode)
+        assertTrue(migrated.home.showNavLabels)
+        assertEquals(22f, migrated.bubbles.cornerRadiusDp, 0.01f)
+        assertEquals(1.15f, migrated.bubbles.sizeScale, 0.01f)
+        assertEquals(35f, migrated.bubbles.transparencyPercent, 0.01f)
+        assertEquals(AppBackgroundConfig.TYPE_PRESET, migrated.global.wallpaper.type)
+        assertEquals("ocean", migrated.global.wallpaper.value)
+        assertFalse(migrated.global.wallpaper.applyToHome)
+        assertEquals(70f, migrated.global.wallpaper.opacityPercent, 0.01f)
+
+        // Round-trip save with custom overrides across all sections
+        val richConfig = migrated.copy(
+            global = migrated.global.copy(
+                amoledPureBlack = true,
+                primaryColor = Color.parseColor("#FF1D4ED8"),
+                accentColor = Color.parseColor("#FF059669")
+            ),
+            home = migrated.home.copy(
+                toolbarSubtitleText = "Studio",
+                bottomNavSelectedIconColor = Color.parseColor("#FF9333EA"),
+                bottomNavUnselectedTextColor = Color.parseColor("#FF64748B")
+            ),
+            chat = ChatThemeTokens(
+                toolbarBackgroundColor = Color.parseColor("#FF1E293B"),
+                inheritGlobalBackground = false,
+                chatWallpaper = WallpaperConfig(type = AppBackgroundConfig.TYPE_SOLID, value = "#DCEBFB", applyToHome = false),
+                composerSendBgColor = Color.parseColor("#FFE11D48")
+            ),
+            bubbles = migrated.bubbles.copy(
+                cornerStyle = BubbleCornerStyle.PILL,
+                horizontalPaddingDp = 18f,
+                verticalPaddingDp = 10f,
+                itemSpacingDp = 8f,
+                maxWidthPercent = 76,
+                outgoingBgColor = Color.parseColor("#FF0F766E")
+            ),
+            componentOverrides = mapOf(
+                ThemeConfig.COMPONENT_CARD to ComponentThemeOverride(
+                    backgroundColor = Color.parseColor("#FF111827"),
+                    borderColor = Color.parseColor("#FF334155"),
+                    cornerRadiusDp = 24f
+                )
+            )
+        )
+        repo.saveConfig(richConfig)
+
+        val reloaded = ThemeRepository(context).loadConfig()
+        assertTrue(reloaded.global.amoledPureBlack)
+        assertEquals(Color.parseColor("#FF1D4ED8"), reloaded.global.primaryColor)
+        assertEquals("Studio", reloaded.home.toolbarSubtitleText)
+        assertEquals(Color.parseColor("#FF9333EA"), reloaded.home.bottomNavSelectedIconColor)
+        assertEquals(Color.parseColor("#FF64748B"), reloaded.home.bottomNavUnselectedTextColor)
+        assertFalse(reloaded.chat.inheritGlobalBackground)
+        assertEquals("#DCEBFB", reloaded.chat.chatWallpaper?.value)
+        assertEquals(Color.parseColor("#FFE11D48"), reloaded.chat.composerSendBgColor)
+        assertEquals(BubbleCornerStyle.PILL, reloaded.bubbles.cornerStyle)
+        assertEquals(18f, reloaded.bubbles.horizontalPaddingDp, 0.01f)
+        assertEquals(10f, reloaded.bubbles.verticalPaddingDp, 0.01f)
+        assertEquals(8f, reloaded.bubbles.itemSpacingDp, 0.01f)
+        assertEquals(76, reloaded.bubbles.maxWidthPercent)
+        assertEquals(24f, reloaded.componentOverrides[ThemeConfig.COMPONENT_CARD]?.cornerRadiusDp ?: 0f, 0.01f)
+    }
+
+    @Test
+    fun `ThemeResolver cascades tokens across Component, Section, Global, and Light Dark AMOLED bases`() {
+        val resolver = ThemeResolver()
+        val globalPrimary = Color.parseColor("#FF7C3AED")
+        val homeNavOverride = Color.parseColor("#FFDB2777")
+        val cardOverrideBg = Color.parseColor("#FFFEF3C7")
+
+        val cfg = ThemeConfig(
+            mode = AppThemeMode.DARK,
+            global = GlobalThemeTokens(
+                amoledPureBlack = true,
+                primaryColor = globalPrimary
+            ),
+            home = HomeThemeTokens(
+                bottomNavSelectedIconColor = homeNavOverride
+            ),
+            componentOverrides = mapOf(
+                ThemeConfig.COMPONENT_CARD to ComponentThemeOverride(
+                    backgroundColor = cardOverrideBg,
+                    cornerRadiusDp = 26f
+                )
+            )
+        )
+
+        val resolvedAmoled = resolver.resolve(context, cfg)
+        assertTrue(resolvedAmoled.isDark)
+        assertTrue(resolvedAmoled.isAmoled)
+        assertEquals(ContextCompat.getColor(context, R.color.amoled_black), resolvedAmoled.global.background)
+        // Global primary cascades into Home profile ring & Bubble file icon
+        assertEquals(globalPrimary, resolvedAmoled.home.toolbarProfileRing)
+        assertEquals(globalPrimary, resolvedAmoled.bubbles.fileIcon)
+        // Explicit Home section token overrides global primary
+        assertEquals(homeNavOverride, resolvedAmoled.home.bottomNavSelectedIcon)
+        assertEquals(homeNavOverride, resolvedAmoled.home.bottomNavSelectedText)
+        // Component override applies specifically to Card while Primary Button still derives from globalPrimary
+        assertEquals(cardOverrideBg, resolvedAmoled.component(ThemeConfig.COMPONENT_CARD).backgroundColor)
+        assertEquals(26f, resolvedAmoled.component(ThemeConfig.COMPONENT_CARD).cornerRadiusDp, 0.01f)
+        assertEquals(globalPrimary, resolvedAmoled.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY).backgroundColor)
+
+        // Contrast & HEX utilities
+        assertTrue(ThemeResolver.isLowContrast(Color.parseColor("#FFCBD5E1"), Color.WHITE))
+        assertFalse(ThemeResolver.isLowContrast(Color.BLACK, Color.WHITE))
+        assertEquals(Color.WHITE, ThemeResolver.suggestReadableOnColor(Color.parseColor("#FF0F172A")))
+        assertEquals("#FF1D4ED8", ThemeResolver.formatHex(Color.parseColor("#FF1D4ED8"), includeAlpha = true))
+        assertEquals("#1D4ED8", ThemeResolver.formatHex(Color.parseColor("#FF1D4ED8"), includeAlpha = false))
+        assertEquals(Color.parseColor("#FF1D4ED8"), ThemeResolver.parseHexOrNull("1D4ED8"))
+        assertEquals(Color.parseColor("#801D4ED8"), ThemeResolver.parseHexOrNull("#801D4ED8"))
+        assertNull(ThemeResolver.parseHexOrNull("not-hex"))
+    }
+
+    @Test
+    fun `ThemeRuntime dispatches domain-scoped updates and synchronizes SessionManager bidirectionally`() {
+        val runtime = ServiceLocator.themeRuntime
+        val received = mutableListOf<Set<ThemeDomain>>()
+
+        val observer = object : ThemeAware {
+            override val themeDomains: Set<ThemeDomain> = setOf(ThemeDomain.HOME, ThemeDomain.BUBBLES)
+            override fun onThemeChanged(resolvedTheme: ResolvedTheme, changedDomains: Set<ThemeDomain>) {
+                received.add(changedDomains)
+            }
+        }
+        runtime.registerObserver(observer, dispatchImmediately = false)
+
+        try {
+            // Mutate only bubbles -> observer receives BUBBLES domain
+            val customOutgoing = Color.parseColor("#FF0EA5E9")
+            runtime.updateConfig {
+                it.copy(
+                    bubbles = it.bubbles.copy(
+                        outgoingBgColor = customOutgoing,
+                        cornerStyle = BubbleCornerStyle.UNIFORM
+                    )
+                )
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(received.any { ThemeDomain.BUBBLES in it })
+            assertEquals(customOutgoing, runtime.resolvedTheme.value.bubbles.outgoingBg)
+
+            // Mutate showNavLabels via ThemeRuntime -> SessionManager mirrors automatically
+            runtime.updateConfig { it.copy(home = it.home.copy(showNavLabels = true)) }
+            assertTrue(ServiceLocator.sessionManager.isShowNavLabelsEnabled())
+
+            // Reset individual token restores default
+            runtime.resetIndividual("bubbles.outgoingBgColor")
+            assertNull(runtime.config.value.bubbles.outgoingBgColor)
+
+            // Reset component override
+            runtime.updateConfig {
+                it.copy(componentOverrides = mapOf(ThemeConfig.COMPONENT_BADGE to ComponentThemeOverride(backgroundColor = Color.MAGENTA)))
+            }
+            assertTrue(runtime.config.value.componentOverrides.containsKey(ThemeConfig.COMPONENT_BADGE))
+            runtime.resetComponent(ThemeConfig.COMPONENT_BADGE)
+            assertFalse(runtime.config.value.componentOverrides.containsKey(ThemeConfig.COMPONENT_BADGE))
+        } finally {
+            runtime.unregisterObserver(observer)
+        }
+    }
+
+    @Test
+    fun `SettingsFragment displays single Customize Theme entry with dynamic summary and launches CustomizeThemeActivity`() {
+        ServiceLocator.themeRuntime.updateConfig {
+            it.copy(
+                mode = AppThemeMode.DARK,
+                global = it.global.copy(amoledPureBlack = true, primaryColor = Color.parseColor("#FF2563EB"))
+            )
+        }
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            val container = FrameLayout(activity).apply { id = View.generateViewId() }
+            activity.setContentView(container)
+
+            val settingsFragment = SettingsFragment.newInstance()
+            activity.supportFragmentManager.beginTransaction()
+                .replace(container.id, settingsFragment)
+                .commitNow()
+            pumpMainLooper(6)
+
+            val binding = FragmentSettingsBinding.bind(settingsFragment.requireView())
+            // Duplicate legacy theme/bubble/wallpaper/nav-label views must no longer exist in fragment_settings
+            assertEquals(0, settingsFragment.requireView().resources.getIdentifier("switch_show_nav_labels", "id", context.packageName))
+            assertEquals(0, settingsFragment.requireView().resources.getIdentifier("slider_bubble_corner_radius", "id", context.packageName))
+
+            val summary = binding.textCustomizeThemeSummary.text.toString()
+            assertTrue("Expected AMOLED tag in summary, got: $summary", summary.contains("AMOLED"))
+            assertTrue("Expected custom token count in summary, got: $summary", summary.contains("Customizations", ignoreCase = true))
+
+            binding.cardCustomizeTheme.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val startedIntent = shadowOf(activity).nextStartedActivity
+            assertNotNull(startedIntent)
+            assertEquals(CustomizeThemeActivity::class.java.name, startedIntent.component?.className)
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `CustomizeThemeActivity edits preview live, applies Home, Chat, Bubble styles to live fragments without recreate, and supports Discard & Reset All`() {
+        val uid = "theme_live_user"
+        val peerId = "theme_live_peer"
+        val convId = "direct_${peerId}_${uid}"
+        ServiceLocator.sessionManager.saveSession("tok_th", "ref_th", uid, "th@openchat.app")
+        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.onUserLoggedIn(uid)
+        ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(uid)
+
+        // Launch live MainActivity hosting HomeFragment
+        val mainController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val mainActivity = mainController.get()
+        pumpMainLooper(6)
+
+        val homeFragment = mainActivity.supportFragmentManager.findFragmentById(R.id.fragment_container) as HomeFragment
+        val homeBinding = FragmentHomeBinding.bind(homeFragment.requireView())
+
+        // Launch CustomizeThemeActivity
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = studioController.get()
+        try {
+            pumpMainLooper(6)
+            val studioVm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            assertEquals(5, tabs.tabCount)
+
+            // Switch tabs -> HOME updates preview to Home, CHAT updates preview to Chat
+            tabs.getTabAt(ThemeCategory.CHAT.ordinal)?.select()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.CHAT, studioVm.previewMode.value)
+            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_chat).visibility)
+
+            tabs.getTabAt(ThemeCategory.HOME.ordinal)?.select()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.HOME, studioVm.previewMode.value)
+            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_home).visibility)
+
+            // Customize Home toolbar, bottom nav selected/unselected icon & text, Chat toolbar & composer, and PILL bubbles
+            val customHomeToolbarBg = Color.parseColor("#FF0F172A")
+            val customHomeTitle = Color.parseColor("#FFF8FAFC")
+            val customNavSelIcon = Color.parseColor("#FF38BDF8")
+            val customNavUnselIcon = Color.parseColor("#FF94A3B8")
+            val customNavSelText = Color.parseColor("#FF7DD3FC")
+            val customNavUnselText = Color.parseColor("#FFCBD5E1")
+            val customChatToolbarBg = Color.parseColor("#FF312E81")
+            val customChatSendBg = Color.parseColor("#FF10B981")
+
+            studioVm.setShowNavLabels(true)
+            studioVm.setHomeToolbarSubtitle("Workspace")
+            studioVm.updateTokenColor("home.toolbarBackgroundColor", customHomeToolbarBg)
+            studioVm.updateTokenColor("home.toolbarTitleColor", customHomeTitle)
+            studioVm.updateTokenColor("home.bottomNavSelectedIconColor", customNavSelIcon)
+            studioVm.updateTokenColor("home.bottomNavUnselectedIconColor", customNavUnselIcon)
+            studioVm.updateTokenColor("home.bottomNavSelectedTextColor", customNavSelText)
+            studioVm.updateTokenColor("home.bottomNavUnselectedTextColor", customNavUnselText)
+            studioVm.updateTokenColor("chat.toolbarBackgroundColor", customChatToolbarBg)
+            studioVm.updateTokenColor("chat.composerSendBgColor", customChatSendBg)
+            studioVm.setBubbleCornerStyle(BubbleCornerStyle.PILL)
+            studioVm.setBubbleHorizontalPadding(18f)
+            studioVm.setBubbleVerticalPadding(11f)
+            pumpMainLooper(4)
+
+            assertTrue(studioVm.hasUnsavedChanges.value)
+            // Unapplied draft must NOT mutate live HomeFragment yet
+            assertNotEquals(customHomeTitle, homeBinding.textHomeAppName.currentTextColor)
+
+            // Click Apply -> updates MainActivity / HomeFragment reactively WITHOUT recreate()
+            assertFalse(mainActivity.isChangingConfigurations)
+            assertFalse(mainActivity.isFinishing)
+            studio.findViewById<View>(R.id.btn_apply_theme).performClick()
+            pumpMainLooper(6)
+
+            assertFalse(studioVm.hasUnsavedChanges.value)
+            assertEquals(customHomeTitle, homeBinding.textHomeAppName.currentTextColor)
+            assertEquals("Workspace", homeBinding.textHomeSubtitle.text.toString())
+            assertEquals(View.VISIBLE, homeBinding.textHomeSubtitle.visibility)
+            val appBarLayer = homeBinding.appBarHome.background as LayerDrawable
+            assertEquals(customHomeToolbarBg, (appBarLayer.getDrawable(1) as ColorDrawable).color)
+            assertEquals(
+                customNavSelIcon,
+                homeBinding.homeBottomNavigation.itemIconTintList?.getColorForState(intArrayOf(android.R.attr.state_checked), 0)
+            )
+            assertEquals(
+                customNavUnselIcon,
+                homeBinding.homeBottomNavigation.itemIconTintList?.defaultColor
+            )
+            assertEquals(
+                customNavSelText,
+                homeBinding.homeBottomNavigation.itemTextColor?.getColorForState(intArrayOf(android.R.attr.state_checked), 0)
+            )
+            assertEquals(
+                customNavUnselText,
+                homeBinding.homeBottomNavigation.itemTextColor?.defaultColor
+            )
+
+            // Verify ChatFragment picks up customized toolbar, send button, and PILL bubble style
+            mainActivity.navigateToChat(convId, "Peer Theme", peerId)
+            pumpMainLooper(6)
+            val chatFragment = mainActivity.supportFragmentManager.findFragmentById(R.id.fragment_container) as ChatFragment
+            val chatBinding = FragmentChatBinding.bind(chatFragment.requireView())
+            assertEquals(customChatToolbarBg, (chatBinding.toolbarChat.background as ColorDrawable).color)
+            assertEquals(customChatSendBg, (chatBinding.btnChatSendOrMic.background as GradientDrawable).color?.defaultColor)
+
+            // Check BubbleThemeAdapter PILL radii
+            val bubbleAdapter = ChatMessageAdapter(
+                currentUserId = uid,
+                isDark = false,
+                onPlayVoice = {},
+                onResolveUrl = { _, _ -> }
+            )
+            bubbleAdapter.updateResolvedBubbleTheme(ServiceLocator.themeRuntime.resolvedTheme.value.bubbles)
+            bubbleAdapter.submitList(
+                listOf(Message(id = "pill_1", conversationId = convId, senderId = uid, content = "Pill", createdAt = Instant.now().toString()))
+            )
+            pumpMainLooper(3)
+            val holder = bubbleAdapter.onCreateViewHolder(LinearLayout(context), 0)
+            bubbleAdapter.onBindViewHolder(holder, 0)
+            val pillBg = holder.itemView.findViewById<LinearLayout>(R.id.layoutBubbleContainer).background as GradientDrawable
+            val expectedPillPx = 22f * context.resources.displayMetrics.density
+            assertArrayEquals(FloatArray(8) { expectedPillPx }, pillBg.cornerRadii, 0.5f)
+
+            // Unsaved changes back-press shows prompt and supports Discard
+            studioVm.updateTokenColor("home.toolbarTitleColor", Color.RED)
+            assertTrue(studioVm.hasUnsavedChanges.value)
+            studio.onBackPressedDispatcher.onBackPressed()
+            pumpMainLooper(3)
+            val unsavedDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            unsavedDialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick() // Discard
+            pumpMainLooper(3)
+            assertFalse(studioVm.hasUnsavedChanges.value)
+            assertTrue(studio.isFinishing)
+        } finally {
+            studioController.pause().stop().destroy()
+            mainController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `ColorPickerDialogHelper parses HEX, warns on low contrast, and invokes selected or reset callbacks`() {
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            var pickedColor: Int? = null
+            var wasReset = false
+
+            ColorPickerDialogHelper.show(
+                context = activity,
+                title = "Test Token",
+                initialColor = Color.parseColor("#FF2563EB"),
+                supportsAlpha = true,
+                contrastPartnerColor = Color.WHITE,
+                showReset = true,
+                onColorSelected = { pickedColor = it },
+                onReset = { wasReset = true }
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val dialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            val hexInput = dialog.findViewById<EditText>(R.id.et_color_hex)!!
+            val contrastText = dialog.findViewById<TextView>(R.id.text_color_contrast_status)!!
+            val alphaRow = dialog.findViewById<View>(R.id.layout_color_alpha_row)!!
+            val alphaSlider = dialog.findViewById<Slider>(R.id.slider_color_alpha)!!
+            assertEquals(View.VISIBLE, alphaRow.visibility)
+            assertNotNull(alphaSlider)
+
+            // Set near-white color against WHITE contrast partner -> triggers Low Contrast warning
+            hexInput.setText("#FFF8FAFC")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(contrastText.text.toString().contains("Low", ignoreCase = true))
+
+            // Set strong dark indigo color -> passes WCAG contrast and returns exact color
+            hexInput.setText("#FF1E3A8A")
+            shadowOf(Looper.getMainLooper()).idle()
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Color.parseColor("#FF1E3A8A"), pickedColor)
+
+            // Neutral reset button invokes reset callback
+            ColorPickerDialogHelper.show(
+                context = activity,
+                title = "Test Token Reset",
+                initialColor = Color.BLUE,
+                supportsAlpha = false,
+                contrastPartnerColor = null,
+                showReset = true,
+                onColorSelected = {},
+                onReset = { wasReset = true }
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            val resetDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            resetDialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(wasReset)
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+}

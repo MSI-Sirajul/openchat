@@ -23,6 +23,7 @@ import com.example.databinding.FragmentHomeBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationBarView
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.HomeThemeAdapter
 import com.msi.openchat.core.ui.AvatarHelper
 import kotlinx.coroutines.launch
 
@@ -189,25 +190,9 @@ class HomeFragment : Fragment() {
                     }
                 }
                 launch {
-                    ServiceLocator.sessionManager.showNavLabels.collect { showLabels ->
-                        binding.homeBottomNavigation.labelVisibilityMode = if (showLabels) {
-                            NavigationBarView.LABEL_VISIBILITY_LABELED
-                        } else {
-                            NavigationBarView.LABEL_VISIBILITY_UNLABELED
-                        }
-                    }
-                }
-                launch {
-                    ServiceLocator.sessionManager.appBackgroundConfig.collect { bgConfig ->
-                        val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
-                        com.msi.openchat.core.ui.AppBackgroundManager.applyBackground(
-                            imageView = binding.imgHomeBackground,
-                            scrimView = binding.viewHomeBackgroundScrim,
-                            config = bgConfig,
-                            isDark = isDark,
-                            forHome = true
-                        )
-                        applyFullScreenChromeForBackground(bgConfig)
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        HomeThemeAdapter.apply(binding, resolved)
+                        (activity as? MainActivity)?.syncStatusBarColor()
                     }
                 }
                 launch {
@@ -250,40 +235,9 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun applyFullScreenChromeForBackground(bgConfig: com.msi.openchat.core.ui.AppBackgroundConfig) {
-        val ctx = requireContext()
-        val density = resources.displayMetrics.density
-        val searchBgColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
-            ctx,
-            R.attr.ocSearchBg,
-            R.color.oc_search_bg
-        )
-        if (bgConfig.isCustom && bgConfig.applyToHome) {
-            val opacityFraction = com.msi.openchat.core.ui.AppBackgroundManager.computeBackgroundAlpha(bgConfig.opacityPercent)
-            val toolbarColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
-                ctx,
-                R.attr.ocToolbarStart,
-                R.color.oc_toolbar_start
-            )
-            val navBgColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
-                ctx,
-                R.attr.ocBottomNavBg,
-                R.color.oc_bottom_nav_bg
-            )
-            val barAlpha = kotlin.math.round(255f - (140f * opacityFraction)).toInt().coerceIn(96, 255)
-            val searchAlpha = kotlin.math.round(255f - (40f * opacityFraction)).toInt().coerceIn(200, 255)
-            binding.appBarHome.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(toolbarColor, barAlpha))
-            binding.appBarHome.elevation = 0f
-            binding.homeBottomNavigation.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(navBgColor, barAlpha))
-            binding.homeBottomNavigation.elevation = 0f
-            binding.layoutSearchBox.boxBackgroundColor = androidx.core.graphics.ColorUtils.setAlphaComponent(searchBgColor, searchAlpha)
-        } else {
-            binding.appBarHome.setBackgroundResource(R.drawable.bg_oc_toolbar)
-            binding.appBarHome.elevation = 2f * density
-            binding.homeBottomNavigation.setBackgroundResource(R.drawable.bg_oc_bottom_navigation)
-            binding.homeBottomNavigation.elevation = 10f * density
-            binding.layoutSearchBox.boxBackgroundColor = searchBgColor
-        }
+    private fun applyCurrentHomeTheme() {
+        val b = _binding ?: return
+        HomeThemeAdapter.apply(b, ServiceLocator.themeRuntime.resolvedTheme.value)
     }
 
     private fun observeCurrentUserProfile() {

@@ -34,6 +34,9 @@ import com.example.R
 import com.example.databinding.FragmentChatBinding
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.presence.PresenceHelper
+import com.msi.openchat.core.theme.BubbleThemeAdapter
+import com.msi.openchat.core.theme.ChatThemeAdapter
+import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.adapter.ChatMessageAdapter
 import com.msi.openchat.data.model.Message
 import kotlinx.coroutines.launch
@@ -364,7 +367,9 @@ class ChatFragment : Fragment() {
                 }
             }
         }
-        applyTypingIndicatorBubbleStyle(initialRadius, initialScale, initialTransparency)
+        val initialResolved = ServiceLocator.themeRuntime.resolvedTheme.value
+        chatMessageAdapter.updateResolvedBubbleTheme(initialResolved.bubbles)
+        ChatThemeAdapter.apply(binding, initialResolved)
     }
 
     private fun isMessagesNearBottom(threshold: Int = 2): Boolean {
@@ -380,18 +385,15 @@ class ChatFragment : Fragment() {
         sizeScale: Float,
         transparencyPercent: Float = ServiceLocator.sessionManager.getBubbleTransparencyPercent()
     ) {
-        val density = resources.displayMetrics.density
-        val radiusPx = cornerRadiusDp * density
-        val tailPx = (cornerRadiusDp * 0.25f).coerceIn(2f, 8f) * density
-        val bgAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBubbleBackgroundAlpha(transparencyPercent)
-        val baseColor = ContextCompat.getColor(requireContext(), R.color.color_bubble_incoming)
-        val bg = (binding.layoutTypingIndicator.background?.mutate() as? android.graphics.drawable.GradientDrawable)
-            ?: android.graphics.drawable.GradientDrawable()
-        bg.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-        bg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(baseColor, bgAlpha))
-        bg.cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx)
-        binding.layoutTypingIndicator.background = bg
-        binding.textTypingLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f * sizeScale)
+        val current = ServiceLocator.themeRuntime.resolvedTheme.value
+        val overridden = current.copy(
+            bubbles = current.bubbles.copy(
+                cornerRadiusDp = cornerRadiusDp,
+                sizeScale = sizeScale,
+                transparencyPercent = transparencyPercent
+            )
+        )
+        BubbleThemeAdapter.applyTypingIndicator(binding, overridden)
     }
 
     private fun setupInputBar() {
@@ -408,7 +410,7 @@ class ChatFragment : Fragment() {
                     binding.btnChatSendOrMic.contentDescription = getString(R.string.chat_record_voice_cd)
                 }
                 binding.btnChatSendOrMic.setColorFilter(
-                    ContextCompat.getColor(requireContext(), R.color.color_composer_action_icon)
+                    ServiceLocator.themeRuntime.resolvedTheme.value.chat.composerSendIcon
                 )
             }
             override fun afterTextChanged(s: Editable?) {}
@@ -427,7 +429,7 @@ class ChatFragment : Fragment() {
         }
 
         binding.btnChatSendOrMic.setColorFilter(
-            ContextCompat.getColor(requireContext(), R.color.color_composer_action_icon)
+            ServiceLocator.themeRuntime.resolvedTheme.value.chat.composerSendIcon
         )
 
         binding.btnChatSendOrMic.setOnClickListener {
@@ -844,28 +846,19 @@ class ChatFragment : Fragment() {
                     }
                 }
                 launch {
-                    kotlinx.coroutines.flow.combine(
-                        ServiceLocator.sessionManager.bubbleCornerRadiusDp,
-                        ServiceLocator.sessionManager.bubbleSizeScale,
-                        ServiceLocator.sessionManager.bubbleTransparencyPercent
-                    ) { radiusDp, sizeScale, transparencyPercent ->
-                        Triple(radiusDp, sizeScale, transparencyPercent)
-                    }.collect { (radiusDp, sizeScale, transparencyPercent) ->
-                        chatMessageAdapter.updateBubbleStyle(radiusDp, sizeScale, transparencyPercent)
-                        applyTypingIndicatorBubbleStyle(radiusDp, sizeScale, transparencyPercent)
-                    }
-                }
-                launch {
-                    ServiceLocator.sessionManager.appBackgroundConfig.collect { bgConfig ->
-                        val isDark = ServiceLocator.themeManager.isDarkMode(requireContext())
-                        com.msi.openchat.core.ui.AppBackgroundManager.applyBackground(
-                            imageView = binding.imgChatBackground,
-                            scrimView = binding.viewChatBackgroundScrim,
-                            config = bgConfig,
-                            isDark = isDark,
-                            forHome = false
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        ChatThemeAdapter.apply(binding, resolved)
+                        chatMessageAdapter.updateResolvedBubbleTheme(resolved.bubbles)
+                        val state = vm.uiState.value
+                        val isOnline = !state.isContactDeleted && PresenceHelper.isUserOnline(state.contactProfile)
+                        binding.textChatContactStatus.setTextColor(
+                            when {
+                                !state.isContactDeleted && state.isContactTyping -> resolved.global.primary
+                                isOnline -> resolved.global.online
+                                else -> resolved.chat.toolbarSubtitle
+                            }
                         )
-                        applyFullScreenChromeForBackground(bgConfig)
+                        (activity as? MainActivity)?.syncStatusBarColor()
                     }
                 }
                 launch {
@@ -874,38 +867,6 @@ class ChatFragment : Fragment() {
                     }
                 }
             }
-        }
-    }
-
-    private fun applyFullScreenChromeForBackground(bgConfig: com.msi.openchat.core.ui.AppBackgroundConfig) {
-        val ctx = requireContext()
-        val toolbarColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
-            ctx,
-            R.attr.ocToolbarBackground,
-            R.color.color_toolbar_background
-        )
-        val composerColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
-            ctx,
-            R.attr.ocComposerBackground,
-            R.color.color_composer_background
-        )
-        val surfaceColor = com.msi.openchat.core.ui.AppBackgroundManager.resolveThemeColor(
-            ctx,
-            R.attr.ocColorSurface,
-            R.color.color_surface
-        )
-        if (bgConfig.isCustom) {
-            val opacityFraction = com.msi.openchat.core.ui.AppBackgroundManager.computeBackgroundAlpha(bgConfig.opacityPercent)
-            val barAlpha = kotlin.math.round(255f - (115f * opacityFraction)).toInt().coerceIn(120, 255)
-            binding.toolbarChat.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(toolbarColor, barAlpha))
-            binding.layoutInputBar.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(composerColor, barAlpha))
-            binding.layoutRecordingBar.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(composerColor, barAlpha))
-            binding.layoutAiSmartReplies.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(surfaceColor, barAlpha))
-        } else {
-            binding.toolbarChat.setBackgroundColor(toolbarColor)
-            binding.layoutInputBar.setBackgroundColor(composerColor)
-            binding.layoutRecordingBar.setBackgroundColor(composerColor)
-            binding.layoutAiSmartReplies.setBackgroundColor(surfaceColor)
         }
     }
 
@@ -939,12 +900,13 @@ class ChatFragment : Fragment() {
         if (binding.textChatContactStatus.text?.toString() != statusText) {
             binding.textChatContactStatus.text = statusText
         }
+        val resolvedTheme = ServiceLocator.themeRuntime.resolvedTheme.value
         if (!isContactDeleted && state.isContactTyping) {
-            binding.textChatContactStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_primary))
+            binding.textChatContactStatus.setTextColor(resolvedTheme.global.primary)
         } else if (isOnline) {
-            binding.textChatContactStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_online))
+            binding.textChatContactStatus.setTextColor(resolvedTheme.global.online)
         } else {
-            binding.textChatContactStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_toolbar_subtitle))
+            binding.textChatContactStatus.setTextColor(resolvedTheme.chat.toolbarSubtitle)
         }
 
         // Messages list (avoid keystroke submitList churn that cancels DiffUtil commit scroll callbacks)

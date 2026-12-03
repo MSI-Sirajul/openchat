@@ -1,5 +1,8 @@
 package com.msi.openchat.core.ui.adapter
 
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -9,6 +12,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.databinding.ItemFriendBinding
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Friendship
 import com.msi.openchat.data.model.Profile
@@ -18,6 +23,21 @@ class FriendAdapter(
     private val onAvatarClick: ((Profile) -> Unit)? = null,
     private val onFriendClick: (Friendship) -> Unit
 ) : ListAdapter<Friendship, FriendAdapter.FriendViewHolder>(DiffCallback) {
+
+    private var resolvedTheme: ResolvedTheme? = null
+
+    fun updateTheme(theme: ResolvedTheme) {
+        val current = resolvedTheme
+        if (current != null &&
+            current.configHash == theme.configHash &&
+            current.isDark == theme.isDark &&
+            current.isAmoled == theme.isAmoled
+        ) {
+            return
+        }
+        resolvedTheme = theme
+        notifyDataSetChanged()
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FriendViewHolder {
         val binding = ItemFriendBinding.inflate(
@@ -29,7 +49,7 @@ class FriendAdapter(
     }
 
     override fun onBindViewHolder(holder: FriendViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(getItem(position), resolvedTheme)
     }
 
     class FriendViewHolder(
@@ -38,7 +58,7 @@ class FriendAdapter(
         private val onAvatarClick: ((Profile) -> Unit)?
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(friendship: Friendship) {
+        fun bind(friendship: Friendship, resolvedTheme: ResolvedTheme? = null) {
             try {
                 val context = binding.root.context
                 val friend = friendship.friendProfile
@@ -48,8 +68,41 @@ class FriendAdapter(
                 val defaultHandle = context.getString(R.string.common_user).lowercase()
                 val username = friend?.username?.ifBlank { defaultHandle } ?: defaultHandle
 
-                binding.friendName.setTextColor(ContextCompat.getColor(context, R.color.oc_text_primary))
-                binding.friendAvatarLetter.setTextColor(ContextCompat.getColor(context, R.color.oc_blue_dark))
+                val listComp = resolvedTheme?.component(ThemeConfig.COMPONENT_LIST_ITEM)
+                val tonalComp = resolvedTheme?.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
+
+                val nameColor = listComp?.textColor
+                    ?: resolvedTheme?.global?.primaryText
+                    ?: ContextCompat.getColor(context, R.color.oc_text_primary)
+                val subColor = listComp?.secondaryTextColor
+                    ?: resolvedTheme?.global?.secondaryText
+                    ?: ContextCompat.getColor(context, R.color.oc_text_secondary)
+                val onlineColor = resolvedTheme?.global?.online
+                    ?: ContextCompat.getColor(context, R.color.oc_online)
+                val avatarTextColor = resolvedTheme?.global?.avatarText
+                    ?: ContextCompat.getColor(context, R.color.oc_blue_dark)
+
+                if (listComp != null && listComp.backgroundColor != Color.TRANSPARENT) {
+                    binding.root.setBackgroundColor(listComp.backgroundColor)
+                } else {
+                    val outValue = TypedValue()
+                    if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
+                        binding.root.setBackgroundResource(outValue.resourceId)
+                    }
+                }
+
+                binding.friendName.setTextColor(nameColor)
+                binding.friendAvatarLetter.setTextColor(avatarTextColor)
+                resolvedTheme?.global?.avatarBg?.let { avatarBg ->
+                    binding.friendAvatarLetter.backgroundTintList = ColorStateList.valueOf(avatarBg)
+                    binding.friendAvatar.backgroundTintList = ColorStateList.valueOf(avatarBg)
+                }
+                binding.friendOnlineIndicator.backgroundTintList = ColorStateList.valueOf(onlineColor)
+
+                tonalComp?.let { tonal ->
+                    binding.friendChatButton.backgroundTintList = ColorStateList.valueOf(tonal.backgroundColor)
+                    binding.friendChatButton.setTextColor(resolvedTheme.global.primary)
+                }
 
                 AvatarHelper.loadAvatar(
                     imageView = binding.friendAvatar,
@@ -64,13 +117,13 @@ class FriendAdapter(
                 binding.friendOnlineIndicator.visibility = if (isOnline) View.VISIBLE else View.GONE
                 if (isDeleted) {
                     binding.friendPresence.text = context.getString(R.string.common_unavailable)
-                    binding.friendPresence.setTextColor(ContextCompat.getColor(context, R.color.oc_text_secondary))
+                    binding.friendPresence.setTextColor(subColor)
                 } else if (isOnline) {
                     binding.friendPresence.text = context.getString(R.string.chat_status_online)
-                    binding.friendPresence.setTextColor(ContextCompat.getColor(context, R.color.oc_online))
+                    binding.friendPresence.setTextColor(onlineColor)
                 } else {
                     binding.friendPresence.text = context.getString(R.string.common_handle_format, username)
-                    binding.friendPresence.setTextColor(ContextCompat.getColor(context, R.color.oc_text_secondary))
+                    binding.friendPresence.setTextColor(subColor)
                 }
 
                 if (onAvatarClick != null) {

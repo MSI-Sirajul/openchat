@@ -110,6 +110,13 @@
             android:theme="@style/Theme.OpenChat.CallScreen"
             tools:ignore="UnusedAttribute" />
 
+        <!-- Full-Screen Edge-to-Edge Dynamic Theme Customization Studio -->
+        <activity
+            android:name="com.msi.openchat.feature.settings.CustomizeThemeActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Video Call Actions BroadcastReceiver (Strictly Isolated from Audio) -->
         <receiver
             android:name="com.msi.openchat.feature.videocall.VideoCallActionReceiver"

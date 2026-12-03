@@ -18,9 +18,52 @@ import com.msi.openchat.feature.voice.AudioRecorderHelper
 object ServiceLocator {
     private var appContext: Context? = null
 
+    @Volatile private var _networkMonitor: com.msi.openchat.core.common.NetworkMonitor? = null
+    @Volatile private var _themeRepository: com.msi.openchat.core.theme.ThemeRepository? = null
+    @Volatile private var _themeResolver: com.msi.openchat.core.theme.ThemeResolver? = null
+    @Volatile private var _themeRuntime: com.msi.openchat.core.theme.ThemeRuntime? = null
+    @Volatile private var _themeManager: com.msi.openchat.core.theme.ThemeManager? = null
+    @Volatile private var _sessionManager: SessionManager? = null
+    @Volatile private var _authManager: FirebaseAuthManager? = null
+    @Volatile private var _userRepository: UserRepository? = null
+    @Volatile private var _presenceManager: com.msi.openchat.core.presence.PresenceManager? = null
+    @Volatile private var _authRepository: AuthRepository? = null
+    @Volatile private var _friendsRepository: FriendsRepository? = null
+    @Volatile private var _userEnvironmentSyncManager: com.msi.openchat.core.sync.UserEnvironmentSyncManager? = null
+    @Volatile private var _callRepository: CallRepository? = null
+    @Volatile private var _audioRecorderHelper: AudioRecorderHelper? = null
+
     fun initialize(context: Context) {
-        appContext = context.applicationContext
-        com.msi.openchat.service.notification.OpenChatNotificationManager.initChannels(context.applicationContext)
+        val nextAppContext = context.applicationContext
+        synchronized(this) {
+            val prevAppContext = appContext
+            if (prevAppContext != null && prevAppContext !== nextAppContext) {
+                resetContextBoundSingletonsLocked()
+            }
+            appContext = nextAppContext
+        }
+        com.msi.openchat.service.notification.OpenChatNotificationManager.initChannels(nextAppContext)
+    }
+
+    private fun resetContextBoundSingletonsLocked() {
+        _themeManager?.dispose()
+        _themeManager = null
+        _themeRuntime = null
+        _themeRepository = null
+        _themeResolver = null
+        _sessionManager = null
+        _authManager = null
+        _userRepository = null
+        _presenceManager = null
+        _authRepository = null
+        _friendsRepository = null
+        _networkMonitor = null
+        _userEnvironmentSyncManager = null
+        _callRepository = null
+        _audioRecorderHelper = null
+        activeDatabase = null
+        activeChatRepository = null
+        activeUserId = null
     }
 
     val context: Context
@@ -47,52 +90,78 @@ object ServiceLocator {
         }
     }
 
-    val networkMonitor: com.msi.openchat.core.common.NetworkMonitor by lazy {
-        com.msi.openchat.core.common.NetworkMonitor(appContext ?: throw IllegalStateException("ServiceLocator not initialized"))
-    }
+    val networkMonitor: com.msi.openchat.core.common.NetworkMonitor
+        get() = _networkMonitor ?: synchronized(this) {
+            _networkMonitor ?: com.msi.openchat.core.common.NetworkMonitor(context).also { _networkMonitor = it }
+        }
 
-    val themeManager: com.msi.openchat.core.theme.ThemeManager by lazy {
-        com.msi.openchat.core.theme.ThemeManager(appContext ?: throw IllegalStateException("ServiceLocator not initialized"))
-    }
+    val themeRepository: com.msi.openchat.core.theme.ThemeRepository
+        get() = _themeRepository ?: synchronized(this) {
+            _themeRepository ?: com.msi.openchat.core.theme.ThemeRepository(context).also { _themeRepository = it }
+        }
 
-    val sessionManager: SessionManager by lazy {
-        SessionManager(appContext ?: throw IllegalStateException("ServiceLocator not initialized"))
-    }
+    val themeResolver: com.msi.openchat.core.theme.ThemeResolver
+        get() = _themeResolver ?: synchronized(this) {
+            _themeResolver ?: com.msi.openchat.core.theme.ThemeResolver().also { _themeResolver = it }
+        }
 
-    val authManager: FirebaseAuthManager by lazy {
-        FirebaseAuthManager(
-            context = appContext ?: throw IllegalStateException("ServiceLocator not initialized"),
-            sessionManager = sessionManager
-        )
-    }
+    val themeRuntime: com.msi.openchat.core.theme.ThemeRuntime
+        get() = _themeRuntime ?: synchronized(this) {
+            _themeRuntime ?: com.msi.openchat.core.theme.ThemeRuntime(
+                context = context,
+                repository = themeRepository,
+                resolver = themeResolver
+            ).also { _themeRuntime = it }
+        }
+
+    val themeManager: com.msi.openchat.core.theme.ThemeManager
+        get() = _themeManager ?: synchronized(this) {
+            _themeManager ?: com.msi.openchat.core.theme.ThemeManager(context, themeRuntime).also { _themeManager = it }
+        }
+
+    val sessionManager: SessionManager
+        get() = _sessionManager ?: synchronized(this) {
+            _sessionManager ?: SessionManager(context).also { _sessionManager = it }
+        }
+
+    val authManager: FirebaseAuthManager
+        get() = _authManager ?: synchronized(this) {
+            _authManager ?: FirebaseAuthManager(
+                context = context,
+                sessionManager = sessionManager
+            ).also { _authManager = it }
+        }
 
     val firebaseManager: FirebaseManager by lazy {
         FirebaseManager.getInstance()
     }
 
-    val userRepository: UserRepository by lazy {
-        UserRepository(sessionManager)
-    }
+    val userRepository: UserRepository
+        get() = _userRepository ?: synchronized(this) {
+            _userRepository ?: UserRepository(sessionManager).also { _userRepository = it }
+        }
 
-    val presenceManager: com.msi.openchat.core.presence.PresenceManager by lazy {
-        com.msi.openchat.core.presence.PresenceManager(
-            userRepository = userRepository,
-            sessionManager = sessionManager,
-            networkMonitor = networkMonitor
-        )
-    }
+    val presenceManager: com.msi.openchat.core.presence.PresenceManager
+        get() = _presenceManager ?: synchronized(this) {
+            _presenceManager ?: com.msi.openchat.core.presence.PresenceManager(
+                userRepository = userRepository,
+                sessionManager = sessionManager,
+                networkMonitor = networkMonitor
+            ).also { _presenceManager = it }
+        }
 
-    val authRepository: AuthRepository by lazy {
-        AuthRepository(sessionManager, authManager, userRepository)
-    }
+    val authRepository: AuthRepository
+        get() = _authRepository ?: synchronized(this) {
+            _authRepository ?: AuthRepository(sessionManager, authManager, userRepository).also { _authRepository = it }
+        }
 
-    val friendRepository: FriendRepository by lazy {
-        friendsRepository
-    }
+    val friendRepository: FriendRepository
+        get() = friendsRepository
 
-    val friendsRepository: FriendsRepository by lazy {
-        FriendsRepository(sessionManager, userRepository)
-    }
+    val friendsRepository: FriendsRepository
+        get() = _friendsRepository ?: synchronized(this) {
+            _friendsRepository ?: FriendsRepository(sessionManager, userRepository).also { _friendsRepository = it }
+        }
 
     @Volatile
     private var activeUserId: String? = null
@@ -179,9 +248,11 @@ object ServiceLocator {
         }
     }
 
-    val userEnvironmentSyncManager: com.msi.openchat.core.sync.UserEnvironmentSyncManager by lazy {
-        com.msi.openchat.core.sync.UserEnvironmentSyncManager(appContext ?: throw IllegalStateException("ServiceLocator not initialized"))
-    }
+    val userEnvironmentSyncManager: com.msi.openchat.core.sync.UserEnvironmentSyncManager
+        get() = _userEnvironmentSyncManager ?: synchronized(this) {
+            _userEnvironmentSyncManager ?: com.msi.openchat.core.sync.UserEnvironmentSyncManager(context)
+                .also { _userEnvironmentSyncManager = it }
+        }
 
     fun clearAllInMemoryCaches() {
         userRepository.clearCache()
@@ -190,17 +261,19 @@ object ServiceLocator {
         } catch (_: Exception) {}
     }
 
-    val callRepository: CallRepository by lazy {
-        CallRepository(sessionManager, userRepository)
-    }
+    val callRepository: CallRepository
+        get() = _callRepository ?: synchronized(this) {
+            _callRepository ?: CallRepository(sessionManager, userRepository).also { _callRepository = it }
+        }
 
     val videoCallRepository: com.msi.openchat.feature.videocall.VideoCallRepository by lazy {
         com.msi.openchat.feature.videocall.VideoCallRepository()
     }
 
-    val audioRecorderHelper: AudioRecorderHelper by lazy {
-        AudioRecorderHelper(appContext ?: throw IllegalStateException("ServiceLocator not initialized"))
-    }
+    val audioRecorderHelper: AudioRecorderHelper
+        get() = _audioRecorderHelper ?: synchronized(this) {
+            _audioRecorderHelper ?: AudioRecorderHelper(context).also { _audioRecorderHelper = it }
+        }
 
     val audioPlayerHelper: AudioPlayerHelper by lazy {
         AudioPlayerHelper()

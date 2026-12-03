@@ -768,4 +768,174 @@
     <string name="calls_clear_confirm_action">Clear</string>
     <string name="calls_cleared_toast">Audio call history cleared</string>
     <string name="video_calls_cleared_toast">Video call history cleared</string>
+
+    <!-- Dynamic Theme Engine & Customization Studio -->
+    <string name="settings_customize_theme_title">Customize Theme</string>
+    <string name="settings_customize_theme_desc_default">%1$s • Default Palette</string>
+    <string name="settings_customize_theme_desc_custom">%1$s • %2$d Customizations</string>
+    <string name="settings_customize_theme_amoled_tag">%1$s (AMOLED)</string>
+    <string name="customize_theme_title">Customize Theme</string>
+    <string name="theme_tab_global">Theme &amp; Global</string>
+    <string name="theme_tab_home">Home Screen</string>
+    <string name="theme_tab_chat">Chat Screen</string>
+    <string name="theme_tab_bubbles">Message Bubbles</string>
+    <string name="theme_tab_components">Components</string>
+
+    <string name="theme_preview_home">Home Preview</string>
+    <string name="theme_preview_chat">Chat Preview</string>
+    <string name="theme_preview_badge_live">LIVE PREVIEW</string>
+    <string name="theme_preview_search_placeholder">Search chats...</string>
+    <string name="theme_preview_home_sample_name">Alex Rivera</string>
+    <string name="theme_preview_home_sample_msg">Hey! Check out the new theme</string>
+    <string name="theme_preview_home_sample_time">2m</string>
+    <string name="theme_preview_chat_contact">Jordan Lee</string>
+    <string name="theme_preview_chat_status">Online</string>
+    <string name="theme_preview_chat_date">Today</string>
+    <string name="theme_preview_chat_in">This custom color scheme looks crisp!</string>
+    <string name="theme_preview_chat_out">Everything updates live without flickering.</string>
+
+    <string name="theme_apply_button">Apply Theme</string>
+    <string name="theme_applied_toast">Theme applied across OpenChat</string>
+    <string name="theme_reset_all">Reset All</string>
+    <string name="theme_reset_all_title">Reset All Customizations?</string>
+    <string name="theme_reset_all_message">Restore all colors, wallpapers, Home &amp; Chat styles, and bubble settings back to OpenChat defaults?</string>
+    <string name="theme_reset_section">Reset Section</string>
+    <string name="theme_reset_section_title">Reset %1$s?</string>
+    <string name="theme_reset_section_message">Reset all customized values in this section back to default or inherited values?</string>
+    <string name="theme_reset_token_cd">Reset color to inherited default</string>
+    <string name="theme_unsaved_title">Apply Theme Changes?</string>
+    <string name="theme_unsaved_message">You have unapplied theme customizations. Apply them now or discard your changes?</string>
+    <string name="theme_unsaved_apply">Apply</string>
+    <string name="theme_unsaved_discard">Discard</string>
+    <string name="theme_status_saved">All changes applied</string>
+    <string name="theme_status_unsaved">%1$d custom • Unapplied changes</string>
+    <string name="theme_status_custom_count">%1$d customizations active</string>
+
+    <string name="theme_section_mode_title">Theme Mode</string>
+    <string name="theme_amoled_title">Pure Black (AMOLED)</string>
+    <string name="theme_amoled_desc">Use pure #000000 black surfaces and high-contrast white accents in Dark mode</string>
+    <string name="theme_section_global_colors">Global Palette Tokens</string>
+    <string name="theme_section_global_wallpaper">App &amp; Home Wallpaper</string>
+
+    <string name="theme_section_home_behavior">Home Layout &amp; Labels</string>
+    <string name="theme_home_subtitle_label">Toolbar Subtitle (Optional)</string>
+    <string name="theme_home_subtitle_hint">Leave blank to hide subtitle</string>
+    <string name="theme_section_home_toolbar">Home Toolbar Colors</string>
+    <string name="theme_section_home_nav">Bottom Navigation &amp; Search</string>
+
+    <string name="theme_section_chat_wallpaper">Chat Wallpaper &amp; Background</string>
+    <string name="theme_chat_inherit_bg_title">Use Global Wallpaper in Chat</string>
+    <string name="theme_chat_inherit_bg_desc">Turn off to set an independent wallpaper or color just for conversations</string>
+    <string name="theme_section_chat_toolbar">Chat Toolbar Colors</string>
+    <string name="theme_section_chat_composer">Message Composer &amp; Input</string>
+
+    <string name="theme_section_bubble_shape">Bubble Shape &amp; Sizing</string>
+    <string name="theme_section_bubble_colors">Bubble, Text &amp; Indicator Colors</string>
+    <string name="theme_bubble_style_label">Corner Style</string>
+    <string name="theme_bubble_style_rounded_tail">Rounded Tail</string>
+    <string name="theme_bubble_style_uniform">Uniform</string>
+    <string name="theme_bubble_style_pill">Pill</string>
+    <string name="theme_bubble_style_sharp">Sharp</string>
+    <string name="theme_bubble_h_padding_title">Horizontal Padding</string>
+    <string name="theme_bubble_v_padding_title">Vertical Padding</string>
+    <string name="theme_bubble_spacing_title">Message Spacing</string>
+    <string name="theme_bubble_max_width_title">Max Bubble Width</string>
+    <string name="theme_dp_value" translatable="false">%1$ddp</string>
+    <string name="theme_pct_value" translatable="false">%1$d%%</string>
+
+    <string name="theme_token_state_custom">Custom</string>
+    <string name="theme_token_state_inherited">Inherited</string>
+
+    <string name="theme_token_global_background">App Background</string>
+    <string name="theme_token_global_surface">Primary Surface</string>
+    <string name="theme_token_global_surface_variant">Elevated / Variant Surface</string>
+    <string name="theme_token_global_primary">Primary Brand Color</string>
+    <string name="theme_token_global_secondary">Secondary Color</string>
+    <string name="theme_token_global_accent">Accent Color</string>
+    <string name="theme_token_global_primary_text">Primary Text</string>
+    <string name="theme_token_global_secondary_text">Secondary Text</string>
+    <string name="theme_token_global_divider">Divider &amp; Hairlines</string>
+
+    <string name="theme_token_home_toolbar_bg">Toolbar Background</string>
+    <string name="theme_token_home_toolbar_title">Toolbar Title Text</string>
+    <string name="theme_token_home_toolbar_subtitle">Toolbar Subtitle Text</string>
+    <string name="theme_token_home_profile_ring">Profile Avatar Ring</string>
+    <string name="theme_token_home_ai_icon">OpenChat AI Icon</string>
+    <string name="theme_token_home_requests_icon">Friend Requests Icon</string>
+    <string name="theme_token_home_settings_icon">Settings Icon</string>
+    <string name="theme_token_home_nav_bg">Bottom Navigation Background</string>
+    <string name="theme_token_home_nav_selected_icon">Selected Nav Icon</string>
+    <string name="theme_token_home_nav_unselected_icon">Unselected Nav Icon</string>
+    <string name="theme_token_home_nav_selected_text">Selected Nav Text</string>
+    <string name="theme_token_home_nav_unselected_text">Unselected Nav Text</string>
+    <string name="theme_token_home_nav_indicator">Active Tab Pill Indicator</string>
+    <string name="theme_token_home_search_bg">Search Bar Fill</string>
+    <string name="theme_token_home_fab_bg">Floating Action Button Fill</string>
+    <string name="theme_token_home_fab_icon">Floating Action Button Icon</string>
+
+    <string name="theme_token_chat_toolbar_bg">Chat Toolbar Background</string>
+    <string name="theme_token_chat_toolbar_title">Contact Title Text</string>
+    <string name="theme_token_chat_toolbar_subtitle">Status / Subtitle Text</string>
+    <string name="theme_token_chat_back_icon">Back Navigation Icon</string>
+    <string name="theme_token_chat_audio_call_icon">Audio Call Icon</string>
+    <string name="theme_token_chat_video_call_icon">Video Call Icon</string>
+    <string name="theme_token_chat_overflow_icon">Overflow Menu Icon</string>
+    <string name="theme_token_chat_bg_color">Chat Solid Background Color</string>
+    <string name="theme_token_chat_composer_bg">Composer Bar Background</string>
+    <string name="theme_token_chat_input_bg">Message Input Background</string>
+    <string name="theme_token_chat_input_border">Message Input Border</string>
+    <string name="theme_token_chat_input_text">Composer Text Color</string>
+    <string name="theme_token_chat_input_hint">Composer Hint Color</string>
+    <string name="theme_token_chat_input_cursor">Input Cursor Accent</string>
+    <string name="theme_token_chat_attach_icon">Attachment Icon</string>
+    <string name="theme_token_chat_ai_icon">AI Assist Icon</string>
+    <string name="theme_token_chat_send_bg">Send / Mic Button Fill</string>
+    <string name="theme_token_chat_send_icon">Send / Mic Icon</string>
+
+    <string name="theme_token_bubble_incoming_bg">Incoming Bubble Fill</string>
+    <string name="theme_token_bubble_incoming_text">Incoming Bubble Text</string>
+    <string name="theme_token_bubble_outgoing_bg">Outgoing Bubble Fill</string>
+    <string name="theme_token_bubble_outgoing_text">Outgoing Bubble Text</string>
+    <string name="theme_token_bubble_ts_incoming">Incoming Timestamp</string>
+    <string name="theme_token_bubble_ts_outgoing">Outgoing Timestamp</string>
+    <string name="theme_token_bubble_delivered_tick">Delivered Checkmark</string>
+    <string name="theme_token_bubble_read_receipt">Read Receipt Checkmark</string>
+    <string name="theme_token_bubble_voice_accent">Voice Player &amp; Typing Accent</string>
+    <string name="theme_token_bubble_date_bg">Date Capsule Background</string>
+    <string name="theme_token_bubble_date_text">Date Capsule Text</string>
+
+    <string name="theme_component_card">Cards</string>
+    <string name="theme_component_card_desc">Settings cards, empty state panels, and surface containers</string>
+    <string name="theme_component_button_primary">Primary Buttons</string>
+    <string name="theme_component_button_primary_desc">Primary filled action buttons across screens</string>
+    <string name="theme_component_button_tonal">Tonal &amp; Starter Buttons</string>
+    <string name="theme_component_button_tonal_desc">Secondary tonal buttons and conversation quick-starters</string>
+    <string name="theme_component_list_item">List Items</string>
+    <string name="theme_component_list_item_desc">Conversation, call, and friend rows</string>
+    <string name="theme_component_badge">Badges &amp; Counters</string>
+    <string name="theme_component_badge_desc">Unread request badges and notification pills</string>
+    <string name="theme_component_dialog">Dialogs</string>
+    <string name="theme_component_dialog_desc">Confirmation modals and picker surfaces</string>
+    <string name="theme_component_select_label">Target Component</string>
+    <string name="theme_component_bg">Container Background</string>
+    <string name="theme_component_text">Primary Text</string>
+    <string name="theme_component_secondary_text">Secondary Text</string>
+    <string name="theme_component_icon">Icon Color</string>
+    <string name="theme_component_accent">Accent Color</string>
+    <string name="theme_component_border">Border / Stroke Color</string>
+    <string name="theme_component_radius">Corner Radius</string>
+    <string name="theme_component_reset">Reset Component</string>
+
+    <string name="color_picker_title">Pick Color</string>
+    <string name="color_picker_hex_label">HEX Color (#RRGGBB or #AARRGGBB)</string>
+    <string name="color_picker_hex_error">Enter a valid 6- or 8-digit HEX code</string>
+    <string name="color_picker_red">Red</string>
+    <string name="color_picker_green">Green</string>
+    <string name="color_picker_blue">Blue</string>
+    <string name="color_picker_alpha">Opacity</string>
+    <string name="color_picker_presets">Quick Swatches</string>
+    <string name="color_picker_contrast_ok">Contrast %1$.1f:1 (WCAG Readable)</string>
+    <string name="color_picker_contrast_warn">Low contrast %1$.1f:1 — text or icons may be hard to read</string>
+    <string name="color_picker_apply">Select Color</string>
+    <string name="color_picker_reset">Reset Default</string>
 </resources>

@@ -32,7 +32,7 @@ import com.msi.openchat.data.model.Friendship
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.feature.home.HomeFragment
 import com.msi.openchat.feature.home.HomeViewModel
-import com.msi.openchat.feature.settings.SettingsViewModel
+import com.msi.openchat.feature.settings.CustomizeThemeViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -121,7 +121,10 @@ class HomeUiIntegrationTest {
             assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, home.homeBottomNavigation.labelVisibilityMode)
 
             val settings = FragmentSettingsBinding.inflate(inflater)
-            assertNotNull(settings.switchShowNavLabels)
+            assertNotNull(settings.cardCustomizeTheme)
+            assertNotNull(settings.textCustomizeThemeSummary)
+            assertNotNull(settings.imgCustomizeThemeIcon)
+            assertNotNull(settings.imgCustomizeThemeArrow)
 
             val chats = FragmentChatsBinding.inflate(inflater)
             assertNotNull(chats.swipeRefreshChats)
@@ -337,15 +340,18 @@ class HomeUiIntegrationTest {
         assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
         assertEquals(View.VISIBLE, homeBinding.layoutSearchBox.visibility)
 
-        // Toggle Show Navigation Text ON via SettingsViewModel and verify live update
-        val settingsVm = SettingsViewModel()
-        assertFalse(settingsVm.uiState.value.showNavLabels)
-        settingsVm.onToggleShowNavLabels(true)
+        // Toggle Show Navigation Text ON via CustomizeThemeViewModel + Apply and verify live update without recreate
+        val customizeThemeVm = CustomizeThemeViewModel()
+        assertFalse(customizeThemeVm.draftConfig.value.home.showNavLabels)
+        customizeThemeVm.setShowNavLabels(true)
+        assertFalse(sessionManager.isShowNavLabelsEnabled())
+        customizeThemeVm.applyTheme()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(sessionManager.isShowNavLabelsEnabled())
         assertEquals(NavigationBarView.LABEL_VISIBILITY_LABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
 
-        settingsVm.onToggleShowNavLabels(false)
+        customizeThemeVm.setShowNavLabels(false)
+        customizeThemeVm.applyTheme()
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(sessionManager.isShowNavLabelsEnabled())
         assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)

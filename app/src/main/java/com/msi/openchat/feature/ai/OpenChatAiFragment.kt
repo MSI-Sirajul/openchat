@@ -18,10 +18,14 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import android.content.res.ColorStateList
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentOpenchatAiBinding
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeConfig
 import kotlinx.coroutines.launch
 
 class OpenChatAiFragment : Fragment() {
@@ -270,40 +274,86 @@ class OpenChatAiFragment : Fragment() {
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.screenState.collect { state ->
-                    val hasMessages = state.messages.isNotEmpty()
-                    binding.layoutOpenchatAiEmpty.visibility = if (hasMessages) View.GONE else View.VISIBLE
-                    binding.recyclerOpenchatAiMessages.visibility = if (hasMessages) View.VISIBLE else View.GONE
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        applyAiTheme(resolved)
+                    }
+                }
+                launch {
+                    viewModel.screenState.collect { state ->
+                        val hasMessages = state.messages.isNotEmpty()
+                        binding.layoutOpenchatAiEmpty.visibility = if (hasMessages) View.GONE else View.VISIBLE
+                        binding.recyclerOpenchatAiMessages.visibility = if (hasMessages) View.VISIBLE else View.GONE
 
-                    val isReasoner = state.selectedModel == DeepSeekModelOption.REASONER
-                    binding.btnOpenchatAiModelToggle.text = getString(
-                        if (isReasoner) R.string.openchat_ai_model_r1 else R.string.openchat_ai_model_chat
-                    )
-                    binding.textOpenchatAiSubtitle.text = getString(
-                        if (isReasoner) R.string.openchat_ai_subtitle_r1 else R.string.openchat_ai_subtitle_chat
-                    )
+                        val isReasoner = state.selectedModel == DeepSeekModelOption.REASONER
+                        binding.btnOpenchatAiModelToggle.text = getString(
+                            if (isReasoner) R.string.openchat_ai_model_r1 else R.string.openchat_ai_model_chat
+                        )
+                        binding.textOpenchatAiSubtitle.text = getString(
+                            if (isReasoner) R.string.openchat_ai_subtitle_r1 else R.string.openchat_ai_subtitle_chat
+                        )
 
-                    adapter.submitList(state.messages) {
-                        if (state.messages.isNotEmpty()) {
-                            scrollToLatestMessage()
+                        adapter.submitList(state.messages) {
+                            if (state.messages.isNotEmpty()) {
+                                scrollToLatestMessage()
+                            }
                         }
-                    }
 
-                    val errorState = state.inferenceState as? OpenChatAiUiState.Error
-                    if (errorState != null) {
-                        binding.cardOpenchatAiError.visibility = View.VISIBLE
-                        binding.textOpenchatAiError.text = errorState.message
-                    } else {
-                        binding.cardOpenchatAiError.visibility = View.GONE
-                    }
+                        val errorState = state.inferenceState as? OpenChatAiUiState.Error
+                        if (errorState != null) {
+                            binding.cardOpenchatAiError.visibility = View.VISIBLE
+                            binding.textOpenchatAiError.text = errorState.message
+                        } else {
+                            binding.cardOpenchatAiError.visibility = View.GONE
+                        }
 
-                    val isBusy = state.inferenceState is OpenChatAiUiState.Loading ||
-                        state.inferenceState is OpenChatAiUiState.Streaming
-                    binding.btnOpenchatAiSend.isEnabled = !isBusy
-                    binding.btnOpenchatAiSend.alpha = if (isBusy) 0.55f else 1.0f
+                        val isBusy = state.inferenceState is OpenChatAiUiState.Loading ||
+                            state.inferenceState is OpenChatAiUiState.Streaming
+                        binding.btnOpenchatAiSend.isEnabled = !isBusy
+                        binding.btnOpenchatAiSend.alpha = if (isBusy) 0.55f else 1.0f
+                    }
                 }
             }
         }
+    }
+
+    private fun applyAiTheme(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
+        val primaryBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
+        val density = resources.displayMetrics.density
+
+        binding.layoutOpenchatAiRoot.setBackgroundColor(g.background)
+        binding.toolbarOpenchatAi.setBackgroundColor(g.surface)
+        binding.toolbarOpenchatAi.setNavigationIconTint(g.primaryText)
+        binding.btnOpenchatAiReset.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.textOpenchatAiSubtitle.setTextColor(g.secondaryText)
+        binding.textOpenchatAiEmptyBody.setTextColor(g.secondaryText)
+
+        binding.layoutOpenchatAiComposer.setBackgroundColor(g.surface)
+        binding.etOpenchatAiPrompt.setTextColor(g.primaryText)
+        binding.etOpenchatAiPrompt.setHintTextColor(g.secondaryText)
+
+        binding.btnOpenchatAiSend.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
+        binding.btnOpenchatAiSend.imageTintList = ColorStateList.valueOf(primaryBtn.iconColor)
+
+        listOf(
+            binding.cardSuggestDraft,
+            binding.cardSuggestTranslate,
+            binding.cardSuggestSummarize,
+            binding.cardSuggestBrainstorm,
+            binding.cardOpenchatAiError
+        ).forEach { card ->
+            card.setCardBackgroundColor(cardTheme.backgroundColor)
+            card.radius = cardTheme.cornerRadiusDp * density
+            if (card !== binding.cardOpenchatAiError) {
+                card.strokeColor = cardTheme.borderColor
+            } else {
+                card.strokeColor = g.error
+            }
+        }
+        binding.textOpenchatAiError.setTextColor(g.error)
+        binding.btnOpenchatAiRetry.setTextColor(g.primary)
     }
 
     override fun onDestroyView() {

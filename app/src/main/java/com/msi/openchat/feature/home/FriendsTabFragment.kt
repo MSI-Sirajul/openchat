@@ -15,6 +15,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentFriendsBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.HomeThemeAdapter
 import com.msi.openchat.core.ui.adapter.FriendAdapter
 import kotlinx.coroutines.launch
 
@@ -77,25 +78,40 @@ class FriendsTabFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    val query = state.searchQuery.trim().lowercase()
-                    val filteredFriends = if (query.isBlank()) {
-                        state.friends
-                    } else {
-                        state.friends.filter { friendship ->
-                            val resolved = friendship.friendProfile?.getResolvedName().orEmpty().lowercase()
-                            val displayName = friendship.friendProfile?.displayName.orEmpty().lowercase()
-                            val name = friendship.friendProfile?.name.orEmpty().lowercase()
-                            val user = friendship.friendProfile?.username.orEmpty().lowercase()
-                            resolved.contains(query) || displayName.contains(query) || name.contains(query) || user.contains(query)
-                        }
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        HomeThemeAdapter.applyTabChrome(
+                            resolved = resolved,
+                            swipeRefresh = binding.swipeRefreshFriends,
+                            fab = binding.fabAddFriend,
+                            emptyCard = binding.cardEmptyFriends,
+                            emptyIcon = binding.imgEmptyFriends,
+                            emptyTitle = binding.textEmptyFriends
+                        )
+                        friendAdapter.updateTheme(resolved)
                     }
+                }
+                launch {
+                    viewModel.uiState.collect { state ->
+                        val query = state.searchQuery.trim().lowercase()
+                        val filteredFriends = if (query.isBlank()) {
+                            state.friends
+                        } else {
+                            state.friends.filter { friendship ->
+                                val resolved = friendship.friendProfile?.getResolvedName().orEmpty().lowercase()
+                                val displayName = friendship.friendProfile?.displayName.orEmpty().lowercase()
+                                val name = friendship.friendProfile?.name.orEmpty().lowercase()
+                                val user = friendship.friendProfile?.username.orEmpty().lowercase()
+                                resolved.contains(query) || displayName.contains(query) || name.contains(query) || user.contains(query)
+                            }
+                        }
 
-                    friendAdapter.submitList(filteredFriends)
+                        friendAdapter.submitList(filteredFriends)
 
-                    val isEmpty = filteredFriends.isEmpty()
-                    binding.layoutEmptyFriendsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                    binding.textEmptyFriends.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        val isEmpty = filteredFriends.isEmpty()
+                        binding.layoutEmptyFriendsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.textEmptyFriends.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                    }
                 }
             }
         }

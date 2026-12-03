@@ -35,7 +35,10 @@ import com.msi.openchat.data.model.Message
 import com.msi.openchat.feature.chat.ChatFragment
 import com.msi.openchat.feature.chat.ChatViewModel
 import com.msi.openchat.feature.home.HomeFragment
+import com.msi.openchat.feature.settings.CustomizeThemeActivity
+import com.msi.openchat.feature.settings.PreviewMode
 import com.msi.openchat.feature.settings.SettingsFragment
+import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -77,11 +80,7 @@ class ChatRealtimeAndBubbleSettingsTest {
         ServiceLocator.initialize(context)
         BackendManager.initialize(context)
         ServiceLocator.sessionManager.clearSession()
-        ServiceLocator.sessionManager.setBubbleCornerRadiusDp(SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP)
-        ServiceLocator.sessionManager.setBubbleSizeScale(SessionManager.DEFAULT_BUBBLE_SIZE_SCALE)
-        ServiceLocator.sessionManager.setBubbleTransparencyPercent(SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT)
-        ServiceLocator.sessionManager.resetAppBackground()
-        ServiceLocator.sessionManager.setApplyBackgroundToHome(true)
+        ServiceLocator.themeRuntime.resetAll()
         ServiceLocator.userRepository.clearCache()
     }
 
@@ -275,175 +274,199 @@ class ChatRealtimeAndBubbleSettingsTest {
     }
 
     @Test
-    fun `SettingsFragment sliders persist and apply custom bubble corner radius and size in light and dark mode`() {
+    fun `CustomizeThemeActivity and SessionManager persist and apply custom bubble corner radius and size in light and dark mode`() {
         val session = ServiceLocator.sessionManager
 
-        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
-        val container = FrameLayout(activity).apply { id = View.generateViewId() }
-        activity.setContentView(container)
+        val controller = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            pumpMainLooper(6)
 
-        val fragment = SettingsFragment.newInstance()
-        activity.supportFragmentManager.beginTransaction()
-            .replace(container.id, fragment)
-            .commitNow()
-        pumpMainLooper(6)
+            val tabs = activity.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            tabs.getTabAt(com.msi.openchat.core.theme.ThemeCategory.BUBBLES.ordinal)?.select()
+            pumpMainLooper(6)
 
-        val root = fragment.requireView()
-        val radiusSlider = root.findViewById<Slider>(R.id.slider_bubble_corner_radius)
-        val sizeSlider = root.findViewById<Slider>(R.id.slider_bubble_size)
-        val radiusLabel = root.findViewById<TextView>(R.id.text_bubble_corner_radius_value)
-        val sizeLabel = root.findViewById<TextView>(R.id.text_bubble_size_value)
-        val resetBtn = root.findViewById<View>(R.id.btn_reset_bubble_style)
+            val sectionContainer = activity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+            val sliders = mutableListOf<Slider>()
+            fun collectSliders(group: android.view.ViewGroup) {
+                for (i in 0 until group.childCount) {
+                    val child = group.getChildAt(i)
+                    if (child is Slider) sliders.add(child)
+                    else if (child is android.view.ViewGroup) collectSliders(child)
+                }
+            }
+            collectSliders(sectionContainer)
+            assertTrue("Expected bubble sliders in CustomizeThemeActivity BUBBLES section", sliders.size >= 3)
 
-        assertNotNull(radiusSlider.contentDescription)
-        assertNotNull(sizeSlider.contentDescription)
+            val applyBtn = activity.findViewById<View>(R.id.btn_apply_theme)
+            val resetSectionBtn = activity.findViewById<View>(R.id.btn_reset_section_theme)
 
-        // Update preferences via SessionManager & verify Settings UI reflects them
-        session.setBubbleCornerRadiusDp(24f)
-        session.setBubbleSizeScale(1.25f)
-        pumpMainLooper(6)
+            // Update preferences via SessionManager & verify ThemeRuntime synchronizes cleanly
+            session.setBubbleCornerRadiusDp(24f)
+            session.setBubbleSizeScale(1.25f)
+            pumpMainLooper(6)
 
-        assertEquals(24f, radiusSlider.value, 0.01f)
-        assertEquals(125f, sizeSlider.value, 0.01f)
-        assertEquals("24dp", radiusLabel.text.toString())
-        assertEquals("125%", sizeLabel.text.toString())
+            assertEquals(24f, ServiceLocator.themeRuntime.config.value.bubbles.cornerRadiusDp, 0.01f)
+            assertEquals(1.25f, ServiceLocator.themeRuntime.config.value.bubbles.sizeScale, 0.01f)
 
-        // Verify ChatMessageAdapter applies custom radius, padding, and text size cleanly
-        val darkConfig = Configuration(context.resources.configuration).apply {
-            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+            // Verify ChatMessageAdapter applies custom radius and text size cleanly in dark mode
+            val darkConfig = Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+            }
+            val darkContext = context.createConfigurationContext(darkConfig)
+            val adapter = ChatMessageAdapter(
+                currentUserId = "u1",
+                isDark = true,
+                initialBubbleCornerRadiusDp = session.getBubbleCornerRadiusDp(),
+                initialBubbleSizeScale = session.getBubbleSizeScale(),
+                onPlayVoice = {},
+                onResolveUrl = { _, _ -> }
+            )
+            adapter.submitList(
+                listOf(
+                    Message(
+                        id = "b1",
+                        conversationId = "c1",
+                        senderId = "u1",
+                        type = "text",
+                        content = "Styled outgoing",
+                        createdAt = Instant.now().toString()
+                    )
+                )
+            )
+            pumpMainLooper(4)
+
+            val parent = LinearLayout(darkContext)
+            val holder = adapter.onCreateViewHolder(parent, 0)
+            adapter.onBindViewHolder(holder, 0)
+
+            val bubbleContainer = holder.itemView.findViewById<LinearLayout>(R.id.layoutBubbleContainer)
+            val bodyText = holder.itemView.findViewById<TextView>(R.id.textMessageBody)
+            val bg = bubbleContainer.background as GradientDrawable
+            val density = darkContext.resources.displayMetrics.density
+            val expectedRadius = 24f * density
+            val expectedTail = 6f * density
+            assertArrayEquals(
+                floatArrayOf(expectedRadius, expectedRadius, expectedRadius, expectedRadius, expectedTail, expectedTail, expectedRadius, expectedRadius),
+                bg.cornerRadii,
+                0.5f
+            )
+            val expectedScaledPx = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+                15.5f * 1.25f,
+                darkContext.resources.displayMetrics
+            )
+            assertEquals(expectedScaledPx, bodyText.textSize, 0.5f)
+
+            // Section reset + Apply restores bubble defaults
+            resetSectionBtn.performClick()
+            pumpMainLooper(4)
+            val resetDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            resetDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            pumpMainLooper(4)
+            applyBtn.performClick()
+            pumpMainLooper(6)
+
+            assertEquals(SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP, session.getBubbleCornerRadiusDp(), 0.01f)
+            assertEquals(SessionManager.DEFAULT_BUBBLE_SIZE_SCALE, session.getBubbleSizeScale(), 0.01f)
+            assertEquals(SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT, session.getBubbleTransparencyPercent(), 0.01f)
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
         }
-        val darkContext = context.createConfigurationContext(darkConfig)
-        val adapter = ChatMessageAdapter(
-            currentUserId = "u1",
-            isDark = true,
-            initialBubbleCornerRadiusDp = session.getBubbleCornerRadiusDp(),
-            initialBubbleSizeScale = session.getBubbleSizeScale(),
-            onPlayVoice = {},
-            onResolveUrl = { _, _ -> }
-        )
-        adapter.submitList(
-            listOf(
-                Message(
-                    id = "b1",
-                    conversationId = "c1",
-                    senderId = "u1",
-                    type = "text",
-                    content = "Styled outgoing",
-                    createdAt = Instant.now().toString()
-                )
-            )
-        )
-        pumpMainLooper(4)
-
-        val parent = LinearLayout(darkContext)
-        val holder = adapter.onCreateViewHolder(parent, 0)
-        adapter.onBindViewHolder(holder, 0)
-
-        val bubbleContainer = holder.itemView.findViewById<LinearLayout>(R.id.layoutBubbleContainer)
-        val bodyText = holder.itemView.findViewById<TextView>(R.id.textMessageBody)
-        val bg = bubbleContainer.background as GradientDrawable
-        val density = darkContext.resources.displayMetrics.density
-        val expectedRadius = 24f * density
-        val expectedTail = 6f * density
-        assertArrayEquals(
-            floatArrayOf(expectedRadius, expectedRadius, expectedRadius, expectedRadius, expectedTail, expectedTail, expectedRadius, expectedRadius),
-            bg.cornerRadii,
-            0.5f
-        )
-        val expectedScaledPx = android.util.TypedValue.applyDimension(
-            android.util.TypedValue.COMPLEX_UNIT_SP,
-            15.5f * 1.25f,
-            darkContext.resources.displayMetrics
-        )
-        assertEquals(expectedScaledPx, bodyText.textSize, 0.5f)
-
-        // Reset button restores defaults
-        resetBtn.performClick()
-        pumpMainLooper(6)
-        assertEquals(SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP, session.getBubbleCornerRadiusDp(), 0.01f)
-        assertEquals(SessionManager.DEFAULT_BUBBLE_SIZE_SCALE, session.getBubbleSizeScale(), 0.01f)
-        assertEquals(SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT, session.getBubbleTransparencyPercent(), 0.01f)
     }
 
     @Test
-    fun `bubble transparency slider persists and updates bubble background alpha while keeping message text opaque`() {
+    fun `bubble transparency persists and updates preview plus bubble background alpha while keeping message text opaque`() {
         val session = ServiceLocator.sessionManager
 
-        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
-        val container = FrameLayout(activity).apply { id = View.generateViewId() }
-        activity.setContentView(container)
+        val controller = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            pumpMainLooper(6)
 
-        val fragment = SettingsFragment.newInstance()
-        activity.supportFragmentManager.beginTransaction()
-            .replace(container.id, fragment)
-            .commitNow()
-        pumpMainLooper(6)
+            val tabs = activity.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            tabs.getTabAt(com.msi.openchat.core.theme.ThemeCategory.BUBBLES.ordinal)?.select()
+            pumpMainLooper(6)
 
-        val root = fragment.requireView()
-        val transparencySlider = root.findViewById<Slider>(R.id.slider_bubble_transparency)
-        val transparencyLabel = root.findViewById<TextView>(R.id.text_bubble_transparency_value)
-        val previewOutgoing = root.findViewById<TextView>(R.id.text_preview_bubble_outgoing)
-        val resetBtn = root.findViewById<View>(R.id.btn_reset_bubble_style)
+            val previewOutgoing = activity.findViewById<TextView>(R.id.preview_bubble_outgoing)
+            val sectionContainer = activity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+            val applyBtn = activity.findViewById<View>(R.id.btn_apply_theme)
 
-        assertNotNull(transparencySlider.contentDescription)
-        assertEquals(0f, transparencySlider.value, 0.01f)
-        assertEquals("0%", transparencyLabel.text.toString())
+            // Collect transparency slider (3rd slider in BUBBLES: cornerRadius, sizeScale, transparency)
+            val sliders = mutableListOf<Slider>()
+            fun collectSliders(group: android.view.ViewGroup) {
+                for (i in 0 until group.childCount) {
+                    val child = group.getChildAt(i)
+                    if (child is Slider) sliders.add(child)
+                    else if (child is android.view.ViewGroup) collectSliders(child)
+                }
+            }
+            collectSliders(sectionContainer)
+            val transparencySlider = sliders[2]
+            assertEquals(0f, transparencySlider.value, 0.01f)
 
-        // Move bubble transparency to 60%
-        session.setBubbleTransparencyPercent(60f)
-        pumpMainLooper(6)
+            // Move bubble transparency to 60% via CustomizeThemeViewModel draft and verify preview updates live
+            val vm = androidx.lifecycle.ViewModelProvider(activity)[com.msi.openchat.feature.settings.CustomizeThemeViewModel::class.java]
+            vm.setBubbleTransparency(60f)
+            pumpMainLooper(6)
 
-        assertEquals(60f, transparencySlider.value, 0.01f)
-        assertEquals("60%", transparencyLabel.text.toString())
+            val expectedAlpha = AppBackgroundManager.computeBubbleBackgroundAlpha(60f)
+            val previewBg = previewOutgoing.background as GradientDrawable
+            assertEquals(expectedAlpha, previewBg.color?.defaultColor?.let { Color.alpha(it) })
+            assertEquals(1.0f, previewOutgoing.alpha, 0.01f)
 
-        val expectedAlpha = AppBackgroundManager.computeBubbleBackgroundAlpha(60f)
-        val previewBg = previewOutgoing.background as GradientDrawable
-        assertEquals(expectedAlpha, previewBg.color?.defaultColor?.let { Color.alpha(it) })
-        assertEquals(1.0f, previewOutgoing.alpha, 0.01f)
+            // Apply and verify SessionManager + ChatMessageAdapter match
+            applyBtn.performClick()
+            pumpMainLooper(6)
+            assertEquals(60f, session.getBubbleTransparencyPercent(), 0.01f)
 
-        // Verify ChatMessageAdapter applies transparency only to the bubble drawable background
-        val adapter = ChatMessageAdapter(
-            currentUserId = "u1",
-            isDark = false,
-            initialBubbleCornerRadiusDp = session.getBubbleCornerRadiusDp(),
-            initialBubbleSizeScale = session.getBubbleSizeScale(),
-            initialBubbleTransparencyPercent = session.getBubbleTransparencyPercent(),
-            onPlayVoice = {},
-            onResolveUrl = { _, _ -> }
-        )
-        adapter.submitList(
-            listOf(
-                Message(
-                    id = "bt1",
-                    conversationId = "c1",
-                    senderId = "u1",
-                    type = "text",
-                    content = "Translucent bubble test",
-                    createdAt = Instant.now().toString()
+            val adapter = ChatMessageAdapter(
+                currentUserId = "u1",
+                isDark = false,
+                initialBubbleCornerRadiusDp = session.getBubbleCornerRadiusDp(),
+                initialBubbleSizeScale = session.getBubbleSizeScale(),
+                initialBubbleTransparencyPercent = session.getBubbleTransparencyPercent(),
+                onPlayVoice = {},
+                onResolveUrl = { _, _ -> }
+            )
+            adapter.submitList(
+                listOf(
+                    Message(
+                        id = "bt1",
+                        conversationId = "c1",
+                        senderId = "u1",
+                        type = "text",
+                        content = "Translucent bubble test",
+                        createdAt = Instant.now().toString()
+                    )
                 )
             )
-        )
-        pumpMainLooper(4)
+            pumpMainLooper(4)
 
-        val parent = LinearLayout(context)
-        val holder = adapter.onCreateViewHolder(parent, 0)
-        adapter.onBindViewHolder(holder, 0)
+            val parent = LinearLayout(context)
+            val holder = adapter.onCreateViewHolder(parent, 0)
+            adapter.onBindViewHolder(holder, 0)
 
-        val bubbleContainer = holder.itemView.findViewById<LinearLayout>(R.id.layoutBubbleContainer)
-        val bodyText = holder.itemView.findViewById<TextView>(R.id.textMessageBody)
-        val bubbleBg = bubbleContainer.background as GradientDrawable
-        assertEquals(expectedAlpha, bubbleBg.color?.defaultColor?.let { Color.alpha(it) })
-        assertEquals(1.0f, bodyText.alpha, 0.01f)
+            val bubbleContainer = holder.itemView.findViewById<LinearLayout>(R.id.layoutBubbleContainer)
+            val bodyText = holder.itemView.findViewById<TextView>(R.id.textMessageBody)
+            val bubbleBg = bubbleContainer.background as GradientDrawable
+            assertEquals(expectedAlpha, bubbleBg.color?.defaultColor?.let { Color.alpha(it) })
+            assertEquals(1.0f, bodyText.alpha, 0.01f)
 
-        // Reset restores 0% transparency (fully opaque 255)
-        resetBtn.performClick()
-        pumpMainLooper(6)
-        assertEquals(0f, session.getBubbleTransparencyPercent(), 0.01f)
-        assertEquals(255, AppBackgroundManager.computeBubbleBackgroundAlpha(session.getBubbleTransparencyPercent()))
+            // Reset restores 0% transparency (fully opaque 255)
+            vm.resetAll()
+            pumpMainLooper(6)
+            assertEquals(0f, session.getBubbleTransparencyPercent(), 0.01f)
+            assertEquals(255, AppBackgroundManager.computeBubbleBackgroundAlpha(session.getBubbleTransparencyPercent()))
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     @Test
-    fun `SettingsFragment custom background presets, solid colors, custom image, and Home toggle persist and render in Chat and Home`() = runBlocking {
+    fun `CustomizeThemeActivity wallpaper presets, solid colors, custom image, and Home toggle persist and render in Chat and Home`() = runBlocking {
         val session = ServiceLocator.sessionManager
         val uid = "bg_test_user_1"
         val peerId = "bg_test_peer_2"
@@ -451,53 +474,40 @@ class ChatRealtimeAndBubbleSettingsTest {
         session.saveSession("tok_bg", "ref_bg", uid, "bg@openchat.app")
         ServiceLocator.onUserLoggedIn(uid)
 
-        val settingsController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
-        val settingsActivity = settingsController.get()
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studioActivity = studioController.get()
         try {
-            val container = FrameLayout(settingsActivity).apply { id = View.generateViewId() }
-            settingsActivity.setContentView(container)
-
-            val settingsFragment = SettingsFragment.newInstance()
-            settingsActivity.supportFragmentManager.beginTransaction()
-                .replace(container.id, settingsFragment)
-                .commitNow()
             pumpMainLooper(6)
 
-            val root = settingsFragment.requireView()
-            val previewBg = root.findViewById<ImageView>(R.id.img_preview_background)
-            val currentBgLabel = root.findViewById<TextView>(R.id.text_app_background_current)
-            val presetsRow = root.findViewById<LinearLayout>(R.id.layout_background_presets_row)
-            val applyHomeSwitch = root.findViewById<MaterialSwitch>(R.id.switch_apply_bg_home)
-            val bgOpacitySlider = root.findViewById<Slider>(R.id.slider_app_background_opacity)
-            val bgOpacityLabel = root.findViewById<TextView>(R.id.text_app_background_opacity_value)
-            val resetBgBtn = root.findViewById<View>(R.id.btn_reset_app_background)
+            val previewBg = studioActivity.findViewById<ImageView>(R.id.img_preview_home_bg)
+            val sectionContainer = studioActivity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+            val applyBtn = studioActivity.findViewById<View>(R.id.btn_apply_theme)
+            val vm = androidx.lifecycle.ViewModelProvider(studioActivity)[com.msi.openchat.feature.settings.CustomizeThemeViewModel::class.java]
 
             assertEquals(View.GONE, previewBg.visibility)
-            assertEquals(AppBackgroundManager.builtInPresets.size, presetsRow.childCount)
-            assertTrue(applyHomeSwitch.isChecked)
-            assertEquals(100f, bgOpacitySlider.value, 0.01f)
-            assertEquals("100%", bgOpacityLabel.text.toString())
+            assertTrue(vm.draftConfig.value.global.wallpaper.applyToHome)
 
-            // Click preset swatch ("ocean")
-            val oceanCard = root.findViewWithTag<View>("swatch_preset:ocean")
+            // Click preset swatch ("ocean") inside Global section and Apply
+            val oceanCard = sectionContainer.findViewWithTag<View>("swatch_preset:ocean")
             assertNotNull(oceanCard)
             (oceanCard.parent as View).performClick()
-            pumpMainLooper(6)
-
-            assertEquals(AppBackgroundConfig.TYPE_PRESET, session.getAppBackgroundConfig().type)
-            assertEquals("ocean", session.getAppBackgroundConfig().value)
+            pumpMainLooper(4)
             assertEquals(View.VISIBLE, previewBg.visibility)
             assertTrue(previewBg.drawable is GradientDrawable)
-            assertTrue(currentBgLabel.text.toString().contains("Ocean"))
 
-            // Select solid color option via SessionManager
-            session.setAppBackground(AppBackgroundConfig.TYPE_SOLID, "#DCEBFB")
+            applyBtn.performClick()
+            pumpMainLooper(4)
+            assertEquals(AppBackgroundConfig.TYPE_PRESET, session.getAppBackgroundConfig().type)
+            assertEquals("ocean", session.getAppBackgroundConfig().value)
+
+            // Select solid color option via ViewModel + Apply
+            vm.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_SOLID, "#DCEBFB")
+            vm.applyTheme()
             pumpMainLooper(6)
             assertEquals(View.VISIBLE, previewBg.visibility)
             assertTrue(previewBg.drawable is ColorDrawable)
-            assertTrue(currentBgLabel.text.toString().contains("Soft Sky"))
 
-            // Save custom image from temp URI via AppBackgroundManager
+            // Save custom image from temp URI via AppBackgroundManager and apply
             val sourceImg = File(context.cacheDir, "test_bg_pick.png")
             val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             bmp.eraseColor(Color.parseColor("#336699"))
@@ -510,15 +520,13 @@ class ChatRealtimeAndBubbleSettingsTest {
             assertNotNull(savedPath)
             assertTrue(File(savedPath!!).exists())
 
-            session.setAppBackground(AppBackgroundConfig.TYPE_IMAGE, savedPath)
-            session.setAppBackgroundOpacityPercent(45f)
+            vm.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_IMAGE, savedPath)
+            vm.setGlobalWallpaperOpacity(45f)
+            vm.applyTheme()
             pumpMainLooper(6)
             assertEquals(View.VISIBLE, previewBg.visibility)
             assertEquals(45f, session.getAppBackgroundConfig().opacityPercent, 0.01f)
-            assertEquals(45f, bgOpacitySlider.value, 0.01f)
-            assertEquals("45%", bgOpacityLabel.text.toString())
             assertEquals(0.45f, previewBg.alpha, 0.01f)
-            assertTrue(currentBgLabel.text.toString().contains("Custom Image"))
 
             // Verify ChatFragment renders custom background with opacity
             val chatController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
@@ -557,7 +565,8 @@ class ChatRealtimeAndBubbleSettingsTest {
                 assertEquals(0.45f, homeBgView.alpha, 0.01f)
                 assertNotNull(homeBgView.drawable)
 
-                applyHomeSwitch.performClick()
+                vm.setApplyWallpaperToHome(false)
+                vm.applyTheme()
                 pumpMainLooper(6)
                 assertFalse(session.getAppBackgroundConfig().applyToHome)
                 assertEquals(View.GONE, homeBgView.visibility)
@@ -566,15 +575,14 @@ class ChatRealtimeAndBubbleSettingsTest {
             }
 
             // Reset restores default background, resets opacity to 100%, and cleans up saved file
-            resetBgBtn.performClick()
+            vm.resetAll()
             pumpMainLooper(6)
             assertEquals(AppBackgroundConfig.TYPE_DEFAULT, session.getAppBackgroundConfig().type)
             assertEquals(100f, session.getAppBackgroundConfig().opacityPercent, 0.01f)
-            assertEquals(100f, bgOpacitySlider.value, 0.01f)
             assertEquals(View.GONE, previewBg.visibility)
             assertFalse(File(savedPath).exists())
         } finally {
-            settingsController.pause().stop().destroy()
+            studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
         }
     }

@@ -1,6 +1,8 @@
 package com.msi.openchat.core.ui.adapter
 
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -12,6 +14,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.databinding.ItemContactActivityBinding
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.CallSession
 
@@ -19,6 +23,21 @@ class CallHistoryAdapter(
     private val isDark: Boolean = false,
     private val onCallback: (contactId: String, contactName: String, callType: String) -> Unit
 ) : ListAdapter<CallSession, CallHistoryAdapter.CallHistoryViewHolder>(DiffCallback) {
+
+    private var resolvedTheme: ResolvedTheme? = null
+
+    fun updateTheme(theme: ResolvedTheme) {
+        val current = resolvedTheme
+        if (current != null &&
+            current.configHash == theme.configHash &&
+            current.isDark == theme.isDark &&
+            current.isAmoled == theme.isAmoled
+        ) {
+            return
+        }
+        resolvedTheme = theme
+        notifyDataSetChanged()
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CallHistoryViewHolder {
         val binding = ItemContactActivityBinding.inflate(
@@ -30,7 +49,7 @@ class CallHistoryAdapter(
     }
 
     override fun onBindViewHolder(holder: CallHistoryViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(getItem(position), resolvedTheme)
     }
 
     class CallHistoryViewHolder(
@@ -38,7 +57,7 @@ class CallHistoryAdapter(
         private val onCallback: (contactId: String, contactName: String, callType: String) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(call: CallSession) {
+        fun bind(call: CallSession, resolvedTheme: ResolvedTheme? = null) {
             try {
                 val context = binding.root.context
                 val other = call.callerProfile ?: call.receiverProfile
@@ -50,13 +69,41 @@ class CallHistoryAdapter(
                 val callType = if (call.callType == "video" || call.id.startsWith("vid_")) "video" else "audio"
                 val isMissed = status in listOf("missed", "declined", "failed")
 
-                val nameColor = ContextCompat.getColor(context, R.color.oc_text_primary)
-                val subColor = ContextCompat.getColor(context, R.color.oc_text_secondary)
-                val actionColor = ContextCompat.getColor(context, R.color.oc_blue_dark)
+                val listComp = resolvedTheme?.component(ThemeConfig.COMPONENT_LIST_ITEM)
+                val nameColor = listComp?.textColor
+                    ?: resolvedTheme?.global?.primaryText
+                    ?: ContextCompat.getColor(context, R.color.oc_text_primary)
+                val subColor = listComp?.secondaryTextColor
+                    ?: resolvedTheme?.global?.secondaryText
+                    ?: ContextCompat.getColor(context, R.color.oc_text_secondary)
+                val actionColor = listComp?.iconColor
+                    ?: resolvedTheme?.global?.primary
+                    ?: ContextCompat.getColor(context, R.color.oc_blue_dark)
+                val avatarTextColor = resolvedTheme?.global?.avatarText
+                    ?: ContextCompat.getColor(context, R.color.oc_blue_dark)
+                val errorColor = resolvedTheme?.global?.error
+                    ?: ContextCompat.getColor(context, R.color.color_error)
+                val onlineColor = resolvedTheme?.global?.online
+                    ?: ContextCompat.getColor(context, R.color.oc_online)
+
+                if (listComp != null && listComp.backgroundColor != Color.TRANSPARENT) {
+                    binding.root.setBackgroundColor(listComp.backgroundColor)
+                } else {
+                    val outValue = TypedValue()
+                    if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
+                        binding.root.setBackgroundResource(outValue.resourceId)
+                    }
+                }
 
                 binding.activityTitle.setTextColor(nameColor)
                 binding.activitySubtitle.setTextColor(subColor)
-                binding.activityAvatarLetter.setTextColor(actionColor)
+                binding.activityAvatarLetter.setTextColor(avatarTextColor)
+                resolvedTheme?.global?.avatarBg?.let { avatarBg ->
+                    binding.activityAvatarLetter.backgroundTintList = ColorStateList.valueOf(avatarBg)
+                    binding.activityAvatar.backgroundTintList = ColorStateList.valueOf(avatarBg)
+                    binding.activityAction.backgroundTintList = ColorStateList.valueOf(avatarBg)
+                }
+                binding.activityOnlineIndicator.backgroundTintList = ColorStateList.valueOf(onlineColor)
 
                 AvatarHelper.loadAvatar(
                     imageView = binding.activityAvatar,
@@ -99,13 +146,13 @@ class CallHistoryAdapter(
                     binding.activityStatusIcon.setImageResource(R.drawable.ic_call_missed_24)
                     ImageViewCompat.setImageTintList(
                         binding.activityStatusIcon,
-                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.color_error))
+                        ColorStateList.valueOf(errorColor)
                     )
                 } else {
                     binding.activityStatusIcon.setImageResource(R.drawable.ic_call_received_24)
                     ImageViewCompat.setImageTintList(
                         binding.activityStatusIcon,
-                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.oc_online))
+                        ColorStateList.valueOf(onlineColor)
                     )
                 }
 

@@ -1,0 +1,315 @@
+package com.msi.openchat.feature.settings
+
+import android.content.res.ColorStateList
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.R
+import com.example.databinding.ActivityCustomizeThemeBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.tabs.TabLayout
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.SystemBarsThemeAdapter
+import com.msi.openchat.core.theme.ThemeCategory
+import com.msi.openchat.core.theme.ThemeConfig
+import com.msi.openchat.core.theme.ThemeDomain
+import com.msi.openchat.core.theme.ThemedActivity
+import com.msi.openchat.core.ui.AppBackgroundConfig
+import com.msi.openchat.core.ui.AppBackgroundManager
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/**
+ * Full-screen edge-to-edge Dynamic Theme & Appearance Customization Studio.
+ * Provides live Home and Chat+Bubble previews, per-token HEX/RGB color picking with contrast
+ * checks, wallpaper pickers, bubble shape/spacing sliders, component overrides, and Reset/Apply flows.
+ */
+class CustomizeThemeActivity : ThemedActivity() {
+
+    private lateinit var binding: ActivityCustomizeThemeBinding
+    private val viewModel: CustomizeThemeViewModel by viewModels()
+    private lateinit var sectionBuilder: ThemeSectionBuilder
+
+    private var lastSectionKey: Triple<ThemeCategory, Int, String>? = null
+    private var pendingWallpaperTargetIsGlobal: Boolean = true
+
+    override val themeDomains: Set<ThemeDomain> = ThemeDomain.values().toSet()
+
+    private val pickWallpaperLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val isGlobal = pendingWallpaperTargetIsGlobal
+        val prefix = if (isGlobal) "app_bg_" else "chat_bg_"
+        lifecycleScope.launch {
+            val savedPath = AppBackgroundManager.saveBackgroundImageFromUri(
+                context = this@CustomizeThemeActivity,
+                uri = uri,
+                filePrefix = prefix
+            )
+            if (!savedPath.isNullOrBlank()) {
+                if (isGlobal) {
+                    viewModel.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_IMAGE, savedPath)
+                } else {
+                    viewModel.setChatWallpaperOption(AppBackgroundConfig.TYPE_IMAGE, savedPath)
+                }
+            } else {
+                Toast.makeText(
+                    this@CustomizeThemeActivity,
+                    getString(R.string.settings_app_background_image_failed),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        binding = ActivityCustomizeThemeBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        sectionBuilder = ThemeSectionBuilder(
+            context = this,
+            viewModel = viewModel,
+            onPickWallpaperImage = { isGlobal ->
+                pendingWallpaperTargetIsGlobal = isGlobal
+                pickWallpaperLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onRequestRebuild = {
+                lastSectionKey = null
+                renderSectionIfNeeded(
+                    viewModel.selectedCategory.value,
+                    viewModel.draftConfig.value,
+                    viewModel.draftResolved.value,
+                    viewModel.selectedComponentId.value
+                )
+            }
+        )
+
+        setupEdgeToEdgeInsets()
+        setupToolbarAndActions()
+        setupTabs()
+        setupBackNavigation()
+        observeViewModel()
+    }
+
+    private fun setupEdgeToEdgeInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.customizeThemeRoot) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            binding.toolbarCustomizeTheme.setPadding(
+                binding.toolbarCustomizeTheme.paddingLeft,
+                bars.top,
+                binding.toolbarCustomizeTheme.paddingRight,
+                0
+            )
+            binding.layoutCustomizeBottomBar.setPadding(
+                binding.layoutCustomizeBottomBar.paddingLeft,
+                binding.layoutCustomizeBottomBar.paddingTop,
+                binding.layoutCustomizeBottomBar.paddingRight,
+                bars.bottom + (10 * resources.displayMetrics.density).toInt()
+            )
+            insets
+        }
+    }
+
+    private fun setupToolbarAndActions() {
+        binding.toolbarCustomizeTheme.setNavigationOnClickListener {
+            handleCloseRequest()
+        }
+
+        binding.btnPreviewModeHome.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.HOME)
+        }
+        binding.btnPreviewModeChat.setOnClickListener {
+            viewModel.selectPreviewMode(PreviewMode.CHAT)
+        }
+
+        binding.btnResetSectionTheme.setOnClickListener {
+            val category = viewModel.selectedCategory.value
+            MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.theme_reset_section_title, getString(category.titleRes)))
+                .setMessage(getString(R.string.theme_reset_section_message))
+                .setNegativeButton(getString(R.string.common_cancel), null)
+                .setPositiveButton(getString(R.string.settings_bubble_reset)) { _, _ ->
+                    viewModel.resetCurrentSection()
+                    lastSectionKey = null
+                }
+                .show()
+        }
+
+        binding.btnResetAllTheme.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.theme_reset_all_title))
+                .setMessage(getString(R.string.theme_reset_all_message))
+                .setNegativeButton(getString(R.string.common_cancel), null)
+                .setPositiveButton(getString(R.string.theme_reset_all)) { _, _ ->
+                    viewModel.resetAll()
+                    lastSectionKey = null
+                    Toast.makeText(this, getString(R.string.settings_app_background_reset_toast), Toast.LENGTH_SHORT).show()
+                }
+                .show()
+        }
+
+        binding.btnApplyTheme.setOnClickListener {
+            viewModel.applyTheme()
+            Toast.makeText(this, getString(R.string.theme_applied_toast), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun setupTabs() {
+        ThemeCategory.values().forEach { cat ->
+            binding.tabLayoutThemeCategories.addTab(
+                binding.tabLayoutThemeCategories.newTab()
+                    .setText(getString(cat.titleRes))
+                    .setTag(cat)
+            )
+        }
+        binding.tabLayoutThemeCategories.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                val category = tab.tag as? ThemeCategory ?: return
+                viewModel.selectCategory(category)
+            }
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {}
+        })
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                handleCloseRequest()
+            }
+        })
+    }
+
+    private fun handleCloseRequest() {
+        if (!viewModel.hasUnsavedChanges.value) {
+            finish()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.theme_unsaved_title))
+            .setMessage(getString(R.string.theme_unsaved_message))
+            .setPositiveButton(getString(R.string.theme_unsaved_apply)) { _, _ ->
+                viewModel.applyTheme()
+                Toast.makeText(this, getString(R.string.theme_applied_toast), Toast.LENGTH_SHORT).show()
+                finish()
+            }
+            .setNeutralButton(getString(R.string.theme_unsaved_discard)) { _, _ ->
+                viewModel.discardChanges()
+                finish()
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
+    }
+
+    private fun observeViewModel() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(
+                    viewModel.draftConfig,
+                    viewModel.draftResolved,
+                    viewModel.selectedCategory,
+                    viewModel.previewMode,
+                    viewModel.selectedComponentId
+                ) { cfg, res, cat, preview, compId ->
+                    StudioRenderSnapshot(cfg, res, cat, preview, compId)
+                }.collect { snap ->
+                    applyStudioChrome(snap.resolved)
+                    ThemePreviewRenderer.render(binding, snap.resolved, snap.previewMode)
+                    binding.textThemeSectionHeading.text = getString(snap.category.titleRes)
+                    renderSectionIfNeeded(snap.category, snap.config, snap.resolved, snap.componentId)
+                    renderBottomStatus(snap.config)
+                }
+            }
+        }
+    }
+
+    override fun onThemeChanged(resolvedTheme: ResolvedTheme, changedDomains: Set<ThemeDomain>) {
+        viewModel.refreshPreviewResolution(this)
+    }
+
+    private fun applyStudioChrome(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
+        val primaryBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
+
+        SystemBarsThemeAdapter.apply(
+            activity = this,
+            rootView = binding.customizeThemeRoot,
+            statusBarColor = g.surface,
+            navigationBarColor = g.surface
+        )
+        binding.customizeThemeRoot.setBackgroundColor(g.background)
+        binding.toolbarCustomizeTheme.setBackgroundColor(g.surface)
+        binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
+        binding.textCustomizeToolbarTitle.setTextColor(g.primaryText)
+        binding.btnResetAllTheme.setTextColor(g.error)
+
+        binding.cardThemePreview.setCardBackgroundColor(cardTheme.backgroundColor)
+        binding.cardThemePreview.strokeColor = cardTheme.borderColor
+        binding.textPreviewBadge.setTextColor(g.secondaryText)
+
+        binding.tabLayoutThemeCategories.setBackgroundColor(g.surface)
+        binding.tabLayoutThemeCategories.setTabTextColors(g.secondaryText, g.primary)
+        binding.tabLayoutThemeCategories.setSelectedTabIndicatorColor(g.primary)
+
+        binding.textThemeSectionHeading.setTextColor(g.primaryText)
+        binding.btnResetSectionTheme.setTextColor(g.primary)
+
+        binding.layoutCustomizeBottomBar.setBackgroundColor(g.surface)
+        binding.textCustomizeStatus.setTextColor(g.secondaryText)
+        binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
+        binding.btnApplyTheme.setTextColor(primaryBtn.textColor)
+    }
+
+    private fun renderSectionIfNeeded(
+        category: ThemeCategory,
+        config: ThemeConfig,
+        resolved: ResolvedTheme,
+        componentId: String
+    ) {
+        val key = Triple(category, resolved.configHash, componentId)
+        if (lastSectionKey == key) return
+        lastSectionKey = key
+        sectionBuilder.buildSection(
+            container = binding.layoutThemeSectionContent,
+            category = category,
+            config = config,
+            resolved = resolved,
+            selectedComponentId = componentId
+        )
+    }
+
+    private fun renderBottomStatus(config: ThemeConfig) {
+        val count = config.countCustomOverrides()
+        val hasUnsaved = viewModel.hasUnsavedChanges.value
+        binding.textCustomizeStatus.text = when {
+            hasUnsaved -> getString(R.string.theme_status_unsaved, count)
+            count > 0 -> getString(R.string.theme_status_custom_count, count)
+            else -> getString(R.string.theme_status_saved)
+        }
+        binding.btnApplyTheme.isEnabled = hasUnsaved || count >= 0
+    }
+
+    private data class StudioRenderSnapshot(
+        val config: ThemeConfig,
+        val resolved: ResolvedTheme,
+        val category: ThemeCategory,
+        val previewMode: PreviewMode,
+        val componentId: String
+    )
+}

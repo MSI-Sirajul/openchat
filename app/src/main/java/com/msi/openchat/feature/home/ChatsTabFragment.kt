@@ -15,6 +15,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentChatsBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.HomeThemeAdapter
 import com.msi.openchat.core.ui.adapter.ConversationAdapter
 import kotlinx.coroutines.launch
 
@@ -86,35 +87,50 @@ class ChatsTabFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    val query = state.searchQuery.trim().lowercase()
-                    val filteredChats = if (query.isBlank()) {
-                        state.conversations
-                    } else {
-                        state.conversations.filter { conv ->
-                            val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
-                            val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
-                            val name = conv.otherUser?.name.orEmpty().lowercase()
-                            val user = conv.otherUser?.username.orEmpty().lowercase()
-                            val text = conv.lastMessageText.orEmpty().lowercase()
-                            resolved.contains(query) ||
-                                displayName.contains(query) ||
-                                name.contains(query) ||
-                                user.contains(query) ||
-                                text.contains(query)
-                        }
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        HomeThemeAdapter.applyTabChrome(
+                            resolved = resolved,
+                            swipeRefresh = binding.swipeRefreshChats,
+                            fab = binding.fabNewMessage,
+                            emptyCard = binding.cardEmptyChats,
+                            emptyIcon = binding.imgEmptyChats,
+                            emptyTitle = binding.textEmptyChats
+                        )
+                        conversationAdapter.updateTheme(resolved)
                     }
+                }
+                launch {
+                    viewModel.uiState.collect { state ->
+                        val query = state.searchQuery.trim().lowercase()
+                        val filteredChats = if (query.isBlank()) {
+                            state.conversations
+                        } else {
+                            state.conversations.filter { conv ->
+                                val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
+                                val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
+                                val name = conv.otherUser?.name.orEmpty().lowercase()
+                                val user = conv.otherUser?.username.orEmpty().lowercase()
+                                val text = conv.lastMessageText.orEmpty().lowercase()
+                                resolved.contains(query) ||
+                                    displayName.contains(query) ||
+                                    name.contains(query) ||
+                                    user.contains(query) ||
+                                    text.contains(query)
+                            }
+                        }
 
-                    conversationAdapter.submitList(filteredChats)
-                    conversationAdapter.submitSelection(state.selectedConversationIds)
+                        conversationAdapter.submitList(filteredChats)
+                        conversationAdapter.submitSelection(state.selectedConversationIds)
 
-                    val isEmpty = filteredChats.isEmpty()
-                    binding.layoutEmptyChatsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                    binding.textEmptyChats.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        val isEmpty = filteredChats.isEmpty()
+                        binding.layoutEmptyChatsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.textEmptyChats.visibility = if (isEmpty) View.VISIBLE else View.GONE
 
-                    binding.swipeRefreshChats.isEnabled = state.selectedConversationIds.isEmpty()
-                    if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
-                        binding.swipeRefreshChats.isRefreshing = state.isRefreshingChats
+                        binding.swipeRefreshChats.isEnabled = state.selectedConversationIds.isEmpty()
+                        if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
+                            binding.swipeRefreshChats.isRefreshing = state.isRefreshingChats
+                        }
                     }
                 }
             }

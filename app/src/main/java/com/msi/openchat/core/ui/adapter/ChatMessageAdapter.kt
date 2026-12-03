@@ -1,11 +1,13 @@
 package com.msi.openchat.core.ui.adapter
 
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -13,6 +15,10 @@ import coil.load
 import com.example.R
 import com.example.databinding.ItemChatMessageBinding
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.theme.BubbleCornerStyle
+import com.msi.openchat.core.theme.BubbleThemeAdapter
+import com.msi.openchat.core.theme.BubbleThemeTokens
+import com.msi.openchat.core.theme.ResolvedBubbleTheme
 import com.msi.openchat.data.model.Message
 
 class ChatMessageAdapter(
@@ -32,6 +38,19 @@ class ChatMessageAdapter(
     private var bubbleCornerRadiusDp: Float = initialBubbleCornerRadiusDp
     private var bubbleSizeScale: Float = initialBubbleSizeScale
     private var bubbleTransparencyPercent: Float = initialBubbleTransparencyPercent
+    private var resolvedBubbleTheme: ResolvedBubbleTheme? = null
+
+    fun updateResolvedBubbleTheme(bubbleTheme: ResolvedBubbleTheme) {
+        val current = resolvedBubbleTheme
+        if (current != null && current.styleFingerprint == bubbleTheme.styleFingerprint) {
+            return
+        }
+        resolvedBubbleTheme = bubbleTheme
+        bubbleCornerRadiusDp = bubbleTheme.cornerRadiusDp
+        bubbleSizeScale = bubbleTheme.sizeScale
+        bubbleTransparencyPercent = bubbleTheme.transparencyPercent
+        notifyDataSetChanged()
+    }
 
     fun updateBubbleStyle(
         cornerRadiusDp: Float,
@@ -45,6 +64,11 @@ class ChatMessageAdapter(
             bubbleCornerRadiusDp = cornerRadiusDp
             bubbleSizeScale = sizeScale
             bubbleTransparencyPercent = transparencyPercent
+            resolvedBubbleTheme = resolvedBubbleTheme?.copy(
+                cornerRadiusDp = cornerRadiusDp,
+                sizeScale = sizeScale,
+                transparencyPercent = transparencyPercent
+            )
             notifyDataSetChanged()
         }
     }
@@ -90,7 +114,8 @@ class ChatMessageAdapter(
             progress = if (isPlaying) playbackProgress else 0f,
             cornerRadiusDp = bubbleCornerRadiusDp,
             sizeScale = bubbleSizeScale,
-            transparencyPercent = bubbleTransparencyPercent
+            transparencyPercent = bubbleTransparencyPercent,
+            resolvedBubbleTheme = resolvedBubbleTheme
         )
     }
 
@@ -111,27 +136,56 @@ class ChatMessageAdapter(
             progress: Float,
             cornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
             sizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
-            transparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT
+            transparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,
+            resolvedBubbleTheme: ResolvedBubbleTheme? = null
         ) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
 
-            val outgoingBg = androidx.core.content.ContextCompat.getColor(context, R.color.color_bubble_outgoing)
-            val incomingBg = androidx.core.content.ContextCompat.getColor(context, R.color.color_bubble_incoming)
-            val outgoingText = androidx.core.content.ContextCompat.getColor(context, R.color.color_bubble_outgoing_text)
-            val incomingText = androidx.core.content.ContextCompat.getColor(context, R.color.color_bubble_incoming_text)
-            val outgoingTime = androidx.core.content.ContextCompat.getColor(context, R.color.color_timestamp_outgoing)
-            val incomingTime = androidx.core.content.ContextCompat.getColor(context, R.color.color_timestamp_incoming)
-            val primaryAccentColor = androidx.core.content.ContextCompat.getColor(context, R.color.color_primary)
-            val dateCapsuleText = androidx.core.content.ContextCompat.getColor(context, R.color.color_date_capsule_text)
-            val readTickColor = androidx.core.content.ContextCompat.getColor(context, R.color.color_read_tick)
-            val tickColor = androidx.core.content.ContextCompat.getColor(context, R.color.color_delivered_tick)
+            val activeBubbleTheme = resolvedBubbleTheme ?: ResolvedBubbleTheme(
+                incomingBg = ContextCompat.getColor(context, R.color.color_bubble_incoming),
+                incomingText = ContextCompat.getColor(context, R.color.color_bubble_incoming_text),
+                outgoingBg = ContextCompat.getColor(context, R.color.color_bubble_outgoing),
+                outgoingText = ContextCompat.getColor(context, R.color.color_bubble_outgoing_text),
+                timestampIncoming = ContextCompat.getColor(context, R.color.color_timestamp_incoming),
+                timestampOutgoing = ContextCompat.getColor(context, R.color.color_timestamp_outgoing),
+                sentTick = ContextCompat.getColor(context, R.color.color_delivered_tick),
+                deliveredTick = ContextCompat.getColor(context, R.color.color_delivered_tick),
+                readReceipt = ContextCompat.getColor(context, R.color.color_read_tick),
+                failedIndicator = ContextCompat.getColor(context, R.color.color_error),
+                voiceAccent = ContextCompat.getColor(context, R.color.color_primary),
+                fileIcon = ContextCompat.getColor(context, R.color.color_primary),
+                dateCapsuleBg = ContextCompat.getColor(context, R.color.color_date_capsule_bg),
+                dateCapsuleText = ContextCompat.getColor(context, R.color.color_date_capsule_text),
+                senderName = ContextCompat.getColor(context, R.color.color_sender_name),
+                mediaContainerBg = ContextCompat.getColor(context, R.color.color_media_container_bg),
+                cornerRadiusDp = cornerRadiusDp,
+                sizeScale = sizeScale,
+                transparencyPercent = transparencyPercent,
+                horizontalPaddingDp = BubbleThemeTokens.DEFAULT_HORIZONTAL_PADDING_DP,
+                verticalPaddingDp = BubbleThemeTokens.DEFAULT_VERTICAL_PADDING_DP,
+                itemSpacingDp = BubbleThemeTokens.DEFAULT_ITEM_SPACING_DP,
+                maxWidthPercent = BubbleThemeTokens.DEFAULT_MAX_WIDTH_PERCENT,
+                cornerStyle = BubbleCornerStyle.ROUNDED_TAIL
+            )
+
+            // Item vertical spacing & side padding
+            val rootPadH = (8f * density).toInt()
+            val itemSpacePx = ((activeBubbleTheme.itemSpacingDp * 0.5f) * density).toInt().coerceAtLeast(0)
+            if (binding.root.paddingTop != itemSpacePx || binding.root.paddingBottom != itemSpacePx) {
+                binding.root.setPadding(rootPadH, itemSpacePx, rootPadH, itemSpacePx)
+            }
 
             // Date separator capsule
             if (showDateSeparator) {
                 binding.textDateSeparator.visibility = View.VISIBLE
-                binding.textDateSeparator.setBackgroundResource(R.drawable.bg_date_capsule)
-                binding.textDateSeparator.setTextColor(dateCapsuleText)
+                val capsuleBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 14f * density
+                    setColor(activeBubbleTheme.dateCapsuleBg)
+                }
+                binding.textDateSeparator.background = capsuleBg
+                binding.textDateSeparator.setTextColor(activeBubbleTheme.dateCapsuleText)
                 binding.textDateSeparator.text = DateTimeUtils.formatDateSeparator(message.createdAt)
             } else {
                 binding.textDateSeparator.visibility = View.GONE
@@ -144,15 +198,21 @@ class ChatMessageAdapter(
             if (!isOutgoing && !message.senderName.isNullOrBlank()) {
                 binding.textSenderName.visibility = View.VISIBLE
                 binding.textSenderName.text = message.senderName
+                binding.textSenderName.setTextColor(activeBubbleTheme.senderName)
             } else {
                 binding.textSenderName.visibility = View.GONE
             }
 
-            val bubbleTextColor = if (isOutgoing) outgoingText else incomingText
-            val bubbleTimeColor = if (isOutgoing) outgoingTime else incomingTime
-            val bubbleBgColor = if (isOutgoing) outgoingBg else incomingBg
+            val bubbleTextColor = if (isOutgoing) activeBubbleTheme.outgoingText else activeBubbleTheme.incomingText
+            val bubbleTimeColor = if (isOutgoing) activeBubbleTheme.timestampOutgoing else activeBubbleTheme.timestampIncoming
+            val bubbleBgColor = if (isOutgoing) activeBubbleTheme.outgoingBg else activeBubbleTheme.incomingBg
 
-            val maxBubbleMargin = (48f * density).toInt()
+            val effectiveScale = activeBubbleTheme.sizeScale
+            val effectiveRadius = activeBubbleTheme.cornerRadiusDp
+            val screenW = context.resources.displayMetrics.widthPixels
+            val maxBubblePx = (screenW * (activeBubbleTheme.maxWidthPercent / 100f)).toInt()
+                .coerceAtLeast((160f * density).toInt())
+            val maxBubbleMargin = (screenW - maxBubblePx).coerceAtLeast((24f * density).toInt())
             val metaEdgeMargin = (4f * density).toInt()
             val targetGravity = if (isOutgoing) Gravity.END else Gravity.START
             val targetMarginStart = if (isOutgoing) maxBubbleMargin else 0
@@ -181,28 +241,17 @@ class ChatMessageAdapter(
                 binding.layoutMessageMeta.layoutParams = metaParams
             }
 
-            // Dynamic corner radius & tail styling
-            val radiusPx = cornerRadiusDp * density
-            val tailPx = (cornerRadiusDp * 0.25f).coerceIn(2f, 8f) * density
-            val cornerRadii = if (isOutgoing) {
-                floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx, radiusPx, radiusPx)
-            } else {
-                floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, tailPx, tailPx)
-            }
-            val bgAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBubbleBackgroundAlpha(transparencyPercent)
-            val effectiveBubbleBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(bubbleBgColor, bgAlpha)
-            val bg = (binding.layoutBubbleContainer.background?.mutate() as? GradientDrawable)
-                ?: GradientDrawable()
-            bg.shape = GradientDrawable.RECTANGLE
-            bg.setColor(effectiveBubbleBgColor)
-            bg.cornerRadii = cornerRadii
-            if (binding.layoutBubbleContainer.background !== bg) {
-                binding.layoutBubbleContainer.background = bg
-            }
+            // Dynamic corner style, radius & transparency
+            BubbleThemeAdapter.applyBubbleDrawable(
+                target = binding.layoutBubbleContainer,
+                baseColor = bubbleBgColor,
+                bubbleTheme = activeBubbleTheme,
+                isOutgoing = isOutgoing
+            )
 
-            // Dynamic compact bubble size scaling (symmetric top/bottom padding since metadata sits outside)
-            val padH = (12f * sizeScale * density).toInt()
-            val padV = (7f * sizeScale * density).toInt()
+            // Dynamic bubble padding & scaling
+            val padH = (activeBubbleTheme.horizontalPaddingDp * effectiveScale * density).toInt()
+            val padV = (activeBubbleTheme.verticalPaddingDp * effectiveScale * density).toInt()
             if (binding.layoutBubbleContainer.paddingStart != padH ||
                 binding.layoutBubbleContainer.paddingTop != padV ||
                 binding.layoutBubbleContainer.paddingEnd != padH ||
@@ -211,30 +260,31 @@ class ChatMessageAdapter(
                 binding.layoutBubbleContainer.setPaddingRelative(padH, padV, padH, padV)
             }
 
-            binding.textMessageBody.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f * sizeScale)
-            binding.textMessageTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * (0.9f + 0.1f * sizeScale))
-            binding.textVoiceDuration.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * sizeScale)
-            binding.textFileName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f * sizeScale)
-            binding.textSenderName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f * sizeScale)
+            binding.textMessageBody.maxWidth = (maxBubblePx - (padH * 2)).coerceAtLeast((100f * density).toInt())
+            binding.textMessageBody.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f * effectiveScale)
+            binding.textMessageTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * (0.9f + 0.1f * effectiveScale))
+            binding.textVoiceDuration.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * effectiveScale)
+            binding.textFileName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f * effectiveScale)
+            binding.textSenderName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f * effectiveScale)
 
-            val mediaW = (240f * sizeScale * density).toInt()
-            val mediaH = (180f * sizeScale * density).toInt()
+            val mediaW = (240f * effectiveScale * density).toInt().coerceAtMost((maxBubblePx - padH * 2).coerceAtLeast(120))
+            val mediaH = (mediaW * 0.75f).toInt()
             val mediaLp = binding.layoutMediaContainer.layoutParams
             if (mediaLp.width != mediaW || mediaLp.height != mediaH) {
                 mediaLp.width = mediaW
                 mediaLp.height = mediaH
                 binding.layoutMediaContainer.layoutParams = mediaLp
             }
-            val mediaCornerPx = (cornerRadiusDp * 0.75f).coerceIn(4f, 20f) * density
+            val mediaCornerPx = (effectiveRadius * 0.75f).coerceIn(4f, 20f) * density
             val mediaBg = (binding.layoutMediaContainer.background?.mutate() as? GradientDrawable) ?: GradientDrawable()
             mediaBg.shape = GradientDrawable.RECTANGLE
-            mediaBg.setColor(androidx.core.content.ContextCompat.getColor(context, R.color.color_media_container_bg))
+            mediaBg.setColor(activeBubbleTheme.mediaContainerBg)
             mediaBg.cornerRadius = mediaCornerPx
             if (binding.layoutMediaContainer.background !== mediaBg) {
                 binding.layoutMediaContainer.background = mediaBg
             }
 
-            val attachW = (220f * sizeScale * density).toInt()
+            val attachW = (220f * effectiveScale * density).toInt().coerceAtMost((maxBubblePx - padH * 2).coerceAtLeast(120))
             val voiceLp = binding.layoutVoiceNote.layoutParams
             if (voiceLp.width != attachW) {
                 voiceLp.width = attachW
@@ -250,7 +300,9 @@ class ChatMessageAdapter(
             binding.textMessageTime.setTextColor(bubbleTimeColor)
             binding.textVoiceDuration.setTextColor(bubbleTextColor)
             binding.textFileName.setTextColor(bubbleTextColor)
-            binding.btnPlayVoice.setColorFilter(primaryAccentColor)
+            binding.btnPlayVoice.setColorFilter(activeBubbleTheme.voiceAccent)
+            binding.progressVoice.progressTintList = ColorStateList.valueOf(activeBubbleTheme.voiceAccent)
+            binding.imageFileIcon.imageTintList = ColorStateList.valueOf(activeBubbleTheme.fileIcon)
 
             binding.textMessageTime.text = DateTimeUtils.formatMessageTime(context, message.createdAt)
 
@@ -268,29 +320,27 @@ class ChatMessageAdapter(
                 when (effectiveStatus) {
                     "read" -> {
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
-                        binding.imageMessageStatus.setColorFilter(readTickColor)
+                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.readReceipt)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_read)
                     }
                     "delivered" -> {
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
-                        binding.imageMessageStatus.setColorFilter(tickColor)
+                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.deliveredTick)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_delivered)
                     }
                     "sending" -> {
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
-                        binding.imageMessageStatus.setColorFilter(tickColor)
+                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.sentTick)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
                     }
                     "failed" -> {
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
-                        binding.imageMessageStatus.setColorFilter(
-                            androidx.core.content.ContextCompat.getColor(context, R.color.color_error)
-                        )
+                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.failedIndicator)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
                     }
                     else -> { // "sent"
                         binding.imageMessageStatus.setImageResource(R.drawable.ic_check_single_16)
-                        binding.imageMessageStatus.setColorFilter(tickColor)
+                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.sentTick)
                         binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sent)
                     }
                 }

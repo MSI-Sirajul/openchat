@@ -1,5 +1,7 @@
 package com.msi.openchat.core.ui.adapter
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -11,6 +13,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.databinding.ItemChatConversationBinding
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Conversation
 
@@ -21,6 +25,20 @@ class ConversationAdapter(
 ) : ListAdapter<Conversation, ConversationAdapter.ConversationViewHolder>(DiffCallback) {
 
     private var selectedIds: Set<String> = emptySet()
+    private var resolvedTheme: ResolvedTheme? = null
+
+    fun updateTheme(theme: ResolvedTheme) {
+        val current = resolvedTheme
+        if (current != null &&
+            current.configHash == theme.configHash &&
+            current.isDark == theme.isDark &&
+            current.isAmoled == theme.isAmoled
+        ) {
+            return
+        }
+        resolvedTheme = theme
+        notifyDataSetChanged()
+    }
 
     fun submitSelection(ids: Set<String>) {
         if (selectedIds == ids) return
@@ -45,7 +63,7 @@ class ConversationAdapter(
 
     override fun onBindViewHolder(holder: ConversationViewHolder, position: Int) {
         val item = getItem(position)
-        holder.bind(item, selectedIds.contains(item.id))
+        holder.bind(item, selectedIds.contains(item.id), resolvedTheme)
     }
 
     class ConversationViewHolder(
@@ -54,19 +72,35 @@ class ConversationAdapter(
         private val onConversationClick: (Conversation) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(conversation: Conversation, isSelected: Boolean) {
+        fun bind(
+            conversation: Conversation,
+            isSelected: Boolean,
+            resolvedTheme: ResolvedTheme? = null
+        ) {
             val context = binding.root.context
             val other = conversation.otherUser
             val displayName = other?.getResolvedName() ?: context.getString(R.string.common_user)
 
-            val nameColor = ContextCompat.getColor(context, R.color.oc_text_primary)
-            val subColor = ContextCompat.getColor(context, R.color.oc_text_secondary)
-            val avatarTextColor = ContextCompat.getColor(context, R.color.oc_blue_dark)
+            val listComp = resolvedTheme?.component(ThemeConfig.COMPONENT_LIST_ITEM)
+            val badgeComp = resolvedTheme?.component(ThemeConfig.COMPONENT_BADGE)
+
+            val nameColor = listComp?.textColor
+                ?: resolvedTheme?.global?.primaryText
+                ?: ContextCompat.getColor(context, R.color.oc_text_primary)
+            val subColor = listComp?.secondaryTextColor
+                ?: resolvedTheme?.global?.secondaryText
+                ?: ContextCompat.getColor(context, R.color.oc_text_secondary)
+            val avatarTextColor = resolvedTheme?.global?.avatarText
+                ?: ContextCompat.getColor(context, R.color.oc_blue_dark)
 
             binding.chatTitle.setTextColor(nameColor)
             binding.chatLastMessage.setTextColor(subColor)
             binding.chatTimestamp.setTextColor(subColor)
             binding.chatAvatarLetter.setTextColor(avatarTextColor)
+            resolvedTheme?.global?.avatarBg?.let { avatarBg ->
+                binding.chatAvatarLetter.backgroundTintList = ColorStateList.valueOf(avatarBg)
+                binding.chatAvatar.backgroundTintList = ColorStateList.valueOf(avatarBg)
+            }
 
             AvatarHelper.loadAvatar(
                 imageView = binding.chatAvatar,
@@ -90,14 +124,24 @@ class ConversationAdapter(
                 } else {
                     conversation.unreadCount.toString()
                 }
+                val badgeBg = badgeComp?.backgroundColor ?: resolvedTheme?.home?.badgeBg
+                val badgeFg = badgeComp?.textColor ?: resolvedTheme?.home?.badgeText
+                if (badgeBg != null) {
+                    binding.chatUnreadBadge.backgroundTintList = ColorStateList.valueOf(badgeBg)
+                }
+                if (badgeFg != null) {
+                    binding.chatUnreadBadge.setTextColor(badgeFg)
+                }
             } else {
                 binding.chatUnreadBadge.visibility = View.GONE
             }
 
             if (isSelected) {
-                binding.rootConversationItem.setBackgroundColor(
-                    ContextCompat.getColor(context, R.color.color_item_selected_bg)
-                )
+                val selBg = resolvedTheme?.home?.listSelectedBg
+                    ?: ContextCompat.getColor(context, R.color.color_item_selected_bg)
+                binding.rootConversationItem.setBackgroundColor(selBg)
+            } else if (listComp != null && listComp.backgroundColor != Color.TRANSPARENT) {
+                binding.rootConversationItem.setBackgroundColor(listComp.backgroundColor)
             } else {
                 val outValue = TypedValue()
                 if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
@@ -105,6 +149,13 @@ class ConversationAdapter(
                 } else {
                     binding.rootConversationItem.setBackgroundResource(0)
                 }
+            }
+
+            resolvedTheme?.global?.primary?.let { primaryColor ->
+                binding.imgSelectedCheck.backgroundTintList = ColorStateList.valueOf(primaryColor)
+            }
+            resolvedTheme?.global?.online?.let { onlineColor ->
+                binding.chatOnlineIndicator.backgroundTintList = ColorStateList.valueOf(onlineColor)
             }
 
             val isOnline = other?.isDeleted != true && other?.onlineStatus == "online"

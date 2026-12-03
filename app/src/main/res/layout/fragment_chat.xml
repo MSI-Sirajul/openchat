@@ -176,6 +176,7 @@
 
         <!-- Razor-thin subtle divider below toolbar -->
         <View
+            android:id="@+id/view_chat_toolbar_divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:background="@color/color_divider" />
@@ -240,6 +241,7 @@
                     android:padding="24dp">
 
                     <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_chat_empty_state"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:cardBackgroundColor="@color/color_surface"
@@ -256,12 +258,14 @@
                             android:padding="20dp">
 
                             <FrameLayout
+                                android:id="@+id/layout_chat_empty_icon_bg"
                                 android:layout_width="56dp"
                                 android:layout_height="56dp"
                                 android:background="@drawable/bg_avatar_circle"
                                 android:backgroundTint="@color/color_avatar_bg">
 
                                 <ImageView
+                                    android:id="@+id/img_chat_empty_icon"
                                     android:layout_width="26dp"
                                     android:layout_height="26dp"
                                     android:layout_gravity="center"
@@ -557,6 +561,7 @@
 
         <!-- Subtle Top Divider above composer -->
         <View
+            android:id="@+id/view_chat_composer_divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:background="@color/color_divider" />

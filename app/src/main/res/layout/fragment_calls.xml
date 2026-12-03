@@ -33,6 +33,7 @@
         android:visibility="gone">
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardEmptyCalls"
             android:layout_width="68dp"
             android:layout_height="68dp"
             app:cardBackgroundColor="@color/oc_friend_button"
@@ -40,6 +41,7 @@
             app:cardElevation="0dp">
 
             <ImageView
+                android:id="@+id/imgEmptyCalls"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
                 android:layout_gravity="center"

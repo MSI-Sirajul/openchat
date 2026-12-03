@@ -347,9 +347,14 @@ object AppBackgroundManager {
         return false
     }
 
-    suspend fun saveBackgroundImageFromUri(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun saveBackgroundImageFromUri(
+        context: Context,
+        uri: Uri,
+        filePrefix: String = "openchat_bg_"
+    ): String? = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, BACKGROUNDS_DIR).apply { mkdirs() }
-        val targetFile = File(dir, "openchat_bg_${System.currentTimeMillis()}.jpg")
+        val normalizedPrefix = filePrefix.ifBlank { "openchat_bg_" }
+        val targetFile = File(dir, "${normalizedPrefix}${System.currentTimeMillis()}.jpg")
 
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -368,7 +373,7 @@ object AppBackgroundManager {
                     decodedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
                 }
                 decodedBitmap.recycle()
-                cleanupOldBackgroundFiles(dir, keep = targetFile)
+                cleanupOldBackgroundFiles(dir, keep = targetFile, filePrefix = normalizedPrefix)
                 return@withContext targetFile.absolutePath
             }
 
@@ -379,7 +384,7 @@ object AppBackgroundManager {
                 }
             }
             if (targetFile.exists() && targetFile.length() > 0L) {
-                cleanupOldBackgroundFiles(dir, keep = targetFile)
+                cleanupOldBackgroundFiles(dir, keep = targetFile, filePrefix = normalizedPrefix)
                 return@withContext targetFile.absolutePath
             }
         } catch (_: Exception) {
@@ -390,20 +395,27 @@ object AppBackgroundManager {
         null
     }
 
-    fun clearSavedBackgroundFiles(context: Context) {
+    fun clearSavedBackgroundFiles(context: Context, filePrefix: String? = null) {
         try {
             bitmapCache.evictAll()
             val dir = File(context.filesDir, BACKGROUNDS_DIR)
             if (dir.exists()) {
-                dir.listFiles()?.forEach { it.delete() }
+                dir.listFiles()?.forEach { file ->
+                    if (filePrefix.isNullOrBlank() || file.name.startsWith(filePrefix)) {
+                        file.delete()
+                    }
+                }
             }
         } catch (_: Exception) {}
     }
 
-    private fun cleanupOldBackgroundFiles(dir: File, keep: File) {
+    private fun cleanupOldBackgroundFiles(dir: File, keep: File, filePrefix: String) {
         try {
             dir.listFiles()?.forEach { file ->
-                if (file.isFile && file.absolutePath != keep.absolutePath) {
+                if (file.isFile &&
+                    file.name.startsWith(filePrefix) &&
+                    file.absolutePath != keep.absolutePath
+                ) {
                     file.delete()
                 }
             }

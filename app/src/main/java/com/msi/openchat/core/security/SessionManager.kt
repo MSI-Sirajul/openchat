@@ -188,6 +188,31 @@ class SessionManager(val context: Context) {
         _openChatAiEnabled.value = enabled
     }
 
+    @Volatile
+    private var isSyncingFromThemeRuntime = false
+
+    fun syncFromThemeConfig(config: com.msi.openchat.core.theme.ThemeConfig) {
+        isSyncingFromThemeRuntime = true
+        try {
+            _showNavLabels.value = config.home.showNavLabels
+            _bubbleCornerRadiusDp.value = config.bubbles.cornerRadiusDp
+            _bubbleSizeScale.value = config.bubbles.sizeScale
+            _bubbleTransparencyPercent.value = config.bubbles.transparencyPercent
+            _appBackgroundConfig.value = config.global.wallpaper.toAppBackgroundConfig()
+        } finally {
+            isSyncingFromThemeRuntime = false
+        }
+    }
+
+    private fun updateThemeRuntimeIfReady(transform: (com.msi.openchat.core.theme.ThemeConfig) -> com.msi.openchat.core.theme.ThemeConfig) {
+        if (isSyncingFromThemeRuntime) return
+        if (com.msi.openchat.core.di.ServiceLocator.contextOrNull() != null) {
+            try {
+                com.msi.openchat.core.di.ServiceLocator.themeRuntime.updateConfig(transform)
+            } catch (_: Exception) {}
+        }
+    }
+
     fun isShowNavLabelsEnabled(): Boolean {
         return prefs.getBoolean(KEY_SHOW_NAV_LABELS, false)
     }
@@ -195,6 +220,9 @@ class SessionManager(val context: Context) {
     fun setShowNavLabelsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_NAV_LABELS, enabled).apply()
         _showNavLabels.value = enabled
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(home = cfg.home.copy(showNavLabels = enabled))
+        }
     }
 
     fun getBubbleCornerRadiusDp(): Float {
@@ -206,6 +234,9 @@ class SessionManager(val context: Context) {
         val clamped = radiusDp.coerceIn(MIN_BUBBLE_CORNER_RADIUS_DP, MAX_BUBBLE_CORNER_RADIUS_DP)
         prefs.edit().putFloat(KEY_BUBBLE_CORNER_RADIUS_DP, clamped).apply()
         _bubbleCornerRadiusDp.value = clamped
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(bubbles = cfg.bubbles.copy(cornerRadiusDp = clamped))
+        }
     }
 
     fun getBubbleSizeScale(): Float {
@@ -217,6 +248,9 @@ class SessionManager(val context: Context) {
         val clamped = scale.coerceIn(MIN_BUBBLE_SIZE_SCALE, MAX_BUBBLE_SIZE_SCALE)
         prefs.edit().putFloat(KEY_BUBBLE_SIZE_SCALE, clamped).apply()
         _bubbleSizeScale.value = clamped
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(bubbles = cfg.bubbles.copy(sizeScale = clamped))
+        }
     }
 
     fun getBubbleTransparencyPercent(): Float {
@@ -228,6 +262,9 @@ class SessionManager(val context: Context) {
         val clamped = percent.coerceIn(MIN_BUBBLE_TRANSPARENCY_PERCENT, MAX_BUBBLE_TRANSPARENCY_PERCENT)
         prefs.edit().putFloat(KEY_BUBBLE_TRANSPARENCY_PERCENT, clamped).apply()
         _bubbleTransparencyPercent.value = clamped
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(bubbles = cfg.bubbles.copy(transparencyPercent = clamped))
+        }
     }
 
     fun getAppBackgroundConfig(): com.msi.openchat.core.ui.AppBackgroundConfig {
@@ -250,18 +287,40 @@ class SessionManager(val context: Context) {
             .putString(KEY_APP_BG_TYPE, type)
             .putString(KEY_APP_BG_VALUE, value)
             .apply()
-        _appBackgroundConfig.value = getAppBackgroundConfig()
+        val updated = getAppBackgroundConfig()
+        _appBackgroundConfig.value = updated
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(
+                global = cfg.global.copy(
+                    wallpaper = cfg.global.wallpaper.copy(type = type, value = value)
+                )
+            )
+        }
     }
 
     fun setApplyBackgroundToHome(apply: Boolean) {
         prefs.edit().putBoolean(KEY_APP_BG_APPLY_HOME, apply).apply()
         _appBackgroundConfig.value = getAppBackgroundConfig()
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(
+                global = cfg.global.copy(
+                    wallpaper = cfg.global.wallpaper.copy(applyToHome = apply)
+                )
+            )
+        }
     }
 
     fun setAppBackgroundOpacityPercent(percent: Float) {
         val clamped = percent.coerceIn(MIN_APP_BG_OPACITY_PERCENT, MAX_APP_BG_OPACITY_PERCENT)
         prefs.edit().putFloat(KEY_APP_BG_OPACITY_PERCENT, clamped).apply()
         _appBackgroundConfig.value = getAppBackgroundConfig()
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(
+                global = cfg.global.copy(
+                    wallpaper = cfg.global.wallpaper.copy(opacityPercent = clamped)
+                )
+            )
+        }
     }
 
     fun resetAppBackground() {
@@ -276,8 +335,17 @@ class SessionManager(val context: Context) {
                 java.io.File(previous.value.removePrefix("file://")).delete()
             } catch (_: Exception) {}
         }
-        com.msi.openchat.core.ui.AppBackgroundManager.clearSavedBackgroundFiles(context)
+        com.msi.openchat.core.ui.AppBackgroundManager.clearSavedBackgroundFiles(context, filePrefix = "app_bg_")
         _appBackgroundConfig.value = getAppBackgroundConfig()
+        updateThemeRuntimeIfReady { cfg ->
+            cfg.copy(
+                global = cfg.global.copy(
+                    wallpaper = com.msi.openchat.core.theme.WallpaperConfig(
+                        applyToHome = cfg.global.wallpaper.applyToHome
+                    )
+                )
+            )
+        }
     }
 
     companion object {
