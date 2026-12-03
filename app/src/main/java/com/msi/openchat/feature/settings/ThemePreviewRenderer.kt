@@ -27,15 +27,21 @@ object ThemePreviewRenderer {
         binding.layoutPreviewHome.visibility = if (isHome) View.VISIBLE else View.GONE
         binding.layoutPreviewChat.visibility = if (isHome) View.GONE else View.VISIBLE
 
-        // Style preview switcher pills
+        // Style segmented preview switcher track & pills
+        binding.layoutPreviewSwitcherTrack.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 22f * density
+            setColor(g.surfaceVariant)
+            setStroke((1f * density).toInt().coerceAtLeast(1), g.divider)
+        }
         binding.btnPreviewModeHome.backgroundTintList = ColorStateList.valueOf(
-            if (isHome) g.primary else g.surfaceVariant
+            if (isHome) g.primary else Color.TRANSPARENT
         )
-        binding.btnPreviewModeHome.setTextColor(if (isHome) g.onPrimary else g.primaryText)
+        binding.btnPreviewModeHome.setTextColor(if (isHome) g.onPrimary else g.secondaryText)
         binding.btnPreviewModeChat.backgroundTintList = ColorStateList.valueOf(
-            if (!isHome) g.primary else g.surfaceVariant
+            if (!isHome) g.primary else Color.TRANSPARENT
         )
-        binding.btnPreviewModeChat.setTextColor(if (!isHome) g.onPrimary else g.primaryText)
+        binding.btnPreviewModeChat.setTextColor(if (!isHome) g.onPrimary else g.secondaryText)
 
         if (isHome) {
             renderHomePreview(binding, resolved, density)
@@ -165,6 +171,24 @@ object ThemePreviewRenderer {
 
         BubbleThemeAdapter.applyPreviewBubbleTextView(binding.previewBubbleIncoming, b, isOutgoing = false)
         BubbleThemeAdapter.applyPreviewBubbleTextView(binding.previewBubbleOutgoing, b, isOutgoing = true)
+
+        // Apply live bubble spacing & max-width proportion to preview bubbles
+        val parentWidthPx = (binding.layoutPreviewChat.width.takeIf { it > 0 }
+            ?: (binding.root.resources.displayMetrics.widthPixels - (48f * density).toInt()))
+        val sideAllowancePx = ((parentWidthPx * (100 - b.maxWidthPercent) / 100f)).toInt()
+            .coerceAtLeast((20f * density).toInt())
+        val gapTopPx = (b.itemSpacingDp * 0.55f * density).toInt().coerceAtLeast(0)
+
+        (binding.previewBubbleIncoming.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
+            lp.marginEnd = sideAllowancePx
+            binding.previewBubbleIncoming.layoutParams = lp
+        }
+        (binding.previewBubbleOutgoing.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
+            lp.marginStart = sideAllowancePx
+            lp.topMargin = gapTopPx
+            binding.previewBubbleOutgoing.layoutParams = lp
+        }
+
         binding.previewBubbleIncomingTs.setTextColor(b.timestampIncoming)
         binding.previewBubbleOutgoingTs.setTextColor(b.timestampOutgoing)
         binding.previewBubbleReadTick.imageTintList = ColorStateList.valueOf(b.readReceipt)

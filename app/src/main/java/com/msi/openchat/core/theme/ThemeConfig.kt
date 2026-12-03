@@ -214,6 +214,54 @@ data class ThemeConfig(
     val componentOverrides: Map<String, ComponentThemeOverride> = emptyMap(),
     val updatedAtMs: Long = 0L
 ) {
+    fun clearAllColorOverrides(): ThemeConfig {
+        val clearedComponents = componentOverrides.mapValues { (_, ov) ->
+            ComponentThemeOverride(cornerRadiusDp = ov.cornerRadiusDp)
+        }.filterValues { !it.isEmpty }
+        val cleanGlobalWallpaper = if (global.wallpaper.type == AppBackgroundConfig.TYPE_SOLID) {
+            WallpaperConfig(applyToHome = global.wallpaper.applyToHome)
+        } else {
+            global.wallpaper
+        }
+        val cleanChatWallpaper = if (chat.chatWallpaper?.type == AppBackgroundConfig.TYPE_SOLID) {
+            null
+        } else {
+            chat.chatWallpaper
+        }
+        return copy(
+            global = GlobalThemeTokens(
+                amoledPureBlack = if (mode == AppThemeMode.DARK) global.amoledPureBlack else false,
+                wallpaper = cleanGlobalWallpaper
+            ),
+            home = HomeThemeTokens(
+                showNavLabels = home.showNavLabels,
+                toolbarSubtitleText = home.toolbarSubtitleText
+            ),
+            chat = ChatThemeTokens(
+                inheritGlobalBackground = if (cleanChatWallpaper == null && !chat.inheritGlobalBackground) true else chat.inheritGlobalBackground,
+                chatWallpaper = cleanChatWallpaper
+            ),
+            bubbles = bubbles.copy(
+                incomingBgColor = null,
+                incomingTextColor = null,
+                outgoingBgColor = null,
+                outgoingTextColor = null,
+                timestampIncomingColor = null,
+                timestampOutgoingColor = null,
+                sentTickColor = null,
+                deliveredTickColor = null,
+                readReceiptColor = null,
+                failedIndicatorColor = null,
+                voiceAccentColor = null,
+                fileIconColor = null,
+                dateCapsuleBgColor = null,
+                dateCapsuleTextColor = null,
+                senderNameColor = null
+            ),
+            componentOverrides = clearedComponents
+        )
+    }
+
     fun normalized(): ThemeConfig = copy(
         schemaVersion = CURRENT_SCHEMA_VERSION,
         bubbles = bubbles.copy(
@@ -247,6 +295,7 @@ data class ThemeConfig(
             )
         ),
         global = global.copy(
+            amoledPureBlack = if (mode == AppThemeMode.DARK) global.amoledPureBlack else false,
             wallpaper = global.wallpaper.copy(
                 opacityPercent = global.wallpaper.opacityPercent.coerceIn(
                     AppBackgroundConfig.MIN_OPACITY_PERCENT,

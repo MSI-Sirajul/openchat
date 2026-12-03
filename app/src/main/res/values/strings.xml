@@ -814,6 +814,7 @@
     <string name="theme_section_mode_title">Theme Mode</string>
     <string name="theme_amoled_title">Pure Black (AMOLED)</string>
     <string name="theme_amoled_desc">Use pure #000000 black surfaces and high-contrast white accents in Dark mode</string>
+    <string name="theme_amoled_disabled_desc">Requires Dark Theme — automatically disabled in Light &amp; System Default</string>
     <string name="theme_section_global_colors">Global Palette Tokens</string>
     <string name="theme_section_global_wallpaper">App &amp; Home Wallpaper</string>
 
@@ -933,7 +934,11 @@
     <string name="color_picker_green">Green</string>
     <string name="color_picker_blue">Blue</string>
     <string name="color_picker_alpha">Opacity</string>
-    <string name="color_picker_presets">Quick Swatches</string>
+    <string name="color_picker_presets">Material &amp; AOSP Swatches</string>
+    <string name="color_picker_tab_spectrum">Spectrum</string>
+    <string name="color_picker_tab_rgb">RGB Sliders</string>
+    <string name="color_picker_spectrum_cd">Color saturation and brightness pad</string>
+    <string name="color_picker_hue_cd">Color hue spectrum bar</string>
     <string name="color_picker_contrast_ok">Contrast %1$.1f:1 (WCAG Readable)</string>
     <string name="color_picker_contrast_warn">Low contrast %1$.1f:1 — text or icons may be hard to read</string>
     <string name="color_picker_apply">Select Color</string>

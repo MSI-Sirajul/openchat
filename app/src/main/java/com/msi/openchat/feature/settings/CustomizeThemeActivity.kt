@@ -39,7 +39,8 @@ class CustomizeThemeActivity : ThemedActivity() {
     private val viewModel: CustomizeThemeViewModel by viewModels()
     private lateinit var sectionBuilder: ThemeSectionBuilder
 
-    private var lastSectionKey: Triple<ThemeCategory, Int, String>? = null
+    private var lastStructureKey: SectionStructureKey? = null
+    private var sectionEpoch: Int = 0
     private var pendingWallpaperTargetIsGlobal: Boolean = true
 
     override val themeDomains: Set<ThemeDomain> = ThemeDomain.values().toSet()
@@ -89,7 +90,7 @@ class CustomizeThemeActivity : ThemedActivity() {
                 )
             },
             onRequestRebuild = {
-                lastSectionKey = null
+                sectionEpoch++
                 renderSectionIfNeeded(
                     viewModel.selectedCategory.value,
                     viewModel.draftConfig.value,
@@ -145,7 +146,6 @@ class CustomizeThemeActivity : ThemedActivity() {
                 .setNegativeButton(getString(R.string.common_cancel), null)
                 .setPositiveButton(getString(R.string.settings_bubble_reset)) { _, _ ->
                     viewModel.resetCurrentSection()
-                    lastSectionKey = null
                 }
                 .show()
         }
@@ -157,7 +157,6 @@ class CustomizeThemeActivity : ThemedActivity() {
                 .setNegativeButton(getString(R.string.common_cancel), null)
                 .setPositiveButton(getString(R.string.theme_reset_all)) { _, _ ->
                     viewModel.resetAll()
-                    lastSectionKey = null
                     Toast.makeText(this, getString(R.string.settings_app_background_reset_toast), Toast.LENGTH_SHORT).show()
                 }
                 .show()
@@ -181,6 +180,7 @@ class CustomizeThemeActivity : ThemedActivity() {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 val category = tab.tag as? ThemeCategory ?: return
                 viewModel.selectCategory(category)
+                binding.scrollThemeSections.smoothScrollTo(0, 0)
             }
             override fun onTabUnselected(tab: TabLayout.Tab) {}
             override fun onTabReselected(tab: TabLayout.Tab) {}
@@ -256,21 +256,25 @@ class CustomizeThemeActivity : ThemedActivity() {
         binding.customizeThemeRoot.setBackgroundColor(g.background)
         binding.toolbarCustomizeTheme.setBackgroundColor(g.surface)
         binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
+        binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
         binding.textCustomizeToolbarTitle.setTextColor(g.primaryText)
         binding.btnResetAllTheme.setTextColor(g.error)
 
         binding.cardThemePreview.setCardBackgroundColor(cardTheme.backgroundColor)
         binding.cardThemePreview.strokeColor = cardTheme.borderColor
+        binding.cardThemePreview.radius = cardTheme.cornerRadiusDp * resources.displayMetrics.density
         binding.textPreviewBadge.setTextColor(g.secondaryText)
 
         binding.tabLayoutThemeCategories.setBackgroundColor(g.surface)
         binding.tabLayoutThemeCategories.setTabTextColors(g.secondaryText, g.primary)
         binding.tabLayoutThemeCategories.setSelectedTabIndicatorColor(g.primary)
+        binding.viewCustomizeTabDivider.setBackgroundColor(g.divider)
 
         binding.textThemeSectionHeading.setTextColor(g.primaryText)
         binding.btnResetSectionTheme.setTextColor(g.primary)
 
         binding.layoutCustomizeBottomBar.setBackgroundColor(g.surface)
+        binding.viewCustomizeBottomDivider.setBackgroundColor(g.divider)
         binding.textCustomizeStatus.setTextColor(g.secondaryText)
         binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
         binding.btnApplyTheme.setTextColor(primaryBtn.textColor)
@@ -282,9 +286,17 @@ class CustomizeThemeActivity : ThemedActivity() {
         resolved: ResolvedTheme,
         componentId: String
     ) {
-        val key = Triple(category, resolved.configHash, componentId)
-        if (lastSectionKey == key) return
-        lastSectionKey = key
+        val key = SectionStructureKey(
+            category = category,
+            componentId = if (category == ThemeCategory.COMPONENTS) componentId else "",
+            showIndependentChatWallpaper = category == ThemeCategory.CHAT && !config.chat.inheritGlobalBackground,
+            epoch = sectionEpoch
+        )
+        if (lastStructureKey == key) {
+            sectionBuilder.updateSection(config, resolved)
+            return
+        }
+        lastStructureKey = key
         sectionBuilder.buildSection(
             container = binding.layoutThemeSectionContent,
             category = category,
@@ -304,6 +316,13 @@ class CustomizeThemeActivity : ThemedActivity() {
         }
         binding.btnApplyTheme.isEnabled = hasUnsaved || count >= 0
     }
+
+    private data class SectionStructureKey(
+        val category: ThemeCategory,
+        val componentId: String,
+        val showIndependentChatWallpaper: Boolean,
+        val epoch: Int
+    )
 
     private data class StudioRenderSnapshot(
         val config: ThemeConfig,

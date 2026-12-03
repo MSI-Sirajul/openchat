@@ -1,6 +1,7 @@
 package com.msi.openchat.core.theme
 
 import android.content.res.ColorStateList
+import androidx.core.graphics.ColorUtils
 import com.example.databinding.FragmentSettingsBinding
 
 object SettingsThemeAdapter {
@@ -22,6 +23,7 @@ object SettingsThemeAdapter {
             binding.toolbarSettings.navigationIcon = wrapped
         }
         binding.toolbarSettings.setNavigationIconTint(g.primaryText)
+        binding.viewSettingsToolbarDivider.setBackgroundColor(g.divider)
 
         listOf(
             binding.cardSettingsProfile,
@@ -71,6 +73,33 @@ object SettingsThemeAdapter {
         binding.imgCustomizeThemeArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
         binding.imgSettingsAiIcon.imageTintList = ColorStateList.valueOf(g.primary)
 
+        // MaterialSwitches
+        val states = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf()
+        )
+        val thumbTint = ColorStateList(
+            states,
+            intArrayOf(g.onPrimary, g.secondaryText)
+        )
+        val trackTint = ColorStateList(
+            states,
+            intArrayOf(g.primary, ColorUtils.setAlphaComponent(g.surfaceVariant, 220))
+        )
+        val trackDecoTint = ColorStateList(
+            states,
+            intArrayOf(g.primary, g.divider)
+        )
+        listOf(
+            binding.switchOpenchatAiEnabled,
+            binding.switchAppLock,
+            binding.switchBiometric
+        ).forEach { sw ->
+            sw.thumbTintList = thumbTint
+            sw.trackTintList = trackTint
+            sw.trackDecorationTintList = trackDecoTint
+        }
+
         // Buttons
         listOf(binding.btnEditProfile, binding.btnClearCache).forEach { btn ->
             btn.backgroundTintList = ColorStateList.valueOf(tonalTheme.backgroundColor)
@@ -78,6 +107,9 @@ object SettingsThemeAdapter {
         }
         binding.btnChangePin.strokeColor = ColorStateList.valueOf(g.divider)
         binding.btnChangePin.setTextColor(g.primaryText)
+        val onErrorColor = ThemeResolver.suggestReadableOnColor(g.error)
         binding.btnSettingsLogout.backgroundTintList = ColorStateList.valueOf(g.error)
+        binding.btnSettingsLogout.setTextColor(onErrorColor)
+        binding.btnSettingsLogout.iconTint = ColorStateList.valueOf(onErrorColor)
     }
 }

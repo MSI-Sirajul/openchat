@@ -79,12 +79,25 @@ class CustomizeThemeViewModel(
     }
 
     fun setThemeMode(mode: AppThemeMode) {
-        updateDraft { it.copy(mode = mode) }
+        if (_draftConfig.value.mode == mode) return
+        updateDraft { cfg ->
+            val cleared = cfg.clearAllColorOverrides()
+            cleared.copy(
+                mode = mode,
+                global = cleared.global.copy(amoledPureBlack = false)
+            )
+        }
     }
 
     fun setAmoledPureBlack(enabled: Boolean) {
+        val current = _draftConfig.value
+        val target = current.mode == AppThemeMode.DARK && enabled
+        if (current.global.amoledPureBlack == target && (current.mode == AppThemeMode.DARK || !enabled)) {
+            return
+        }
         updateDraft { cfg ->
-            cfg.copy(global = cfg.global.copy(amoledPureBlack = enabled))
+            val cleared = cfg.clearAllColorOverrides()
+            cleared.copy(global = cleared.global.copy(amoledPureBlack = target))
         }
     }
 
@@ -126,10 +139,12 @@ class CustomizeThemeViewModel(
     }
 
     fun setGlobalWallpaperOpacity(opacityPercent: Float) {
+        val clean = kotlin.math.round(opacityPercent)
+        if (_draftConfig.value.global.wallpaper.opacityPercent == clean) return
         updateDraft { cfg ->
             cfg.copy(
                 global = cfg.global.copy(
-                    wallpaper = cfg.global.wallpaper.copy(opacityPercent = opacityPercent)
+                    wallpaper = cfg.global.wallpaper.copy(opacityPercent = clean)
                 )
             )
         }
@@ -182,11 +197,12 @@ class CustomizeThemeViewModel(
     }
 
     fun setChatWallpaperOpacity(opacityPercent: Float) {
+        val clean = kotlin.math.round(opacityPercent)
         updateDraft { cfg ->
             val currentChatWp = cfg.chat.chatWallpaper ?: WallpaperConfig(applyToHome = false)
             cfg.copy(
                 chat = cfg.chat.copy(
-                    chatWallpaper = currentChatWp.copy(opacityPercent = opacityPercent)
+                    chatWallpaper = currentChatWp.copy(opacityPercent = clean)
                 )
             )
         }
@@ -208,30 +224,43 @@ class CustomizeThemeViewModel(
     }
 
     fun setBubbleCornerRadius(radiusDp: Float) {
-        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(cornerRadiusDp = radiusDp)) }
+        val clean = kotlin.math.round(radiusDp)
+        if (_draftConfig.value.bubbles.cornerRadiusDp == clean) return
+        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(cornerRadiusDp = clean)) }
     }
 
     fun setBubbleSizeScale(scale: Float) {
-        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(sizeScale = scale)) }
+        val clean = kotlin.math.round(scale * 100f) / 100f
+        if (_draftConfig.value.bubbles.sizeScale == clean) return
+        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(sizeScale = clean)) }
     }
 
     fun setBubbleTransparency(percent: Float) {
-        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(transparencyPercent = percent)) }
+        val clean = kotlin.math.round(percent)
+        if (_draftConfig.value.bubbles.transparencyPercent == clean) return
+        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(transparencyPercent = clean)) }
     }
 
     fun setBubbleHorizontalPadding(dp: Float) {
-        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(horizontalPaddingDp = dp)) }
+        val clean = kotlin.math.round(dp)
+        if (_draftConfig.value.bubbles.horizontalPaddingDp == clean) return
+        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(horizontalPaddingDp = clean)) }
     }
 
     fun setBubbleVerticalPadding(dp: Float) {
-        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(verticalPaddingDp = dp)) }
+        val clean = kotlin.math.round(dp)
+        if (_draftConfig.value.bubbles.verticalPaddingDp == clean) return
+        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(verticalPaddingDp = clean)) }
     }
 
     fun setBubbleItemSpacing(dp: Float) {
-        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(itemSpacingDp = dp)) }
+        val clean = kotlin.math.round(dp)
+        if (_draftConfig.value.bubbles.itemSpacingDp == clean) return
+        updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(itemSpacingDp = clean)) }
     }
 
     fun setBubbleMaxWidthPercent(pct: Int) {
+        if (_draftConfig.value.bubbles.maxWidthPercent == pct) return
         updateDraft { cfg -> cfg.copy(bubbles = cfg.bubbles.copy(maxWidthPercent = pct)) }
     }
 

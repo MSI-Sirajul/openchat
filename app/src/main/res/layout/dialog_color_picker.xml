@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/scroll_color_picker_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:scrollbars="none">
 
     <LinearLayout
+        android:id="@+id/layout_color_picker_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="18dp"
+        android:paddingBottom="10dp">
 
-        <!-- Title & Live Before/After Swatch Strip -->
+        <!-- AOSP Header: Title, HEX Capsule & Split Checkerboard Before/After Preview -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -37,37 +41,44 @@
                     android:id="@+id/text_color_picker_hex_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="3dp"
                     android:fontFamily="monospace"
                     android:textColor="@color/color_secondary_text"
-                    android:textSize="13sp" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
-                android:layout_width="88dp"
+                android:id="@+id/card_color_comparison"
+                android:layout_width="96dp"
                 android:layout_height="44dp"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/color_divider"
                 app:strokeWidth="1dp">
 
-                <LinearLayout
+                <FrameLayout
+                    android:id="@+id/frame_color_checkerboard"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="horizontal">
+                    android:layout_height="match_parent">
 
-                    <View
-                        android:id="@+id/view_color_before"
-                        android:layout_width="0dp"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:layout_weight="1" />
+                        android:orientation="horizontal">
 
-                    <View
-                        android:id="@+id/view_color_after"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1" />
-                </LinearLayout>
+                        <View
+                            android:id="@+id/view_color_before"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1" />
+
+                        <View
+                            android:id="@+id/view_color_after"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1" />
+                    </LinearLayout>
+                </FrameLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
@@ -78,159 +89,205 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_date_capsule"
+            android:fontFamily="sans-serif-medium"
             android:paddingHorizontal="12dp"
             android:paddingVertical="8dp"
             android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
             android:visibility="gone" />
 
-        <!-- HEX Color Input -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/til_color_hex"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:hint="@string/color_picker_hex_label"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusTopStart="12dp">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/et_color_hex"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:inputType="textNoSuggestions|textCapCharacters"
-                android:maxLength="9"
-                android:maxLines="1"
-                android:textSize="15sp" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <!-- Red Channel Slider -->
+        <!-- AOSP Mode Segmented Pill (Spectrum vs RGB Channels) -->
         <LinearLayout
+            android:id="@+id/layout_color_mode_switcher"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="56dp"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/color_picker_red"
-                android:textColor="@color/color_primary_text"
-                android:textSize="13sp" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_color_red"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_picker_mode_spectrum"
+                style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:stepSize="1"
-                android:valueFrom="0"
-                android:valueTo="255"
-                app:labelBehavior="gone"
-                app:thumbColor="#DC2626"
-                app:trackColorActive="#DC2626" />
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/color_picker_tab_spectrum"
+                android:textSize="12.5sp"
+                app:cornerRadius="12dp" />
 
-            <TextView
-                android:id="@+id/text_color_red_val"
-                android:layout_width="36dp"
-                android:layout_height="wrap_content"
-                android:gravity="end"
-                android:fontFamily="monospace"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="12sp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_picker_mode_rgb"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/color_picker_tab_rgb"
+                android:textSize="12.5sp"
+                app:cornerRadius="12dp" />
         </LinearLayout>
 
-        <!-- Green Channel Slider -->
+        <!-- AOSP HSV Spectrum Canvas & 360° Hue Bar -->
         <LinearLayout
+            android:id="@+id/layout_picker_spectrum_panel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
 
-            <TextView
-                android:layout_width="56dp"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/color_picker_green"
-                android:textColor="@color/color_primary_text"
-                android:textSize="13sp" />
+            <com.msi.openchat.feature.settings.AospColorSpectrumView
+                android:id="@+id/view_aosp_color_spectrum"
+                android:layout_width="match_parent"
+                android:layout_height="156dp"
+                android:contentDescription="@string/color_picker_spectrum_cd" />
 
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_color_green"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:stepSize="1"
-                android:valueFrom="0"
-                android:valueTo="255"
-                app:labelBehavior="gone"
-                app:thumbColor="#16A34A"
-                app:trackColorActive="#16A34A" />
-
-            <TextView
-                android:id="@+id/text_color_green_val"
-                android:layout_width="36dp"
-                android:layout_height="wrap_content"
-                android:gravity="end"
-                android:fontFamily="monospace"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="12sp" />
+            <com.msi.openchat.feature.settings.AospHueBarView
+                android:id="@+id/view_aosp_hue_bar"
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:layout_marginTop="10dp"
+                android:contentDescription="@string/color_picker_hue_cd" />
         </LinearLayout>
 
-        <!-- Blue Channel Slider -->
+        <!-- Fine-Tune RGB Channel Sliders -->
         <LinearLayout
+            android:id="@+id/layout_picker_rgb_panel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="10dp"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <TextView
-                android:layout_width="56dp"
+            <!-- Red Channel Slider -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/color_picker_blue"
-                android:textColor="@color/color_primary_text"
-                android:textSize="13sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_color_blue"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:stepSize="1"
-                android:valueFrom="0"
-                android:valueTo="255"
-                app:labelBehavior="gone"
-                app:thumbColor="#2563EB"
-                app:trackColorActive="#2563EB" />
+                <TextView
+                    android:id="@+id/label_color_red"
+                    android:layout_width="54dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/color_picker_red"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/text_color_blue_val"
-                android:layout_width="36dp"
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_color_red"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1"
+                    android:valueFrom="0"
+                    android:valueTo="255"
+                    app:labelBehavior="gone"
+                    app:thumbColor="#DC2626"
+                    app:trackColorActive="#DC2626" />
+
+                <TextView
+                    android:id="@+id/text_color_red_val"
+                    android:layout_width="36dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:gravity="end"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- Green Channel Slider -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="end"
-                android:fontFamily="monospace"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="12sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/label_color_green"
+                    android:layout_width="54dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/color_picker_green"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_color_green"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1"
+                    android:valueFrom="0"
+                    android:valueTo="255"
+                    app:labelBehavior="gone"
+                    app:thumbColor="#16A34A"
+                    app:trackColorActive="#16A34A" />
+
+                <TextView
+                    android:id="@+id/text_color_green_val"
+                    android:layout_width="36dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:gravity="end"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- Blue Channel Slider -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/label_color_blue"
+                    android:layout_width="54dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/color_picker_blue"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_color_blue"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1"
+                    android:valueFrom="0"
+                    android:valueTo="255"
+                    app:labelBehavior="gone"
+                    app:thumbColor="#2563EB"
+                    app:trackColorActive="#2563EB" />
+
+                <TextView
+                    android:id="@+id/text_color_blue_val"
+                    android:layout_width="36dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:gravity="end"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Alpha Channel Slider (Optional) -->
+        <!-- Alpha Channel Slider (Optional when token supports alpha) -->
         <LinearLayout
             android:id="@+id/layout_color_alpha_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
 
             <TextView
-                android:layout_width="56dp"
+                android:id="@+id/label_color_alpha"
+                android:layout_width="54dp"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/color_picker_alpha"
@@ -251,14 +308,39 @@
                 android:id="@+id/text_color_alpha_val"
                 android:layout_width="36dp"
                 android:layout_height="wrap_content"
-                android:gravity="end"
                 android:fontFamily="monospace"
+                android:gravity="end"
                 android:textColor="@color/color_secondary_text"
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Curated Quick Swatches -->
+        <!-- HEX Color Input -->
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/til_color_hex"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="@string/color_picker_hex_label"
+            app:boxCornerRadiusBottomEnd="12dp"
+            app:boxCornerRadiusBottomStart="12dp"
+            app:boxCornerRadiusTopEnd="12dp"
+            app:boxCornerRadiusTopStart="12dp">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/et_color_hex"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:inputType="textNoSuggestions|textCapCharacters"
+                android:maxLength="9"
+                android:maxLines="1"
+                android:textSize="14.5sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Curated Material & AOSP Swatches -->
         <TextView
+            android:id="@+id/label_color_presets"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

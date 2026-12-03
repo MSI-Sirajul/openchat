@@ -23,6 +23,7 @@ import com.example.R
 import com.example.databinding.FragmentChatBinding
 import com.example.databinding.FragmentHomeBinding
 import com.example.databinding.FragmentSettingsBinding
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
 import com.google.firebase.FirebaseApp
@@ -539,9 +540,171 @@ class ThemeEngineAndCustomizationTest {
             resetDialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(wasReset)
+
+            // Verify AOSP spectrum/hue views and Spectrum <-> RGB mode toggle
+            ColorPickerDialogHelper.show(
+                context = activity,
+                title = "AOSP Picker",
+                initialColor = Color.parseColor("#FF2563EB"),
+                supportsAlpha = false,
+                contrastPartnerColor = Color.WHITE,
+                showReset = false,
+                onColorSelected = {},
+                onReset = null
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            val aospDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            val spectrumPanel = aospDialog.findViewById<View>(R.id.layout_picker_spectrum_panel)!!
+            val rgbPanel = aospDialog.findViewById<View>(R.id.layout_picker_rgb_panel)!!
+            val spectrumBtn = aospDialog.findViewById<View>(R.id.btn_picker_mode_spectrum)!!
+            val rgbBtn = aospDialog.findViewById<View>(R.id.btn_picker_mode_rgb)!!
+            val spectrumView = aospDialog.findViewById<View>(R.id.view_aosp_color_spectrum)!!
+            val hueView = aospDialog.findViewById<View>(R.id.view_aosp_hue_bar)!!
+            assertNotNull(spectrumView)
+            assertNotNull(hueView)
+            assertEquals(View.VISIBLE, spectrumPanel.visibility)
+            assertEquals(View.GONE, rgbPanel.visibility)
+
+            rgbBtn.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(View.GONE, spectrumPanel.visibility)
+            assertEquals(View.VISIBLE, rgbPanel.visibility)
+
+            spectrumBtn.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(View.VISIBLE, spectrumPanel.visibility)
+            assertEquals(View.GONE, rgbPanel.visibility)
+            aospDialog.dismiss()
         } finally {
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+
+    @Test
+    fun `AMOLED Pure Black is gated exclusively to Dark Mode and resets custom colors on mode transitions`() {
+        val resolver = ThemeResolver()
+        // Raw configs with amoledPureBlack=true in SYSTEM or LIGHT must normalize & resolve with isAmoled=false
+        val rawSystem = ThemeConfig(
+            mode = AppThemeMode.SYSTEM,
+            global = GlobalThemeTokens(amoledPureBlack = true)
+        )
+        assertFalse(rawSystem.normalized().global.amoledPureBlack)
+        assertFalse(resolver.resolve(context, rawSystem).isAmoled)
+
+        val rawLight = ThemeConfig(
+            mode = AppThemeMode.LIGHT,
+            global = GlobalThemeTokens(amoledPureBlack = true)
+        )
+        assertFalse(rawLight.normalized().global.amoledPureBlack)
+        assertFalse(resolver.resolve(context, rawLight).isAmoled)
+
+        val rawDark = ThemeConfig(
+            mode = AppThemeMode.DARK,
+            global = GlobalThemeTokens(amoledPureBlack = true)
+        )
+        assertTrue(rawDark.normalized().global.amoledPureBlack)
+        assertTrue(resolver.resolve(context, rawDark).isAmoled)
+
+        // Launch CustomizeThemeActivity and verify UI switch gating & color reset
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = studioController.get()
+        try {
+            pumpMainLooper(5)
+            val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+            val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+
+            // Default mode is SYSTEM -> AMOLED switch must be disabled and unchecked
+            val initialSwitch = findViewsOfType(sectionContent, MaterialSwitch::class.java).first()
+            assertFalse(initialSwitch.isEnabled)
+            assertFalse(initialSwitch.isChecked)
+
+            // Add custom color in SYSTEM mode, then switch to DARK -> custom colors reset, AMOLED switch enabled
+            vm.updateTokenColor("global.primaryColor", Color.RED)
+            vm.updateTokenColor("bubbles.outgoingBgColor", Color.MAGENTA)
+            assertEquals(Color.RED, vm.draftConfig.value.global.primaryColor)
+
+            vm.setThemeMode(AppThemeMode.DARK)
+            pumpMainLooper(4)
+            assertNull(vm.draftConfig.value.global.primaryColor)
+            assertNull(vm.draftConfig.value.bubbles.outgoingBgColor)
+            val darkSwitch = findViewsOfType(sectionContent, MaterialSwitch::class.java).first()
+            assertTrue(darkSwitch.isEnabled)
+            assertFalse(darkSwitch.isChecked)
+
+            // Enable AMOLED in DARK mode, add color, then switch to LIGHT -> AMOLED disabled/unchecked & colors reset
+            vm.setAmoledPureBlack(true)
+            vm.updateTokenColor("global.surfaceColor", Color.DKGRAY)
+            pumpMainLooper(3)
+            assertTrue(vm.draftConfig.value.global.amoledPureBlack)
+
+            vm.setThemeMode(AppThemeMode.LIGHT)
+            pumpMainLooper(4)
+            assertFalse(vm.draftConfig.value.global.amoledPureBlack)
+            assertNull(vm.draftConfig.value.global.surfaceColor)
+            val lightSwitch = findViewsOfType(sectionContent, MaterialSwitch::class.java).first()
+            assertFalse(lightSwitch.isEnabled)
+            assertFalse(lightSwitch.isChecked)
+        } finally {
+            studioController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `CustomizeThemeActivity keeps Slider instances intact during value updates and updates preview bubble geometry`() {
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = studioController.get()
+        try {
+            pumpMainLooper(5)
+            val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
+            pumpMainLooper(4)
+
+            val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+            val slidersBefore = findViewsOfType(sectionContent, Slider::class.java)
+            assertTrue("Expected 7 bubble sliders, got ${slidersBefore.size}", slidersBefore.size >= 7)
+
+            val cornerSlider = slidersBefore[0]
+            val spacingSlider = slidersBefore[5]
+            val maxWidthSlider = slidersBefore[6]
+
+            // Mutate slider-backed properties -> must update in-place without recreating Slider instances
+            vm.setBubbleCornerRadius(24f)
+            vm.setBubbleItemSpacing(12f)
+            vm.setBubbleMaxWidthPercent(64)
+            pumpMainLooper(4)
+
+            val slidersAfter = findViewsOfType(sectionContent, Slider::class.java)
+            assertEquals(slidersBefore.size, slidersAfter.size)
+            assertTrue("Slider instance must remain identical during drag/updates", cornerSlider === slidersAfter[0])
+            assertTrue(spacingSlider === slidersAfter[5])
+            assertTrue(maxWidthSlider === slidersAfter[6])
+            assertEquals(24f, cornerSlider.value, 0.01f)
+            assertEquals(12f, spacingSlider.value, 0.01f)
+            assertEquals(64f, maxWidthSlider.value, 0.01f)
+
+            val outBubble = studio.findViewById<View>(R.id.preview_bubble_outgoing)
+            val outLp = outBubble.layoutParams as LinearLayout.LayoutParams
+            assertTrue("Outgoing bubble topMargin should reflect itemSpacing", outLp.topMargin > 0)
+            assertTrue("Outgoing bubble marginStart should reflect narrower maxWidth", outLp.marginStart > 0)
+        } finally {
+            studioController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun <T : View> findViewsOfType(root: View, clazz: Class<T>): List<T> {
+        val results = mutableListOf<T>()
+        if (clazz.isInstance(root)) {
+            results.add(clazz.cast(root)!!)
+        }
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                results.addAll(findViewsOfType(root.getChildAt(i), clazz))
+            }
+        }
+        return results
     }
 }

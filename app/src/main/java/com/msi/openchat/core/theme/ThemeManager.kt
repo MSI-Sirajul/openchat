@@ -71,14 +71,22 @@ class ThemeManager(
             runtime.applyNightMode(mode)
             return
         }
-        runtime.applyConfig(current.copy(mode = mode))
+        val cleared = current.clearAllColorOverrides()
+        runtime.applyConfig(
+            cleared.copy(
+                mode = mode,
+                global = cleared.global.copy(amoledPureBlack = false)
+            )
+        )
     }
 
     fun setAmoledMode(enabled: Boolean) {
         val current = runtime.config.value
-        if (current.global.amoledPureBlack == enabled) return
+        val targetEnabled = current.mode == AppThemeMode.DARK && enabled
+        if (current.global.amoledPureBlack == targetEnabled) return
+        val cleared = current.clearAllColorOverrides()
         runtime.applyConfig(
-            current.copy(global = current.global.copy(amoledPureBlack = enabled))
+            cleared.copy(global = cleared.global.copy(amoledPureBlack = targetEnabled))
         )
     }
 
@@ -95,7 +103,9 @@ class ThemeManager(
     }
 
     fun isAmoledMode(context: Context): Boolean {
-        return isDarkMode(context) && runtime.config.value.global.amoledPureBlack
+        return runtime.config.value.mode == AppThemeMode.DARK &&
+            isDarkMode(context) &&
+            runtime.config.value.global.amoledPureBlack
     }
 
     internal fun dispose() {

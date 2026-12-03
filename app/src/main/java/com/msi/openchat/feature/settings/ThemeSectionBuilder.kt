@@ -1,8 +1,10 @@
 package com.msi.openchat.feature.settings
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
@@ -25,6 +27,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.LabelFormatter
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -42,6 +45,7 @@ import com.msi.openchat.core.theme.ThemeTokenDescriptor
 import com.msi.openchat.core.theme.WallpaperConfig
 import com.msi.openchat.core.ui.AppBackgroundConfig
 import com.msi.openchat.core.ui.AppBackgroundManager
+import kotlin.math.abs
 import kotlin.math.round
 
 class ThemeSectionBuilder(
@@ -51,6 +55,7 @@ class ThemeSectionBuilder(
     private val onRequestRebuild: () -> Unit
 ) {
     private val density = context.resources.displayMetrics.density
+    private val updaters = mutableListOf<(ThemeConfig, ResolvedTheme) -> Unit>()
 
     fun buildSection(
         container: LinearLayout,
@@ -59,6 +64,7 @@ class ThemeSectionBuilder(
         resolved: ResolvedTheme,
         selectedComponentId: String
     ) {
+        updaters.clear()
         container.removeAllViews()
         when (category) {
             ThemeCategory.GLOBAL -> buildGlobalSection(container, config, resolved)
@@ -67,44 +73,82 @@ class ThemeSectionBuilder(
             ThemeCategory.BUBBLES -> buildBubblesSection(container, config, resolved)
             ThemeCategory.COMPONENTS -> buildComponentsSection(container, config, resolved, selectedComponentId)
         }
+        updateSection(config, resolved)
+    }
+
+    fun updateSection(config: ThemeConfig, resolved: ResolvedTheme) {
+        updaters.forEach { updater -> updater(config, resolved) }
     }
 
     private fun buildGlobalSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
-        val g = resolved.global
-        container.addView(sectionLabel(R.string.theme_section_mode_title, g.secondaryText))
-        container.addView(styledCard(resolved).apply {
+        container.addView(sectionLabel(R.string.theme_section_mode_title))
+        container.addView(styledCard().apply {
             val inner = verticalColumn()
-            val chips = ChipGroup(context).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
+            val modeRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
             }
-            AppThemeMode.values().forEach { mode ->
-                chips.addView(Chip(context).apply {
+            val modeButtons = mutableListOf<Pair<AppThemeMode, MaterialButton>>()
+            AppThemeMode.values().forEachIndexed { index, mode ->
+                val btn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                        if (index < AppThemeMode.values().lastIndex) marginEnd = dp(8)
+                    }
+                    insetTop = 0
+                    insetBottom = 0
+                    minWidth = 0
                     text = context.getString(mode.displayNameRes)
-                    isCheckable = true
-                    isChecked = config.mode == mode
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    cornerRadius = dp(12)
+                    maxLines = 1
                     setOnClickListener { viewModel.setThemeMode(mode) }
-                })
+                }
+                modeButtons.add(mode to btn)
+                modeRow.addView(btn)
             }
-            inner.addView(chips)
-            inner.addView(divider(g.divider))
+            updaters.add { cfg, res ->
+                val g = res.global
+                modeButtons.forEach { (mode, btn) ->
+                    val selected = cfg.mode == mode
+                    btn.backgroundTintList = ColorStateList.valueOf(
+                        if (selected) g.primary else g.surfaceVariant
+                    )
+                    btn.strokeColor = ColorStateList.valueOf(
+                        if (selected) g.primary else g.divider
+                    )
+                    btn.strokeWidth = if (selected) 0 else dp(1).coerceAtLeast(1)
+                    btn.setTextColor(if (selected) g.onPrimary else g.primaryText)
+                    btn.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                }
+            }
+            inner.addView(modeRow)
+            inner.addView(divider())
             inner.addView(
                 switchRow(
-                    title = context.getString(R.string.theme_amoled_title),
-                    subtitle = context.getString(R.string.theme_amoled_desc),
-                    checked = config.global.amoledPureBlack,
-                    resolved = resolved
-                ) { enabled -> viewModel.setAmoledPureBlack(enabled) }
+                    title = { context.getString(R.string.theme_amoled_title) },
+                    subtitle = { cfg ->
+                        if (cfg.mode == AppThemeMode.DARK) {
+                            context.getString(R.string.theme_amoled_desc)
+                        } else {
+                            context.getString(R.string.theme_amoled_disabled_desc)
+                        }
+                    },
+                    readChecked = { cfg -> cfg.mode == AppThemeMode.DARK && cfg.global.amoledPureBlack },
+                    readEnabled = { cfg -> cfg.mode == AppThemeMode.DARK },
+                    onToggle = { enabled -> viewModel.setAmoledPureBlack(enabled) }
+                )
             )
             addView(inner)
         })
 
-        container.addView(sectionLabel(R.string.theme_section_global_wallpaper, g.secondaryText))
+        container.addView(sectionLabel(R.string.theme_section_global_wallpaper))
         container.addView(
             wallpaperCard(
-                wallpaper = config.global.wallpaper,
                 isGlobal = true,
-                resolved = resolved,
+                readWallpaper = { cfg -> cfg.global.wallpaper },
                 onSelectPreset = { type, value -> viewModel.setGlobalWallpaperOption(type, value) },
                 onOpacityChange = { viewModel.setGlobalWallpaperOpacity(it) },
                 onApplyHomeToggle = { viewModel.setApplyWallpaperToHome(it) },
@@ -112,24 +156,24 @@ class ThemeSectionBuilder(
             )
         )
 
-        container.addView(sectionLabel(R.string.theme_section_global_colors, g.secondaryText))
-        container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.GLOBAL), config, resolved))
+        container.addView(sectionLabel(R.string.theme_section_global_colors))
+        container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.GLOBAL)))
     }
 
     private fun buildHomeSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
-        val g = resolved.global
-        container.addView(sectionLabel(R.string.theme_section_home_behavior, g.secondaryText))
-        container.addView(styledCard(resolved).apply {
+        container.addView(sectionLabel(R.string.theme_section_home_behavior))
+        container.addView(styledCard().apply {
             val inner = verticalColumn()
             inner.addView(
                 switchRow(
-                    title = context.getString(R.string.settings_show_nav_labels_title),
-                    subtitle = context.getString(R.string.settings_show_nav_labels_desc),
-                    checked = config.home.showNavLabels,
-                    resolved = resolved
-                ) { enabled -> viewModel.setShowNavLabels(enabled) }
+                    title = { context.getString(R.string.settings_show_nav_labels_title) },
+                    subtitle = { context.getString(R.string.settings_show_nav_labels_desc) },
+                    readChecked = { cfg -> cfg.home.showNavLabels },
+                    readEnabled = { true },
+                    onToggle = { enabled -> viewModel.setShowNavLabels(enabled) }
+                )
             )
-            inner.addView(divider(g.divider))
+            inner.addView(divider())
 
             val til = TextInputLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -141,46 +185,60 @@ class ThemeSectionBuilder(
                 boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
                 setBoxCornerRadii(dpF(12f), dpF(12f), dpF(12f), dpF(12f))
             }
+            var syncingText = false
             val et = TextInputEditText(til.context).apply {
                 setText(config.home.toolbarSubtitleText.orEmpty())
                 maxLines = 1
-                setTextColor(g.primaryText)
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                        viewModel.setHomeToolbarSubtitle(s?.toString().orEmpty())
+                        if (!syncingText) {
+                            viewModel.setHomeToolbarSubtitle(s?.toString().orEmpty())
+                        }
                     }
                     override fun afterTextChanged(s: Editable?) {}
                 })
             }
             til.addView(et)
+            updaters.add { cfg, res ->
+                val g = res.global
+                til.boxStrokeColor = g.primary
+                til.defaultHintTextColor = ColorStateList.valueOf(g.secondaryText)
+                til.setHelperTextColor(ColorStateList.valueOf(g.secondaryText))
+                et.setTextColor(g.primaryText)
+                val target = cfg.home.toolbarSubtitleText.orEmpty()
+                if (!et.hasFocus() && et.text?.toString().orEmpty() != target) {
+                    syncingText = true
+                    et.setText(target)
+                    syncingText = false
+                }
+            }
             inner.addView(til)
             addView(inner)
         })
 
         val allHomeTokens = ThemeRegistry.tokensForCategory(ThemeCategory.HOME)
-        container.addView(sectionLabel(R.string.theme_section_home_toolbar, g.secondaryText))
-        container.addView(tokenListCard(allHomeTokens.filter { it.id.startsWith("home.toolbar") }, config, resolved))
+        container.addView(sectionLabel(R.string.theme_section_home_toolbar))
+        container.addView(tokenListCard(allHomeTokens.filter { it.id.startsWith("home.toolbar") }))
 
-        container.addView(sectionLabel(R.string.theme_section_home_nav, g.secondaryText))
-        container.addView(tokenListCard(allHomeTokens.filter { !it.id.startsWith("home.toolbar") }, config, resolved))
+        container.addView(sectionLabel(R.string.theme_section_home_nav))
+        container.addView(tokenListCard(allHomeTokens.filter { !it.id.startsWith("home.toolbar") }))
     }
 
     private fun buildChatSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
-        val g = resolved.global
-        container.addView(sectionLabel(R.string.theme_section_chat_wallpaper, g.secondaryText))
-        container.addView(styledCard(resolved).apply {
+        container.addView(sectionLabel(R.string.theme_section_chat_wallpaper))
+        container.addView(styledCard().apply {
             val inner = verticalColumn()
             inner.addView(
                 switchRow(
-                    title = context.getString(R.string.theme_chat_inherit_bg_title),
-                    subtitle = context.getString(R.string.theme_chat_inherit_bg_desc),
-                    checked = config.chat.inheritGlobalBackground,
-                    resolved = resolved
-                ) { inherit ->
-                    viewModel.setChatInheritGlobalBackground(inherit)
-                    onRequestRebuild()
-                }
+                    title = { context.getString(R.string.theme_chat_inherit_bg_title) },
+                    subtitle = { context.getString(R.string.theme_chat_inherit_bg_desc) },
+                    readChecked = { cfg -> cfg.chat.inheritGlobalBackground },
+                    readEnabled = { true },
+                    onToggle = { inherit ->
+                        viewModel.setChatInheritGlobalBackground(inherit)
+                    }
+                )
             )
             addView(inner)
         })
@@ -188,9 +246,8 @@ class ThemeSectionBuilder(
         if (!config.chat.inheritGlobalBackground) {
             container.addView(
                 wallpaperCard(
-                    wallpaper = config.chat.chatWallpaper ?: WallpaperConfig(applyToHome = false),
                     isGlobal = false,
-                    resolved = resolved,
+                    readWallpaper = { cfg -> cfg.chat.chatWallpaper ?: WallpaperConfig(applyToHome = false) },
                     onSelectPreset = { type, value -> viewModel.setChatWallpaperOption(type, value) },
                     onOpacityChange = { viewModel.setChatWallpaperOpacity(it) },
                     onApplyHomeToggle = null,
@@ -200,129 +257,139 @@ class ThemeSectionBuilder(
         }
 
         val chatTokens = ThemeRegistry.tokensForCategory(ThemeCategory.CHAT)
-        container.addView(sectionLabel(R.string.theme_section_chat_toolbar, g.secondaryText))
+        container.addView(sectionLabel(R.string.theme_section_chat_toolbar))
         container.addView(
             tokenListCard(
-                chatTokens.filter { it.id.startsWith("chat.toolbar") || it.id == "chat.chatBackgroundColor" },
-                config,
-                resolved
+                chatTokens.filter { it.id.startsWith("chat.toolbar") || it.id == "chat.chatBackgroundColor" }
             )
         )
 
-        container.addView(sectionLabel(R.string.theme_section_chat_composer, g.secondaryText))
-        container.addView(tokenListCard(chatTokens.filter { it.id.startsWith("chat.composer") }, config, resolved))
+        container.addView(sectionLabel(R.string.theme_section_chat_composer))
+        container.addView(tokenListCard(chatTokens.filter { it.id.startsWith("chat.composer") }))
     }
 
     private fun buildBubblesSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
-        val g = resolved.global
-        val b = config.bubbles
-        container.addView(sectionLabel(R.string.theme_section_bubble_shape, g.secondaryText))
-        container.addView(styledCard(resolved).apply {
+        container.addView(sectionLabel(R.string.theme_section_bubble_shape))
+        container.addView(styledCard().apply {
             val inner = verticalColumn()
 
-            inner.addView(TextView(context).apply {
+            val styleHeading = TextView(context).apply {
                 text = context.getString(R.string.theme_bubble_style_label)
-                setTextColor(g.primaryText)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setPadding(0, 0, 0, dp(6))
-            })
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, dp(8))
+            }
+            inner.addView(styleHeading)
+
             val styleGroup = ChipGroup(context).apply {
                 isSingleSelection = true
                 isSelectionRequired = true
+                chipSpacingHorizontal = dp(6)
             }
+            val styleChips = mutableListOf<Pair<BubbleCornerStyle, Chip>>()
             BubbleCornerStyle.values().forEach { style ->
-                styleGroup.addView(Chip(context).apply {
+                val chip = Chip(context).apply {
                     text = context.getString(style.labelRes)
                     isCheckable = true
-                    isChecked = b.cornerStyle == style
                     setOnClickListener { viewModel.setBubbleCornerStyle(style) }
-                })
+                }
+                styleChips.add(style to chip)
+                styleGroup.addView(chip)
+            }
+            updaters.add { cfg, res ->
+                val g = res.global
+                styleHeading.setTextColor(g.primaryText)
+                styleChips.forEach { (style, chip) ->
+                    val checked = cfg.bubbles.cornerStyle == style
+                    chip.isChecked = checked
+                    styleChip(chip, checked, res)
+                }
             }
             inner.addView(styleGroup)
-            inner.addView(divider(g.divider))
+            inner.addView(divider())
 
+            // [0] Corner Radius
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.settings_bubble_corner_radius_title),
-                    valueText = context.getString(R.string.theme_dp_value, round(b.cornerRadiusDp).toInt()),
                     from = SessionManager.MIN_BUBBLE_CORNER_RADIUS_DP,
                     to = SessionManager.MAX_BUBBLE_CORNER_RADIUS_DP,
                     step = 2f,
-                    current = b.cornerRadiusDp,
-                    resolved = resolved
+                    readValue = { cfg, _ -> cfg.bubbles.cornerRadiusDp },
+                    formatValue = { context.getString(R.string.theme_dp_value, round(it).toInt()) }
                 ) { viewModel.setBubbleCornerRadius(it) }
             )
+            // [1] Bubble Size Scale
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.settings_bubble_size_title),
-                    valueText = context.getString(R.string.theme_pct_value, round(b.sizeScale * 100f).toInt()),
                     from = 80f,
                     to = 135f,
                     step = 5f,
-                    current = (round(b.sizeScale * 20f) * 5f).coerceIn(80f, 135f),
-                    resolved = resolved
+                    readValue = { cfg, _ -> cfg.bubbles.sizeScale * 100f },
+                    formatValue = { context.getString(R.string.theme_pct_value, round(it).toInt()) }
                 ) { viewModel.setBubbleSizeScale(it / 100f) }
             )
+            // [2] Bubble Transparency
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.settings_bubble_transparency_title),
-                    valueText = context.getString(R.string.theme_pct_value, round(b.transparencyPercent).toInt()),
                     from = SessionManager.MIN_BUBBLE_TRANSPARENCY_PERCENT,
                     to = SessionManager.MAX_BUBBLE_TRANSPARENCY_PERCENT,
                     step = 5f,
-                    current = b.transparencyPercent,
-                    resolved = resolved
+                    readValue = { cfg, _ -> cfg.bubbles.transparencyPercent },
+                    formatValue = { context.getString(R.string.theme_pct_value, round(it).toInt()) }
                 ) { viewModel.setBubbleTransparency(it) }
             )
+            // [3] Horizontal Padding
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.theme_bubble_h_padding_title),
-                    valueText = context.getString(R.string.theme_dp_value, round(b.horizontalPaddingDp).toInt()),
                     from = BubbleThemeTokens.MIN_HORIZONTAL_PADDING_DP,
                     to = BubbleThemeTokens.MAX_HORIZONTAL_PADDING_DP,
                     step = 1f,
-                    current = b.horizontalPaddingDp,
-                    resolved = resolved
+                    readValue = { cfg, _ -> cfg.bubbles.horizontalPaddingDp },
+                    formatValue = { context.getString(R.string.theme_dp_value, round(it).toInt()) }
                 ) { viewModel.setBubbleHorizontalPadding(it) }
             )
+            // [4] Vertical Padding
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.theme_bubble_v_padding_title),
-                    valueText = context.getString(R.string.theme_dp_value, round(b.verticalPaddingDp).toInt()),
                     from = BubbleThemeTokens.MIN_VERTICAL_PADDING_DP,
                     to = BubbleThemeTokens.MAX_VERTICAL_PADDING_DP,
                     step = 1f,
-                    current = b.verticalPaddingDp,
-                    resolved = resolved
+                    readValue = { cfg, _ -> cfg.bubbles.verticalPaddingDp },
+                    formatValue = { context.getString(R.string.theme_dp_value, round(it).toInt()) }
                 ) { viewModel.setBubbleVerticalPadding(it) }
             )
+            // [5] Message Spacing
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.theme_bubble_spacing_title),
-                    valueText = context.getString(R.string.theme_dp_value, round(b.itemSpacingDp).toInt()),
                     from = BubbleThemeTokens.MIN_ITEM_SPACING_DP,
                     to = BubbleThemeTokens.MAX_ITEM_SPACING_DP,
                     step = 1f,
-                    current = b.itemSpacingDp,
-                    resolved = resolved
+                    readValue = { cfg, _ -> cfg.bubbles.itemSpacingDp },
+                    formatValue = { context.getString(R.string.theme_dp_value, round(it).toInt()) }
                 ) { viewModel.setBubbleItemSpacing(it) }
             )
+            // [6] Max Bubble Width
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.theme_bubble_max_width_title),
-                    valueText = context.getString(R.string.theme_pct_value, b.maxWidthPercent),
                     from = BubbleThemeTokens.MIN_MAX_WIDTH_PERCENT.toFloat(),
                     to = BubbleThemeTokens.MAX_MAX_WIDTH_PERCENT.toFloat(),
                     step = 2f,
-                    current = b.maxWidthPercent.toFloat(),
-                    resolved = resolved
+                    readValue = { cfg, _ -> cfg.bubbles.maxWidthPercent.toFloat() },
+                    formatValue = { context.getString(R.string.theme_pct_value, round(it).toInt()) }
                 ) { viewModel.setBubbleMaxWidthPercent(round(it).toInt()) }
             )
             addView(inner)
         })
 
-        container.addView(sectionLabel(R.string.theme_section_bubble_colors, g.secondaryText))
-        container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.BUBBLES), config, resolved))
+        container.addView(sectionLabel(R.string.theme_section_bubble_colors))
+        container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.BUBBLES)))
     }
 
     private fun buildComponentsSection(
@@ -331,119 +398,159 @@ class ThemeSectionBuilder(
         resolved: ResolvedTheme,
         selectedComponentId: String
     ) {
-        val g = resolved.global
         val spec = ThemeRegistry.componentSpecs.firstOrNull { it.id == selectedComponentId }
             ?: ThemeRegistry.componentSpecs.first()
-        val raw = config.componentOverrides[spec.id] ?: ComponentThemeOverride()
-        val resComp = resolved.component(spec.id)
 
-        container.addView(sectionLabel(R.string.theme_component_select_label, g.secondaryText))
-        container.addView(styledCard(resolved).apply {
+        container.addView(sectionLabel(R.string.theme_component_select_label))
+        container.addView(styledCard().apply {
             val inner = verticalColumn()
-            val chipGroup = ChipGroup(context)
+            val chipGroup = ChipGroup(context).apply {
+                chipSpacingHorizontal = dp(6)
+            }
+            val compChips = mutableListOf<Pair<String, Chip>>()
             ThemeRegistry.componentSpecs.forEach { comp ->
-                chipGroup.addView(Chip(context).apply {
+                val chip = Chip(context).apply {
                     text = context.getString(comp.labelRes)
                     isCheckable = true
-                    isChecked = comp.id == spec.id
                     setOnClickListener {
                         viewModel.selectComponent(comp.id)
-                        onRequestRebuild()
                     }
-                })
+                }
+                compChips.add(comp.id to chip)
+                chipGroup.addView(chip)
             }
-            inner.addView(chipGroup)
-            inner.addView(TextView(context).apply {
+            val descTv = TextView(context).apply {
                 text = context.getString(spec.descriptionRes)
-                setTextColor(g.secondaryText)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 setPadding(0, dp(6), 0, 0)
-            })
+            }
+            updaters.add { _, res ->
+                descTv.setTextColor(res.global.secondaryText)
+                compChips.forEach { (id, chip) ->
+                    val checked = id == spec.id
+                    chip.isChecked = checked
+                    styleChip(chip, checked, res)
+                }
+            }
+            inner.addView(chipGroup)
+            inner.addView(descTv)
             addView(inner)
         })
 
-        container.addView(styledCard(resolved).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10)
+        container.addView(styledCard().apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(4)
             val inner = verticalColumn()
-            val rows = listOf(
-                Triple(R.string.theme_component_bg, raw.backgroundColor, resComp.backgroundColor) to
-                    { c: Int? -> viewModel.updateComponentOverride(spec.id) { it.copy(backgroundColor = c) } },
-                Triple(R.string.theme_component_text, raw.textColor, resComp.textColor) to
-                    { c: Int? -> viewModel.updateComponentOverride(spec.id) { it.copy(textColor = c) } },
-                Triple(R.string.theme_component_secondary_text, raw.secondaryTextColor, resComp.secondaryTextColor) to
-                    { c: Int? -> viewModel.updateComponentOverride(spec.id) { it.copy(secondaryTextColor = c) } },
-                Triple(R.string.theme_component_icon, raw.iconColor, resComp.iconColor) to
-                    { c: Int? -> viewModel.updateComponentOverride(spec.id) { it.copy(iconColor = c) } },
-                Triple(R.string.theme_component_accent, raw.accentColor, resComp.accentColor) to
-                    { c: Int? -> viewModel.updateComponentOverride(spec.id) { it.copy(accentColor = c) } },
-                Triple(R.string.theme_component_border, raw.borderColor, resComp.borderColor) to
-                    { c: Int? -> viewModel.updateComponentOverride(spec.id) { it.copy(borderColor = c) } }
+            val rows: List<ComponentColorSpec> = listOf(
+                ComponentColorSpec(
+                    labelRes = R.string.theme_component_bg,
+                    supportsAlpha = false,
+                    readRaw = { it?.backgroundColor },
+                    readResolved = { it.backgroundColor },
+                    readPartner = { it.textColor },
+                    write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(backgroundColor = c) } }
+                ),
+                ComponentColorSpec(
+                    labelRes = R.string.theme_component_text,
+                    supportsAlpha = false,
+                    readRaw = { it?.textColor },
+                    readResolved = { it.textColor },
+                    readPartner = { it.backgroundColor },
+                    write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(textColor = c) } }
+                ),
+                ComponentColorSpec(
+                    labelRes = R.string.theme_component_secondary_text,
+                    supportsAlpha = false,
+                    readRaw = { it?.secondaryTextColor },
+                    readResolved = { it.secondaryTextColor },
+                    readPartner = { it.backgroundColor },
+                    write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(secondaryTextColor = c) } }
+                ),
+                ComponentColorSpec(
+                    labelRes = R.string.theme_component_icon,
+                    supportsAlpha = false,
+                    readRaw = { it?.iconColor },
+                    readResolved = { it.iconColor },
+                    readPartner = { it.backgroundColor },
+                    write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(iconColor = c) } }
+                ),
+                ComponentColorSpec(
+                    labelRes = R.string.theme_component_accent,
+                    supportsAlpha = false,
+                    readRaw = { it?.accentColor },
+                    readResolved = { it.accentColor },
+                    readPartner = { it.backgroundColor },
+                    write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(accentColor = c) } }
+                ),
+                ComponentColorSpec(
+                    labelRes = R.string.theme_component_border,
+                    supportsAlpha = true,
+                    readRaw = { it?.borderColor },
+                    readResolved = { it.borderColor },
+                    readPartner = { it.backgroundColor },
+                    write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(borderColor = c) } }
+                )
             )
-            rows.forEachIndexed { idx, (meta, setter) ->
-                val (labelRes, rawVal, resVal) = meta
+            rows.forEachIndexed { idx, rowSpec ->
                 inner.addView(
                     colorRow(
-                        label = context.getString(labelRes),
-                        rawColor = rawVal,
-                        resolvedColor = resVal,
-                        contrastPartner = if (labelRes == R.string.theme_component_bg) resComp.textColor else resComp.backgroundColor,
-                        supportsAlpha = labelRes == R.string.theme_component_border,
-                        resolved = resolved,
-                        onSelectColor = { setter(it) },
-                        onResetColor = { setter(null) }
+                        label = context.getString(rowSpec.labelRes),
+                        supportsAlpha = rowSpec.supportsAlpha,
+                        readRaw = { cfg -> rowSpec.readRaw(cfg.componentOverrides[spec.id]) },
+                        readResolved = { res -> rowSpec.readResolved(res.component(spec.id)) },
+                        readContrastPartner = { res -> rowSpec.readPartner(res.component(spec.id)) },
+                        onSelectColor = rowSpec.write,
+                        onResetColor = { rowSpec.write(null) }
                     )
                 )
-                if (idx < rows.lastIndex) inner.addView(divider(g.divider))
+                if (idx < rows.lastIndex) inner.addView(divider())
             }
 
-            inner.addView(divider(g.divider))
+            inner.addView(divider())
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.theme_component_radius),
-                    valueText = context.getString(R.string.theme_dp_value, round(resComp.cornerRadiusDp).toInt()),
                     from = 0f,
                     to = 32f,
                     step = 2f,
-                    current = resComp.cornerRadiusDp.coerceIn(0f, 32f),
-                    resolved = resolved
+                    readValue = { _, res -> res.component(spec.id).cornerRadiusDp },
+                    formatValue = { context.getString(R.string.theme_dp_value, round(it).toInt()) }
                 ) { r ->
-                    viewModel.updateComponentOverride(spec.id) { it.copy(cornerRadiusDp = r) }
+                    viewModel.updateComponentOverride(spec.id) { it.copy(cornerRadiusDp = round(r)) }
                 }
             )
 
-            inner.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            val resetCompBtn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = context.getString(R.string.theme_component_reset)
-                isEnabled = !raw.isEmpty
+                cornerRadius = dp(12)
                 setOnClickListener { viewModel.resetComponent(spec.id) }
-            })
+            }
+            updaters.add { cfg, res ->
+                val raw = cfg.componentOverrides[spec.id] ?: ComponentThemeOverride()
+                resetCompBtn.isEnabled = !raw.isEmpty
+                resetCompBtn.setTextColor(res.global.primary)
+                resetCompBtn.strokeColor = ColorStateList.valueOf(res.global.divider)
+            }
+            inner.addView(resetCompBtn)
             addView(inner)
         })
     }
 
-    private fun tokenListCard(
-        tokens: List<ThemeTokenDescriptor>,
-        config: ThemeConfig,
-        resolved: ResolvedTheme
-    ): MaterialCardView {
-        return styledCard(resolved).apply {
+    private fun tokenListCard(tokens: List<ThemeTokenDescriptor>): MaterialCardView {
+        return styledCard().apply {
             val inner = verticalColumn()
             tokens.forEachIndexed { idx, token ->
-                val raw = token.readRaw(config)
-                val res = token.readResolved(resolved)
-                val partner = token.readContrastPartner?.invoke(resolved)
                 inner.addView(
                     colorRow(
                         label = context.getString(token.labelRes),
-                        rawColor = raw,
-                        resolvedColor = res,
-                        contrastPartner = partner,
                         supportsAlpha = token.supportsAlpha,
-                        resolved = resolved,
+                        readRaw = token.readRaw,
+                        readResolved = token.readResolved,
+                        readContrastPartner = token.readContrastPartner,
                         onSelectColor = { picked -> viewModel.updateTokenColor(token.id, picked) },
                         onResetColor = { viewModel.resetTokenColor(token.id) }
                     )
                 )
-                if (idx < tokens.lastIndex) inner.addView(divider(resolved.global.divider))
+                if (idx < tokens.lastIndex) inner.addView(divider())
             }
             addView(inner)
         }
@@ -451,29 +558,34 @@ class ThemeSectionBuilder(
 
     private fun colorRow(
         label: String,
-        @ColorInt rawColor: Int?,
-        @ColorInt resolvedColor: Int,
-        @ColorInt contrastPartner: Int?,
         supportsAlpha: Boolean,
-        resolved: ResolvedTheme,
+        readRaw: (ThemeConfig) -> Int?,
+        readResolved: (ResolvedTheme) -> Int,
+        readContrastPartner: ((ResolvedTheme) -> Int)?,
         onSelectColor: (Int) -> Unit,
         onResetColor: () -> Unit
     ): View {
-        val g = resolved.global
-        val isCustom = rawColor != null
+        var latestResolvedColor = Color.GRAY
+        var latestPartner: Int? = null
+        var latestIsCustom = false
+
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(56)
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+            val outValue = TypedValue()
+            if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
+                setBackgroundResource(outValue.resourceId)
+            }
             setOnClickListener {
                 ColorPickerDialogHelper.show(
                     context = context,
                     title = label,
-                    initialColor = resolvedColor,
+                    initialColor = latestResolvedColor,
                     supportsAlpha = supportsAlpha,
-                    contrastPartnerColor = contrastPartner,
-                    showReset = isCustom,
+                    contrastPartnerColor = latestPartner,
+                    showReset = latestIsCustom,
                     onColorSelected = onSelectColor,
                     onReset = onResetColor
                 )
@@ -481,77 +593,91 @@ class ThemeSectionBuilder(
         }
 
         val swatch = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(resolvedColor)
-                setStroke(dp(1).coerceAtLeast(1), g.divider)
-            }
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
         }
 
         val textCol = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             orientation = LinearLayout.VERTICAL
         }
-        textCol.addView(TextView(context).apply {
+        val titleTv = TextView(context).apply {
             text = label
-            setTextColor(g.primaryText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        })
-        val statusText = if (isCustom) context.getString(R.string.theme_token_state_custom)
-        else context.getString(R.string.theme_token_state_inherited)
-        textCol.addView(TextView(context).apply {
-            text = "${ThemeResolver.formatHex(resolvedColor, supportsAlpha)} • $statusText"
-            setTextColor(if (isCustom) g.primary else g.secondaryText)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val hexTv = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-        })
+            typeface = Typeface.MONOSPACE
+        }
+        textCol.addView(titleTv)
+        textCol.addView(hexTv)
+
+        val resetBtn = ImageButton(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setBackgroundResource(android.R.color.transparent)
+            setImageResource(R.drawable.ic_close_24)
+            contentDescription = context.getString(R.string.theme_reset_token_cd)
+            setOnClickListener { onResetColor() }
+        }
 
         row.addView(swatch)
         row.addView(textCol)
+        row.addView(resetBtn)
 
-        if (isCustom) {
-            row.addView(ImageButton(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                setBackgroundResource(android.R.color.transparent)
-                setImageResource(R.drawable.ic_close_24)
-                imageTintList = ColorStateList.valueOf(g.secondaryText)
-                contentDescription = context.getString(R.string.theme_reset_token_cd)
-                setOnClickListener { onResetColor() }
-            })
+        updaters.add { cfg, res ->
+            val g = res.global
+            val rawColor = readRaw(cfg)
+            val resolvedColor = readResolved(res)
+            latestResolvedColor = resolvedColor
+            latestPartner = readContrastPartner?.invoke(res)
+            latestIsCustom = rawColor != null
+
+            swatch.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(resolvedColor)
+                setStroke(dp(1.5f).coerceAtLeast(2), g.divider)
+            }
+            titleTv.setTextColor(g.primaryText)
+            val statusText = if (latestIsCustom) context.getString(R.string.theme_token_state_custom)
+            else context.getString(R.string.theme_token_state_inherited)
+            hexTv.text = "${ThemeResolver.formatHex(resolvedColor, supportsAlpha)} • $statusText"
+            hexTv.setTextColor(if (latestIsCustom) g.primary else g.secondaryText)
+            resetBtn.imageTintList = ColorStateList.valueOf(g.secondaryText)
+            resetBtn.visibility = if (latestIsCustom) View.VISIBLE else View.GONE
         }
         return row
     }
 
     private fun wallpaperCard(
-        wallpaper: WallpaperConfig,
         isGlobal: Boolean,
-        resolved: ResolvedTheme,
+        readWallpaper: (ThemeConfig) -> WallpaperConfig,
         onSelectPreset: (type: String, value: String) -> Unit,
         onOpacityChange: (Float) -> Unit,
         onApplyHomeToggle: ((Boolean) -> Unit)?,
         onReset: () -> Unit
     ): MaterialCardView {
-        val g = resolved.global
-        val appBgCfg = wallpaper.toAppBackgroundConfig()
-        return styledCard(resolved).apply {
+        var latestWallpaper = WallpaperConfig()
+        var latestResolvedBg = Color.WHITE
+        var latestPrimaryText = Color.BLACK
+
+        return styledCard().apply {
             val inner = verticalColumn()
 
             val headerRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            headerRow.addView(TextView(context).apply {
+            val descTv = TextView(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                val desc = AppBackgroundManager.describeCurrentBackground(context, appBgCfg)
-                text = context.getString(R.string.settings_app_background_current, desc)
-                setTextColor(g.primaryText)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            })
-            headerRow.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            }
+            val resetWpBtn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = context.getString(R.string.settings_bubble_reset)
-                isEnabled = wallpaper.isCustom
+                cornerRadius = dp(12)
                 setOnClickListener { onReset() }
-            })
+            }
+            headerRow.addView(descTv)
+            headerRow.addView(resetWpBtn)
             inner.addView(headerRow)
 
             // Image & Solid picker buttons
@@ -562,38 +688,38 @@ class ThemeSectionBuilder(
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(10) }
             }
-            btnRow.addView(
-                MaterialButton(
-                    ContextThemeWrapper(context, com.google.android.material.R.style.Widget_Material3_Button_TonalButton)
-                ).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = dp(8)
-                    }
-                    text = context.getString(R.string.settings_app_background_pick_image)
-                    setIconResource(R.drawable.ic_image_24)
-                    setOnClickListener { onPickWallpaperImage(isGlobal) }
-                }
-            )
-            btnRow.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            val pickImageBtn = MaterialButton(
+                ContextThemeWrapper(context, com.google.android.material.R.style.Widget_Material3_Button_TonalButton)
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) }
+                text = context.getString(R.string.settings_app_background_pick_image)
+                cornerRadius = dp(12)
+                setIconResource(R.drawable.ic_image_24)
+                setOnClickListener { onPickWallpaperImage(isGlobal) }
+            }
+            val pickSolidBtn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
                 text = context.getString(R.string.settings_app_background_pick_color)
+                cornerRadius = dp(12)
                 setIconResource(R.drawable.ic_palette_24)
                 setOnClickListener {
-                    val currentSolid = ThemeResolver.parseHexOrNull(wallpaper.value) ?: g.background
+                    val currentSolid = ThemeResolver.parseHexOrNull(latestWallpaper.value) ?: latestResolvedBg
                     ColorPickerDialogHelper.show(
                         context = context,
                         title = context.getString(R.string.settings_app_background_pick_color),
                         initialColor = currentSolid,
                         supportsAlpha = false,
-                        contrastPartnerColor = g.primaryText,
-                        showReset = wallpaper.type == AppBackgroundConfig.TYPE_SOLID,
+                        contrastPartnerColor = latestPrimaryText,
+                        showReset = latestWallpaper.type == AppBackgroundConfig.TYPE_SOLID,
                         onColorSelected = { picked ->
                             onSelectPreset(AppBackgroundConfig.TYPE_SOLID, ThemeResolver.formatHex(picked))
                         },
                         onReset = onReset
                     )
                 }
-            })
+            }
+            btnRow.addView(pickImageBtn)
+            btnRow.addView(pickSolidBtn)
             inner.addView(btnRow)
 
             // Presets Horizontal Row
@@ -601,12 +727,8 @@ class ThemeSectionBuilder(
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(12), 0, dp(4))
             }
+            val presetHolders = mutableListOf<PresetHolder>()
             AppBackgroundManager.builtInPresets.forEach { preset ->
-                val isSelected = if (!wallpaper.isCustom) {
-                    preset.type == AppBackgroundConfig.TYPE_DEFAULT
-                } else {
-                    wallpaper.type == preset.type && wallpaper.value == preset.value
-                }
                 val itemCol = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
@@ -618,11 +740,9 @@ class ThemeSectionBuilder(
                 }
                 val card = MaterialCardView(context).apply {
                     tag = "swatch_preset:${preset.value}"
-                    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-                    radius = dpF(12f)
+                    layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
+                    radius = dpF(14f)
                     cardElevation = 0f
-                    strokeWidth = if (isSelected) dp(2.5f).coerceAtLeast(2) else dp(1)
-                    strokeColor = if (isSelected) g.primary else g.divider
                 }
                 val frame = FrameLayout(context)
                 frame.addView(View(context).apply {
@@ -631,71 +751,108 @@ class ThemeSectionBuilder(
                         intArrayOf(preset.startColor, preset.endColor)
                     )
                 })
-                if (isSelected) {
-                    frame.addView(ImageView(context).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
-                        setImageResource(R.drawable.ic_check_24)
-                        val light = ColorUtils.calculateLuminance(preset.startColor) > 0.45
-                        setColorFilter(if (light) Color.BLACK else Color.WHITE)
-                    })
+                val checkIv = ImageView(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+                    setImageResource(R.drawable.ic_check_24)
+                    val light = ColorUtils.calculateLuminance(preset.startColor) > 0.45
+                    setColorFilter(if (light) Color.BLACK else Color.WHITE)
+                    visibility = View.GONE
                 }
+                frame.addView(checkIv)
                 card.addView(frame)
-                itemCol.addView(card)
-                itemCol.addView(TextView(context).apply {
+                val labelTv = TextView(context).apply {
                     text = context.getString(preset.labelRes)
-                    setTextColor(g.secondaryText)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                     setPadding(0, dp(4), 0, 0)
-                })
+                }
+                itemCol.addView(card)
+                itemCol.addView(labelTv)
                 presetsRow.addView(itemCol)
+                presetHolders.add(PresetHolder(preset.type, preset.value, card, checkIv, labelTv))
             }
             inner.addView(HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 addView(presetsRow)
             })
 
-            inner.addView(divider(g.divider))
+            inner.addView(divider())
             inner.addView(
                 sliderRow(
                     title = context.getString(R.string.settings_app_background_opacity_title),
-                    valueText = context.getString(R.string.settings_app_background_opacity_value, round(wallpaper.opacityPercent).toInt()),
                     from = AppBackgroundConfig.MIN_OPACITY_PERCENT,
                     to = AppBackgroundConfig.MAX_OPACITY_PERCENT,
                     step = 5f,
-                    current = (round(wallpaper.opacityPercent / 5f) * 5f).coerceIn(0f, 100f),
-                    resolved = resolved,
+                    readValue = { cfg, _ -> readWallpaper(cfg).opacityPercent },
+                    formatValue = { v -> context.getString(R.string.settings_app_background_opacity_value, round(v).toInt()) },
                     onChange = onOpacityChange
                 )
             )
 
             if (onApplyHomeToggle != null) {
-                inner.addView(divider(g.divider))
+                inner.addView(divider())
                 inner.addView(
                     switchRow(
-                        title = context.getString(R.string.settings_app_background_apply_home_title),
-                        subtitle = context.getString(R.string.settings_app_background_apply_home_desc),
-                        checked = wallpaper.applyToHome,
-                        resolved = resolved,
+                        title = { context.getString(R.string.settings_app_background_apply_home_title) },
+                        subtitle = { context.getString(R.string.settings_app_background_apply_home_desc) },
+                        readChecked = { cfg -> readWallpaper(cfg).applyToHome },
+                        readEnabled = { true },
                         onToggle = onApplyHomeToggle
                     )
                 )
+            }
+
+            updaters.add { cfg, res ->
+                val g = res.global
+                val wp = readWallpaper(cfg)
+                latestWallpaper = wp
+                latestResolvedBg = g.background
+                latestPrimaryText = g.primaryText
+
+                val desc = AppBackgroundManager.describeCurrentBackground(context, wp.toAppBackgroundConfig())
+                descTv.text = context.getString(R.string.settings_app_background_current, desc)
+                descTv.setTextColor(g.primaryText)
+
+                resetWpBtn.isEnabled = wp.isCustom
+                resetWpBtn.setTextColor(if (wp.isCustom) g.primary else g.secondaryText)
+                resetWpBtn.strokeColor = ColorStateList.valueOf(g.divider)
+
+                val tonal = res.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
+                pickImageBtn.backgroundTintList = ColorStateList.valueOf(tonal.backgroundColor)
+                pickImageBtn.setTextColor(tonal.textColor)
+                pickImageBtn.iconTint = ColorStateList.valueOf(tonal.iconColor)
+
+                pickSolidBtn.setTextColor(g.primaryText)
+                pickSolidBtn.iconTint = ColorStateList.valueOf(g.primary)
+                pickSolidBtn.strokeColor = ColorStateList.valueOf(g.divider)
+
+                presetHolders.forEach { h ->
+                    val isSelected = if (!wp.isCustom) {
+                        h.type == AppBackgroundConfig.TYPE_DEFAULT
+                    } else {
+                        wp.type == h.type && wp.value == h.value
+                    }
+                    h.card.strokeWidth = if (isSelected) dp(2.5f).coerceAtLeast(2) else dp(1)
+                    h.card.strokeColor = if (isSelected) g.primary else g.divider
+                    h.checkView.visibility = if (isSelected) View.VISIBLE else View.GONE
+                    h.labelTv.setTextColor(if (isSelected) g.primary else g.secondaryText)
+                }
             }
             addView(inner)
         }
     }
 
     private fun switchRow(
-        title: String,
-        subtitle: String,
-        checked: Boolean,
-        resolved: ResolvedTheme,
+        title: (ThemeConfig) -> String,
+        subtitle: (ThemeConfig) -> String,
+        readChecked: (ThemeConfig) -> Boolean,
+        readEnabled: (ThemeConfig) -> Boolean,
         onToggle: (Boolean) -> Unit
     ): View {
-        val g = resolved.global
+        var isSyncing = false
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
+            minimumHeight = dp(56)
             setPadding(0, dp(6), 0, dp(6))
         }
         val textCol = LinearLayout(context).apply {
@@ -704,37 +861,72 @@ class ThemeSectionBuilder(
             }
             orientation = LinearLayout.VERTICAL
         }
-        textCol.addView(TextView(context).apply {
-            text = title
-            setTextColor(g.primaryText)
+        val titleTv = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
-        })
-        textCol.addView(TextView(context).apply {
-            text = subtitle
-            setTextColor(g.secondaryText)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val subTv = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        })
+        }
+        textCol.addView(titleTv)
+        textCol.addView(subTv)
+
         val toggle = MaterialSwitch(context).apply {
-            isChecked = checked
-            setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!isSyncing) onToggle(isChecked)
+            }
+        }
+        row.setOnClickListener {
+            if (toggle.isEnabled) {
+                toggle.performClick()
+            }
         }
         row.addView(textCol)
         row.addView(toggle)
+
+        updaters.add { cfg, res ->
+            val g = res.global
+            val enabled = readEnabled(cfg)
+            val checked = readChecked(cfg) && enabled
+
+            titleTv.text = title(cfg)
+            subTv.text = subtitle(cfg)
+            titleTv.setTextColor(g.primaryText)
+            subTv.setTextColor(g.secondaryText)
+
+            row.isEnabled = enabled
+            row.alpha = if (enabled) 1.0f else 0.46f
+
+            isSyncing = true
+            toggle.isEnabled = enabled
+            if (toggle.isChecked != checked) {
+                toggle.isChecked = checked
+            }
+            isSyncing = false
+
+            val states = arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf()
+            )
+            toggle.thumbTintList = ColorStateList(states, intArrayOf(g.onPrimary, g.secondaryText))
+            toggle.trackTintList = ColorStateList(states, intArrayOf(g.primary, g.surfaceVariant))
+        }
         return row
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun sliderRow(
         title: String,
-        valueText: String,
         from: Float,
         to: Float,
         step: Float,
-        current: Float,
-        resolved: ResolvedTheme,
+        readValue: (ThemeConfig, ResolvedTheme) -> Float,
+        formatValue: (Float) -> String,
         onChange: (Float) -> Unit
     ): View {
-        val g = resolved.global
-        val col = verticalColumn().apply { setPadding(0, dp(6), 0, dp(2)) }
+        var isUserDragging = false
+
+        val col = verticalColumn().apply { setPadding(0, dp(8), 0, dp(4)) }
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -742,47 +934,112 @@ class ThemeSectionBuilder(
         val titleTv = TextView(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             text = title
-            setTextColor(g.primaryText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.DEFAULT_BOLD
         }
         val valTv = TextView(context).apply {
-            text = valueText
-            setTextColor(g.primary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(10), dp(3), dp(10), dp(3))
         }
         top.addView(titleTv)
         top.addView(valTv)
         col.addView(top)
 
-        col.addView(Slider(context).apply {
+        val slider = Slider(context).apply {
             valueFrom = from
             valueTo = to
             stepSize = step
-            value = current.coerceIn(from, to)
-            thumbTintList = ColorStateList.valueOf(g.primary)
-            trackActiveTintList = ColorStateList.valueOf(g.primary)
-            trackInactiveTintList = ColorStateList.valueOf(g.divider)
-            addOnChangeListener { _, v, fromUser ->
-                if (fromUser) onChange(v)
+            trackHeight = dp(6)
+            thumbRadius = dp(10)
+            haloRadius = dp(18)
+            labelBehavior = LabelFormatter.LABEL_FLOATING
+            setLabelFormatter { v -> formatValue(snapToStep(v, from, to, step)) }
+
+            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(s: Slider) {
+                    isUserDragging = true
+                    s.parent?.requestDisallowInterceptTouchEvent(true)
+                }
+
+                override fun onStopTrackingTouch(s: Slider) {
+                    isUserDragging = false
+                    s.parent?.requestDisallowInterceptTouchEvent(false)
+                    val snapped = snapToStep(s.value, from, to, step)
+                    valTv.text = formatValue(snapped)
+                    onChange(snapped)
+                }
+            })
+
+            addOnChangeListener { _, rawVal, fromUser ->
+                val snapped = snapToStep(rawVal, from, to, step)
+                valTv.text = formatValue(snapped)
+                if (fromUser) {
+                    onChange(snapped)
+                }
             }
-        })
+        }
+        col.addView(slider)
+
+        updaters.add { cfg, res ->
+            val g = res.global
+            val target = snapToStep(readValue(cfg, res), from, to, step)
+            titleTv.setTextColor(g.primaryText)
+            valTv.setTextColor(g.primary)
+            valTv.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(8f)
+                setColor(ColorUtils.setAlphaComponent(g.primary, 28))
+            }
+            if (!isUserDragging) {
+                if (abs(slider.value - target) > 0.001f) {
+                    slider.value = target
+                }
+                valTv.text = formatValue(target)
+            }
+            slider.thumbTintList = ColorStateList.valueOf(g.primary)
+            slider.trackActiveTintList = ColorStateList.valueOf(g.primary)
+            slider.trackInactiveTintList = ColorStateList.valueOf(g.divider)
+            slider.haloTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.primary, 56))
+            slider.tickActiveTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.onPrimary, 120))
+            slider.tickInactiveTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.secondaryText, 96))
+        }
         return col
     }
 
-    private fun styledCard(resolved: ResolvedTheme): MaterialCardView {
-        val comp = resolved.component(ThemeConfig.COMPONENT_CARD)
-        return MaterialCardView(context).apply {
+    private fun snapToStep(value: Float, from: Float, to: Float, step: Float): Float {
+        val clamped = value.coerceIn(from, to)
+        if (step <= 0f) return clamped
+        val steps = round((clamped - from) / step)
+        return (from + steps * step).coerceIn(from, to)
+    }
+
+    private fun styleChip(chip: Chip, checked: Boolean, resolved: ResolvedTheme) {
+        val g = resolved.global
+        chip.chipBackgroundColor = ColorStateList.valueOf(if (checked) g.primary else g.surfaceVariant)
+        chip.chipStrokeColor = ColorStateList.valueOf(if (checked) g.primary else g.divider)
+        chip.chipStrokeWidth = if (checked) 0f else dpF(1f)
+        chip.setTextColor(if (checked) g.onPrimary else g.primaryText)
+        chip.checkedIconTint = ColorStateList.valueOf(g.onPrimary)
+    }
+
+    private fun styledCard(): MaterialCardView {
+        val card = MaterialCardView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) }
-            setCardBackgroundColor(comp.backgroundColor)
-            strokeColor = comp.borderColor
-            strokeWidth = dp(1).coerceAtLeast(1)
-            radius = dpF(comp.cornerRadiusDp)
             cardElevation = 0.5f * density
             setContentPadding(dp(14), dp(10), dp(14), dp(10))
         }
+        updaters.add { _, res ->
+            val comp = res.component(ThemeConfig.COMPONENT_CARD)
+            card.setCardBackgroundColor(comp.backgroundColor)
+            card.strokeColor = comp.borderColor
+            card.strokeWidth = dp(1).coerceAtLeast(1)
+            card.radius = dpF(comp.cornerRadiusDp)
+        }
+        return card
     }
 
     private fun verticalColumn(): LinearLayout = LinearLayout(context).apply {
@@ -790,22 +1047,46 @@ class ThemeSectionBuilder(
         orientation = LinearLayout.VERTICAL
     }
 
-    private fun sectionLabel(resId: Int, @ColorInt color: Int): TextView = TextView(context).apply {
-        text = context.getString(resId)
-        setTextColor(color)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-        setPadding(dp(2), dp(8), dp(2), dp(6))
+    private fun sectionLabel(resId: Int): TextView {
+        val tv = TextView(context).apply {
+            text = context.getString(resId)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(4), dp(8), dp(4), dp(6))
+        }
+        updaters.add { _, res -> tv.setTextColor(res.global.secondaryText) }
+        return tv
     }
 
-    private fun divider(@ColorInt color: Int): View = View(context).apply {
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
-            topMargin = dp(4)
-            bottomMargin = dp(4)
+    private fun divider(): View {
+        val v = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
         }
-        setBackgroundColor(color)
+        updaters.add { _, res -> v.setBackgroundColor(res.global.divider) }
+        return v
     }
 
     private fun dp(v: Int): Int = (v * density).toInt()
     private fun dp(v: Float): Int = (v * density).toInt()
     private fun dpF(v: Float): Float = v * density
+
+    private data class PresetHolder(
+        val type: String,
+        val value: String,
+        val card: MaterialCardView,
+        val checkView: ImageView,
+        val labelTv: TextView
+    )
+
+    private data class ComponentColorSpec(
+        val labelRes: Int,
+        val supportsAlpha: Boolean,
+        val readRaw: (ComponentThemeOverride?) -> Int?,
+        val readResolved: (com.msi.openchat.core.theme.ResolvedComponentTheme) -> Int,
+        val readPartner: (com.msi.openchat.core.theme.ResolvedComponentTheme) -> Int,
+        val write: (Int?) -> Unit
+    )
 }

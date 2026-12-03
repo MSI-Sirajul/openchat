@@ -63,7 +63,8 @@ class SettingsViewModel(
             isAppLockEnabled = sessionManager.secureStorage.isAppLockEnabled(),
             isBiometricEnabled = sessionManager.secureStorage.isBiometricEnabled(),
             currentThemeMode = themeManager.themeMode.value,
-            isAmoledMode = themeManager.config.value.global.amoledPureBlack,
+            isAmoledMode = themeManager.config.value.mode == com.msi.openchat.core.theme.AppThemeMode.DARK &&
+                themeManager.config.value.global.amoledPureBlack,
             customThemeCount = themeManager.config.value.countCustomOverrides(),
             showNavLabels = sessionManager.isShowNavLabelsEnabled(),
             bubbleCornerRadiusDp = sessionManager.getBubbleCornerRadiusDp(),
@@ -88,7 +89,8 @@ class SettingsViewModel(
             themeManager.config.collect { cfg ->
                 _uiState.value = _uiState.value.copy(
                     currentThemeMode = cfg.mode,
-                    isAmoledMode = cfg.global.amoledPureBlack,
+                    isAmoledMode = cfg.mode == com.msi.openchat.core.theme.AppThemeMode.DARK &&
+                        cfg.global.amoledPureBlack,
                     customThemeCount = cfg.countCustomOverrides()
                 )
             }
