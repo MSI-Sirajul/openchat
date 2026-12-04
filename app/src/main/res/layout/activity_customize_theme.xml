@@ -51,12 +51,14 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_reset_all_theme"
                     style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
+                    android:layout_width="53dp"
                     android:layout_height="48dp"
+                    android:gravity="center"
                     android:minHeight="48dp"
-                    android:text="@string/theme_reset_all"
                     android:textColor="@color/color_error"
-                    android:textSize="13sp" />
+                    app:icon="@drawable/baseline_reset_alt_24"
+                    app:iconSize="32dp"
+                    app:iconTint="@color/amoled_error" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
     </LinearLayout>
@@ -1369,13 +1371,16 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_apply_theme"
-            android:layout_width="wrap_content"
+            android:layout_width="50dp"
             android:layout_height="48dp"
             android:minHeight="48dp"
-            android:paddingHorizontal="20dp"
-            android:text="@string/theme_apply_button"
-            android:textSize="14sp"
-            app:cornerRadius="14dp" />
+            app:iconSize="32dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            app:cornerRadius="10dp"
+            android:backgroundTint="@color/color_nav_indicator"
+            app:icon="@drawable/baseline_save_24"
+            app:iconTint="@color/color_primary_accent" />
     </LinearLayout>
 
 </LinearLayout>
