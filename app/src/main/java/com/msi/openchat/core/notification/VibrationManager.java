@@ -31,6 +31,9 @@ public final class VibrationManager {
             return;
         }
         synchronized (LOCK) {
+            if (isCallVibrating) {
+                return;
+            }
             vibrateWaveform(appCtx, config.callVibrationPattern.getTimingsCopy(), config.callVibrationPattern.repeatIndex);
             isCallVibrating = true;
         }

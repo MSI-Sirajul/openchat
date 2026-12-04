@@ -33,6 +33,49 @@ object OpenChatNotificationManager {
     const val EXTRA_AUTO_SEND_HI = "extra_auto_send_hi"
     const val EXTRA_NAVIGATE_FRIEND_REQUESTS = "navigate_friend_requests"
 
+    private const val MESSAGE_DEDUPE_WINDOW_MS = 2_500L
+    private val recentMessageTimestamps = HashMap<String, Long>()
+
+    @JvmStatic
+    fun resetDedupeForTests() {
+        synchronized(recentMessageTimestamps) {
+            recentMessageTimestamps.clear()
+        }
+    }
+
+    private fun isDuplicateRecentMessage(conversationId: String, senderId: String, content: String): Boolean {
+        val key = "$conversationId|$senderId|$content"
+        val now = System.currentTimeMillis()
+        synchronized(recentMessageTimestamps) {
+            val prev = recentMessageTimestamps[key]
+            if (prev != null && (now - prev) < MESSAGE_DEDUPE_WINDOW_MS) {
+                return true
+            }
+            if (recentMessageTimestamps.size > 32) {
+                val it = recentMessageTimestamps.entries.iterator()
+                while (it.hasNext()) {
+                    if ((now - it.next().value) >= MESSAGE_DEDUPE_WINDOW_MS) {
+                        it.remove()
+                    }
+                }
+            }
+            recentMessageTimestamps[key] = now
+            return false
+        }
+    }
+
+    /**
+     * Clears builder-level sound/vibration/defaults so SoundManager & VibrationManager
+     * deliver a single alert without double playback (avoids setSilent(true) which can
+     * move ungrouped IMPORTANCE_HIGH/CallStyle notifications into GROUP_KEY_SILENT).
+     */
+    private fun silenceBuilderDefaults(builder: NotificationCompat.Builder): NotificationCompat.Builder {
+        return builder
+            .setSound(null)
+            .setVibrate(longArrayOf(0L))
+            .setDefaults(0)
+    }
+
     fun initChannels(context: Context) {
         NotificationChannelHelper.ensureAllChannels(context)
     }
@@ -117,17 +160,20 @@ object OpenChatNotificationManager {
 
         // Channel sound/vibration is managed centrally by SoundManager & VibrationManager
         // to honor user-selected ringtone, scaled in-app volume, and vibration pattern.
-        val builder = NotificationCompat.Builder(context, Constants.CHANNEL_INCOMING_CALLS)
-            .setContentTitle(context.getString(R.string.call_incoming_title))
-            .setContentText(context.getString(R.string.notif_incoming_voice_body, callerName))
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
-            .setContentIntent(fullScreenPendingIntent)
-            .setAutoCancel(true)
-            .setOngoing(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        val builder = silenceBuilderDefaults(
+            NotificationCompat.Builder(context, Constants.CHANNEL_INCOMING_CALLS)
+                .setContentTitle(context.getString(R.string.call_incoming_title))
+                .setContentText(context.getString(R.string.notif_incoming_voice_body, callerName))
+                .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
+                .setContentIntent(fullScreenPendingIntent)
+                .setAutoCancel(true)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        )
 
         // Use Android 12+ CallStyle when available
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -152,7 +198,12 @@ object OpenChatNotificationManager {
         }
 
         manager.notify(Constants.NOTIFICATION_ID_CALL, builder.build())
-        AppNotificationController.startIncomingCallFeedback(context, callId)
+        AppNotificationController.startIncomingCallFeedback(
+            context,
+            callId,
+            Constants.CHANNEL_INCOMING_CALLS,
+            true
+        )
         Log.d(TAG, "Dispatched CallStyle incoming notification for $callId from $callerName")
 
         // If screen is off or device is locked, launch full-screen incoming call activity directly
@@ -324,17 +375,20 @@ object OpenChatNotificationManager {
             .setImportant(true)
             .build()
 
-        val builder = NotificationCompat.Builder(context, Constants.CHANNEL_INCOMING_VIDEO_CALLS)
-            .setContentTitle(context.getString(R.string.call_video_incoming_title))
-            .setContentText(context.getString(R.string.notif_incoming_video_body, callerName))
-            .setSmallIcon(R.drawable.baseline_videocam_24)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
-            .setContentIntent(fullScreenPendingIntent)
-            .setAutoCancel(true)
-            .setOngoing(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        val builder = silenceBuilderDefaults(
+            NotificationCompat.Builder(context, Constants.CHANNEL_INCOMING_VIDEO_CALLS)
+                .setContentTitle(context.getString(R.string.call_video_incoming_title))
+                .setContentText(context.getString(R.string.notif_incoming_video_body, callerName))
+                .setSmallIcon(R.drawable.baseline_videocam_24)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
+                .setContentIntent(fullScreenPendingIntent)
+                .setAutoCancel(true)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setStyle(
@@ -358,7 +412,12 @@ object OpenChatNotificationManager {
         }
 
         manager.notify(Constants.NOTIFICATION_ID_VIDEO_CALL, builder.build())
-        AppNotificationController.startIncomingCallFeedback(context, callId)
+        AppNotificationController.startIncomingCallFeedback(
+            context,
+            callId,
+            Constants.CHANNEL_INCOMING_VIDEO_CALLS,
+            true
+        )
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
@@ -398,6 +457,10 @@ object OpenChatNotificationManager {
         val decision = AppNotificationController.evaluatePolicy(context, category, conversationId)
         if (!decision.shouldShowNotification) {
             Log.d(TAG, "Suppressed message notification for conv=$conversationId reason=${decision.suppressedReason}")
+            return
+        }
+        if (isDuplicateRecentMessage(conversationId, senderId, content)) {
+            Log.d(TAG, "Skipped duplicate message notification within ${MESSAGE_DEDUPE_WINDOW_MS}ms for conv=$conversationId")
             return
         }
 
@@ -494,6 +557,8 @@ object OpenChatNotificationManager {
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setGroup(AppNotificationController.GROUP_KEY_MESSAGES)
                 .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
             applyPrivacyAndBadge(context, summary, channelId, android.R.drawable.stat_notify_chat, decision)
             manager.notify(AppNotificationController.SUMMARY_ID_MESSAGES, summary.build())
@@ -827,14 +892,16 @@ object OpenChatNotificationManager {
         smallIcon: Int,
         decision: AppNotificationController.NotificationDecision
     ) {
+        silenceBuilderDefaults(builder)
         if (decision.hideLockScreenContent) {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            val publicNotification = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(smallIcon)
-                .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(R.string.notif_private_hidden_content))
-                .setAutoCancel(true)
-                .build()
+            val publicNotification = silenceBuilderDefaults(
+                NotificationCompat.Builder(context, channelId)
+                    .setSmallIcon(smallIcon)
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(context.getString(R.string.notif_private_hidden_content))
+                    .setAutoCancel(true)
+            ).build()
             builder.setPublicVersion(publicNotification)
         } else {
             builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -858,7 +925,6 @@ object OpenChatNotificationManager {
     }
 
     fun cancelConnectionNotification(context: Context) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        manager?.cancel(Constants.NOTIFICATION_ID_NETWORK)
+        AppNotificationController.cancelAllConnectionNotifications(context)
     }
 }

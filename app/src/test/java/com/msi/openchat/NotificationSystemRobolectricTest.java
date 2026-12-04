@@ -2,12 +2,15 @@ package com.msi.openchat;
 
 import android.app.Application;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
@@ -56,10 +59,13 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
+import org.robolectric.android.controller.ServiceController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowNotificationManager;
+import org.robolectric.shadows.ShadowService;
 
+import java.time.Duration;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
@@ -87,6 +93,7 @@ public class NotificationSystemRobolectricTest {
         SharedPreferences prefs = context.getSharedPreferences(NotificationRepository.PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().clear().commit();
         AppNotificationController.resetConnectionDebounceForTests();
+        OpenChatNotificationManager.resetDedupeForTests();
         SoundManager.resetNotifCooldownForTests();
         SoundManager.clearFallbackNotice();
         AppNotificationController.initialize(context);
@@ -840,6 +847,173 @@ public class NotificationSystemRobolectricTest {
             Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().quietHoursEnabled);
         } finally {
             controller.pause().stop().destroy();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+    }
+
+    @Test
+    public void notificationChannelHelper_migratesToSilentV2DeletesLegacyAndKeepsOnlyTwoBackendChannels() {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+
+        // Simulate noisy legacy v1 + Firebase fallback channels from an earlier app install
+        String[] legacyIds = new String[]{
+                "openchat_messages",
+                "openchat_incoming_calls",
+                "video_call_incoming",
+                "openchat_network",
+                "openchat_sync_persistent",
+                "openchat_calls",
+                "fcm_fallback_notification_channel"
+        };
+        for (String id : legacyIds) {
+            NotificationChannel legacy = new NotificationChannel(id, "Legacy " + id, NotificationManager.IMPORTANCE_HIGH);
+            legacy.enableVibration(true);
+            nm.createNotificationChannel(legacy);
+            Assert.assertNotNull(nm.getNotificationChannel(id));
+        }
+
+        // Re-run ensureAllChannels -> deletes every legacy/fallback channel and keeps only silent v2 channels
+        NotificationChannelHelper.ensureAllChannels(context);
+
+        for (String id : legacyIds) {
+            Assert.assertNull("Legacy channel should be removed: " + id, nm.getNotificationChannel(id));
+        }
+
+        int backendStatusChannelCount = 0;
+        for (NotificationChannel ch : nm.getNotificationChannels()) {
+            Assert.assertTrue("Unexpected stale channel: " + ch.getId(),
+                    NotificationChannelHelper.ACTIVE_CHANNEL_IDS.contains(ch.getId()));
+            Assert.assertNull("Channel must be silent by default: " + ch.getId(), ch.getSound());
+            Assert.assertFalse("Channel must disable OS vibration by default: " + ch.getId(), ch.shouldVibrate());
+
+            if (Constants.CHANNEL_NETWORK.equals(ch.getId())
+                    || Constants.CHANNEL_SYNC_PERSISTENT.equals(ch.getId())) {
+                backendStatusChannelCount++;
+            }
+        }
+        Assert.assertEquals(2, backendStatusChannelCount);
+
+        NotificationChannel reconnecting = nm.getNotificationChannel(Constants.CHANNEL_NETWORK);
+        NotificationChannel syncing = nm.getNotificationChannel(Constants.CHANNEL_SYNC_PERSISTENT);
+        Assert.assertNotNull(reconnecting);
+        Assert.assertNotNull(syncing);
+        Assert.assertEquals("Reconnecting", reconnecting.getName().toString());
+        Assert.assertEquals("Syncing", syncing.getName().toString());
+    }
+
+    @Test
+    public void osChannelSoundAndVibration_suppressesInAppDuplicateFeedback() {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannelHelper.ensureAllChannels(context);
+
+        // Default v2 channel has no OS sound/vibration -> in-app SoundManager/VibrationManager own feedback
+        Assert.assertFalse(NotificationChannelHelper.hasSystemChannelSound(context, Constants.CHANNEL_MESSAGES));
+        Assert.assertFalse(NotificationChannelHelper.hasSystemChannelVibration(context, Constants.CHANNEL_MESSAGES));
+
+        AppNotificationController.TestNotificationResult defaultRes =
+                AppNotificationController.dispatchTestNotification(context);
+        Assert.assertTrue(defaultRes.posted);
+        Assert.assertTrue(defaultRes.playedSound);
+        Assert.assertTrue(defaultRes.vibrated);
+
+        // Simulate user assigning a custom sound & enabling vibration directly in Android OS channel settings
+        NotificationChannel msgChannel = nm.getNotificationChannel(Constants.CHANNEL_MESSAGES);
+        Assert.assertNotNull(msgChannel);
+        msgChannel.setSound(
+                Uri.parse("content://settings/system/notification_sound"),
+                new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .build()
+        );
+        msgChannel.enableVibration(true);
+
+        Assert.assertTrue(NotificationChannelHelper.hasSystemChannelSound(context, Constants.CHANNEL_MESSAGES));
+        Assert.assertTrue(NotificationChannelHelper.hasSystemChannelVibration(context, Constants.CHANNEL_MESSAGES));
+
+        // When OS channel already plays sound & vibration, in-app feedback stands down so no double playback occurs
+        AppNotificationController.TestNotificationResult osOwnedRes =
+                AppNotificationController.dispatchTestNotification(context);
+        Assert.assertTrue(osOwnedRes.posted);
+        Assert.assertFalse(osOwnedRes.playedSound);
+        Assert.assertFalse(osOwnedRes.vibrated);
+
+        // Restore silent v2 state for subsequent tests
+        msgChannel.setSound(null, null);
+        msgChannel.enableVibration(false);
+    }
+
+    @Test
+    public void connectionNotifications_routeToReconnectingAndSyncingAndAutoHide() {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        ShadowNotificationManager shadowNm = Shadows.shadowOf(nm);
+        nm.cancelAll();
+        AppNotificationController.resetConnectionDebounceForTests();
+
+        // 1. Disconnected / Reconnecting -> uses Reconnecting channel with 7s auto-hide
+        AppNotificationController.handleConnectionStateChange(context, false, true, "Reconnecting to server...");
+        Notification reconnectNotif = shadowNm.getNotification(Constants.NOTIFICATION_ID_NETWORK);
+        Assert.assertNotNull(reconnectNotif);
+        Assert.assertEquals(Constants.CHANNEL_NETWORK, reconnectNotif.getChannelId());
+        Assert.assertEquals(AppNotificationController.RECONNECTING_AUTO_HIDE_MS, reconnectNotif.getTimeoutAfter());
+        Assert.assertTrue(AppNotificationController.RECONNECTING_AUTO_HIDE_MS >= 5_000L
+                && AppNotificationController.RECONNECTING_AUTO_HIDE_MS <= 10_000L);
+
+        // Advance main looper past 7s -> automatically removed without user interaction
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppNotificationController.RECONNECTING_AUTO_HIDE_MS));
+        Assert.assertNull(shadowNm.getNotification(Constants.NOTIFICATION_ID_NETWORK));
+
+        // 2. Reconnected -> uses Syncing channel with 6s auto-hide
+        AppNotificationController.handleConnectionStateChange(context, true, false, "Connected");
+        Notification syncNotif = shadowNm.getNotification(AppNotificationController.NOTIFICATION_ID_CONNECTION_EVENT);
+        Assert.assertNotNull(syncNotif);
+        Assert.assertEquals(Constants.CHANNEL_SYNC_PERSISTENT, syncNotif.getChannelId());
+        Assert.assertEquals(AppNotificationController.SYNCING_AUTO_HIDE_MS, syncNotif.getTimeoutAfter());
+        Assert.assertTrue(AppNotificationController.SYNCING_AUTO_HIDE_MS >= 5_000L
+                && AppNotificationController.SYNCING_AUTO_HIDE_MS <= 10_000L);
+
+        // Advance main looper past 6s -> automatically removed without user interaction
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppNotificationController.SYNCING_AUTO_HIDE_MS));
+        Assert.assertNull(shadowNm.getNotification(AppNotificationController.NOTIFICATION_ID_CONNECTION_EVENT));
+
+        // 3. Duplicate message delivery suppression within 2.5s window
+        nm.cancelAll();
+        OpenChatNotificationManager.resetDedupeForTests();
+        OpenChatNotificationManager.INSTANCE.showMessageNotification(
+                context, "direct_a_b", "user_b", "Bob", "Ping", "text", false);
+        int convNotifId = Math.max(100, "direct_a_b".hashCode() & 0x7FFFFFFF);
+        Assert.assertNotNull(shadowNm.getNotification(convNotifId));
+        nm.cancel(convNotifId);
+        // Immediate duplicate (e.g. FCM + RTDB delivering same message) is skipped
+        OpenChatNotificationManager.INSTANCE.showMessageNotification(
+                context, "direct_a_b", "user_b", "Bob", "Ping", "text", false);
+        Assert.assertNull(shadowNm.getNotification(convNotifId));
+    }
+
+    @Test
+    public void keepAliveService_usesSyncingChannelAndAutoHidesForegroundNotification() {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        ShadowNotificationManager shadowNm = Shadows.shadowOf(nm);
+        nm.cancelAll();
+
+        ServiceController<OpenChatKeepAliveService> controller =
+                Robolectric.buildService(OpenChatKeepAliveService.class).create().startCommand(0, 0);
+        try {
+            OpenChatKeepAliveService service = controller.get();
+            ShadowService shadowService = Shadows.shadowOf(service);
+
+            Notification fgNotif = shadowService.getLastForegroundNotification();
+            Assert.assertNotNull(fgNotif);
+            Assert.assertEquals(Constants.CHANNEL_SYNC_PERSISTENT, fgNotif.getChannelId());
+            Assert.assertEquals(AppNotificationController.SYNCING_AUTO_HIDE_MS, fgNotif.getTimeoutAfter());
+            Assert.assertFalse(shadowService.isForegroundStopped());
+
+            // Advance main looper by 6s -> detaches foreground notification automatically while keeping service alive
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppNotificationController.SYNCING_AUTO_HIDE_MS));
+            Assert.assertTrue(shadowService.isForegroundStopped());
+            Assert.assertNull(shadowNm.getNotification(OpenChatKeepAliveService.NOTIFICATION_ID_KEEP_ALIVE));
+            Assert.assertTrue(OpenChatKeepAliveService.isRunning());
+        } finally {
+            controller.destroy();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
     }

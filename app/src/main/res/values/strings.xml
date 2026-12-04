@@ -558,14 +558,16 @@
     <string name="notif_channel_friend_requests_desc">Alerts for incoming friend requests with instant Accept and Cancel options</string>
     <string name="notif_channel_friend_accepted">Friend Accepted</string>
     <string name="notif_channel_friend_accepted_desc">Alerts when someone accepts your friend request with Say Hi shortcut</string>
-    <string name="notif_channel_connection">Connection &amp; Network Status</string>
-    <string name="notif_channel_connection_desc">Alerts when network connection is unstable or lost</string>
+    <string name="notif_channel_connection">Reconnecting</string>
+    <string name="notif_channel_connection_desc">Shown briefly when disconnected and reconnecting to backend; hides automatically</string>
     <string name="notif_channel_ongoing_video">Ongoing Video Calls</string>
     <string name="notif_channel_ongoing_video_desc">Ongoing active video call status and controls</string>
-    <string name="notif_channel_sync_name">Background Connection &amp; Sync</string>
-    <string name="notif_channel_sync_desc">Keeps OpenChat connected for instant message and call delivery</string>
-    <string name="notif_incoming_voice_body">%1$s is calling...</string>
-    <string name="notif_incoming_video_body">%1$s is video calling...</string>
+    <string name="notif_channel_sync_name">Syncing</string>
+    <string name="notif_channel_sync_desc">Shown briefly when connected and syncing with backend; hides automatically</string>
+    <string name="notif_reconnecting_title">Reconnecting</string>
+    <string name="notif_syncing_title">Syncing</string>
+    <string name="notif_incoming_voice_body">%1$s is calling…</string>
+    <string name="notif_incoming_video_body">%1$s is video calling…</string>
     <string name="notif_missed_call_title">Missed Call</string>
     <string name="notif_missed_call_body">You missed a voice call from %1$s</string>
     <string name="notif_voice_preview">🎧 Voice message</string>
@@ -582,7 +584,7 @@
     <string name="notif_friend_accepted_body">%1$s accepted your friend request</string>
     <string name="notif_say_hi">Say Hi</string>
     <string name="notif_keepalive_connecting">Connecting...</string>
-    <string name="notif_keepalive_active">Syncing...</string>
+    <string name="notif_keepalive_active">Syncing messages &amp; calls...</string>
 
     <!-- Permission Onboarding -->
     <string name="permissions_onboarding_title">App Permissions</string>

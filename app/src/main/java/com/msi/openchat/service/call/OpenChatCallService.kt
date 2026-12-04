@@ -1240,18 +1240,7 @@ class OpenChatCallService : Service(), SensorEventListener {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                Constants.CHANNEL_ACTIVE_CALLS,
-                getString(R.string.notif_channel_active_call),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = getString(R.string.notif_channel_active_voice_desc)
-                setShowBadge(false)
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
-        }
+        com.msi.openchat.core.notification.NotificationChannelHelper.ensureAllChannels(applicationContext)
     }
 
     override fun onDestroy() {

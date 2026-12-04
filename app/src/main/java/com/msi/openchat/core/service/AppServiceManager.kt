@@ -37,9 +37,9 @@ object AppServiceManager {
      */
     @JvmOverloads
     @Synchronized
-    fun startCallRinging(context: Context, callId: String? = null) {
+    fun startCallRinging(context: Context, callId: String? = null, channelId: String? = null) {
         try {
-            AppNotificationController.startIncomingCallFeedback(context, callId)
+            AppNotificationController.startIncomingCallFeedback(context, callId, channelId, false)
             Log.d(TAG, "Delegated call ringing start to AppNotificationController")
         } catch (e: Exception) {
             Log.e(TAG, "Error playing call ringtone/vibration: ${e.message}")

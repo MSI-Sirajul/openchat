@@ -69,6 +69,10 @@ class NotificationReplyReceiver : BroadcastReceiver() {
                     .setContentTitle(recipientName)
                     .setContentText(context.getString(R.string.notif_reply_you, replyText))
                     .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setOnlyAlertOnce(true)
+                    .setSound(null)
+                    .setVibrate(longArrayOf(0L))
+                    .setDefaults(0)
                     .setTimeoutAfter(3000)
                     .build()
 

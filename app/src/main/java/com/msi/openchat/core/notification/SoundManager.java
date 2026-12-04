@@ -44,6 +44,7 @@ public final class SoundManager {
     private static boolean isCallRingingActive = false;
 
     private static MediaPlayer notifPlayer;
+    private static Ringtone notifRingtoneFallback;
     private static MediaPlayer previewPlayer;
     private static Ringtone previewRingtoneFallback;
     private static PreviewStateListener previewListener;
@@ -183,7 +184,8 @@ public final class SoundManager {
         NotificationConfig config = NotificationRepository.getInstance(appCtx).getConfig();
 
         synchronized (LOCK) {
-            if (isCallRingingActive && callId != null && callId.equals(activeRingingCallId)) {
+            if (isCallRingingActive
+                    && (callId == null || callId.trim().isEmpty() || callId.equals(activeRingingCallId))) {
                 return;
             }
             stopPreviewInternal(appCtx);
@@ -387,6 +389,7 @@ public final class SoundManager {
                         r.setVolume(gain);
                     }
                     r.play();
+                    notifRingtoneFallback = r;
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Notification Ringtone fallback failed: " + e.getMessage());
@@ -666,6 +669,12 @@ public final class SoundManager {
         if (notifPlayer != null) {
             safeReleasePlayer(notifPlayer);
             notifPlayer = null;
+        }
+        if (notifRingtoneFallback != null) {
+            try {
+                if (notifRingtoneFallback.isPlaying()) notifRingtoneFallback.stop();
+            } catch (Exception ignored) {}
+            notifRingtoneFallback = null;
         }
         abandonFocus(context, false, false);
     }

@@ -451,7 +451,11 @@ class AudioCallActivity : AppCompatActivity() {
 
         if (mode == MODE_INCOMING && !hasAcceptedIncoming) {
             acquireWakeLock()
-            AppServiceManager.startCallRinging(this, callId.takeIf { it.isNotBlank() })
+            AppServiceManager.startCallRinging(
+                this,
+                callId.takeIf { it.isNotBlank() },
+                com.msi.openchat.core.common.Constants.CHANNEL_INCOMING_CALLS
+            )
             observeRemoteSessionBeforeService()
             return
         }

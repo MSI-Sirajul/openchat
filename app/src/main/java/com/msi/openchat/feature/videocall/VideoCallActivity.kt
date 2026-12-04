@@ -785,7 +785,11 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             }
             isIncoming && targetCallId.isNotBlank() -> {
                 acquireIncomingWakeLock()
-                AppServiceManager.startCallRinging(this, targetCallId)
+                AppServiceManager.startCallRinging(
+                    this,
+                    targetCallId,
+                    com.msi.openchat.core.common.Constants.CHANNEL_INCOMING_VIDEO_CALLS
+                )
                 observeIncomingSessionBeforeAccept()
             }
         }

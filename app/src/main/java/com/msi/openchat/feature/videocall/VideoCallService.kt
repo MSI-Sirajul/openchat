@@ -219,18 +219,7 @@ class VideoCallService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val channel = NotificationChannel(
-                CHANNEL_ACTIVE_VIDEO,
-                getString(R.string.notif_channel_ongoing_video),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = getString(R.string.notif_channel_ongoing_video_desc)
-                setShowBadge(false)
-            }
-            manager.createNotificationChannel(channel)
-        }
+        com.msi.openchat.core.notification.NotificationChannelHelper.ensureAllChannels(applicationContext)
     }
 
     private fun startForegroundWithNotification(
@@ -356,6 +345,10 @@ class VideoCallService : Service() {
             .setContentTitle(getString(R.string.call_video_notif_title, peerName))
             .setContentText(statusText)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSound(null)
+            .setVibrate(longArrayOf(0L))
+            .setDefaults(0)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentPendingIntent)

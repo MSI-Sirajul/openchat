@@ -5,6 +5,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
@@ -40,11 +42,24 @@ public final class AppNotificationController {
     public static final int NOTIFICATION_ID_TEST = 9001;
     public static final int NOTIFICATION_ID_CONNECTION_EVENT = 2005;
 
+    /** Auto-hide duration for Reconnecting / Connection Lost notifications (5–10s window). */
+    public static final long RECONNECTING_AUTO_HIDE_MS = 7_000L;
+    /** Auto-hide duration for Syncing / Connection Restored notifications (5–10s window). */
+    public static final long SYNCING_AUTO_HIDE_MS = 6_000L;
+
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final Object CONN_LOCK = new Object();
+    private static final Object CALL_FEEDBACK_LOCK = new Object();
+    private static final String ANONYMOUS_CALL_KEY = "__active_call__";
+
     private static long lastReconnectAlertAtMs = 0L;
     private static long lastLostAlertAtMs = 0L;
     private static boolean hasObservedDisconnectedState = false;
     private static boolean initializedConnectionObserver = false;
+    @Nullable private static Runnable pendingReconnectCancelRunnable = null;
+    @Nullable private static Runnable pendingSyncCancelRunnable = null;
+    @Nullable private static String systemSoundOwnedCallId = null;
+    @Nullable private static String systemVibrationOwnedCallId = null;
 
     public static final class NotificationDecision {
         public final boolean shouldShowNotification;
@@ -131,8 +146,9 @@ public final class AppNotificationController {
 
         // 3. Background sync visibility & keep-active foreground service control
         if (!next.backgroundSyncNotificationVisible && nm != null) {
-            nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
-            nm.cancel(NOTIFICATION_ID_CONNECTION_EVENT);
+            cancelReconnectingNotification(nm);
+            cancelSyncingNotification(nm);
+            nm.cancel(OpenChatKeepAliveService.NOTIFICATION_ID_KEEP_ALIVE);
         }
 
         boolean shouldRun = next.backgroundSyncNotificationVisible || next.keepBackgroundSyncActiveWhenHidden;
@@ -154,13 +170,13 @@ public final class AppNotificationController {
         // 4. Connection sub-toggles live cleanup
         if (nm != null) {
             if (!next.reconnectingNotificationEnabled && !next.connectionLostNotificationEnabled) {
-                nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+                cancelReconnectingNotification(nm);
             } else if (previous != null && ((previous.reconnectingNotificationEnabled && !next.reconnectingNotificationEnabled)
                     || (previous.connectionLostNotificationEnabled && !next.connectionLostNotificationEnabled))) {
-                nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+                cancelReconnectingNotification(nm);
             }
             if (!next.connectionRestoredNotificationEnabled) {
-                nm.cancel(NOTIFICATION_ID_CONNECTION_EVENT);
+                cancelSyncingNotification(nm);
             }
         }
         if (!next.suppressRepeatedReconnectionAlerts) {
@@ -245,30 +261,9 @@ public final class AppNotificationController {
         }
     }
 
-    @Nullable
-    private static String channelIdForCategory(@NonNull NotificationCategory category) {
-        switch (category) {
-            case INCOMING_MESSAGES:
-                return Constants.CHANNEL_MESSAGES;
-            case GROUP_MESSAGES:
-                return Constants.CHANNEL_GROUP_MESSAGES;
-            case INCOMING_FRIEND_REQUESTS:
-                return Constants.CHANNEL_FRIEND_REQUESTS;
-            case FRIEND_REQUEST_ACCEPTED:
-                return Constants.CHANNEL_FRIEND_ACCEPTED;
-            case NEW_FRIEND_ADDED:
-                return Constants.CHANNEL_FRIENDS;
-            case MISSED_AUDIO_CALLS:
-                return Constants.CHANNEL_MISSED_CALLS;
-            case MISSED_VIDEO_CALLS:
-                return Constants.CHANNEL_MISSED_VIDEO_CALLS;
-            case NEW_FEATURE_ANNOUNCEMENTS:
-                return Constants.CHANNEL_ANNOUNCEMENTS;
-            case APP_UPDATES:
-                return Constants.CHANNEL_APP_UPDATES;
-            default:
-                return null;
-        }
+    @NonNull
+    public static String channelIdForCategory(@NonNull NotificationCategory category) {
+        return category.channelId;
     }
 
     @NonNull
@@ -373,7 +368,9 @@ public final class AppNotificationController {
     }
 
     /**
-     * Triggers sound and vibration for a non-call notification when allowed by policy.
+     * Triggers sound and vibration for a non-call notification when allowed by policy,
+     * skipping in-app playback whenever the user configured Android OS Notification Channel
+     * sound/vibration directly so only a single sound/vibration ever plays.
      */
     public static void playNotificationFeedbackIfAllowed(
             @NonNull Context context,
@@ -381,11 +378,16 @@ public final class AppNotificationController {
             @NonNull NotificationDecision decision
     ) {
         if (!decision.shouldShowNotification) return;
-        if (decision.shouldPlaySound) {
-            SoundManager.playNotificationSound(context, category);
+        Context appCtx = context.getApplicationContext();
+        String channelId = channelIdForCategory(category);
+        boolean osOwnsSound = NotificationChannelHelper.hasSystemChannelSound(appCtx, channelId);
+        boolean osOwnsVib = NotificationChannelHelper.hasSystemChannelVibration(appCtx, channelId);
+
+        if (decision.shouldPlaySound && !osOwnsSound) {
+            SoundManager.playNotificationSound(appCtx, category);
         }
-        if (decision.shouldVibrate) {
-            VibrationManager.vibrateNotification(context);
+        if (decision.shouldVibrate && !osOwnsVib) {
+            VibrationManager.vibrateNotification(appCtx);
         }
     }
 
@@ -393,9 +395,94 @@ public final class AppNotificationController {
      * Starts call ringing & vibration safely for a validated incoming audio/video call.
      */
     public static void startIncomingCallFeedback(@NonNull Context context, @Nullable String callId) {
+        startIncomingCallFeedback(context, callId, null, false);
+    }
+
+    /**
+     * Starts call ringing & vibration when posting an incoming call notification on {@code channelId}.
+     */
+    public static void startIncomingCallFeedback(
+            @NonNull Context context,
+            @Nullable String callId,
+            @Nullable String channelId
+    ) {
+        startIncomingCallFeedback(context, callId, channelId, true);
+    }
+
+    /**
+     * Starts call ringing & vibration without duplicating Android OS channel sound/vibration.
+     *
+     * <p>When {@code fromNotification} is {@code true} and the target NotificationChannel has a
+     * user-selected OS sound/vibration, Android plays that channel alert immediately on
+     * {@code notify()}, so in-app playback is skipped and tracked by call ID so launching the
+     * full-screen call Activity does not start a second simultaneous ringtone.</p>
+     */
+    public static void startIncomingCallFeedback(
+            @NonNull Context context,
+            @Nullable String callId,
+            @Nullable String channelId,
+            boolean fromNotification
+    ) {
         Context appCtx = context.getApplicationContext();
-        SoundManager.startCallRinging(appCtx, callId);
-        VibrationManager.startCallVibration(appCtx);
+        String normalizedCallKey = (callId != null && !callId.trim().isEmpty()) ? callId.trim() : ANONYMOUS_CALL_KEY;
+
+        boolean osOwnsSound = channelId != null
+                && NotificationChannelHelper.hasSystemChannelSound(appCtx, channelId);
+        boolean osOwnsVib = channelId != null
+                && NotificationChannelHelper.hasSystemChannelVibration(appCtx, channelId);
+
+        boolean skipInAppSound;
+        boolean skipInAppVib;
+        synchronized (CALL_FEEDBACK_LOCK) {
+            if (fromNotification) {
+                systemSoundOwnedCallId = osOwnsSound ? normalizedCallKey : null;
+                systemVibrationOwnedCallId = osOwnsVib ? normalizedCallKey : null;
+                skipInAppSound = osOwnsSound;
+                skipInAppVib = osOwnsVib;
+            } else {
+                boolean hasActiveNotif = channelId != null && isIncomingCallNotificationActive(appCtx, channelId);
+                skipInAppSound = osOwnsSound
+                        && (isMatchingOwnedCall(systemSoundOwnedCallId, normalizedCallKey) || hasActiveNotif);
+                skipInAppVib = osOwnsVib
+                        && (isMatchingOwnedCall(systemVibrationOwnedCallId, normalizedCallKey) || hasActiveNotif);
+            }
+        }
+
+        if (!skipInAppSound) {
+            SoundManager.startCallRinging(appCtx, callId);
+        } else {
+            Log.d(TAG, "Skipping in-app call ringtone because OS channel owns sound: " + channelId);
+        }
+        if (!skipInAppVib) {
+            VibrationManager.startCallVibration(appCtx);
+        } else {
+            Log.d(TAG, "Skipping in-app call vibration because OS channel owns vibration: " + channelId);
+        }
+    }
+
+    private static boolean isMatchingOwnedCall(@Nullable String ownedKey, @NonNull String incomingKey) {
+        if (ownedKey == null) return false;
+        return ownedKey.equals(incomingKey) || ANONYMOUS_CALL_KEY.equals(incomingKey);
+    }
+
+    private static boolean isIncomingCallNotificationActive(@NonNull Context appCtx, @NonNull String channelId) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+        try {
+            NotificationManager nm = (NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return false;
+            int targetId = Constants.CHANNEL_INCOMING_VIDEO_CALLS.equals(channelId)
+                    ? Constants.NOTIFICATION_ID_VIDEO_CALL
+                    : Constants.NOTIFICATION_ID_CALL;
+            StatusBarNotification[] active = nm.getActiveNotifications();
+            if (active == null) return false;
+            for (StatusBarNotification sbn : active) {
+                if (sbn != null && sbn.getId() == targetId) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     /**
@@ -403,6 +490,10 @@ public final class AppNotificationController {
      */
     public static void stopIncomingCallFeedback(@NonNull Context context) {
         Context appCtx = context.getApplicationContext();
+        synchronized (CALL_FEEDBACK_LOCK) {
+            systemSoundOwnedCallId = null;
+            systemVibrationOwnedCallId = null;
+        }
         SoundManager.stopCallRinging(appCtx);
         VibrationManager.stopCallVibration(appCtx);
     }
@@ -427,7 +518,7 @@ public final class AppNotificationController {
 
         synchronized (CONN_LOCK) {
             if (isConnected) {
-                nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+                cancelReconnectingNotification(nm);
                 if (initializedConnectionObserver && hasObservedDisconnectedState) {
                     hasObservedDisconnectedState = false;
                     if (config.backgroundSyncNotificationVisible && config.connectionRestoredNotificationEnabled) {
@@ -435,7 +526,7 @@ public final class AppNotificationController {
                                 appCtx,
                                 nm,
                                 config,
-                                appCtx.getString(R.string.notif_connection_restored_title),
+                                appCtx.getString(R.string.notif_syncing_title),
                                 appCtx.getString(R.string.notif_connection_restored_body),
                                 true
                         );
@@ -453,13 +544,13 @@ public final class AppNotificationController {
             // Background Sync Notification Visibility OFF -> do not show noisy network alert,
             // while OpenChatKeepAliveService & RTDB listeners remain active.
             if (!config.backgroundSyncNotificationVisible) {
-                nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+                cancelReconnectingNotification(nm);
                 return;
             }
 
             if (isReconnecting) {
                 if (!config.reconnectingNotificationEnabled) {
-                    nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+                    cancelReconnectingNotification(nm);
                     return;
                 }
                 if (config.suppressRepeatedReconnectionAlerts
@@ -474,14 +565,14 @@ public final class AppNotificationController {
                         appCtx,
                         nm,
                         config,
-                        appCtx.getString(R.string.app_name),
+                        appCtx.getString(R.string.notif_reconnecting_title),
                         body,
                         false
                 );
             } else {
-                // Disconnected / Connection Lost
+                // Disconnected / Connection Lost -> routed to the single Reconnecting channel with auto-hide
                 if (!config.connectionLostNotificationEnabled) {
-                    nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+                    cancelReconnectingNotification(nm);
                     return;
                 }
                 if (config.suppressRepeatedReconnectionAlerts
@@ -504,12 +595,53 @@ public final class AppNotificationController {
         }
     }
 
+    public static void cancelAllConnectionNotifications(@NonNull Context context) {
+        NotificationManager nm = (NotificationManager) context.getApplicationContext()
+                .getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        cancelReconnectingNotification(nm);
+        cancelSyncingNotification(nm);
+        nm.cancel(OpenChatKeepAliveService.NOTIFICATION_ID_KEEP_ALIVE);
+    }
+
+    private static void cancelReconnectingNotification(@NonNull NotificationManager nm) {
+        synchronized (CONN_LOCK) {
+            if (pendingReconnectCancelRunnable != null) {
+                MAIN_HANDLER.removeCallbacks(pendingReconnectCancelRunnable);
+                pendingReconnectCancelRunnable = null;
+            }
+        }
+        nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+    }
+
+    private static void cancelSyncingNotification(@NonNull NotificationManager nm) {
+        synchronized (CONN_LOCK) {
+            if (pendingSyncCancelRunnable != null) {
+                MAIN_HANDLER.removeCallbacks(pendingSyncCancelRunnable);
+                pendingSyncCancelRunnable = null;
+            }
+        }
+        nm.cancel(NOTIFICATION_ID_CONNECTION_EVENT);
+    }
+
     public static void resetConnectionDebounceForTests() {
         synchronized (CONN_LOCK) {
             lastReconnectAlertAtMs = 0L;
             lastLostAlertAtMs = 0L;
             hasObservedDisconnectedState = false;
             initializedConnectionObserver = false;
+            if (pendingReconnectCancelRunnable != null) {
+                MAIN_HANDLER.removeCallbacks(pendingReconnectCancelRunnable);
+                pendingReconnectCancelRunnable = null;
+            }
+            if (pendingSyncCancelRunnable != null) {
+                MAIN_HANDLER.removeCallbacks(pendingSyncCancelRunnable);
+                pendingSyncCancelRunnable = null;
+            }
+        }
+        synchronized (CALL_FEEDBACK_LOCK) {
+            systemSoundOwnedCallId = null;
+            systemVibrationOwnedCallId = null;
         }
     }
 
@@ -519,18 +651,38 @@ public final class AppNotificationController {
             @NonNull NotificationConfig config,
             @NonNull String title,
             @NonNull String body,
-            boolean isRestored
+            boolean isSyncing
     ) {
+        final String channelId = isSyncing ? Constants.CHANNEL_SYNC_PERSISTENT : Constants.CHANNEL_NETWORK;
+        final int notifId = isSyncing ? NOTIFICATION_ID_CONNECTION_EVENT : Constants.NOTIFICATION_ID_NETWORK;
+        final long autoHideMs = isSyncing ? SYNCING_AUTO_HIDE_MS : RECONNECTING_AUTO_HIDE_MS;
+
+        // Ensure the opposite status banner is cleared immediately so only one status shows at a time
+        if (isSyncing) {
+            cancelReconnectingNotification(nm);
+            nm.cancel(OpenChatKeepAliveService.NOTIFICATION_ID_KEEP_ALIVE);
+            if (pendingSyncCancelRunnable != null) {
+                MAIN_HANDLER.removeCallbacks(pendingSyncCancelRunnable);
+                pendingSyncCancelRunnable = null;
+            }
+        } else {
+            cancelSyncingNotification(nm);
+            if (pendingReconnectCancelRunnable != null) {
+                MAIN_HANDLER.removeCallbacks(pendingReconnectCancelRunnable);
+                pendingReconnectCancelRunnable = null;
+            }
+        }
+
         Intent intent = new Intent(appCtx, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(
                 appCtx,
-                Constants.NOTIFICATION_ID_NETWORK,
+                notifId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(appCtx, Constants.CHANNEL_NETWORK)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(appCtx, channelId)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setSmallIcon(R.drawable.ic_chat_24)
@@ -538,30 +690,56 @@ public final class AppNotificationController {
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setContentIntent(pi)
                 .setOngoing(false)
-                .setAutoCancel(true);
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setSound(null)
+                .setVibrate(new long[]{0L})
+                .setDefaults(0)
+                .setTimeoutAfter(autoHideMs);
 
-        if (isRestored) {
-            builder.setTimeoutAfter(4000L);
+        nm.notify(notifId, builder.build());
+
+        // Handler fallback ensures automatic dismissal after autoHideMs even on OEMs ignoring setTimeoutAfter
+        Runnable cancelTask = () -> {
+            NotificationManager mgr = (NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (mgr != null) {
+                mgr.cancel(notifId);
+            }
+            synchronized (CONN_LOCK) {
+                if (isSyncing) {
+                    pendingSyncCancelRunnable = null;
+                } else {
+                    pendingReconnectCancelRunnable = null;
+                }
+            }
+        };
+        if (isSyncing) {
+            pendingSyncCancelRunnable = cancelTask;
+        } else {
+            pendingReconnectCancelRunnable = cancelTask;
         }
-
-        nm.notify(isRestored ? NOTIFICATION_ID_CONNECTION_EVENT : Constants.NOTIFICATION_ID_NETWORK, builder.build());
+        MAIN_HANDLER.postDelayed(cancelTask, autoHideMs);
 
         boolean quietOrDnd = QuietHoursScheduler.isQuietOrDndActive(appCtx);
         boolean ringerBlocksSound = config.respectDeviceRingerMode
                 && SoundManager.isDeviceRingerSilentOrVibrate(appCtx);
         boolean ringerBlocksVib = config.respectDeviceRingerMode
                 && SoundManager.isDeviceRingerSilentOnly(appCtx);
+        boolean osOwnsSound = NotificationChannelHelper.hasSystemChannelSound(appCtx, channelId);
+        boolean osOwnsVib = NotificationChannelHelper.hasSystemChannelVibration(appCtx, channelId);
         if (!quietOrDnd) {
             if (config.reconnectionSoundEnabled
                     && config.masterNotificationSoundEnabled
                     && config.notificationVolumePercent > 0
                     && config.notificationSoundSource != SoundSourceType.SILENT
-                    && !ringerBlocksSound) {
+                    && !ringerBlocksSound
+                    && !osOwnsSound) {
                 SoundManager.playNotificationSound(appCtx, NotificationCategory.APP_UPDATES);
             }
             if (config.reconnectionVibrationEnabled
                     && config.masterNotificationVibrationEnabled
-                    && !ringerBlocksVib) {
+                    && !ringerBlocksVib
+                    && !osOwnsVib) {
                 VibrationManager.vibrateNotification(appCtx);
             }
         }
@@ -605,6 +783,9 @@ public final class AppNotificationController {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setContentIntent(pi)
                 .setAutoCancel(true)
+                .setSound(null)
+                .setVibrate(new long[]{0L})
+                .setDefaults(0)
                 .setVisibility(decision.hideLockScreenContent
                         ? NotificationCompat.VISIBILITY_PRIVATE
                         : NotificationCompat.VISIBILITY_PUBLIC);
@@ -614,6 +795,9 @@ public final class AppNotificationController {
                     .setSmallIcon(R.drawable.ic_notifications_24)
                     .setContentTitle(appCtx.getString(R.string.app_name))
                     .setContentText(appCtx.getString(R.string.notif_private_hidden_content))
+                    .setSound(null)
+                    .setVibrate(new long[]{0L})
+                    .setDefaults(0)
                     .setAutoCancel(true);
             builder.setPublicVersion(publicVersion.build());
         }
@@ -649,6 +833,16 @@ public final class AppNotificationController {
             vibrate = config.masterNotificationVibrationEnabled
                     && !quietOrDnd
                     && !ringerBlocksVib;
+        }
+
+        // Prevent double playback if the user set a custom sound/vibration directly on the OS channel
+        boolean osOwnsSound = NotificationChannelHelper.hasSystemChannelSound(appCtx, Constants.CHANNEL_MESSAGES);
+        boolean osOwnsVib = NotificationChannelHelper.hasSystemChannelVibration(appCtx, Constants.CHANNEL_MESSAGES);
+        if (osOwnsSound) {
+            playAudio = false;
+        }
+        if (osOwnsVib) {
+            vibrate = false;
         }
 
         if (playAudio) {

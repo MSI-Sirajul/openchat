@@ -9,9 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.example.MainActivity
 import com.example.R
 import com.google.firebase.database.ChildEventListener
@@ -52,22 +55,36 @@ class OpenChatKeepAliveService : Service() {
     private var notifListener: ChildEventListener? = null
     private var currentUserId: String? = null
     private var lastForegroundStatusText: String = ""
+    private var isInForeground: Boolean = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val autoHideForegroundRunnable = Runnable {
+        detachForegroundNotification()
+    }
     private val notifConfigListener = NotificationRepository.ConfigListener { cfg ->
         if (!cfg.backgroundSyncNotificationVisible && !cfg.keepBackgroundSyncActiveWhenHidden) {
             Log.i(tag, "Background sync notification hidden & keep-active disabled; stopping keep-alive service")
+            detachForegroundNotification()
             stopSelf()
             return@ConfigListener
         }
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@ConfigListener
-        val text = lastForegroundStatusText.ifBlank { getString(R.string.notif_keepalive_active) }
-        nm.notify(NOTIFICATION_ID_KEEP_ALIVE, buildPersistentNotification(text))
+        if (!cfg.backgroundSyncNotificationVisible) {
+            detachForegroundNotification()
+            return@ConfigListener
+        }
+        if (isInForeground) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@ConfigListener
+            val text = lastForegroundStatusText.ifBlank { getString(R.string.notif_keepalive_active) }
+            nm.notify(NOTIFICATION_ID_KEEP_ALIVE, buildPersistentNotification(text))
+            scheduleForegroundAutoHide(visible = true)
+        }
     }
 
     companion object {
         const val ACTION_START = "com.msi.openchat.action.START_KEEP_ALIVE"
         const val ACTION_STOP = "com.msi.openchat.action.STOP_KEEP_ALIVE"
         const val NOTIFICATION_ID_KEEP_ALIVE = 2026
-        const val CHANNEL_SYNC = "openchat_sync_persistent"
+        const val CHANNEL_SYNC = Constants.CHANNEL_SYNC_PERSISTENT
+        private const val HIDDEN_DETACH_DELAY_MS = 150L
 
         @Volatile
         private var serviceRunning: Boolean = false
@@ -89,6 +106,9 @@ class OpenChatKeepAliveService : Service() {
         fun start(context: Context) {
             if (!shouldRunService(context)) {
                 Log.i("OpenChat_KeepAlive", "Skipping keep-alive start (hidden and keep-active disabled)")
+                return
+            }
+            if (serviceRunning) {
                 return
             }
             val intent = Intent(context, OpenChatKeepAliveService::class.java).apply {
@@ -189,20 +209,30 @@ class OpenChatKeepAliveService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) CHANNEL_SYNC else Constants.CHANNEL_NETWORK
-
-        return NotificationCompat.Builder(this, channelId)
+        val builder = NotificationCompat.Builder(this, CHANNEL_SYNC)
             .setSmallIcon(R.drawable.ic_chat_24)
-            .setContentTitle(getString(R.string.app_name))
+            .setContentTitle(getString(R.string.notif_syncing_title))
             .setContentText(effectiveText)
-            .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setSound(null)
+            .setVibrate(longArrayOf(0L))
+            .setDefaults(0)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pendingIntent)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setTimeoutAfter(AppNotificationController.SYNCING_AUTO_HIDE_MS)
+
+        if (!visible) {
+            builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+        }
+
+        return builder.build()
     }
 
     private fun promoteToForeground(statusText: String) {
+        val visible = NotificationRepository.getInstance(applicationContext).getConfig().backgroundSyncNotificationVisible
         val notification = buildPersistentNotification(statusText)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -214,9 +244,29 @@ class OpenChatKeepAliveService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID_KEEP_ALIVE, notification)
             }
+            isInForeground = true
+            scheduleForegroundAutoHide(visible)
         } catch (e: Exception) {
             Log.w(tag, "Failed to startForeground: ${e.message}")
         }
+    }
+
+    private fun scheduleForegroundAutoHide(visible: Boolean) {
+        mainHandler.removeCallbacks(autoHideForegroundRunnable)
+        val delayMs = if (visible) AppNotificationController.SYNCING_AUTO_HIDE_MS else HIDDEN_DETACH_DELAY_MS
+        mainHandler.postDelayed(autoHideForegroundRunnable, delayMs)
+    }
+
+    private fun detachForegroundNotification() {
+        mainHandler.removeCallbacks(autoHideForegroundRunnable)
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        } catch (e: Exception) {
+            Log.w(tag, "stopForeground warning: ${e.message}")
+        }
+        isInForeground = false
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.cancel(NOTIFICATION_ID_KEEP_ALIVE)
     }
 
     private fun observeConnectionState() {
@@ -655,6 +705,7 @@ class OpenChatKeepAliveService : Service() {
 
     override fun onDestroy() {
         serviceRunning = false
+        detachForegroundNotification()
         super.onDestroy()
         NotificationRepository.getInstance(applicationContext).removeListener(notifConfigListener)
         removeListeners()
