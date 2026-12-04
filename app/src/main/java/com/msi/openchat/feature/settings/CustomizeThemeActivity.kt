@@ -280,6 +280,7 @@ class CustomizeThemeActivity : ThemedActivity() {
         binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
         binding.textCustomizeToolbarTitle.setTextColor(g.primaryText)
         binding.btnResetAllTheme.setTextColor(g.error)
+        binding.btnResetAllTheme.iconTint = ColorStateList.valueOf(g.error)
 
         binding.cardThemePreview.setCardBackgroundColor(cardTheme.backgroundColor)
         binding.cardThemePreview.strokeColor = cardTheme.borderColor
@@ -299,6 +300,7 @@ class CustomizeThemeActivity : ThemedActivity() {
         binding.textCustomizeStatus.setTextColor(g.secondaryText)
         binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
         binding.btnApplyTheme.setTextColor(primaryBtn.textColor)
+        binding.btnApplyTheme.iconTint = ColorStateList.valueOf(primaryBtn.iconColor)
     }
 
     private fun renderSectionIfNeeded(
