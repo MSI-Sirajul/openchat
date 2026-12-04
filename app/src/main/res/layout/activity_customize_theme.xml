@@ -7,50 +7,59 @@
     android:background="@color/color_background"
     android:orientation="vertical">
 
-    <!-- Top Edge-to-Edge Toolbar -->
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar_customize_theme"
+    <!-- Top Edge-to-Edge Header Container -->
+    <LinearLayout
+        android:id="@+id/layout_customize_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/color_surface"
-        android:minHeight="56dp"
-        app:contentInsetEnd="8dp"
-        app:contentInsetStart="0dp"
-        app:contentInsetStartWithNavigation="0dp"
-        app:elevation="0dp"
-        app:navigationContentDescription="@string/common_back"
-        app:navigationIcon="@drawable/ic_arrow_back_24"
-        app:navigationIconTint="@color/color_primary_text">
+        android:orientation="vertical">
 
-        <LinearLayout
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar_customize_theme"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:background="@android:color/transparent"
+            android:minHeight="56dp"
+            app:contentInsetEnd="8dp"
+            app:contentInsetStart="0dp"
+            app:contentInsetStartWithNavigation="0dp"
+            app:elevation="0dp"
+            app:navigationContentDescription="@string/common_back"
+            app:navigationIcon="@drawable/ic_arrow_back_24"
+            app:navigationIconTint="@color/color_primary_text">
 
-            <TextView
-                android:id="@+id/text_customize_toolbar_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-bold"
-                android:maxLines="1"
-                android:text="@string/customize_theme_title"
-                android:textColor="@color/color_primary_text"
-                android:textSize="19sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_reset_all_theme"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minHeight="48dp"
-                android:text="@string/theme_reset_all"
-                android:textColor="@color/color_error"
-                android:textSize="13sp" />
-        </LinearLayout>
-    </com.google.android.material.appbar.MaterialToolbar>
+                <TextView
+                    android:id="@+id/text_customize_toolbar_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-bold"
+                    android:gravity="center_vertical"
+                    android:maxLines="1"
+                    android:text="@string/customize_theme_title"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="19sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_reset_all_theme"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:minHeight="48dp"
+                    android:text="@string/theme_reset_all"
+                    android:textColor="@color/color_error"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.appbar.MaterialToolbar>
+    </LinearLayout>
 
     <View
         android:id="@+id/view_customize_toolbar_divider"

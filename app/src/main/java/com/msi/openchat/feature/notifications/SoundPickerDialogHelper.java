@@ -3,6 +3,7 @@ package com.msi.openchat.feature.notifications;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
@@ -28,13 +29,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dialog controller allowing users to choose System Default, Built-in OpenChat sounds,
- * or launch the SAF custom audio file picker with per-row live sound preview.
+ * Dialog controller allowing users to choose System Default (resolved with live device tone name),
+ * Silent (for general notifications), Built-in OpenChat sounds, OS system ringtone browser,
+ * or SAF custom audio file picker with per-row live sound preview.
  */
 public final class SoundPickerDialogHelper {
 
     public interface OnSoundSelectedListener {
         void onSoundSelected(@NonNull SoundSourceType sourceType, @NonNull String soundId);
+        void onBrowseDeviceSoundsRequested();
         void onChooseCustomAudioRequested();
     }
 
@@ -73,14 +76,32 @@ public final class SoundPickerDialogHelper {
         int volumePercent = isRingtone ? config.callRingtoneVolumePercent : config.notificationVolumePercent;
 
         List<SoundChoiceItem> choices = new ArrayList<>();
+        String sysTitle = SoundManager.resolveSystemDefaultTitle(context, isRingtone);
+        String sysSubtitle;
+        if (sysTitle != null && !sysTitle.trim().isEmpty()) {
+            sysSubtitle = context.getString(isRingtone
+                    ? R.string.sound_notif_system_default_ringtone_named_desc
+                    : R.string.sound_notif_system_default_tone_named_desc, sysTitle);
+        } else {
+            sysSubtitle = context.getString(isRingtone
+                    ? R.string.sound_notif_system_default_ringtone_desc
+                    : R.string.sound_notif_system_default_tone_desc);
+        }
         choices.add(new SoundChoiceItem(
                 SoundSourceType.SYSTEM_DEFAULT,
                 isRingtone ? SoundAssetOption.DEFAULT_RINGTONE_ID : SoundAssetOption.DEFAULT_NOTIFICATION_ID,
                 context.getString(R.string.sound_notif_system_default),
-                context.getString(isRingtone
-                        ? R.string.sound_notif_system_default_ringtone_desc
-                        : R.string.sound_notif_system_default_tone_desc)
+                sysSubtitle
         ));
+
+        if (!isRingtone) {
+            choices.add(new SoundChoiceItem(
+                    SoundSourceType.SILENT,
+                    "silent",
+                    context.getString(R.string.sound_notif_silent_tone),
+                    context.getString(R.string.sound_notif_silent_tone_desc)
+            ));
+        }
 
         List<SoundAssetOption> builtins = isRingtone
                 ? SoundAssetOption.getBuiltinRingtones()
@@ -95,13 +116,16 @@ public final class SoundPickerDialogHelper {
         }
 
         if (customUri != null && !customUri.trim().isEmpty()) {
-            String label = (customTitle != null && !customTitle.trim().isEmpty())
-                    ? customTitle
-                    : context.getString(R.string.sound_notif_custom_prefix, "Audio");
+            boolean isDevicePicked = (initialSource == SoundSourceType.DEVICE_PICKED);
+            String rawLabel = (customTitle != null && !customTitle.trim().isEmpty()) ? customTitle : "Audio";
+            String formattedTitle = context.getString(
+                    isDevicePicked ? R.string.sound_notif_device_prefix : R.string.sound_notif_custom_prefix,
+                    rawLabel
+            );
             choices.add(new SoundChoiceItem(
-                    SoundSourceType.CUSTOM_URI,
+                    isDevicePicked ? SoundSourceType.DEVICE_PICKED : SoundSourceType.CUSTOM_URI,
                     initialSoundId,
-                    context.getString(R.string.sound_notif_custom_prefix, label),
+                    formattedTitle,
                     customUri
             ));
         }
@@ -115,15 +139,20 @@ public final class SoundPickerDialogHelper {
                 resolvedTheme,
                 item -> selected[0] = item,
                 (item, isCurrentlyPlaying) -> {
+                    if (item.sourceType == SoundSourceType.SILENT) {
+                        return;
+                    }
                     if (isCurrentlyPlaying) {
                         SoundManager.stopPreview(context);
                         adapterHolder[0].setPlayingPosition(-1);
                     } else {
+                        String uriToPlay = (item.sourceType == SoundSourceType.CUSTOM_URI
+                                || item.sourceType == SoundSourceType.DEVICE_PICKED) ? customUri : null;
                         boolean started = SoundManager.playPreview(
                                 context,
                                 item.sourceType,
                                 item.soundId,
-                                item.sourceType == SoundSourceType.CUSTOM_URI ? customUri : null,
+                                uriToPlay,
                                 Math.max(volumePercent, 25),
                                 isRingtone,
                                 () -> {
@@ -146,9 +175,13 @@ public final class SoundPickerDialogHelper {
         if (resolvedTheme != null) {
             ResolvedGlobalTheme g = resolvedTheme.getGlobal();
             ResolvedComponentTheme dlg = resolvedTheme.component(ThemeConfig.COMPONENT_DIALOG);
+            ResolvedComponentTheme tonal = resolvedTheme.component(ThemeConfig.COMPONENT_BUTTON_TONAL);
             binding.dialogSoundPickerRoot.setBackgroundColor(dlg.getBackgroundColor());
             binding.textSoundPickerTitle.setTextColor(dlg.getTextColor());
             binding.dividerSoundPickerCustom.setBackgroundColor(g.getDivider());
+            binding.btnBrowseDeviceSounds.setBackgroundTintList(ColorStateList.valueOf(tonal.getBackgroundColor()));
+            binding.btnBrowseDeviceSounds.setTextColor(tonal.getTextColor());
+            binding.btnBrowseDeviceSounds.setIconTint(ColorStateList.valueOf(tonal.getTextColor()));
             binding.btnChooseCustomAudio.setTextColor(g.getPrimary());
             binding.btnChooseCustomAudio.setIconTint(ColorStateList.valueOf(g.getPrimary()));
             binding.btnChooseCustomAudio.setStrokeColor(ColorStateList.valueOf(g.getPrimary()));
@@ -168,6 +201,12 @@ public final class SoundPickerDialogHelper {
 
         dialog.setOnDismissListener(d -> SoundManager.stopPreview(context));
 
+        binding.btnBrowseDeviceSounds.setOnClickListener(v -> {
+            SoundManager.stopPreview(context);
+            dialog.dismiss();
+            listener.onBrowseDeviceSoundsRequested();
+        });
+
         binding.btnChooseCustomAudio.setOnClickListener(v -> {
             SoundManager.stopPreview(context);
             dialog.dismiss();
@@ -185,7 +224,10 @@ public final class SoundPickerDialogHelper {
     ) {
         for (SoundChoiceItem item : choices) {
             if (item.sourceType == source) {
-                if (source == SoundSourceType.SYSTEM_DEFAULT || source == SoundSourceType.CUSTOM_URI) {
+                if (source == SoundSourceType.SYSTEM_DEFAULT
+                        || source == SoundSourceType.SILENT
+                        || source == SoundSourceType.DEVICE_PICKED
+                        || source == SoundSourceType.CUSTOM_URI) {
                     return item;
                 }
                 if (item.soundId.equals(soundId)) {
@@ -259,8 +301,15 @@ public final class SoundPickerDialogHelper {
             b.textSoundOptionTitle.setText(item.title);
             b.textSoundOptionSubtitle.setText(item.subtitle);
 
-            b.btnPreviewSoundOption.setText(isPlaying ? R.string.sound_notif_preview_stop : R.string.sound_notif_preview_play);
-            b.btnPreviewSoundOption.setIconResource(isPlaying ? R.drawable.ic_pause_24 : R.drawable.ic_play_24);
+            if (item.sourceType == SoundSourceType.SILENT) {
+                b.btnPreviewSoundOption.setVisibility(View.GONE);
+            } else {
+                b.btnPreviewSoundOption.setVisibility(View.VISIBLE);
+                b.btnPreviewSoundOption.setIconResource(isPlaying ? R.drawable.ic_pause_24 : R.drawable.ic_play_24);
+                b.btnPreviewSoundOption.setContentDescription(b.getRoot().getContext().getString(
+                        isPlaying ? R.string.sound_notif_preview_stop : R.string.sound_notif_preview_play
+                ));
+            }
 
             if (theme != null) {
                 ResolvedGlobalTheme g = theme.getGlobal();
@@ -270,7 +319,6 @@ public final class SoundPickerDialogHelper {
                 b.textSoundOptionSubtitle.setTextColor(dlg.getSecondaryTextColor());
                 b.radioSoundOption.setButtonTintList(ColorStateList.valueOf(g.getPrimary()));
                 b.btnPreviewSoundOption.setBackgroundTintList(ColorStateList.valueOf(tonal.getBackgroundColor()));
-                b.btnPreviewSoundOption.setTextColor(tonal.getTextColor());
                 b.btnPreviewSoundOption.setIconTint(ColorStateList.valueOf(tonal.getTextColor()));
             }
 

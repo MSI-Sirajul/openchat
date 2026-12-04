@@ -54,7 +54,8 @@ public final class SoundNotificationThemeApplier {
         binding.scrollSoundNotification.setBackgroundColor(g.getBackground());
         binding.layoutSoundNotifContent.setBackgroundColor(Color.TRANSPARENT);
 
-        binding.toolbarSoundNotification.setBackgroundColor(g.getSurface());
+        binding.layoutSoundNotifHeader.setBackgroundColor(g.getSurface());
+        binding.toolbarSoundNotification.setBackgroundColor(Color.TRANSPARENT);
         binding.toolbarSoundNotification.setTitleTextColor(g.getPrimaryText());
         Drawable navIcon = binding.toolbarSoundNotification.getNavigationIcon();
         if (navIcon != null) {
@@ -97,6 +98,7 @@ public final class SoundNotificationThemeApplier {
                 binding.textCallRingtoneToggleTitle,
                 binding.textCallRingtoneLabel,
                 binding.textCallVolumeLabel,
+                binding.textAscendingRingTitle,
                 binding.textCallVibrationTitle,
                 binding.textCallVibPatternLabel,
                 binding.textMandatoryCallsTitle,
@@ -105,6 +107,8 @@ public final class SoundNotificationThemeApplier {
                 binding.textGeneralSoundLabel,
                 binding.textGeneralVolumeLabel,
                 binding.textGeneralVibPatternLabel,
+                binding.textRespectRingerTitle,
+                binding.textSoundCooldownTitle,
                 binding.textBgSyncVisibleTitle,
                 binding.textBgSyncKeepActiveTitle,
                 binding.textReconnectingTitle,
@@ -128,13 +132,18 @@ public final class SoundNotificationThemeApplier {
         TextView[] subtitles = new TextView[]{
                 binding.textCallRingtoneToggleDesc,
                 binding.textCallRingtoneValue,
+                binding.textCallVolumeNote,
+                binding.textAscendingRingDesc,
                 binding.textCallVibrationDesc,
                 binding.textCallVibPatternValue,
                 binding.textMandatoryCallsDesc,
                 binding.textMasterSoundDesc,
                 binding.textMasterVibrationDesc,
                 binding.textGeneralSoundValue,
+                binding.textGeneralVolumeNote,
                 binding.textGeneralVibPatternValue,
+                binding.textRespectRingerDesc,
+                binding.textSoundCooldownDesc,
                 binding.textBgSyncVisibleDesc,
                 binding.textBgSyncKeepActiveDesc,
                 binding.textReconnectingDesc,
@@ -183,7 +192,9 @@ public final class SoundNotificationThemeApplier {
         }
 
         ColorStateList arrowTint = ColorStateList.valueOf(cardTheme.getSecondaryTextColor());
+        binding.imgCallRingtoneArrow.setImageTintList(arrowTint);
         binding.imgCallVibArrow.setImageTintList(arrowTint);
+        binding.imgGeneralSoundArrow.setImageTintList(arrowTint);
         binding.imgGeneralVibArrow.setImageTintList(arrowTint);
         binding.imgQuietHoursArrow.setImageTintList(arrowTint);
         binding.imgMutedConversationsArrow.setImageTintList(arrowTint);
@@ -195,10 +206,13 @@ public final class SoundNotificationThemeApplier {
                 binding.dividerCall3,
                 binding.dividerCall4,
                 binding.dividerCall5,
+                binding.dividerCall6,
                 binding.dividerGeneral1,
                 binding.dividerGeneral2,
                 binding.dividerGeneral3,
                 binding.dividerGeneral4,
+                binding.dividerGeneral5,
+                binding.dividerGeneral6,
                 binding.dividerSync1,
                 binding.dividerSync2,
                 binding.dividerSync3,
@@ -236,10 +250,13 @@ public final class SoundNotificationThemeApplier {
 
         MaterialSwitch[] switches = new MaterialSwitch[]{
                 binding.switchCallRingtone,
+                binding.switchAscendingRingtone,
                 binding.switchCallVibration,
                 binding.switchMandatoryIncomingCalls,
                 binding.switchMasterSound,
                 binding.switchMasterVibration,
+                binding.switchRespectDeviceRinger,
+                binding.switchNotifSoundCooldown,
                 binding.switchBgSyncVisible,
                 binding.switchBgSyncKeepActive,
                 binding.switchReconnectingNotif,

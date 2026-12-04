@@ -8,8 +8,10 @@ import androidx.annotation.Nullable;
  */
 public enum SoundSourceType {
     SYSTEM_DEFAULT("system_default"),
+    DEVICE_PICKED("device_picked"),
     BUILTIN("builtin"),
-    CUSTOM_URI("custom_uri");
+    CUSTOM_URI("custom_uri"),
+    SILENT("silent");
 
     @NonNull
     public final String storageKey;

@@ -725,14 +725,14 @@ class ThemeEngineAndCustomizationTest {
         try {
             pumpMainLooper(5)
             val root = studio.findViewById<View>(R.id.customize_theme_root)
+            val header = studio.findViewById<View>(R.id.layout_customize_header)
             val toolbar = studio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
             val bottomBar = studio.findViewById<View>(R.id.layout_customize_bottom_bar)
             val previewStageCard = studio.findViewById<MaterialCardView>(R.id.card_preview_stage)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
 
-            // Toolbar uses WRAP_CONTENT height so status bar + display cutout padding pushes content down cleanly
-            assertEquals(LinearLayout.LayoutParams.WRAP_CONTENT, toolbar.layoutParams.height)
             val baseToolbarPx = (56 * studio.resources.displayMetrics.density).toInt()
+            assertEquals(baseToolbarPx, toolbar.layoutParams.height)
             val syntheticInsets = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 120, 0, 0))
                 .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, 120, 0, 0))
@@ -741,11 +741,8 @@ class ThemeEngineAndCustomizationTest {
             ViewCompat.dispatchApplyWindowInsets(root, syntheticInsets)
             pumpMainLooper(3)
 
-            assertEquals(120, toolbar.paddingTop)
-            assertTrue(
-                "Expected toolbar minimumHeight >= ${baseToolbarPx + 120}, got ${toolbar.minimumHeight}",
-                toolbar.minimumHeight >= baseToolbarPx + 120
-            )
+            assertEquals(120, header.paddingTop)
+            assertEquals(0, toolbar.paddingTop)
             assertTrue("Expected bottomBar paddingBottom >= 64, got ${bottomBar.paddingBottom}", bottomBar.paddingBottom >= 64)
             assertTrue(previewStageCard.layoutParams.height <= (120 * studio.resources.displayMetrics.density).toInt())
 

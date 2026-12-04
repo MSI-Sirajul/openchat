@@ -105,10 +105,12 @@ public final class AppNotificationController {
 
         // 1. Incoming Calls are ALWAYS mandatory and protected
         if (category.isMandatoryCall) {
+            boolean ringerBlocksCallSound = config.respectDeviceRingerMode
+                    && SoundManager.isDeviceRingerSilentOrVibrate(appCtx);
             return new NotificationDecision(
                     true,
-                    config.callRingtoneEnabled && config.callRingtoneVolumePercent > 0,
-                    config.callVibrationEnabled,
+                    config.callRingtoneEnabled && config.callRingtoneVolumePercent > 0 && !ringerBlocksCallSound,
+                    config.callVibrationEnabled && !(config.respectDeviceRingerMode && SoundManager.isDeviceRingerSilentOnly(appCtx)),
                     false,
                     true,
                     false,
@@ -118,9 +120,12 @@ public final class AppNotificationController {
 
         // 2. Security Alerts & Important Account Notifications are critical
         if (category.isCritical) {
+            boolean allowCriticalSound = pref.soundEnabled
+                    && config.notificationVolumePercent > 0
+                    && config.notificationSoundSource != SoundSourceType.SILENT;
             return new NotificationDecision(
                     true,
-                    pref.soundEnabled && config.notificationVolumePercent > 0,
+                    allowCriticalSound,
                     pref.vibrationEnabled,
                     false,
                     true,
@@ -157,19 +162,27 @@ public final class AppNotificationController {
             );
         }
 
-        // 5. Quiet Hours & System DND check
+        // 5. Quiet Hours, System DND & Physical Ringer Mode check
         boolean quietOrDnd = QuietHoursScheduler.isQuietOrDndActive(appCtx);
+        boolean ringerBlocksNotifSound = config.respectDeviceRingerMode
+                && SoundManager.isDeviceRingerSilentOrVibrate(appCtx);
+        boolean ringerBlocksNotifVibrate = config.respectDeviceRingerMode
+                && SoundManager.isDeviceRingerSilentOnly(appCtx);
 
         boolean allowSound = config.masterNotificationSoundEnabled
                 && pref.soundEnabled
                 && config.notificationVolumePercent > 0
-                && !quietOrDnd;
+                && config.notificationSoundSource != SoundSourceType.SILENT
+                && !quietOrDnd
+                && !ringerBlocksNotifSound;
 
         boolean allowVibrate = config.masterNotificationVibrationEnabled
                 && pref.vibrationEnabled
-                && !quietOrDnd;
+                && !quietOrDnd
+                && !ringerBlocksNotifVibrate;
 
-        String reason = quietOrDnd ? "quiet_hours_or_dnd" : null;
+        String reason = quietOrDnd ? "quiet_hours_or_dnd"
+                : (ringerBlocksNotifSound ? "device_ringer_mode" : null);
         return new NotificationDecision(
                 true,
                 allowSound,

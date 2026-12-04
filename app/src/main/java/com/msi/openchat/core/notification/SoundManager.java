@@ -55,6 +55,9 @@ public final class SoundManager {
 
     private static volatile boolean lastCustomFallbackOccurred = false;
     private static volatile String lastCustomFallbackReason = null;
+    private static long lastNotifSoundPlayedAtMs = 0L;
+    private static final long NOTIF_SOUND_COOLDOWN_MS = 2000L;
+    private static Runnable ascendingRampRunnable;
 
     private SoundManager() {}
 
@@ -70,6 +73,90 @@ public final class SoundManager {
     public static void clearFallbackNotice() {
         lastCustomFallbackOccurred = false;
         lastCustomFallbackReason = null;
+    }
+
+    public static void resetNotifCooldownForTests() {
+        synchronized (LOCK) {
+            lastNotifSoundPlayedAtMs = 0L;
+        }
+    }
+
+    /**
+     * Resolves the real Android system ringtone or notification sound URI currently set in OS settings.
+     */
+    @Nullable
+    public static Uri getActualSystemDefaultUri(@NonNull Context context, boolean isRingtone) {
+        Context appCtx = context.getApplicationContext();
+        int type = isRingtone ? RingtoneManager.TYPE_RINGTONE : RingtoneManager.TYPE_NOTIFICATION;
+        try {
+            Uri actual = RingtoneManager.getActualDefaultRingtoneUri(appCtx, type);
+            if (actual != null) return actual;
+        } catch (Exception ignored) {
+        }
+        try {
+            Uri fallback = RingtoneManager.getDefaultUri(type);
+            if (fallback != null) return fallback;
+        } catch (Exception ignored) {
+        }
+        if (isRingtone) {
+            try {
+                return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Resolves the human-readable title of the device's active default tone or a picked Ringtone URI.
+     */
+    @Nullable
+    public static String resolveRingtoneTitle(@NonNull Context context, @Nullable Uri uri) {
+        if (uri == null) return null;
+        try {
+            Ringtone r = RingtoneManager.getRingtone(context.getApplicationContext(), uri);
+            if (r != null) {
+                String title = r.getTitle(context.getApplicationContext());
+                if (title != null && !title.trim().isEmpty()) {
+                    String cleaned = title.trim();
+                    if (!cleaned.equalsIgnoreCase("Unknown ringtone") && !cleaned.equalsIgnoreCase("Unknown")) {
+                        return cleaned;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    @Nullable
+    public static String resolveSystemDefaultTitle(@NonNull Context context, boolean isRingtone) {
+        Uri uri = getActualSystemDefaultUri(context, isRingtone);
+        return resolveRingtoneTitle(context, uri);
+    }
+
+    /**
+     * Returns true if the Android device hardware/quick-settings ringer is in Silent or Vibrate mode.
+     */
+    public static boolean isDeviceRingerSilentOrVibrate(@NonNull Context context) {
+        try {
+            AudioManager am = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            int mode = am.getRingerMode();
+            return mode == AudioManager.RINGER_MODE_SILENT || mode == AudioManager.RINGER_MODE_VIBRATE;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isDeviceRingerSilentOnly(@NonNull Context context) {
+        try {
+            AudioManager am = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            return am.getRingerMode() == AudioManager.RINGER_MODE_SILENT;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /**
@@ -97,13 +184,17 @@ public final class SoundManager {
             stopPreviewInternal(appCtx);
             stopCallAudioInternal(appCtx);
 
-            if (!config.callRingtoneEnabled || config.callRingtoneVolumePercent <= 0) {
+            if (!config.callRingtoneEnabled
+                    || config.callRingtoneVolumePercent <= 0
+                    || config.callRingtoneSource == SoundSourceType.SILENT
+                    || (config.respectDeviceRingerMode && isDeviceRingerSilentOrVibrate(appCtx))) {
                 activeRingingCallId = callId;
                 isCallRingingActive = true;
                 return;
             }
 
-            float gain = percentToGain(config.callRingtoneVolumePercent);
+            float targetGain = percentToGain(config.callRingtoneVolumePercent);
+            float initialGain = config.ascendingCallRingtone ? Math.max(0.08f, targetGain * 0.25f) : targetGain;
             AudioAttributes attrs = new AudioAttributes.Builder()
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
@@ -119,7 +210,7 @@ public final class SoundManager {
                     SoundAssetOption.DEFAULT_RINGTONE_ID,
                     true,
                     attrs,
-                    gain,
+                    initialGain,
                     true
             );
 
@@ -129,6 +220,9 @@ public final class SoundManager {
                     player.start();
                     activeRingingCallId = callId;
                     isCallRingingActive = true;
+                    if (config.ascendingCallRingtone && targetGain > initialGain) {
+                        scheduleAscendingVolumeRamp(initialGain, targetGain);
+                    }
                     Log.d(TAG, "Started incoming call ringtone via MediaPlayer at volume=" + config.callRingtoneVolumePercent + "%");
                     return;
                 } catch (Exception e) {
@@ -140,27 +234,60 @@ public final class SoundManager {
 
             // System Ringtone fallback if MediaPlayer could not open OEM system ringtone URI
             try {
-                Uri defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                if (defaultUri == null) {
-                    defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                }
+                Uri defaultUri = (config.callRingtoneSource == SoundSourceType.DEVICE_PICKED
+                        && config.callRingtoneCustomUri != null)
+                        ? Uri.parse(config.callRingtoneCustomUri)
+                        : getActualSystemDefaultUri(appCtx, true);
                 Ringtone ringtone = defaultUri != null ? RingtoneManager.getRingtone(appCtx, defaultUri) : null;
                 if (ringtone != null) {
                     ringtone.setAudioAttributes(attrs);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        ringtone.setVolume(gain);
+                        ringtone.setVolume(initialGain);
                         ringtone.setLooping(true);
                     }
                     ringtone.play();
                     callRingtoneFallback = ringtone;
                     activeRingingCallId = callId;
                     isCallRingingActive = true;
+                    if (config.ascendingCallRingtone && targetGain > initialGain) {
+                        scheduleAscendingVolumeRamp(initialGain, targetGain);
+                    }
                     Log.d(TAG, "Started incoming call ringtone via Ringtone fallback");
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Fallback ringtone failed: " + e.getMessage());
             }
         }
+    }
+
+    private static void scheduleAscendingVolumeRamp(float initialGain, float targetGain) {
+        final int steps = 6;
+        final long stepDelayMs = 600L;
+        final int[] currentStep = new int[]{0};
+        ascendingRampRunnable = new Runnable() {
+            @Override
+            public void run() {
+                synchronized (LOCK) {
+                    if (!isCallRingingActive) return;
+                    currentStep[0]++;
+                    float fraction = Math.min(1f, currentStep[0] / (float) steps);
+                    float nextGain = initialGain + (targetGain - initialGain) * fraction;
+                    try {
+                        if (callPlayer != null) {
+                            callPlayer.setVolume(nextGain, nextGain);
+                        }
+                        if (callRingtoneFallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            callRingtoneFallback.setVolume(nextGain);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    if (currentStep[0] < steps) {
+                        MAIN_HANDLER.postDelayed(this, stepDelayMs);
+                    }
+                }
+            }
+        };
+        MAIN_HANDLER.postDelayed(ascendingRampRunnable, stepDelayMs);
     }
 
     public static void stopCallRinging(@NonNull Context context) {
@@ -178,12 +305,22 @@ public final class SoundManager {
         }
         Context appCtx = context.getApplicationContext();
         NotificationConfig config = NotificationRepository.getInstance(appCtx).getConfig();
-        if (config.notificationVolumePercent <= 0) return;
+        if (config.notificationVolumePercent <= 0
+                || config.notificationSoundSource == SoundSourceType.SILENT
+                || (config.respectDeviceRingerMode && isDeviceRingerSilentOrVibrate(appCtx))) {
+            return;
+        }
 
         synchronized (LOCK) {
             if (isCallRingingActive) {
                 return;
             }
+            long now = System.currentTimeMillis();
+            if (config.notificationSoundCooldownEnabled && !category.isCritical
+                    && (now - lastNotifSoundPlayedAtMs) < NOTIF_SOUND_COOLDOWN_MS) {
+                return;
+            }
+            lastNotifSoundPlayedAtMs = now;
             stopNotifPlayerInternal(appCtx);
 
             float gain = percentToGain(config.notificationVolumePercent);
@@ -266,7 +403,7 @@ public final class SoundManager {
             stopPreviewInternal(appCtx);
             previewListener = listener;
 
-            if (volumePercent <= 0) {
+            if (volumePercent <= 0 || sourceType == SoundSourceType.SILENT) {
                 notifyPreviewStopped();
                 return false;
             }
@@ -412,19 +549,26 @@ public final class SoundManager {
             float gain,
             boolean looping
     ) {
-        if (sourceType == SoundSourceType.CUSTOM_URI) {
-            if (customUriStr != null && !customUriStr.trim().isEmpty()
-                    && NotificationRepository.getInstance(context).isUriReadable(customUriStr)) {
-                MediaPlayer mp = tryPrepareUri(context, Uri.parse(customUriStr), attrs, gain, looping);
-                if (mp != null) {
-                    clearFallbackNotice();
-                    return mp;
+        if (sourceType == SoundSourceType.SILENT) {
+            return null;
+        }
+
+        if (sourceType == SoundSourceType.CUSTOM_URI || sourceType == SoundSourceType.DEVICE_PICKED) {
+            if (customUriStr != null && !customUriStr.trim().isEmpty()) {
+                boolean readable = (sourceType == SoundSourceType.DEVICE_PICKED)
+                        || NotificationRepository.getInstance(context).isUriReadable(customUriStr);
+                if (readable) {
+                    MediaPlayer mp = tryPrepareUri(context, Uri.parse(customUriStr), attrs, gain, looping);
+                    if (mp != null) {
+                        clearFallbackNotice();
+                        return mp;
+                    }
                 }
             }
-            // Custom audio deleted/revoked -> graceful automatic fallback to built-in default
+            // Custom/device audio deleted or revoked -> graceful automatic fallback to built-in default
             lastCustomFallbackOccurred = true;
             lastCustomFallbackReason = "Custom audio unavailable";
-            Log.w(TAG, "Custom audio URI inaccessible, falling back to built-in default: " + customUriStr);
+            Log.w(TAG, "Audio URI inaccessible, falling back to built-in default: " + customUriStr);
             SoundAssetOption defOpt = SoundAssetOption.findOrDefault(fallbackBuiltinId, isRingtone);
             return tryPrepareRaw(context, defOpt.rawResId, attrs, gain, looping);
         }
@@ -436,12 +580,7 @@ public final class SoundManager {
         }
 
         // SYSTEM_DEFAULT (or fallback if built-in failed)
-        Uri sysUri = RingtoneManager.getDefaultUri(
-                isRingtone ? RingtoneManager.TYPE_RINGTONE : RingtoneManager.TYPE_NOTIFICATION
-        );
-        if (sysUri == null && isRingtone) {
-            sysUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-        }
+        Uri sysUri = getActualSystemDefaultUri(context, isRingtone);
         if (sysUri != null) {
             MediaPlayer mp = tryPrepareUri(context, sysUri, attrs, gain, looping);
             if (mp != null) return mp;
@@ -501,6 +640,10 @@ public final class SoundManager {
     }
 
     private static void stopCallAudioInternal(@NonNull Context context) {
+        if (ascendingRampRunnable != null) {
+            MAIN_HANDLER.removeCallbacks(ascendingRampRunnable);
+            ascendingRampRunnable = null;
+        }
         if (callPlayer != null) {
             safeReleasePlayer(callPlayer);
             callPlayer = null;

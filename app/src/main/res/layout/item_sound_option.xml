@@ -9,10 +9,10 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="56dp"
+    android:minHeight="58dp"
     android:orientation="horizontal"
     android:paddingHorizontal="12dp"
-    android:paddingVertical="8dp">
+    android:paddingVertical="10dp">
 
     <RadioButton
         android:id="@+id/radio_sound_option"
@@ -24,14 +24,14 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="10dp"
         android:layout_weight="1"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/text_sound_option_title"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:textColor="@color/color_primary_text"
@@ -40,7 +40,7 @@
 
         <TextView
             android:id="@+id/text_sound_option_subtitle"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:textColor="@color/color_secondary_text"
@@ -51,12 +51,19 @@
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_preview_sound_option"
         style="@style/Widget.Material3.Button.TonalButton"
-        android:layout_width="wrap_content"
-        android:layout_height="40dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="@string/sound_notif_preview_cd"
+        android:insetLeft="0dp"
+        android:insetTop="0dp"
+        android:insetRight="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="48dp"
         android:minHeight="48dp"
-        android:text="@string/sound_notif_preview_play"
-        android:textSize="12sp"
-        app:cornerRadius="12dp"
+        android:padding="0dp"
+        app:cornerRadius="22dp"
         app:icon="@drawable/ic_play_24"
-        app:iconSize="16dp" />
+        app:iconGravity="textStart"
+        app:iconPadding="0dp"
+        app:iconSize="20dp" />
 </LinearLayout>

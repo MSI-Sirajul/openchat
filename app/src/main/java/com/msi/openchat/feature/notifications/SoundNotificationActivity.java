@@ -1,6 +1,7 @@
 package com.msi.openchat.feature.notifications;
 
 import android.content.Intent;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -69,6 +70,23 @@ public class SoundNotificationActivity extends ThemedActivity {
             this::handleCustomAudioPicked
     );
 
+    private final ActivityResultLauncher<Intent> deviceSoundPickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() != RESULT_OK || result.getData() == null) return;
+                Intent data = result.getData();
+                Uri pickedUri;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pickedUri = data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri.class);
+                } else {
+                    @SuppressWarnings("deprecation")
+                    Uri legacyUri = data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+                    pickedUri = legacyUri;
+                }
+                handleDeviceSoundPicked(pickedUri, pendingCustomAudioIsRingtone);
+            }
+    );
+
     @NonNull
     @Override
     public Set<ThemeDomain> getThemeDomains() {
@@ -133,15 +151,13 @@ public class SoundNotificationActivity extends ThemedActivity {
 
     private void setupEdgeToEdgeInsets() {
         final float density = getResources().getDisplayMetrics().density;
-        final int baseToolbarHeightPx = (int) (56 * density);
         final int contentPadPx = (int) (16 * density);
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.soundNotifRoot, (v, insets) -> {
             Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
-            binding.toolbarSoundNotification.setPadding(bars.left, bars.top, bars.right, 0);
-            binding.toolbarSoundNotification.setMinimumHeight(baseToolbarHeightPx + bars.top);
+            binding.layoutSoundNotifHeader.setPadding(bars.left, bars.top, bars.right, 0);
             binding.layoutSoundNotifContent.setPadding(
                     contentPadPx + bars.left,
                     contentPadPx,
@@ -193,6 +209,12 @@ public class SoundNotificationActivity extends ThemedActivity {
                         }
 
                         @Override
+                        public void onBrowseDeviceSoundsRequested() {
+                            pendingCustomAudioIsRingtone = true;
+                            launchDeviceRingtonePicker(true);
+                        }
+
+                        @Override
                         public void onChooseCustomAudioRequested() {
                             pendingCustomAudioIsRingtone = true;
                             customAudioPickerLauncher.launch(new String[]{"audio/*"});
@@ -219,6 +241,11 @@ public class SoundNotificationActivity extends ThemedActivity {
                 int pct = Math.round(slider.getValue());
                 repository.update(cfg -> cfg.toBuilder().setCallRingtoneVolumePercent(pct).build());
             }
+        });
+
+        binding.switchAscendingRingtone.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isBindingUi) return;
+            repository.update(cfg -> cfg.toBuilder().setAscendingCallRingtone(isChecked).build());
         });
 
         binding.switchCallVibration.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -267,6 +294,12 @@ public class SoundNotificationActivity extends ThemedActivity {
                         }
 
                         @Override
+                        public void onBrowseDeviceSoundsRequested() {
+                            pendingCustomAudioIsRingtone = false;
+                            launchDeviceRingtonePicker(false);
+                        }
+
+                        @Override
                         public void onChooseCustomAudioRequested() {
                             pendingCustomAudioIsRingtone = false;
                             customAudioPickerLauncher.launch(new String[]{"audio/*"});
@@ -304,6 +337,16 @@ public class SoundNotificationActivity extends ThemedActivity {
                     false,
                     pattern -> repository.update(cfg -> cfg.toBuilder().setNotificationVibrationPattern(pattern).build())
             );
+        });
+
+        binding.switchRespectDeviceRinger.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isBindingUi) return;
+            repository.update(cfg -> cfg.toBuilder().setRespectDeviceRingerMode(isChecked).build());
+        });
+
+        binding.switchNotifSoundCooldown.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isBindingUi) return;
+            repository.update(cfg -> cfg.toBuilder().setNotificationSoundCooldownEnabled(isChecked).build());
         });
     }
 
@@ -441,6 +484,79 @@ public class SoundNotificationActivity extends ThemedActivity {
         );
     }
 
+    private void launchDeviceRingtonePicker(boolean isRingtone) {
+        NotificationConfig cfg = repository.getConfig();
+        int ringtoneType = isRingtone ? RingtoneManager.TYPE_RINGTONE : RingtoneManager.TYPE_NOTIFICATION;
+        Intent intent = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
+        intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, ringtoneType);
+        intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, getString(isRingtone
+                ? R.string.sound_notif_dialog_sound_title_call
+                : R.string.sound_notif_dialog_sound_title_general));
+        intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
+        intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, !isRingtone);
+
+        SoundSourceType currentSource = isRingtone ? cfg.callRingtoneSource : cfg.notificationSoundSource;
+        String currentCustomUri = isRingtone ? cfg.callRingtoneCustomUri : cfg.notificationCustomUri;
+        Uri existingUri = null;
+        if ((currentSource == SoundSourceType.DEVICE_PICKED || currentSource == SoundSourceType.CUSTOM_URI)
+                && currentCustomUri != null && !currentCustomUri.trim().isEmpty()) {
+            existingUri = Uri.parse(currentCustomUri);
+        } else if (currentSource == SoundSourceType.SYSTEM_DEFAULT) {
+            existingUri = SoundManager.getActualSystemDefaultUri(this, isRingtone);
+        }
+        if (existingUri != null) {
+            intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri);
+        }
+
+        try {
+            deviceSoundPickerLauncher.launch(intent);
+        } catch (Exception e) {
+            customAudioPickerLauncher.launch(new String[]{"audio/*"});
+        }
+    }
+
+    private void handleDeviceSoundPicked(@Nullable Uri pickedUri, boolean isRingtone) {
+        SoundManager.clearFallbackNotice();
+        if (pickedUri == null) {
+            if (isRingtone) {
+                repository.update(cfg -> cfg.toBuilder()
+                        .setCallRingtoneSource(SoundSourceType.SYSTEM_DEFAULT)
+                        .build());
+                return;
+            }
+            repository.update(cfg -> cfg.toBuilder()
+                    .setNotificationSoundSource(SoundSourceType.SILENT)
+                    .build());
+            Toast.makeText(
+                    this,
+                    getString(R.string.sound_notif_custom_pick_success, getString(R.string.sound_notif_silent_tone)),
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        String title = SoundManager.resolveRingtoneTitle(this, pickedUri);
+        if (title == null || title.trim().isEmpty()) {
+            title = repository.resolveDisplayName(pickedUri);
+        }
+        final String resolvedTitle = title;
+        final String uriStr = pickedUri.toString();
+        if (isRingtone) {
+            repository.update(cfg -> cfg.toBuilder()
+                    .setCallRingtoneSource(SoundSourceType.DEVICE_PICKED)
+                    .setCallRingtoneCustomUri(uriStr)
+                    .setCallRingtoneCustomTitle(resolvedTitle)
+                    .build());
+        } else {
+            repository.update(cfg -> cfg.toBuilder()
+                    .setNotificationSoundSource(SoundSourceType.DEVICE_PICKED)
+                    .setNotificationCustomUri(uriStr)
+                    .setNotificationCustomTitle(resolvedTitle)
+                    .build());
+        }
+        Toast.makeText(this, getString(R.string.sound_notif_custom_pick_success, resolvedTitle), Toast.LENGTH_SHORT).show();
+    }
+
     private void handleCustomAudioPicked(@Nullable Uri uri) {
         if (uri == null) return;
         NotificationRepository.CustomAudioPickResult result = repository.persistAndValidateCustomAudioUri(uri);
@@ -542,10 +658,23 @@ public class SoundNotificationActivity extends ThemedActivity {
             ));
             binding.sliderCallRingtoneVolume.setValue(snapStep5(cfg.callRingtoneVolumePercent));
             binding.textCallRingtoneVolumeValue.setText(getString(R.string.sound_notif_volume_value, cfg.callRingtoneVolumePercent));
+            binding.switchAscendingRingtone.setChecked(cfg.ascendingCallRingtone);
             binding.switchCallVibration.setChecked(cfg.callVibrationEnabled);
             binding.textCallVibPatternValue.setText(cfg.callVibrationPattern.titleRes);
             binding.switchMandatoryIncomingCalls.setChecked(true);
             binding.switchMandatoryIncomingCalls.setEnabled(false);
+
+            boolean callAudioActive = cfg.callRingtoneEnabled;
+            binding.rowCallRingtonePicker.setEnabled(callAudioActive);
+            binding.rowCallRingtonePicker.setAlpha(callAudioActive ? 1.0f : 0.48f);
+            binding.layoutCallVolumeSection.setAlpha(callAudioActive ? 1.0f : 0.48f);
+            binding.sliderCallRingtoneVolume.setEnabled(callAudioActive);
+            binding.btnPreviewCallRingtone.setEnabled(callAudioActive && cfg.callRingtoneVolumePercent > 0);
+            binding.switchAscendingRingtone.setEnabled(callAudioActive);
+
+            boolean callVibActive = cfg.callVibrationEnabled;
+            binding.rowCallVibrationPattern.setEnabled(callVibActive);
+            binding.rowCallVibrationPattern.setAlpha(callVibActive ? 1.0f : 0.48f);
 
             // Section 2: General Sound & Vibration
             binding.switchMasterSound.setChecked(cfg.masterNotificationSoundEnabled);
@@ -559,6 +688,21 @@ public class SoundNotificationActivity extends ThemedActivity {
             binding.sliderGeneralVolume.setValue(snapStep5(cfg.notificationVolumePercent));
             binding.textGeneralVolumeValue.setText(getString(R.string.sound_notif_volume_value, cfg.notificationVolumePercent));
             binding.textGeneralVibPatternValue.setText(cfg.notificationVibrationPattern.titleRes);
+            binding.switchRespectDeviceRinger.setChecked(cfg.respectDeviceRingerMode);
+            binding.switchNotifSoundCooldown.setChecked(cfg.notificationSoundCooldownEnabled);
+
+            boolean genAudioActive = cfg.masterNotificationSoundEnabled;
+            boolean genHasTone = genAudioActive && cfg.notificationSoundSource != SoundSourceType.SILENT;
+            binding.rowGeneralSoundPicker.setEnabled(genAudioActive);
+            binding.rowGeneralSoundPicker.setAlpha(genAudioActive ? 1.0f : 0.48f);
+            binding.layoutGeneralVolumeSection.setAlpha(genHasTone ? 1.0f : 0.48f);
+            binding.sliderGeneralVolume.setEnabled(genHasTone);
+            binding.btnPreviewGeneralSound.setEnabled(genHasTone && cfg.notificationVolumePercent > 0);
+            binding.switchNotifSoundCooldown.setEnabled(genHasTone);
+
+            boolean genVibActive = cfg.masterNotificationVibrationEnabled;
+            binding.rowGeneralVibrationPattern.setEnabled(genVibActive);
+            binding.rowGeneralVibrationPattern.setAlpha(genVibActive ? 1.0f : 0.48f);
 
             // Section 3: Categories
             categoryAdapter.updateConfig(cfg);
@@ -572,6 +716,12 @@ public class SoundNotificationActivity extends ThemedActivity {
             binding.switchConnectionRestored.setChecked(cfg.connectionRestoredNotificationEnabled);
             binding.switchConnectionLost.setChecked(cfg.connectionLostNotificationEnabled);
             binding.switchSuppressRepeatedReconnect.setChecked(cfg.suppressRepeatedReconnectionAlerts);
+
+            float syncRowAlpha = cfg.backgroundSyncNotificationVisible ? 1.0f : 0.55f;
+            binding.rowReconnectingNotif.setAlpha(syncRowAlpha);
+            binding.rowReconnectionSound.setAlpha(syncRowAlpha);
+            binding.rowReconnectionVibration.setAlpha(syncRowAlpha);
+            binding.rowConnectionLost.setAlpha(syncRowAlpha);
 
             // Section 5: Advanced
             if (cfg.quietHoursEnabled) {
@@ -628,6 +778,13 @@ public class SoundNotificationActivity extends ThemedActivity {
             @Nullable String customTitle,
             boolean isRingtone
     ) {
+        if (source == SoundSourceType.SILENT) {
+            return getString(R.string.sound_notif_silent_tone);
+        }
+        if (source == SoundSourceType.DEVICE_PICKED) {
+            String title = (customTitle != null && !customTitle.trim().isEmpty()) ? customTitle : "Device Tone";
+            return getString(R.string.sound_notif_device_prefix, title);
+        }
         if (source == SoundSourceType.CUSTOM_URI) {
             String title = (customTitle != null && !customTitle.trim().isEmpty()) ? customTitle : "Custom Audio";
             return getString(R.string.sound_notif_custom_prefix, title);
@@ -635,6 +792,10 @@ public class SoundNotificationActivity extends ThemedActivity {
         if (source == SoundSourceType.BUILTIN) {
             SoundAssetOption opt = SoundAssetOption.findOrDefault(soundId, isRingtone);
             return getString(opt.titleRes);
+        }
+        String sysTitle = SoundManager.resolveSystemDefaultTitle(this, isRingtone);
+        if (sysTitle != null && !sysTitle.trim().isEmpty()) {
+            return getString(R.string.sound_notif_system_default_named, sysTitle);
         }
         return getString(R.string.sound_notif_system_default);
     }

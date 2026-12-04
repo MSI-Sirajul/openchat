@@ -6,11 +6,16 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.FragmentActivity;
 import androidx.test.core.app.ApplicationProvider;
 
@@ -77,6 +82,7 @@ public class NotificationSystemRobolectricTest {
         SharedPreferences prefs = context.getSharedPreferences(NotificationRepository.PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().clear().commit();
         AppNotificationController.resetConnectionDebounceForTests();
+        SoundManager.resetNotifCooldownForTests();
         SoundManager.clearFallbackNotice();
         AppNotificationController.initialize(context);
     }
@@ -86,6 +92,7 @@ public class NotificationSystemRobolectricTest {
         AppNotificationController.stopIncomingCallFeedback(context);
         SoundManager.stopPreview(context);
         SoundManager.clearFallbackNotice();
+        SoundManager.resetNotifCooldownForTests();
         AppNotificationController.resetConnectionDebounceForTests();
         NotificationRepository.resetForTests();
         try {
@@ -305,6 +312,65 @@ public class NotificationSystemRobolectricTest {
         // Vibration patterns integrity check
         Assert.assertTrue(VibrationPattern.callPatterns().length >= 4);
         Assert.assertTrue(VibrationPattern.notificationPatterns().length >= 5);
+
+        // New sound sources: SILENT & DEVICE_PICKED round-trip and policy checks
+        NotificationRepository repo = NotificationRepository.getInstance(context);
+        NotificationConfig saved = repo.update(cfg -> cfg.toBuilder()
+                .setNotificationSoundSource(SoundSourceType.SILENT)
+                .setCallRingtoneSource(SoundSourceType.DEVICE_PICKED)
+                .setCallRingtoneCustomUri("content://media/internal/audio/media/42")
+                .setCallRingtoneCustomTitle("Pixel Ring")
+                .setAscendingCallRingtone(false)
+                .setRespectDeviceRingerMode(true)
+                .setNotificationSoundCooldownEnabled(false)
+                .build());
+        Assert.assertEquals(SoundSourceType.SILENT, saved.notificationSoundSource);
+        Assert.assertEquals(SoundSourceType.DEVICE_PICKED, saved.callRingtoneSource);
+        Assert.assertFalse(saved.ascendingCallRingtone);
+        Assert.assertFalse(saved.notificationSoundCooldownEnabled);
+
+        NotificationRepository.resetForTests();
+        repo = NotificationRepository.getInstance(context);
+        NotificationConfig reloaded = repo.getConfig();
+        Assert.assertEquals(SoundSourceType.SILENT, reloaded.notificationSoundSource);
+        Assert.assertEquals(SoundSourceType.DEVICE_PICKED, reloaded.callRingtoneSource);
+        Assert.assertEquals("Pixel Ring", reloaded.callRingtoneCustomTitle);
+        Assert.assertFalse(reloaded.ascendingCallRingtone);
+        Assert.assertFalse(reloaded.notificationSoundCooldownEnabled);
+
+        // SILENT notification sound source mutes general sound even when master toggle is ON
+        AppNotificationController.NotificationDecision silentDecision = AppNotificationController.evaluatePolicy(
+                context, NotificationCategory.INCOMING_MESSAGES, null);
+        Assert.assertTrue(silentDecision.shouldShowNotification);
+        Assert.assertFalse(silentDecision.shouldPlaySound);
+        Assert.assertTrue(silentDecision.shouldVibrate);
+
+        // Respect device Vibrate / Silent ringer mode
+        repo.update(cfg -> cfg.toBuilder()
+                .setNotificationSoundSource(SoundSourceType.SYSTEM_DEFAULT)
+                .setRespectSystemDnd(false)
+                .setRespectDeviceRingerMode(true)
+                .build());
+        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        am.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
+        AppNotificationController.NotificationDecision vibModeDecision = AppNotificationController.evaluatePolicy(
+                context, NotificationCategory.INCOMING_MESSAGES, null);
+        Assert.assertFalse(vibModeDecision.shouldPlaySound);
+        Assert.assertTrue(vibModeDecision.shouldVibrate);
+
+        am.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+        AppNotificationController.NotificationDecision silentModeDecision = AppNotificationController.evaluatePolicy(
+                context, NotificationCategory.INCOMING_MESSAGES, null);
+        Assert.assertFalse(silentModeDecision.shouldPlaySound);
+        Assert.assertFalse(silentModeDecision.shouldVibrate);
+
+        // Disabling respectDeviceRingerMode lets sound & vibration play again
+        repo.update(cfg -> cfg.toBuilder().setRespectDeviceRingerMode(false).build());
+        AppNotificationController.NotificationDecision overrideDecision = AppNotificationController.evaluatePolicy(
+                context, NotificationCategory.INCOMING_MESSAGES, null);
+        Assert.assertTrue(overrideDecision.shouldPlaySound);
+        Assert.assertTrue(overrideDecision.shouldVibrate);
+        am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
     }
 
     @Test
@@ -419,20 +485,61 @@ public class NotificationSystemRobolectricTest {
             MaterialSwitch mandatoryCalls = activity.findViewById(R.id.switch_mandatory_incoming_calls);
             MaterialSwitch masterSound = activity.findViewById(R.id.switch_master_sound);
             MaterialSwitch bgSyncVisible = activity.findViewById(R.id.switch_bg_sync_visible);
+            MaterialSwitch ascendingSwitch = activity.findViewById(R.id.switch_ascending_ringtone);
+            MaterialSwitch respectRingerSwitch = activity.findViewById(R.id.switch_respect_device_ringer);
+            MaterialSwitch cooldownSwitch = activity.findViewById(R.id.switch_notif_sound_cooldown);
             Slider callVolumeSlider = activity.findViewById(R.id.slider_call_ringtone_volume);
             Slider generalVolumeSlider = activity.findViewById(R.id.slider_general_volume);
+            View root = activity.findViewById(R.id.sound_notif_root);
+            View headerContainer = activity.findViewById(R.id.layout_sound_notif_header);
             View toolbar = activity.findViewById(R.id.toolbar_sound_notification);
+            TextView mandatoryTitle = activity.findViewById(R.id.text_mandatory_calls_title);
+            TextView mandatoryBadge = activity.findViewById(R.id.badge_mandatory_calls);
 
             Assert.assertNotNull(mandatoryCalls);
             Assert.assertTrue(mandatoryCalls.isChecked());
             Assert.assertFalse(mandatoryCalls.isEnabled());
+            Assert.assertNotNull(headerContainer);
             Assert.assertNotNull(toolbar);
+            Assert.assertNotNull(ascendingSwitch);
+            Assert.assertNotNull(respectRingerSwitch);
+            Assert.assertNotNull(cooldownSwitch);
 
-            // Toggle master sound switch and verify persistence
+            // Verify top display-cutout inset applies to header wrapper, keeping 56dp toolbar aligned
+            WindowInsetsCompat testInsets = new WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 72, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, 120, 0, 0))
+                    .build();
+            ViewCompat.dispatchApplyWindowInsets(root, testInsets);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+            float density = activity.getResources().getDisplayMetrics().density;
+            int expectedToolbarPx = Math.round(56f * density);
+            Assert.assertEquals(120, headerContainer.getPaddingTop());
+            Assert.assertEquals(0, toolbar.getPaddingTop());
+            Assert.assertEquals(expectedToolbarPx, toolbar.getLayoutParams().height);
+
+            // Verify Protected badge sits inside the vertical column below its title (never squished beside it)
+            Assert.assertSame(mandatoryTitle.getParent(), mandatoryBadge.getParent());
+            ViewGroup badgeParent = (ViewGroup) mandatoryBadge.getParent();
+            Assert.assertTrue(badgeParent.indexOfChild(mandatoryBadge) > badgeParent.indexOfChild(mandatoryTitle));
+            Assert.assertEquals(1, mandatoryBadge.getMaxLines());
+
+            // Toggle new ringtone & ringer switches and verify persistence
+            ascendingSwitch.setChecked(false);
+            respectRingerSwitch.setChecked(false);
+            cooldownSwitch.setChecked(false);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().ascendingCallRingtone);
+            Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().respectDeviceRingerMode);
+            Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().notificationSoundCooldownEnabled);
+
+            // Toggle master sound switch and verify persistence + visual dim hierarchy
             Assert.assertTrue(masterSound.isChecked());
             masterSound.setChecked(false);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().masterNotificationSoundEnabled);
+            Assert.assertFalse(generalVolumeSlider.isEnabled());
 
             // Toggle background sync visibility switch off
             bgSyncVisible.setChecked(false);
@@ -464,6 +571,9 @@ public class NotificationSystemRobolectricTest {
 
             Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().masterNotificationSoundEnabled);
             Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().backgroundSyncNotificationVisible);
+            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().ascendingCallRingtone);
+            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().respectDeviceRingerMode);
+            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().notificationSoundCooldownEnabled);
 
             // Click Send Test Notification -> dispatches notification without error
             activity.findViewById(R.id.btn_test_notification).performClick();

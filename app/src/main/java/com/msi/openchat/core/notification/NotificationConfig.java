@@ -101,6 +101,7 @@ public final class NotificationConfig {
     public final int callRingtoneVolumePercent; // 0..100 (in-app playback scaling only)
     public final boolean callVibrationEnabled;
     @NonNull public final VibrationPattern callVibrationPattern;
+    public final boolean ascendingCallRingtone;
     public final boolean mandatoryIncomingCallNotifications; // protected invariant: always true
 
     // 2. General Sound & Vibration Settings
@@ -112,6 +113,8 @@ public final class NotificationConfig {
     @Nullable public final String notificationCustomUri;
     @Nullable public final String notificationCustomTitle;
     @NonNull public final VibrationPattern notificationVibrationPattern;
+    public final boolean respectDeviceRingerMode;
+    public final boolean notificationSoundCooldownEnabled;
 
     // 3. Per-Category Preferences
     @NonNull private final EnumMap<NotificationCategory, CategoryPreference> categoryPreferences;
@@ -148,6 +151,7 @@ public final class NotificationConfig {
         this.callRingtoneVolumePercent = clampPercent(b.callRingtoneVolumePercent);
         this.callVibrationEnabled = b.callVibrationEnabled;
         this.callVibrationPattern = b.callVibrationPattern;
+        this.ascendingCallRingtone = b.ascendingCallRingtone;
         this.mandatoryIncomingCallNotifications = true; // Never allow disabling incoming call alerts
 
         this.masterNotificationSoundEnabled = b.masterNotificationSoundEnabled;
@@ -158,6 +162,8 @@ public final class NotificationConfig {
         this.notificationCustomUri = b.notificationCustomUri;
         this.notificationCustomTitle = b.notificationCustomTitle;
         this.notificationVibrationPattern = b.notificationVibrationPattern;
+        this.respectDeviceRingerMode = b.respectDeviceRingerMode;
+        this.notificationSoundCooldownEnabled = b.notificationSoundCooldownEnabled;
 
         this.categoryPreferences = new EnumMap<>(NotificationCategory.class);
         for (NotificationCategory cat : NotificationCategory.values()) {
@@ -245,6 +251,7 @@ public final class NotificationConfig {
         root.put("call_ringtone_volume", callRingtoneVolumePercent);
         root.put("call_vibration_enabled", callVibrationEnabled);
         root.put("call_vibration_pattern", callVibrationPattern.storageKey);
+        root.put("ascending_call_ringtone", ascendingCallRingtone);
 
         root.put("master_sound_enabled", masterNotificationSoundEnabled);
         root.put("master_vibration_enabled", masterNotificationVibrationEnabled);
@@ -254,6 +261,8 @@ public final class NotificationConfig {
         if (notificationCustomUri != null) root.put("notif_custom_uri", notificationCustomUri);
         if (notificationCustomTitle != null) root.put("notif_custom_title", notificationCustomTitle);
         root.put("notif_vibration_pattern", notificationVibrationPattern.storageKey);
+        root.put("respect_device_ringer_mode", respectDeviceRingerMode);
+        root.put("notif_sound_cooldown", notificationSoundCooldownEnabled);
 
         JSONObject cats = new JSONObject();
         for (Map.Entry<NotificationCategory, CategoryPreference> entry : categoryPreferences.entrySet()) {
@@ -308,6 +317,7 @@ public final class NotificationConfig {
         b.callRingtoneVolumePercent = root.optInt("call_ringtone_volume", 85);
         b.callVibrationEnabled = root.optBoolean("call_vibration_enabled", true);
         b.callVibrationPattern = VibrationPattern.fromKey(root.optString("call_vibration_pattern", VibrationPattern.CALL_DEFAULT.storageKey), true);
+        b.ascendingCallRingtone = root.optBoolean("ascending_call_ringtone", true);
 
         b.masterNotificationSoundEnabled = root.optBoolean("master_sound_enabled", true);
         b.masterNotificationVibrationEnabled = root.optBoolean("master_vibration_enabled", true);
@@ -321,6 +331,8 @@ public final class NotificationConfig {
             b.notificationCustomTitle = root.optString("notif_custom_title", null);
         }
         b.notificationVibrationPattern = VibrationPattern.fromKey(root.optString("notif_vibration_pattern", VibrationPattern.NOTIF_DEFAULT.storageKey), false);
+        b.respectDeviceRingerMode = root.optBoolean("respect_device_ringer_mode", true);
+        b.notificationSoundCooldownEnabled = root.optBoolean("notif_sound_cooldown", true);
 
         JSONObject cats = root.optJSONObject("categories");
         if (cats != null) {
@@ -378,6 +390,7 @@ public final class NotificationConfig {
         private int callRingtoneVolumePercent = 85;
         private boolean callVibrationEnabled = true;
         private VibrationPattern callVibrationPattern = VibrationPattern.CALL_DEFAULT;
+        private boolean ascendingCallRingtone = true;
 
         private boolean masterNotificationSoundEnabled = true;
         private boolean masterNotificationVibrationEnabled = true;
@@ -387,6 +400,8 @@ public final class NotificationConfig {
         private String notificationCustomUri = null;
         private String notificationCustomTitle = null;
         private VibrationPattern notificationVibrationPattern = VibrationPattern.NOTIF_DEFAULT;
+        private boolean respectDeviceRingerMode = true;
+        private boolean notificationSoundCooldownEnabled = true;
 
         private final EnumMap<NotificationCategory, CategoryPreference> categoryPreferences =
                 new EnumMap<>(NotificationCategory.class);
@@ -429,6 +444,7 @@ public final class NotificationConfig {
             this.callRingtoneVolumePercent = src.callRingtoneVolumePercent;
             this.callVibrationEnabled = src.callVibrationEnabled;
             this.callVibrationPattern = src.callVibrationPattern;
+            this.ascendingCallRingtone = src.ascendingCallRingtone;
 
             this.masterNotificationSoundEnabled = src.masterNotificationSoundEnabled;
             this.masterNotificationVibrationEnabled = src.masterNotificationVibrationEnabled;
@@ -438,6 +454,8 @@ public final class NotificationConfig {
             this.notificationCustomUri = src.notificationCustomUri;
             this.notificationCustomTitle = src.notificationCustomTitle;
             this.notificationVibrationPattern = src.notificationVibrationPattern;
+            this.respectDeviceRingerMode = src.respectDeviceRingerMode;
+            this.notificationSoundCooldownEnabled = src.notificationSoundCooldownEnabled;
 
             this.categoryPreferences.putAll(src.categoryPreferences);
 
@@ -469,6 +487,7 @@ public final class NotificationConfig {
         public Builder setCallRingtoneVolumePercent(int v) { this.callRingtoneVolumePercent = v; return this; }
         public Builder setCallVibrationEnabled(boolean v) { this.callVibrationEnabled = v; return this; }
         public Builder setCallVibrationPattern(@NonNull VibrationPattern v) { this.callVibrationPattern = v; return this; }
+        public Builder setAscendingCallRingtone(boolean v) { this.ascendingCallRingtone = v; return this; }
 
         public Builder setMasterNotificationSoundEnabled(boolean v) { this.masterNotificationSoundEnabled = v; return this; }
         public Builder setMasterNotificationVibrationEnabled(boolean v) { this.masterNotificationVibrationEnabled = v; return this; }
@@ -478,6 +497,8 @@ public final class NotificationConfig {
         public Builder setNotificationCustomUri(@Nullable String v) { this.notificationCustomUri = v; return this; }
         public Builder setNotificationCustomTitle(@Nullable String v) { this.notificationCustomTitle = v; return this; }
         public Builder setNotificationVibrationPattern(@NonNull VibrationPattern v) { this.notificationVibrationPattern = v; return this; }
+        public Builder setRespectDeviceRingerMode(boolean v) { this.respectDeviceRingerMode = v; return this; }
+        public Builder setNotificationSoundCooldownEnabled(boolean v) { this.notificationSoundCooldownEnabled = v; return this; }
 
         public Builder setCategoryPreference(@NonNull NotificationCategory cat, @NonNull CategoryPreference pref) {
             this.categoryPreferences.put(cat, (cat.isMandatoryCall || cat.isCritical) ? pref.withEnabled(true) : pref);

@@ -25,7 +25,8 @@ public final class VibrationManager {
     public static void startCallVibration(@NonNull Context context) {
         Context appCtx = context.getApplicationContext();
         NotificationConfig config = NotificationRepository.getInstance(appCtx).getConfig();
-        if (!config.callVibrationEnabled) {
+        if (!config.callVibrationEnabled
+                || (config.respectDeviceRingerMode && SoundManager.isDeviceRingerSilentOnly(appCtx))) {
             stopCallVibration(appCtx);
             return;
         }

@@ -109,7 +109,6 @@ class CustomizeThemeActivity : ThemedActivity() {
 
     private fun setupEdgeToEdgeInsets() {
         val density = resources.displayMetrics.density
-        val baseToolbarHeightPx = (56 * density).toInt()
         val horizontalBarPadPx = (16 * density).toInt()
         val topBarPadPx = (8 * density).toInt()
         val bottomBarPadPx = (8 * density).toInt()
@@ -120,8 +119,7 @@ class CustomizeThemeActivity : ThemedActivity() {
                     or WindowInsetsCompat.Type.displayCutout()
                     or WindowInsetsCompat.Type.ime()
             )
-            binding.toolbarCustomizeTheme.setPadding(bars.left, bars.top, bars.right, 0)
-            binding.toolbarCustomizeTheme.minimumHeight = baseToolbarHeightPx + bars.top
+            binding.layoutCustomizeHeader.setPadding(bars.left, bars.top, bars.right, 0)
             binding.layoutCustomizeBottomBar.setPadding(
                 horizontalBarPadPx + bars.left,
                 topBarPadPx,
@@ -276,7 +274,8 @@ class CustomizeThemeActivity : ThemedActivity() {
             navigationBarColor = g.surface
         )
         binding.customizeThemeRoot.setBackgroundColor(g.background)
-        binding.toolbarCustomizeTheme.setBackgroundColor(g.surface)
+        binding.layoutCustomizeHeader.setBackgroundColor(g.surface)
+        binding.toolbarCustomizeTheme.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
         binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
         binding.textCustomizeToolbarTitle.setTextColor(g.primaryText)
