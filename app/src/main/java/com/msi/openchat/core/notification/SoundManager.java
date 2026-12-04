@@ -75,10 +75,14 @@ public final class SoundManager {
         lastCustomFallbackReason = null;
     }
 
-    public static void resetNotifCooldownForTests() {
+    public static void resetNotificationCooldown() {
         synchronized (LOCK) {
             lastNotifSoundPlayedAtMs = 0L;
         }
+    }
+
+    public static void resetNotifCooldownForTests() {
+        resetNotificationCooldown();
     }
 
     /**
@@ -136,27 +140,28 @@ public final class SoundManager {
     }
 
     /**
-     * Returns true if the Android device hardware/quick-settings ringer is in Silent or Vibrate mode.
+     * Returns the current Android hardware ringer mode (NORMAL, VIBRATE, or SILENT).
      */
-    public static boolean isDeviceRingerSilentOrVibrate(@NonNull Context context) {
+    public static int getDeviceRingerMode(@NonNull Context context) {
         try {
             AudioManager am = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
-            if (am == null) return false;
-            int mode = am.getRingerMode();
-            return mode == AudioManager.RINGER_MODE_SILENT || mode == AudioManager.RINGER_MODE_VIBRATE;
+            if (am == null) return AudioManager.RINGER_MODE_NORMAL;
+            return am.getRingerMode();
         } catch (Exception ignored) {
-            return false;
+            return AudioManager.RINGER_MODE_NORMAL;
         }
     }
 
+    /**
+     * Returns true if the Android device hardware/quick-settings ringer is in Silent or Vibrate mode.
+     */
+    public static boolean isDeviceRingerSilentOrVibrate(@NonNull Context context) {
+        int mode = getDeviceRingerMode(context);
+        return mode == AudioManager.RINGER_MODE_SILENT || mode == AudioManager.RINGER_MODE_VIBRATE;
+    }
+
     public static boolean isDeviceRingerSilentOnly(@NonNull Context context) {
-        try {
-            AudioManager am = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
-            if (am == null) return false;
-            return am.getRingerMode() == AudioManager.RINGER_MODE_SILENT;
-        } catch (Exception ignored) {
-            return false;
-        }
+        return getDeviceRingerMode(context) == AudioManager.RINGER_MODE_SILENT;
     }
 
     /**

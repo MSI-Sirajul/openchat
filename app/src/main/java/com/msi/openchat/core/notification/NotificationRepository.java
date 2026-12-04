@@ -93,25 +93,38 @@ public final class NotificationRepository {
 
     @NonNull
     public NotificationConfig update(@NonNull ConfigUpdater updater) {
+        NotificationConfig previous;
         NotificationConfig next;
         synchronized (lock) {
-            NotificationConfig current = getConfig();
-            next = updater.update(current);
+            previous = getConfig();
+            next = updater.update(previous);
             saveInternal(next);
             cachedConfig = next;
         }
+        applyPolicySafely(previous, next);
         notifyListeners(next);
         return next;
     }
 
     @NonNull
     public NotificationConfig saveConfig(@NonNull NotificationConfig config) {
+        NotificationConfig previous;
         synchronized (lock) {
+            previous = cachedConfig;
             saveInternal(config);
             cachedConfig = config;
         }
+        applyPolicySafely(previous, config);
         notifyListeners(config);
         return config;
+    }
+
+    private void applyPolicySafely(@Nullable NotificationConfig previous, @NonNull NotificationConfig next) {
+        try {
+            AppNotificationController.applyLivePolicyChanges(appContext, previous, next);
+        } catch (Exception e) {
+            Log.w(TAG, "Non-fatal error applying live notification policy: " + e.getMessage());
+        }
     }
 
     /**

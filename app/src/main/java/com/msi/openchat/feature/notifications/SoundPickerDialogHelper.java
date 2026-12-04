@@ -2,6 +2,8 @@ package com.msi.openchat.feature.notifications;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -9,6 +11,7 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -29,9 +32,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dialog controller allowing users to choose System Default (resolved with live device tone name),
- * Silent (for general notifications), Built-in OpenChat sounds, OS system ringtone browser,
- * or SAF custom audio file picker with per-row live sound preview.
+ * Compact, scrollable AOSP + Material 3 dialog controller allowing users to choose System Default
+ * (resolved with live device tone name), Silent (for general notifications), Built-in OpenChat
+ * sounds, OS system ringtone browser, or SAF custom audio file picker with per-row live preview.
  */
 public final class SoundPickerDialogHelper {
 
@@ -169,22 +172,29 @@ public final class SoundPickerDialogHelper {
         );
         adapterHolder[0] = adapter;
 
+        binding.recyclerSoundOptions.setMaxHeightPx(NotificationDialogStyler.computeCompactListMaxHeightPx(context));
         binding.recyclerSoundOptions.setLayoutManager(new LinearLayoutManager(context));
+        binding.recyclerSoundOptions.setItemAnimator(null);
         binding.recyclerSoundOptions.setAdapter(adapter);
+        binding.recyclerSoundOptions.scrollToPosition(adapter.getSelectedIndex());
 
+        binding.dialogSoundPickerRoot.setBackgroundColor(Color.TRANSPARENT);
         if (resolvedTheme != null) {
             ResolvedGlobalTheme g = resolvedTheme.getGlobal();
             ResolvedComponentTheme dlg = resolvedTheme.component(ThemeConfig.COMPONENT_DIALOG);
             ResolvedComponentTheme tonal = resolvedTheme.component(ThemeConfig.COMPONENT_BUTTON_TONAL);
-            binding.dialogSoundPickerRoot.setBackgroundColor(dlg.getBackgroundColor());
             binding.textSoundPickerTitle.setTextColor(dlg.getTextColor());
+            binding.textSoundPickerSubtitle.setTextColor(dlg.getSecondaryTextColor());
+            binding.dividerSoundPickerTop.setBackgroundColor(g.getDivider());
             binding.dividerSoundPickerCustom.setBackgroundColor(g.getDivider());
             binding.btnBrowseDeviceSounds.setBackgroundTintList(ColorStateList.valueOf(tonal.getBackgroundColor()));
             binding.btnBrowseDeviceSounds.setTextColor(tonal.getTextColor());
             binding.btnBrowseDeviceSounds.setIconTint(ColorStateList.valueOf(tonal.getTextColor()));
             binding.btnChooseCustomAudio.setTextColor(g.getPrimary());
             binding.btnChooseCustomAudio.setIconTint(ColorStateList.valueOf(g.getPrimary()));
-            binding.btnChooseCustomAudio.setStrokeColor(ColorStateList.valueOf(g.getPrimary()));
+            binding.btnChooseCustomAudio.setStrokeColor(ColorStateList.valueOf(
+                    ColorUtils.setAlphaComponent(g.getPrimary(), 145)
+            ));
             binding.textChooseCustomAudioHint.setTextColor(dlg.getSecondaryTextColor());
         }
 
@@ -202,18 +212,21 @@ public final class SoundPickerDialogHelper {
         dialog.setOnDismissListener(d -> SoundManager.stopPreview(context));
 
         binding.btnBrowseDeviceSounds.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             SoundManager.stopPreview(context);
             dialog.dismiss();
             listener.onBrowseDeviceSoundsRequested();
         });
 
         binding.btnChooseCustomAudio.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             SoundManager.stopPreview(context);
             dialog.dismiss();
             listener.onChooseCustomAudioRequested();
         });
 
         dialog.show();
+        NotificationDialogStyler.styleShownDialog(context, dialog, resolvedTheme);
     }
 
     @NonNull
@@ -274,9 +287,20 @@ public final class SoundPickerDialogHelper {
             }
         }
 
+        int getSelectedIndex() {
+            return selectedIndex;
+        }
+
         void setPlayingPosition(int pos) {
+            int previous = playingIndex;
+            if (previous == pos) return;
             playingIndex = pos;
-            notifyDataSetChanged();
+            if (previous >= 0 && previous < items.size()) {
+                notifyItemChanged(previous);
+            }
+            if (pos >= 0 && pos < items.size()) {
+                notifyItemChanged(pos);
+            }
         }
 
         @NonNull
@@ -296,6 +320,8 @@ public final class SoundPickerDialogHelper {
             boolean isSelected = position == selectedIndex;
             boolean isPlaying = position == playingIndex;
             ItemSoundOptionBinding b = holder.binding;
+            Context ctx = b.getRoot().getContext();
+            float density = ctx.getResources().getDisplayMetrics().density;
 
             b.radioSoundOption.setChecked(isSelected);
             b.textSoundOptionTitle.setText(item.title);
@@ -306,7 +332,7 @@ public final class SoundPickerDialogHelper {
             } else {
                 b.btnPreviewSoundOption.setVisibility(View.VISIBLE);
                 b.btnPreviewSoundOption.setIconResource(isPlaying ? R.drawable.ic_pause_24 : R.drawable.ic_play_24);
-                b.btnPreviewSoundOption.setContentDescription(b.getRoot().getContext().getString(
+                b.btnPreviewSoundOption.setContentDescription(ctx.getString(
                         isPlaying ? R.string.sound_notif_preview_stop : R.string.sound_notif_preview_play
                 ));
             }
@@ -315,27 +341,52 @@ public final class SoundPickerDialogHelper {
                 ResolvedGlobalTheme g = theme.getGlobal();
                 ResolvedComponentTheme dlg = theme.component(ThemeConfig.COMPONENT_DIALOG);
                 ResolvedComponentTheme tonal = theme.component(ThemeConfig.COMPONENT_BUTTON_TONAL);
-                b.textSoundOptionTitle.setTextColor(dlg.getTextColor());
+
+                b.rootSoundOption.setBackground(
+                        NotificationDialogStyler.buildChoiceRowBackground(isSelected, g.getPrimary(), density)
+                );
+                b.textSoundOptionTitle.setTextColor(isSelected ? g.getPrimary() : dlg.getTextColor());
                 b.textSoundOptionSubtitle.setTextColor(dlg.getSecondaryTextColor());
-                b.radioSoundOption.setButtonTintList(ColorStateList.valueOf(g.getPrimary()));
-                b.btnPreviewSoundOption.setBackgroundTintList(ColorStateList.valueOf(tonal.getBackgroundColor()));
-                b.btnPreviewSoundOption.setIconTint(ColorStateList.valueOf(tonal.getTextColor()));
+                b.radioSoundOption.setButtonTintList(ColorStateList.valueOf(
+                        isSelected ? g.getPrimary() : dlg.getSecondaryTextColor()
+                ));
+                if (isPlaying) {
+                    b.btnPreviewSoundOption.setBackgroundTintList(ColorStateList.valueOf(g.getPrimary()));
+                    b.btnPreviewSoundOption.setIconTint(ColorStateList.valueOf(g.getOnPrimary()));
+                } else {
+                    b.btnPreviewSoundOption.setBackgroundTintList(ColorStateList.valueOf(tonal.getBackgroundColor()));
+                    b.btnPreviewSoundOption.setIconTint(ColorStateList.valueOf(tonal.getTextColor()));
+                }
             }
 
             b.rootSoundOption.setOnClickListener(v -> {
                 int adapterPos = holder.getBindingAdapterPosition();
                 if (adapterPos == RecyclerView.NO_POSITION) return;
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                int previous = selectedIndex;
                 selectedIndex = adapterPos;
                 onSelect.onSelect(items.get(adapterPos));
-                notifyDataSetChanged();
+                if (previous != adapterPos) {
+                    if (previous >= 0 && previous < items.size()) {
+                        notifyItemChanged(previous);
+                    }
+                    notifyItemChanged(adapterPos);
+                }
             });
 
             b.btnPreviewSoundOption.setOnClickListener(v -> {
                 int adapterPos = holder.getBindingAdapterPosition();
                 if (adapterPos == RecyclerView.NO_POSITION) return;
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 boolean wasPlaying = (adapterPos == playingIndex);
+                int prevPlaying = playingIndex;
                 playingIndex = wasPlaying ? -1 : adapterPos;
-                notifyDataSetChanged();
+                if (prevPlaying >= 0 && prevPlaying < items.size()) {
+                    notifyItemChanged(prevPlaying);
+                }
+                if (playingIndex >= 0 && playingIndex != prevPlaying) {
+                    notifyItemChanged(playingIndex);
+                }
                 onPreviewToggle.onToggle(items.get(adapterPos), wasPlaying);
             });
         }

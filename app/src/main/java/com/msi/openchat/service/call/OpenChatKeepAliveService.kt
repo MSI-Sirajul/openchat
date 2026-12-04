@@ -52,7 +52,12 @@ class OpenChatKeepAliveService : Service() {
     private var notifListener: ChildEventListener? = null
     private var currentUserId: String? = null
     private var lastForegroundStatusText: String = ""
-    private val notifConfigListener = NotificationRepository.ConfigListener { _ ->
+    private val notifConfigListener = NotificationRepository.ConfigListener { cfg ->
+        if (!cfg.backgroundSyncNotificationVisible && !cfg.keepBackgroundSyncActiveWhenHidden) {
+            Log.i(tag, "Background sync notification hidden & keep-active disabled; stopping keep-alive service")
+            stopSelf()
+            return@ConfigListener
+        }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@ConfigListener
         val text = lastForegroundStatusText.ifBlank { getString(R.string.notif_keepalive_active) }
         nm.notify(NOTIFICATION_ID_KEEP_ALIVE, buildPersistentNotification(text))
@@ -64,7 +69,28 @@ class OpenChatKeepAliveService : Service() {
         const val NOTIFICATION_ID_KEEP_ALIVE = 2026
         const val CHANNEL_SYNC = "openchat_sync_persistent"
 
+        @Volatile
+        private var serviceRunning: Boolean = false
+
+        @JvmStatic
+        fun isRunning(): Boolean = serviceRunning
+
+        @JvmStatic
+        fun shouldRunService(context: Context): Boolean {
+            return try {
+                val cfg = NotificationRepository.getInstance(context.applicationContext).getConfig()
+                cfg.backgroundSyncNotificationVisible || cfg.keepBackgroundSyncActiveWhenHidden
+            } catch (_: Exception) {
+                true
+            }
+        }
+
+        @JvmStatic
         fun start(context: Context) {
+            if (!shouldRunService(context)) {
+                Log.i("OpenChat_KeepAlive", "Skipping keep-alive start (hidden and keep-active disabled)")
+                return
+            }
             val intent = Intent(context, OpenChatKeepAliveService::class.java).apply {
                 action = ACTION_START
             }
@@ -79,6 +105,7 @@ class OpenChatKeepAliveService : Service() {
             }
         }
 
+        @JvmStatic
         fun stop(context: Context) {
             val intent = Intent(context, OpenChatKeepAliveService::class.java).apply {
                 action = ACTION_STOP
@@ -93,6 +120,7 @@ class OpenChatKeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceRunning = true
         Log.i(tag, "OpenChatKeepAliveService created")
         createNotificationChannel()
         lastForegroundStatusText = getString(R.string.notif_keepalive_connecting)
@@ -598,6 +626,10 @@ class OpenChatKeepAliveService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        if (!shouldRunService(applicationContext)) {
+            Log.i(tag, "App cleared from recents - keep-alive disabled by user preference")
+            return
+        }
         Log.i(tag, "App cleared from recent apps - resurrecting keep-alive foreground service")
         try {
             val restartIntent = Intent(applicationContext, OpenChatKeepAliveService::class.java).apply {
@@ -622,6 +654,7 @@ class OpenChatKeepAliveService : Service() {
     }
 
     override fun onDestroy() {
+        serviceRunning = false
         super.onDestroy()
         NotificationRepository.getInstance(applicationContext).removeListener(notifConfigListener)
         removeListeners()

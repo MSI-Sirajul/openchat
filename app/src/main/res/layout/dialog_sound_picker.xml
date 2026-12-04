@@ -1,66 +1,134 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/dialog_sound_picker_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
     android:orientation="vertical"
-    android:paddingHorizontal="16dp"
-    android:paddingTop="16dp"
-    android:paddingBottom="8dp">
+    android:paddingTop="18dp"
+    android:paddingBottom="4dp">
 
-    <TextView
-        android:id="@+id/text_sound_picker_title"
+    <!-- Compact AOSP Header -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
-        android:fontFamily="sans-serif-bold"
-        android:textColor="@color/color_primary_text"
-        android:textSize="18sp" />
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="10dp">
 
-    <androidx.recyclerview.widget.RecyclerView
+        <TextView
+            android:id="@+id/text_sound_picker_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="-0.01"
+            android:textColor="@color/color_primary_text"
+            android:textSize="17sp"
+            tools:text="Call Ringtone" />
+
+        <TextView
+            android:id="@+id/text_sound_picker_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/sound_notif_sound_picker_subtitle"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <View
+        android:id="@+id/divider_sound_picker_top"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:alpha="0.35"
+        android:background="@color/color_divider" />
+
+    <!-- Bounded Smoothly Scrollable Sound List -->
+    <com.msi.openchat.feature.notifications.MaxHeightRecyclerView
         android:id="@+id/recycler_sound_options"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:maxHeight="320dp"
-        android:overScrollMode="ifContentScrolls" />
+        android:clipToPadding="false"
+        android:fadingEdgeLength="14dp"
+        android:overScrollMode="ifContentScrolls"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:requiresFadingEdge="vertical"
+        android:scrollbarStyle="outsideOverlay"
+        android:scrollbars="vertical" />
 
     <View
         android:id="@+id/divider_sound_picker_custom"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginVertical="10dp"
-        android:alpha="0.5"
+        android:alpha="0.35"
         android:background="@color/color_divider" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_browse_device_sounds"
-        style="@style/Widget.Material3.Button.TonalButton"
+    <!-- Compact Side-by-Side Source Action Pills -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:text="@string/sound_notif_browse_device_sounds"
-        android:textSize="13.5sp"
-        app:cornerRadius="14dp"
-        app:icon="@drawable/ic_notifications_24" />
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_choose_custom_audio"
-        style="@style/Widget.Material3.Button.OutlinedButton"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="@string/sound_notif_custom_choose"
-        android:textSize="13.5sp"
-        app:cornerRadius="14dp"
-        app:icon="@drawable/ic_music_note_24" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_browse_device_sounds"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:insetTop="5dp"
+            android:insetBottom="5dp"
+            android:maxLines="1"
+            android:paddingHorizontal="10dp"
+            android:text="@string/sound_notif_browse_device_sounds"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/ic_notifications_24"
+            app:iconGravity="textStart"
+            app:iconPadding="5dp"
+            app:iconSize="15dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_choose_custom_audio"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:insetTop="5dp"
+            android:insetBottom="5dp"
+            android:maxLines="1"
+            android:paddingHorizontal="10dp"
+            android:text="@string/sound_notif_custom_choose"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/ic_music_note_24"
+            app:iconGravity="textStart"
+            app:iconPadding="5dp"
+            app:iconSize="15dp"
+            app:strokeWidth="0.9dp" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/text_choose_custom_audio_hint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
         android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="16dp"
         android:text="@string/sound_notif_custom_choose_desc"
         android:textColor="@color/color_secondary_text"
-        android:textSize="11.5sp" />
+        android:textSize="10.5sp" />
 </LinearLayout>

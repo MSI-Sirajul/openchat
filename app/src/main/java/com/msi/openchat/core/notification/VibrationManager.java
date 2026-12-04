@@ -49,6 +49,9 @@ public final class VibrationManager {
     public static void vibrateNotification(@NonNull Context context) {
         Context appCtx = context.getApplicationContext();
         NotificationConfig config = NotificationRepository.getInstance(appCtx).getConfig();
+        if (config.respectDeviceRingerMode && SoundManager.isDeviceRingerSilentOnly(appCtx)) {
+            return;
+        }
         synchronized (LOCK) {
             if (isCallVibrating) return;
         }

@@ -126,8 +126,12 @@
 
                     <!-- Call Ringtone On/Off -->
                     <LinearLayout
+                        android:id="@+id/row_call_ringtone_toggle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="62dp"
                         android:orientation="horizontal"
@@ -354,8 +358,12 @@
 
                     <!-- Ascending Call Ringtone -->
                     <LinearLayout
+                        android:id="@+id/row_ascending_ringtone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -407,8 +415,12 @@
 
                     <!-- Call Vibration On/Off -->
                     <LinearLayout
+                        android:id="@+id/row_call_vibration"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -628,8 +640,12 @@
 
                     <!-- Master Notification Sound -->
                     <LinearLayout
+                        android:id="@+id/row_master_sound"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="62dp"
                         android:orientation="horizontal"
@@ -689,8 +705,12 @@
 
                     <!-- Master Notification Vibration -->
                     <LinearLayout
+                        android:id="@+id/row_master_vibration"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="62dp"
                         android:orientation="horizontal"
@@ -976,8 +996,12 @@
 
                     <!-- Respect Device Ringer Mode -->
                     <LinearLayout
+                        android:id="@+id/row_respect_device_ringer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -1029,8 +1053,12 @@
 
                     <!-- Smart Sound Cooldown -->
                     <LinearLayout
+                        android:id="@+id/row_notif_sound_cooldown"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -1146,8 +1174,12 @@
 
                     <!-- Background Sync Notification Visibility -->
                     <LinearLayout
+                        android:id="@+id/row_bg_sync_visible"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="62dp"
                         android:orientation="horizontal"
@@ -1206,8 +1238,12 @@
 
                     <!-- Keep Background Sync Active When Hidden -->
                     <LinearLayout
+                        android:id="@+id/row_bg_sync_keep_active"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="62dp"
                         android:orientation="horizontal"
@@ -1260,6 +1296,9 @@
                         android:id="@+id/row_reconnecting_notif"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="58dp"
                         android:orientation="horizontal"
@@ -1312,6 +1351,9 @@
                         android:id="@+id/row_reconnection_sound"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="58dp"
                         android:orientation="horizontal"
@@ -1364,6 +1406,9 @@
                         android:id="@+id/row_reconnection_vibration"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="58dp"
                         android:orientation="horizontal"
@@ -1413,8 +1458,12 @@
 
                     <!-- Connection Restored Notification -->
                     <LinearLayout
+                        android:id="@+id/row_connection_restored"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="58dp"
                         android:orientation="horizontal"
@@ -1467,6 +1516,9 @@
                         android:id="@+id/row_connection_lost"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="58dp"
                         android:orientation="horizontal"
@@ -1516,8 +1568,12 @@
 
                     <!-- Suppress Repeated Reconnection Alerts -->
                     <LinearLayout
+                        android:id="@+id/row_suppress_repeated_reconnect"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -1657,8 +1713,12 @@
 
                     <!-- Respect System Do Not Disturb -->
                     <LinearLayout
+                        android:id="@+id/row_respect_dnd"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -1710,8 +1770,12 @@
 
                     <!-- Lock Screen Privacy -->
                     <LinearLayout
+                        android:id="@+id/row_hide_lockscreen"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -1763,8 +1827,12 @@
 
                     <!-- Notification Badges -->
                     <LinearLayout
+                        android:id="@+id/row_badges_enabled"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"
@@ -1816,8 +1884,12 @@
 
                     <!-- Notification Grouping -->
                     <LinearLayout
+                        android:id="@+id/row_grouping_enabled"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="60dp"
                         android:orientation="horizontal"

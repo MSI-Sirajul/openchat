@@ -4,6 +4,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -13,6 +15,8 @@ import androidx.core.app.NotificationCompat;
 import com.example.MainActivity;
 import com.example.R;
 import com.msi.openchat.core.common.Constants;
+import com.msi.openchat.core.di.ServiceLocator;
+import com.msi.openchat.service.call.OpenChatKeepAliveService;
 
 /**
  * Central Notification Policy & Dispatch Coordinator for OpenChat.
@@ -91,6 +95,180 @@ public final class AppNotificationController {
         NotificationRepository.getInstance(appCtx);
         NotificationChannelHelper.ensureAllChannels(appCtx);
         QuietHoursScheduler.scheduleNextTransition(appCtx);
+    }
+
+    /**
+     * Immediately applies real-time runtime effects whenever a sound or notification toggle
+     * changes: cancels suppressed active notifications, resets debounce/cooldown timers when
+     * disabled, starts/stops the keep-alive sync service, stops suppressed ringing/vibration,
+     * and refreshes channels/schedules.
+     */
+    public static void applyLivePolicyChanges(
+            @NonNull Context context,
+            @Nullable NotificationConfig previous,
+            @NonNull NotificationConfig next
+    ) {
+        Context appCtx = context.getApplicationContext();
+        NotificationManager nm = (NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
+
+        // 1. Call feedback live controls
+        if (previous == null || (previous.callRingtoneEnabled && !next.callRingtoneEnabled)
+                || next.callRingtoneVolumePercent <= 0) {
+            if (!next.callRingtoneEnabled || next.callRingtoneVolumePercent <= 0) {
+                SoundManager.stopCallRinging(appCtx);
+            }
+        }
+        if (previous == null || (previous.callVibrationEnabled && !next.callVibrationEnabled)) {
+            if (!next.callVibrationEnabled) {
+                VibrationManager.stopCallVibration(appCtx);
+            }
+        }
+
+        // 2. Notification sound cooldown disabled -> clear timer so next alert plays immediately
+        if (!next.notificationSoundCooldownEnabled) {
+            SoundManager.resetNotificationCooldown();
+        }
+
+        // 3. Background sync visibility & keep-active foreground service control
+        if (!next.backgroundSyncNotificationVisible && nm != null) {
+            nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+            nm.cancel(NOTIFICATION_ID_CONNECTION_EVENT);
+        }
+
+        boolean shouldRun = next.backgroundSyncNotificationVisible || next.keepBackgroundSyncActiveWhenHidden;
+        boolean wasRunningAllowed = previous == null
+                || previous.backgroundSyncNotificationVisible
+                || previous.keepBackgroundSyncActiveWhenHidden;
+        if (!shouldRun) {
+            OpenChatKeepAliveService.stop(appCtx);
+        } else if (!wasRunningAllowed) {
+            try {
+                if (ServiceLocator.INSTANCE.getSessionManager().isAuthenticated()) {
+                    OpenChatKeepAliveService.start(appCtx);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Unable to restart keep-alive service: " + e.getMessage());
+            }
+        }
+
+        // 4. Connection sub-toggles live cleanup
+        if (nm != null) {
+            if (!next.reconnectingNotificationEnabled && !next.connectionLostNotificationEnabled) {
+                nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+            } else if (previous != null && ((previous.reconnectingNotificationEnabled && !next.reconnectingNotificationEnabled)
+                    || (previous.connectionLostNotificationEnabled && !next.connectionLostNotificationEnabled))) {
+                nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
+            }
+            if (!next.connectionRestoredNotificationEnabled) {
+                nm.cancel(NOTIFICATION_ID_CONNECTION_EVENT);
+            }
+        }
+        if (!next.suppressRepeatedReconnectionAlerts) {
+            synchronized (CONN_LOCK) {
+                lastReconnectAlertAtMs = 0L;
+                lastLostAlertAtMs = 0L;
+            }
+        }
+
+        // 5. Per-category disable -> cancel currently active notifications in that category
+        if (nm != null) {
+            for (NotificationCategory cat : NotificationCategory.values()) {
+                if (cat.isMandatoryCall || cat.isCritical) continue;
+                boolean nowEnabled = next.getCategoryPreference(cat).enabled;
+                boolean prevEnabled = previous == null || previous.getCategoryPreference(cat).enabled;
+                if (!nowEnabled && prevEnabled) {
+                    cancelActiveNotificationsForCategory(nm, cat);
+                }
+            }
+        }
+
+        // 6. Grouping disabled -> immediately remove bundled summary notification
+        if (!next.notificationGroupingEnabled && nm != null) {
+            nm.cancel(SUMMARY_ID_MESSAGES);
+        }
+
+        // 7. Lock-screen privacy or badge changes -> update channels immediately
+        if (previous == null
+                || previous.hideLockScreenContent != next.hideLockScreenContent
+                || previous.notificationBadgesEnabled != next.notificationBadgesEnabled) {
+            NotificationChannelHelper.ensureAllChannels(appCtx);
+        }
+
+        // 8. Quiet Hours schedule changes -> reschedule boundary alarm immediately
+        if (previous == null
+                || previous.quietHoursEnabled != next.quietHoursEnabled
+                || previous.quietHoursStartMinutes != next.quietHoursStartMinutes
+                || previous.quietHoursEndMinutes != next.quietHoursEndMinutes) {
+            QuietHoursScheduler.scheduleNextTransition(appCtx);
+        }
+    }
+
+    private static void cancelActiveNotificationsForCategory(
+            @NonNull NotificationManager nm,
+            @NonNull NotificationCategory category
+    ) {
+        switch (category) {
+            case MISSED_AUDIO_CALLS:
+                nm.cancel(201);
+                break;
+            case MISSED_VIDEO_CALLS:
+                nm.cancel(202);
+                break;
+            case NEW_FEATURE_ANNOUNCEMENTS:
+                nm.cancel(6001);
+                break;
+            case APP_UPDATES:
+                nm.cancel(6002);
+                break;
+            case INCOMING_MESSAGES:
+            case GROUP_MESSAGES:
+                nm.cancel(SUMMARY_ID_MESSAGES);
+                break;
+            default:
+                break;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            String targetChannel = channelIdForCategory(category);
+            if (targetChannel == null) return;
+            try {
+                StatusBarNotification[] active = nm.getActiveNotifications();
+                if (active == null) return;
+                for (StatusBarNotification sbn : active) {
+                    if (sbn == null || sbn.getNotification() == null) continue;
+                    if (targetChannel.equals(sbn.getNotification().getChannelId())
+                            && sbn.getId() != NOTIFICATION_ID_TEST) {
+                        nm.cancel(sbn.getTag(), sbn.getId());
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Nullable
+    private static String channelIdForCategory(@NonNull NotificationCategory category) {
+        switch (category) {
+            case INCOMING_MESSAGES:
+                return Constants.CHANNEL_MESSAGES;
+            case GROUP_MESSAGES:
+                return Constants.CHANNEL_GROUP_MESSAGES;
+            case INCOMING_FRIEND_REQUESTS:
+                return Constants.CHANNEL_FRIEND_REQUESTS;
+            case FRIEND_REQUEST_ACCEPTED:
+                return Constants.CHANNEL_FRIEND_ACCEPTED;
+            case NEW_FRIEND_ADDED:
+                return Constants.CHANNEL_FRIENDS;
+            case MISSED_AUDIO_CALLS:
+                return Constants.CHANNEL_MISSED_CALLS;
+            case MISSED_VIDEO_CALLS:
+                return Constants.CHANNEL_MISSED_VIDEO_CALLS;
+            case NEW_FEATURE_ANNOUNCEMENTS:
+                return Constants.CHANNEL_ANNOUNCEMENTS;
+            case APP_UPDATES:
+                return Constants.CHANNEL_APP_UPDATES;
+            default:
+                return null;
+        }
     }
 
     @NonNull
@@ -252,7 +430,7 @@ public final class AppNotificationController {
                 nm.cancel(Constants.NOTIFICATION_ID_NETWORK);
                 if (initializedConnectionObserver && hasObservedDisconnectedState) {
                     hasObservedDisconnectedState = false;
-                    if (config.connectionRestoredNotificationEnabled) {
+                    if (config.backgroundSyncNotificationVisible && config.connectionRestoredNotificationEnabled) {
                         postConnectionAlert(
                                 appCtx,
                                 nm,
@@ -369,11 +547,21 @@ public final class AppNotificationController {
         nm.notify(isRestored ? NOTIFICATION_ID_CONNECTION_EVENT : Constants.NOTIFICATION_ID_NETWORK, builder.build());
 
         boolean quietOrDnd = QuietHoursScheduler.isQuietOrDndActive(appCtx);
+        boolean ringerBlocksSound = config.respectDeviceRingerMode
+                && SoundManager.isDeviceRingerSilentOrVibrate(appCtx);
+        boolean ringerBlocksVib = config.respectDeviceRingerMode
+                && SoundManager.isDeviceRingerSilentOnly(appCtx);
         if (!quietOrDnd) {
-            if (config.reconnectionSoundEnabled && config.masterNotificationSoundEnabled) {
+            if (config.reconnectionSoundEnabled
+                    && config.masterNotificationSoundEnabled
+                    && config.notificationVolumePercent > 0
+                    && config.notificationSoundSource != SoundSourceType.SILENT
+                    && !ringerBlocksSound) {
                 SoundManager.playNotificationSound(appCtx, NotificationCategory.APP_UPDATES);
             }
-            if (config.reconnectionVibrationEnabled && config.masterNotificationVibrationEnabled) {
+            if (config.reconnectionVibrationEnabled
+                    && config.masterNotificationVibrationEnabled
+                    && !ringerBlocksVib) {
                 VibrationManager.vibrateNotification(appCtx);
             }
         }
@@ -446,14 +634,26 @@ public final class AppNotificationController {
         boolean vibrate = decision.shouldVibrate;
 
         // If the user explicitly muted the Incoming Messages category, test notification still previews
-        // general master sound/vibration unless Quiet Hours / DND / Master mute blocks it
+        // general master sound/vibration unless Quiet Hours / DND / Silent / Ringer mode blocks it
         if (!decision.shouldShowNotification) {
             boolean quietOrDnd = QuietHoursScheduler.isQuietOrDndActive(appCtx);
-            playAudio = config.masterNotificationSoundEnabled && config.notificationVolumePercent > 0 && !quietOrDnd;
-            vibrate = config.masterNotificationVibrationEnabled && !quietOrDnd;
+            boolean ringerBlocksSound = config.respectDeviceRingerMode
+                    && SoundManager.isDeviceRingerSilentOrVibrate(appCtx);
+            boolean ringerBlocksVib = config.respectDeviceRingerMode
+                    && SoundManager.isDeviceRingerSilentOnly(appCtx);
+            playAudio = config.masterNotificationSoundEnabled
+                    && config.notificationVolumePercent > 0
+                    && config.notificationSoundSource != SoundSourceType.SILENT
+                    && !quietOrDnd
+                    && !ringerBlocksSound;
+            vibrate = config.masterNotificationVibrationEnabled
+                    && !quietOrDnd
+                    && !ringerBlocksVib;
         }
 
         if (playAudio) {
+            // Manual test taps always bypass burst cooldown so the user hears instant feedback
+            SoundManager.resetNotificationCooldown();
             SoundManager.playNotificationSound(appCtx, NotificationCategory.INCOMING_MESSAGES);
         }
         if (vibrate) {
