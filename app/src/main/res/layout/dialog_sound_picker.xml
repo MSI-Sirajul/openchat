@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/dialog_sound_picker_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:id="@+id/text_sound_picker_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:fontFamily="sans-serif-bold"
+        android:textColor="@color/color_primary_text"
+        android:textSize="18sp" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recycler_sound_options"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxHeight="340dp"
+        android:overScrollMode="ifContentScrolls" />
+
+    <View
+        android:id="@+id/divider_sound_picker_custom"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="8dp"
+        android:background="@color/color_divider" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_choose_custom_audio"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="@string/sound_notif_custom_choose"
+        android:textSize="13.5sp"
+        app:cornerRadius="12dp"
+        app:icon="@drawable/ic_music_note_24" />
+
+    <TextView
+        android:id="@+id/text_choose_custom_audio_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="@string/sound_notif_custom_choose_desc"
+        android:textColor="@color/color_secondary_text"
+        android:textSize="11.5sp" />
+</LinearLayout>

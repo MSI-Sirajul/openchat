@@ -260,9 +260,22 @@ class ChatFragment : Fragment() {
                 popup.menu.add(0, 7, 2, getString(R.string.chat_menu_ai_summarize))
                 popup.menu.add(0, 8, 3, getString(R.string.chat_menu_ai_assistant))
             }
+            val isConvMuted = com.msi.openchat.core.notification.ConversationMuteManager.isMuted(
+                requireContext(),
+                conversationId
+            )
             popup.menu.add(0, 2, 4, getString(R.string.chat_menu_search))
             popup.menu.add(0, 3, 5, getString(R.string.chat_menu_media_docs))
-            popup.menu.add(0, 4, 6, getString(R.string.chat_menu_mute_notifications))
+            popup.menu.add(
+                0,
+                4,
+                6,
+                if (isConvMuted) {
+                    getString(R.string.chat_menu_unmute_notifications)
+                } else {
+                    getString(R.string.chat_menu_mute_notifications)
+                }
+            )
             popup.menu.add(0, 5, 7, getString(R.string.chat_menu_clear_chat))
             popup.menu.add(0, MENU_DELETE_CONVERSATION, 8, getString(R.string.chat_menu_delete_conversation))
             popup.setOnMenuItemClickListener { item ->
@@ -293,7 +306,31 @@ class ChatFragment : Fragment() {
                         true
                     }
                     4 -> {
-                        Toast.makeText(requireContext(), getString(R.string.chat_toast_muted), Toast.LENGTH_SHORT).show()
+                        if (isConvMuted) {
+                            com.msi.openchat.core.notification.ConversationMuteManager.unmuteConversation(
+                                requireContext(),
+                                conversationId
+                            )
+                            Toast.makeText(requireContext(), getString(R.string.chat_toast_unmuted), Toast.LENGTH_SHORT).show()
+                        } else {
+                            val title = contactName.ifBlank { getString(R.string.common_contact) }
+                            com.msi.openchat.feature.notifications.MuteDurationDialogHelper.show(
+                                requireContext(),
+                                title,
+                                ServiceLocator.themeRuntime.resolvedTheme.value
+                            ) { duration ->
+                                com.msi.openchat.core.notification.ConversationMuteManager.muteConversation(
+                                    requireContext(),
+                                    conversationId,
+                                    duration
+                                )
+                                Toast.makeText(
+                                    requireContext(),
+                                    getString(R.string.chat_toast_muted),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                         true
                     }
                     5 -> {

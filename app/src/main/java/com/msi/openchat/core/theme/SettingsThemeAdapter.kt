@@ -28,6 +28,7 @@ object SettingsThemeAdapter {
         listOf(
             binding.cardSettingsProfile,
             binding.cardCustomizeTheme,
+            binding.cardSoundsNotifications,
             binding.cardSettingsAi,
             binding.cardSettingsSecurity,
             binding.cardSettingsStorage
@@ -49,6 +50,7 @@ object SettingsThemeAdapter {
         listOf(
             binding.textSettingsName,
             binding.textCustomizeThemeTitle,
+            binding.textSoundsNotificationsTitle,
             binding.textSettingsAiTitle,
             binding.textSettingsPasscodeTitle,
             binding.textSettingsBiometricTitle,
@@ -59,6 +61,7 @@ object SettingsThemeAdapter {
         listOf(
             binding.textSettingsUsername,
             binding.textCustomizeThemeSummary,
+            binding.textSoundsNotificationsSummary,
             binding.textSettingsAiDesc,
             binding.textSettingsPasscodeDesc,
             binding.textSettingsBiometricDesc,
@@ -71,6 +74,9 @@ object SettingsThemeAdapter {
         binding.layoutCustomizeThemeIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgCustomizeThemeIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgCustomizeThemeArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
+        binding.layoutSoundsNotificationsIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
+        binding.imgSoundsNotificationsIcon.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.imgSoundsNotificationsArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
         binding.imgSettingsAiIcon.imageTintList = ColorStateList.valueOf(g.primary)
 
         // MaterialSwitches

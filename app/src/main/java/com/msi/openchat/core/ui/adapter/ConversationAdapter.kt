@@ -117,6 +117,13 @@ class ConversationAdapter(
                 conversation.lastMessageAt
             )
 
+            if (com.msi.openchat.core.notification.ConversationMuteManager.isMuted(context, conversation.id)) {
+                binding.imgChatMutedIcon.visibility = View.VISIBLE
+                binding.imgChatMutedIcon.imageTintList = ColorStateList.valueOf(subColor)
+            } else {
+                binding.imgChatMutedIcon.visibility = View.GONE
+            }
+
             if (conversation.unreadCount > 0 && !isSelected) {
                 binding.chatUnreadBadge.visibility = View.VISIBLE
                 binding.chatUnreadBadge.text = if (conversation.unreadCount > 99) {

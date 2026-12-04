@@ -61,11 +61,17 @@ class SettingsFragment : ThemedFragment() {
 
         setupProfileSection()
         setupCustomizeThemeSection()
+        setupSoundsNotificationsSection()
         setupAiSection()
         setupSecuritySection()
         setupStorageSection()
         setupLogoutSection()
         observeViewModel()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateSoundsNotificationsSummary()
     }
 
     override fun onThemeChanged(resolvedTheme: ResolvedTheme, changedDomains: Set<ThemeDomain>) {
@@ -99,6 +105,30 @@ class SettingsFragment : ThemedFragment() {
     private fun setupCustomizeThemeSection() {
         binding.cardCustomizeTheme.setOnClickListener {
             startActivity(Intent(requireContext(), CustomizeThemeActivity::class.java))
+        }
+    }
+
+    private fun setupSoundsNotificationsSection() {
+        binding.cardSoundsNotifications.setOnClickListener {
+            startActivity(Intent(requireContext(), com.msi.openchat.feature.notifications.SoundNotificationActivity::class.java))
+        }
+        updateSoundsNotificationsSummary()
+    }
+
+    private fun updateSoundsNotificationsSummary() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val cfg = com.msi.openchat.core.notification.NotificationRepository.getInstance(ctx).getConfig()
+        val mutedChats = com.msi.openchat.core.notification.ConversationMuteManager.getActiveMutedCount(ctx)
+        b.textSoundsNotificationsSummary.text = when {
+            com.msi.openchat.core.notification.QuietHoursScheduler.isQuietOrDndActive(ctx) ->
+                getString(R.string.settings_sounds_notifications_desc_quiet)
+            !cfg.masterNotificationSoundEnabled ->
+                getString(R.string.settings_sounds_notifications_desc_silent)
+            mutedChats > 0 ->
+                getString(R.string.settings_sounds_notifications_desc_muted_chats, mutedChats)
+            else ->
+                getString(R.string.settings_sounds_notifications_desc_active)
         }
     }
 

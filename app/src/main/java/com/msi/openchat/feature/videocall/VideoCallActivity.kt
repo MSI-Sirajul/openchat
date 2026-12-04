@@ -785,7 +785,7 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             }
             isIncoming && targetCallId.isNotBlank() -> {
                 acquireIncomingWakeLock()
-                AppServiceManager.startCallRinging(this)
+                AppServiceManager.startCallRinging(this, targetCallId)
                 observeIncomingSessionBeforeAccept()
             }
         }

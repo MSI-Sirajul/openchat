@@ -120,6 +120,16 @@
                 android:ellipsize="end"
                 tools:text="Hey! Ready for our call?" />
 
+            <ImageView
+                android:id="@+id/imgChatMutedIcon"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginStart="6dp"
+                android:src="@drawable/ic_notifications_off_24"
+                android:contentDescription="@string/chat_muted_badge_cd"
+                android:visibility="gone"
+                app:tint="@color/oc_text_secondary" />
+
             <TextView
                 android:id="@+id/chatUnreadBadge"
                 android:layout_width="20dp"

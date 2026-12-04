@@ -29,12 +29,19 @@ object Constants {
     const val CHANNEL_ACTIVE_CALLS = "openchat_active_calls"
     const val CHANNEL_ACTIVE_VIDEO_CALLS = "video_call_ongoing"
     const val CHANNEL_MISSED_CALLS = "openchat_missed_calls"
+    const val CHANNEL_MISSED_VIDEO_CALLS = "openchat_missed_video_calls"
     const val CHANNEL_MESSAGES = "openchat_messages"
+    const val CHANNEL_GROUP_MESSAGES = "openchat_group_messages"
     const val CHANNEL_CALLS = "openchat_calls"
     const val CHANNEL_FRIENDS = "openchat_friends"
     const val CHANNEL_FRIEND_REQUESTS = "openchat_friend_requests"
     const val CHANNEL_FRIEND_ACCEPTED = "openchat_friend_accepted"
+    const val CHANNEL_ANNOUNCEMENTS = "openchat_announcements"
+    const val CHANNEL_APP_UPDATES = "openchat_app_updates"
+    const val CHANNEL_SECURITY_ALERTS = "openchat_security_alerts"
+    const val CHANNEL_IMPORTANT_ACCOUNT = "openchat_important_account"
     const val CHANNEL_NETWORK = "openchat_network"
+    const val CHANNEL_SYNC_PERSISTENT = "openchat_sync_persistent"
 
     const val NOTIFICATION_ID_CALL = 2001
     const val NOTIFICATION_ID_ACTIVE_CALL = 2002

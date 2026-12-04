@@ -22,6 +22,9 @@ import com.msi.openchat.core.backend.BackendManager
 import com.msi.openchat.core.backend.ConnectionState
 import com.msi.openchat.core.common.Constants
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.notification.AppNotificationController
+import com.msi.openchat.core.notification.NotificationChannelHelper
+import com.msi.openchat.core.notification.NotificationRepository
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import com.msi.openchat.service.notification.OpenChatNotificationManager
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +51,12 @@ class OpenChatKeepAliveService : Service() {
     private var convListener: ChildEventListener? = null
     private var notifListener: ChildEventListener? = null
     private var currentUserId: String? = null
+    private var lastForegroundStatusText: String = ""
+    private val notifConfigListener = NotificationRepository.ConfigListener { _ ->
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@ConfigListener
+        val text = lastForegroundStatusText.ifBlank { getString(R.string.notif_keepalive_active) }
+        nm.notify(NOTIFICATION_ID_KEEP_ALIVE, buildPersistentNotification(text))
+    }
 
     companion object {
         const val ACTION_START = "com.msi.openchat.action.START_KEEP_ALIVE"
@@ -86,7 +95,9 @@ class OpenChatKeepAliveService : Service() {
         super.onCreate()
         Log.i(tag, "OpenChatKeepAliveService created")
         createNotificationChannel()
-        promoteToForeground(getString(R.string.notif_keepalive_connecting))
+        lastForegroundStatusText = getString(R.string.notif_keepalive_connecting)
+        promoteToForeground(lastForegroundStatusText)
+        NotificationRepository.getInstance(applicationContext).addListener(notifConfigListener, false)
         BackendManager.initialize(applicationContext)
         observeConnectionState()
         observeAuthState()
@@ -128,24 +139,18 @@ class OpenChatKeepAliveService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val channel = NotificationChannel(
-                CHANNEL_SYNC,
-                getString(R.string.notif_channel_sync_name),
-                NotificationManager.IMPORTANCE_MIN
-            ).apply {
-                description = getString(R.string.notif_channel_sync_desc)
-                setShowBadge(false)
-                enableLights(false)
-                enableVibration(false)
-                setSound(null, null)
-            }
-            manager.createNotificationChannel(channel)
-        }
+        NotificationChannelHelper.ensureAllChannels(applicationContext)
     }
 
     private fun buildPersistentNotification(statusText: String): Notification {
+        lastForegroundStatusText = statusText
+        val visible = NotificationRepository.getInstance(applicationContext).getConfig().backgroundSyncNotificationVisible
+        val effectiveText = if (visible) {
+            statusText
+        } else {
+            getString(R.string.notif_keepalive_silent)
+        }
+
         val tapIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -161,7 +166,7 @@ class OpenChatKeepAliveService : Service() {
         return NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_chat_24)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(statusText)
+            .setContentText(effectiveText)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(pendingIntent)
@@ -191,21 +196,27 @@ class OpenChatKeepAliveService : Service() {
             BackendManager.connectionState.collectLatest { state ->
                 when (state) {
                     is ConnectionState.Connected -> {
-                        // Connected: clear transient network notification
-                        OpenChatNotificationManager.updateConnectionNotification(
+                        AppNotificationController.handleConnectionStateChange(
                             applicationContext,
-                            getString(R.string.call_active_title),
-                            isConnected = true
+                            true,
+                            false,
+                            getString(R.string.call_active_title)
                         )
                     }
                     is ConnectionState.Reconnecting -> {
-                        OpenChatNotificationManager.updateConnectionNotification(applicationContext, state.reason, isConnected = false)
+                        AppNotificationController.handleConnectionStateChange(
+                            applicationContext,
+                            false,
+                            true,
+                            state.reason
+                        )
                     }
                     is ConnectionState.Offline -> {
-                        OpenChatNotificationManager.updateConnectionNotification(
+                        AppNotificationController.handleConnectionStateChange(
                             applicationContext,
-                            getString(R.string.common_reconnecting),
-                            isConnected = false
+                            false,
+                            false,
+                            getString(R.string.notif_connection_lost_body)
                         )
                     }
                 }
@@ -498,6 +509,52 @@ class OpenChatKeepAliveService : Service() {
                             friendName = accepterName
                         )
                     }
+                    "new_friend" -> {
+                        val friendId = readField(snapshot, "friend_id").ifBlank { readField(snapshot, "sender_id") }
+                        val friendName = readField(snapshot, "friend_name").ifBlank { getString(R.string.common_friend) }
+                        OpenChatNotificationManager.showNewFriendAddedNotification(
+                            context = applicationContext,
+                            friendId = friendId,
+                            friendName = friendName,
+                            conversationId = readField(snapshot, "conversation_id")
+                        )
+                    }
+                    "missed_audio_call" -> {
+                        val callerName = readField(snapshot, "caller_name").ifBlank { getString(R.string.common_friend) }
+                        OpenChatNotificationManager.showMissedCallNotification(applicationContext, callerName)
+                    }
+                    "missed_video_call" -> {
+                        val callerName = readField(snapshot, "caller_name").ifBlank { getString(R.string.common_friend) }
+                        OpenChatNotificationManager.showMissedVideoCallNotification(applicationContext, callerName)
+                    }
+                    "feature_announcement" -> {
+                        OpenChatNotificationManager.showAnnouncementNotification(
+                            applicationContext,
+                            readField(snapshot, "title"),
+                            readField(snapshot, "body")
+                        )
+                    }
+                    "app_update" -> {
+                        OpenChatNotificationManager.showAppUpdateNotification(
+                            applicationContext,
+                            readField(snapshot, "title"),
+                            readField(snapshot, "body")
+                        )
+                    }
+                    "security_alert" -> {
+                        OpenChatNotificationManager.showSecurityAlertNotification(
+                            applicationContext,
+                            readField(snapshot, "title"),
+                            readField(snapshot, "body")
+                        )
+                    }
+                    "account_important" -> {
+                        OpenChatNotificationManager.showImportantAccountNotification(
+                            applicationContext,
+                            readField(snapshot, "title"),
+                            readField(snapshot, "body")
+                        )
+                    }
                 }
                 if (notifKey.isNotBlank()) {
                     snapshot.ref.removeValue()
@@ -566,6 +623,7 @@ class OpenChatKeepAliveService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        NotificationRepository.getInstance(applicationContext).removeListener(notifConfigListener)
         removeListeners()
         serviceScope.cancel()
         Log.i(tag, "OpenChatKeepAliveService destroyed")

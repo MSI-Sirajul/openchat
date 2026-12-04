@@ -2,25 +2,17 @@ package com.msi.openchat.core.service
 
 import android.app.Activity
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.util.Log
+import com.msi.openchat.core.notification.AppNotificationController
 
 /**
- * AppServiceManager coordinates background execution, battery optimization exemption,
+ * AppServiceManager coordinates background execution, battery optimization status,
  * persistent service lifecycle, and synchronized call ringtone/vibration management.
  */
 object AppServiceManager {
     private const val TAG = "OpenChat_ServiceManager"
-
-    private var currentRingtone: Ringtone? = null
-    private var isVibrating = false
 
     /**
      * Checks if the app is currently exempt from Android battery optimizations.
@@ -41,45 +33,14 @@ object AppServiceManager {
     }
 
     /**
-     * Starts call ringtone and looping vibration for incoming calls.
+     * Starts call ringtone and looping vibration using the Sound & Notification Management System.
      */
+    @JvmOverloads
     @Synchronized
-    fun startCallRinging(context: Context) {
-        stopCallRinging(context)
-
+    fun startCallRinging(context: Context, callId: String? = null) {
         try {
-            // 1. Play Default Ringtone
-            val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-
-            val ringtone = RingtoneManager.getRingtone(context.applicationContext, ringtoneUri)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                ringtone?.audioAttributes = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .build()
-            }
-            ringtone?.play()
-            currentRingtone = ringtone
-
-            // 2. Start Looping Vibration
-            val vibrationPattern = longArrayOf(0, 1000, 1000, 1000, 1000)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                val vibrator = vibratorManager?.defaultVibrator
-                vibrator?.vibrate(VibrationEffect.createWaveform(vibrationPattern, 1))
-            } else {
-                @Suppress("DEPRECATION")
-                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator?.vibrate(VibrationEffect.createWaveform(vibrationPattern, 1))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator?.vibrate(vibrationPattern, 1)
-                }
-            }
-            isVibrating = true
-            Log.d(TAG, "Started call ringing and vibration")
+            AppNotificationController.startIncomingCallFeedback(context, callId)
+            Log.d(TAG, "Delegated call ringing start to AppNotificationController")
         } catch (e: Exception) {
             Log.e(TAG, "Error playing call ringtone/vibration: ${e.message}")
         }
@@ -91,25 +52,8 @@ object AppServiceManager {
     @Synchronized
     fun stopCallRinging(context: Context) {
         try {
-            currentRingtone?.let {
-                if (it.isPlaying) {
-                    it.stop()
-                }
-            }
-            currentRingtone = null
-
-            if (isVibrating) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                    vibratorManager?.defaultVibrator?.cancel()
-                } else {
-                    @Suppress("DEPRECATION")
-                    val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                    vibrator?.cancel()
-                }
-                isVibrating = false
-            }
-            Log.d(TAG, "Stopped call ringing and vibration")
+            AppNotificationController.stopIncomingCallFeedback(context)
+            Log.d(TAG, "Delegated call ringing stop to AppNotificationController")
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping ringtone/vibration: ${e.message}")
         }

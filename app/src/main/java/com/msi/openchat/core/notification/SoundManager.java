@@ -1,0 +1,606 @@
+package com.msi.openchat.core.notification;
+
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+/**
+ * Coordinates all OpenChat audio playback for incoming call ringtones, general notification alerts,
+ * and interactive settings previews.
+ *
+ * Key guarantees:
+ * - Scales volume strictly inside OpenChat's own MediaPlayer/Ringtone streams without modifying
+ *   global Android system stream volumes.
+ * - Requests and abandons transient AudioFocus safely.
+ * - Falls back automatically to built-in/default sounds if a custom SAF URI is missing or revoked.
+ * - Prevents overlapping ringtones or lingering preview playback across lifecycle transitions.
+ */
+public final class SoundManager {
+
+    private static final String TAG = "OpenChat_SoundMgr";
+
+    public interface PreviewStateListener {
+        void onPreviewStopped();
+    }
+
+    private static final Object LOCK = new Object();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+
+    private static MediaPlayer callPlayer;
+    private static Ringtone callRingtoneFallback;
+    private static String activeRingingCallId;
+    private static boolean isCallRingingActive = false;
+
+    private static MediaPlayer notifPlayer;
+    private static MediaPlayer previewPlayer;
+    private static Ringtone previewRingtoneFallback;
+    private static PreviewStateListener previewListener;
+
+    private static AudioFocusRequest callFocusRequest;
+    private static AudioFocusRequest notifFocusRequest;
+    private static AudioFocusRequest previewFocusRequest;
+    private static final AudioManager.OnAudioFocusChangeListener NOOP_FOCUS_LISTENER = focusChange -> {};
+
+    private static volatile boolean lastCustomFallbackOccurred = false;
+    private static volatile String lastCustomFallbackReason = null;
+
+    private SoundManager() {}
+
+    public static boolean didLastPlaybackFallback() {
+        return lastCustomFallbackOccurred;
+    }
+
+    @Nullable
+    public static String getLastFallbackReason() {
+        return lastCustomFallbackReason;
+    }
+
+    public static void clearFallbackNotice() {
+        lastCustomFallbackOccurred = false;
+        lastCustomFallbackReason = null;
+    }
+
+    /**
+     * Converts 0..100 slider percentage to perceptual gain in [0.0f, 1.0f].
+     */
+    public static float percentToGain(int percent) {
+        int clamped = Math.max(0, Math.min(100, percent));
+        if (clamped == 0) return 0f;
+        float linear = clamped / 100f;
+        return (float) Math.pow(linear, 1.35);
+    }
+
+    public static void startCallRinging(@NonNull Context context) {
+        startCallRinging(context, null);
+    }
+
+    public static void startCallRinging(@NonNull Context context, @Nullable String callId) {
+        Context appCtx = context.getApplicationContext();
+        NotificationConfig config = NotificationRepository.getInstance(appCtx).getConfig();
+
+        synchronized (LOCK) {
+            if (isCallRingingActive && callId != null && callId.equals(activeRingingCallId)) {
+                return;
+            }
+            stopPreviewInternal(appCtx);
+            stopCallAudioInternal(appCtx);
+
+            if (!config.callRingtoneEnabled || config.callRingtoneVolumePercent <= 0) {
+                activeRingingCallId = callId;
+                isCallRingingActive = true;
+                return;
+            }
+
+            float gain = percentToGain(config.callRingtoneVolumePercent);
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .build();
+
+            requestFocus(appCtx, AudioManager.STREAM_RING, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, attrs, true, false);
+
+            MediaPlayer player = createPreparedMediaPlayer(
+                    appCtx,
+                    config.callRingtoneSource,
+                    config.callRingtoneId,
+                    config.callRingtoneCustomUri,
+                    SoundAssetOption.DEFAULT_RINGTONE_ID,
+                    true,
+                    attrs,
+                    gain,
+                    true
+            );
+
+            if (player != null) {
+                callPlayer = player;
+                try {
+                    player.start();
+                    activeRingingCallId = callId;
+                    isCallRingingActive = true;
+                    Log.d(TAG, "Started incoming call ringtone via MediaPlayer at volume=" + config.callRingtoneVolumePercent + "%");
+                    return;
+                } catch (Exception e) {
+                    Log.w(TAG, "Call MediaPlayer start failed: " + e.getMessage());
+                    safeReleasePlayer(player);
+                    callPlayer = null;
+                }
+            }
+
+            // System Ringtone fallback if MediaPlayer could not open OEM system ringtone URI
+            try {
+                Uri defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (defaultUri == null) {
+                    defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                }
+                Ringtone ringtone = defaultUri != null ? RingtoneManager.getRingtone(appCtx, defaultUri) : null;
+                if (ringtone != null) {
+                    ringtone.setAudioAttributes(attrs);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        ringtone.setVolume(gain);
+                        ringtone.setLooping(true);
+                    }
+                    ringtone.play();
+                    callRingtoneFallback = ringtone;
+                    activeRingingCallId = callId;
+                    isCallRingingActive = true;
+                    Log.d(TAG, "Started incoming call ringtone via Ringtone fallback");
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Fallback ringtone failed: " + e.getMessage());
+            }
+        }
+    }
+
+    public static void stopCallRinging(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        synchronized (LOCK) {
+            stopCallAudioInternal(appCtx);
+            activeRingingCallId = null;
+            isCallRingingActive = false;
+        }
+    }
+
+    public static void playNotificationSound(@NonNull Context context, @NonNull NotificationCategory category) {
+        if (category.isCallCategory()) {
+            return;
+        }
+        Context appCtx = context.getApplicationContext();
+        NotificationConfig config = NotificationRepository.getInstance(appCtx).getConfig();
+        if (config.notificationVolumePercent <= 0) return;
+
+        synchronized (LOCK) {
+            if (isCallRingingActive) {
+                return;
+            }
+            stopNotifPlayerInternal(appCtx);
+
+            float gain = percentToGain(config.notificationVolumePercent);
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+                    .build();
+
+            requestFocus(appCtx, AudioManager.STREAM_NOTIFICATION, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, attrs, false, false);
+
+            MediaPlayer player = createPreparedMediaPlayer(
+                    appCtx,
+                    config.notificationSoundSource,
+                    config.notificationSoundId,
+                    config.notificationCustomUri,
+                    SoundAssetOption.DEFAULT_NOTIFICATION_ID,
+                    false,
+                    attrs,
+                    gain,
+                    false
+            );
+            if (player != null) {
+                notifPlayer = player;
+                player.setOnCompletionListener(mp -> {
+                    synchronized (LOCK) {
+                        if (notifPlayer == mp) {
+                            stopNotifPlayerInternal(appCtx);
+                        } else {
+                            safeReleasePlayer(mp);
+                        }
+                    }
+                });
+                player.setOnErrorListener((mp, what, extra) -> {
+                    synchronized (LOCK) {
+                        if (notifPlayer == mp) {
+                            stopNotifPlayerInternal(appCtx);
+                        } else {
+                            safeReleasePlayer(mp);
+                        }
+                    }
+                    return true;
+                });
+                try {
+                    player.start();
+                    return;
+                } catch (Exception e) {
+                    Log.w(TAG, "Notification MediaPlayer start failed: " + e.getMessage());
+                    stopNotifPlayerInternal(appCtx);
+                }
+            }
+
+            // Fallback via system Ringtone API
+            try {
+                Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                Ringtone r = uri != null ? RingtoneManager.getRingtone(appCtx, uri) : null;
+                if (r != null) {
+                    r.setAudioAttributes(attrs);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        r.setVolume(gain);
+                    }
+                    r.play();
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Notification Ringtone fallback failed: " + e.getMessage());
+            }
+        }
+    }
+
+    public static boolean playPreview(
+            @NonNull Context context,
+            @NonNull SoundSourceType sourceType,
+            @NonNull String soundId,
+            @Nullable String customUri,
+            int volumePercent,
+            boolean isRingtone,
+            @Nullable PreviewStateListener listener
+    ) {
+        Context appCtx = context.getApplicationContext();
+        synchronized (LOCK) {
+            stopPreviewInternal(appCtx);
+            previewListener = listener;
+
+            if (volumePercent <= 0) {
+                notifyPreviewStopped();
+                return false;
+            }
+
+            float gain = percentToGain(volumePercent);
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(isRingtone ? AudioAttributes.USAGE_NOTIFICATION_RINGTONE : AudioAttributes.USAGE_NOTIFICATION)
+                    .build();
+
+            requestFocus(
+                    appCtx,
+                    isRingtone ? AudioManager.STREAM_RING : AudioManager.STREAM_NOTIFICATION,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+                    attrs,
+                    false,
+                    true
+            );
+
+            String defaultId = isRingtone ? SoundAssetOption.DEFAULT_RINGTONE_ID : SoundAssetOption.DEFAULT_NOTIFICATION_ID;
+            MediaPlayer player = createPreparedMediaPlayer(
+                    appCtx,
+                    sourceType,
+                    soundId,
+                    customUri,
+                    defaultId,
+                    isRingtone,
+                    attrs,
+                    gain,
+                    false
+            );
+
+            if (player != null) {
+                previewPlayer = player;
+                player.setOnCompletionListener(mp -> {
+                    synchronized (LOCK) {
+                        if (previewPlayer == mp) {
+                            stopPreviewInternal(appCtx);
+                            notifyPreviewStopped();
+                        } else {
+                            safeReleasePlayer(mp);
+                        }
+                    }
+                });
+                player.setOnErrorListener((mp, what, extra) -> {
+                    synchronized (LOCK) {
+                        if (previewPlayer == mp) {
+                            stopPreviewInternal(appCtx);
+                            notifyPreviewStopped();
+                        } else {
+                            safeReleasePlayer(mp);
+                        }
+                    }
+                    return true;
+                });
+                try {
+                    player.start();
+                    return true;
+                } catch (Exception e) {
+                    Log.w(TAG, "Preview MediaPlayer start failed: " + e.getMessage());
+                    stopPreviewInternal(appCtx);
+                }
+            }
+
+            try {
+                Uri fallbackUri = RingtoneManager.getDefaultUri(
+                        isRingtone ? RingtoneManager.TYPE_RINGTONE : RingtoneManager.TYPE_NOTIFICATION
+                );
+                Ringtone r = fallbackUri != null ? RingtoneManager.getRingtone(appCtx, fallbackUri) : null;
+                if (r != null) {
+                    r.setAudioAttributes(attrs);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        r.setVolume(gain);
+                    }
+                    r.play();
+                    previewRingtoneFallback = r;
+                    MAIN_HANDLER.postDelayed(() -> {
+                        synchronized (LOCK) {
+                            if (previewRingtoneFallback == r) {
+                                stopPreviewInternal(appCtx);
+                                notifyPreviewStopped();
+                            }
+                        }
+                    }, isRingtone ? 3000L : 1500L);
+                    return true;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Preview Ringtone fallback failed: " + e.getMessage());
+            }
+
+            notifyPreviewStopped();
+            return false;
+        }
+    }
+
+    public static void updatePreviewVolume(int volumePercent) {
+        float gain = percentToGain(volumePercent);
+        synchronized (LOCK) {
+            if (previewPlayer != null) {
+                try {
+                    previewPlayer.setVolume(gain, gain);
+                } catch (Exception ignored) {}
+            }
+            if (previewRingtoneFallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                try {
+                    previewRingtoneFallback.setVolume(gain);
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    public static void stopPreview(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        synchronized (LOCK) {
+            boolean wasPlaying = previewPlayer != null || previewRingtoneFallback != null;
+            stopPreviewInternal(appCtx);
+            if (wasPlaying) {
+                notifyPreviewStopped();
+            }
+        }
+    }
+
+    public static boolean isPreviewPlaying() {
+        synchronized (LOCK) {
+            if (previewPlayer != null) {
+                try {
+                    if (previewPlayer.isPlaying()) return true;
+                } catch (Exception ignored) {}
+            }
+            return previewRingtoneFallback != null && previewRingtoneFallback.isPlaying();
+        }
+    }
+
+    @Nullable
+    private static MediaPlayer createPreparedMediaPlayer(
+            @NonNull Context context,
+            @NonNull SoundSourceType sourceType,
+            @NonNull String builtinId,
+            @Nullable String customUriStr,
+            @NonNull String fallbackBuiltinId,
+            boolean isRingtone,
+            @NonNull AudioAttributes attrs,
+            float gain,
+            boolean looping
+    ) {
+        if (sourceType == SoundSourceType.CUSTOM_URI) {
+            if (customUriStr != null && !customUriStr.trim().isEmpty()
+                    && NotificationRepository.getInstance(context).isUriReadable(customUriStr)) {
+                MediaPlayer mp = tryPrepareUri(context, Uri.parse(customUriStr), attrs, gain, looping);
+                if (mp != null) {
+                    clearFallbackNotice();
+                    return mp;
+                }
+            }
+            // Custom audio deleted/revoked -> graceful automatic fallback to built-in default
+            lastCustomFallbackOccurred = true;
+            lastCustomFallbackReason = "Custom audio unavailable";
+            Log.w(TAG, "Custom audio URI inaccessible, falling back to built-in default: " + customUriStr);
+            SoundAssetOption defOpt = SoundAssetOption.findOrDefault(fallbackBuiltinId, isRingtone);
+            return tryPrepareRaw(context, defOpt.rawResId, attrs, gain, looping);
+        }
+
+        if (sourceType == SoundSourceType.BUILTIN) {
+            SoundAssetOption opt = SoundAssetOption.findOrDefault(builtinId, isRingtone);
+            MediaPlayer mp = tryPrepareRaw(context, opt.rawResId, attrs, gain, looping);
+            if (mp != null) return mp;
+        }
+
+        // SYSTEM_DEFAULT (or fallback if built-in failed)
+        Uri sysUri = RingtoneManager.getDefaultUri(
+                isRingtone ? RingtoneManager.TYPE_RINGTONE : RingtoneManager.TYPE_NOTIFICATION
+        );
+        if (sysUri == null && isRingtone) {
+            sysUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        }
+        if (sysUri != null) {
+            MediaPlayer mp = tryPrepareUri(context, sysUri, attrs, gain, looping);
+            if (mp != null) return mp;
+        }
+
+        // Final fallback to bundled raw resource (e.g., emulators without system ringtone file)
+        SoundAssetOption defOpt = SoundAssetOption.findOrDefault(fallbackBuiltinId, isRingtone);
+        return tryPrepareRaw(context, defOpt.rawResId, attrs, gain, looping);
+    }
+
+    @Nullable
+    private static MediaPlayer tryPrepareUri(
+            @NonNull Context context,
+            @NonNull Uri uri,
+            @NonNull AudioAttributes attrs,
+            float gain,
+            boolean looping
+    ) {
+        MediaPlayer mp = new MediaPlayer();
+        try {
+            mp.setAudioAttributes(attrs);
+            mp.setDataSource(context, uri);
+            mp.setLooping(looping);
+            mp.prepare();
+            mp.setVolume(gain, gain);
+            return mp;
+        } catch (Exception e) {
+            safeReleasePlayer(mp);
+            return null;
+        }
+    }
+
+    @Nullable
+    private static MediaPlayer tryPrepareRaw(
+            @NonNull Context context,
+            int rawResId,
+            @NonNull AudioAttributes attrs,
+            float gain,
+            boolean looping
+    ) {
+        MediaPlayer mp = new MediaPlayer();
+        try (android.content.res.AssetFileDescriptor afd = context.getResources().openRawResourceFd(rawResId)) {
+            if (afd == null) {
+                safeReleasePlayer(mp);
+                return null;
+            }
+            mp.setAudioAttributes(attrs);
+            mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+            mp.setLooping(looping);
+            mp.prepare();
+            mp.setVolume(gain, gain);
+            return mp;
+        } catch (Exception e) {
+            safeReleasePlayer(mp);
+            return null;
+        }
+    }
+
+    private static void stopCallAudioInternal(@NonNull Context context) {
+        if (callPlayer != null) {
+            safeReleasePlayer(callPlayer);
+            callPlayer = null;
+        }
+        if (callRingtoneFallback != null) {
+            try {
+                if (callRingtoneFallback.isPlaying()) callRingtoneFallback.stop();
+            } catch (Exception ignored) {}
+            callRingtoneFallback = null;
+        }
+        abandonFocus(context, true, false);
+    }
+
+    private static void stopNotifPlayerInternal(@NonNull Context context) {
+        if (notifPlayer != null) {
+            safeReleasePlayer(notifPlayer);
+            notifPlayer = null;
+        }
+        abandonFocus(context, false, false);
+    }
+
+    private static void stopPreviewInternal(@NonNull Context context) {
+        if (previewPlayer != null) {
+            safeReleasePlayer(previewPlayer);
+            previewPlayer = null;
+        }
+        if (previewRingtoneFallback != null) {
+            try {
+                if (previewRingtoneFallback.isPlaying()) previewRingtoneFallback.stop();
+            } catch (Exception ignored) {}
+            previewRingtoneFallback = null;
+        }
+        abandonFocus(context, false, true);
+    }
+
+    private static void notifyPreviewStopped() {
+        PreviewStateListener l = previewListener;
+        previewListener = null;
+        if (l != null) {
+            MAIN_HANDLER.post(l::onPreviewStopped);
+        }
+    }
+
+    private static void safeReleasePlayer(@Nullable MediaPlayer mp) {
+        if (mp == null) return;
+        try {
+            if (mp.isPlaying()) mp.stop();
+        } catch (Exception ignored) {}
+        try {
+            mp.reset();
+        } catch (Exception ignored) {}
+        try {
+            mp.release();
+        } catch (Exception ignored) {}
+    }
+
+    private static void requestFocus(
+            @NonNull Context context,
+            int legacyStream,
+            int focusGain,
+            @NonNull AudioAttributes attrs,
+            boolean isCall,
+            boolean isPreview
+    ) {
+        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioFocusRequest req = new AudioFocusRequest.Builder(focusGain)
+                        .setAudioAttributes(attrs)
+                        .setAcceptsDelayedFocusGain(false)
+                        .setOnAudioFocusChangeListener(NOOP_FOCUS_LISTENER)
+                        .build();
+                if (isCall) callFocusRequest = req;
+                else if (isPreview) previewFocusRequest = req;
+                else notifFocusRequest = req;
+                am.requestAudioFocus(req);
+            } else {
+                am.requestAudioFocus(NOOP_FOCUS_LISTENER, legacyStream, focusGain);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "AudioFocus request warning: " + e.getMessage());
+        }
+    }
+
+    private static void abandonFocus(@NonNull Context context, boolean isCall, boolean isPreview) {
+        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioFocusRequest req = isCall ? callFocusRequest : (isPreview ? previewFocusRequest : notifFocusRequest);
+                if (req != null) {
+                    am.abandonAudioFocusRequest(req);
+                }
+                if (isCall) callFocusRequest = null;
+                else if (isPreview) previewFocusRequest = null;
+                else notifFocusRequest = null;
+            } else {
+                am.abandonAudioFocus(NOOP_FOCUS_LISTENER);
+            }
+        } catch (Exception ignored) {}
+    }
+}

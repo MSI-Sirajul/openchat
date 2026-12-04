@@ -137,6 +137,13 @@ class ChatsTabFragment : Fragment() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::conversationAdapter.isInitialized) {
+            conversationAdapter.notifyDataSetChanged()
+        }
+    }
+
     override fun onDestroyView() {
         _binding?.swipeRefreshChats?.setOnRefreshListener(null)
         _binding?.swipeRefreshChats?.setOnChildScrollUpCallback(null)

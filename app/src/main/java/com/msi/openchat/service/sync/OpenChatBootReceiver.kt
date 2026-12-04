@@ -23,6 +23,7 @@ class OpenChatBootReceiver : BroadcastReceiver() {
         ) {
             try {
                 ServiceLocator.initialize(context.applicationContext)
+                com.msi.openchat.core.notification.AppNotificationController.initialize(context.applicationContext)
                 DataSyncWorker.schedulePeriodicSync(context.applicationContext)
 
                 if (ServiceLocator.sessionManager.isAuthenticated()) {

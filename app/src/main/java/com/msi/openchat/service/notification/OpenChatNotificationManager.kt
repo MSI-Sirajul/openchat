@@ -1,13 +1,10 @@
 package com.msi.openchat.service.notification
 
 import android.app.KeyguardManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
 import android.util.Log
@@ -16,6 +13,9 @@ import androidx.core.app.Person
 import com.example.MainActivity
 import com.example.R
 import com.msi.openchat.core.common.Constants
+import com.msi.openchat.core.notification.AppNotificationController
+import com.msi.openchat.core.notification.NotificationCategory
+import com.msi.openchat.core.notification.NotificationChannelHelper
 import com.msi.openchat.core.service.AppServiceManager
 import com.msi.openchat.service.call.CallActionReceiver
 
@@ -34,149 +34,7 @@ object OpenChatNotificationManager {
     const val EXTRA_NAVIGATE_FRIEND_REQUESTS = "navigate_friend_requests"
 
     fun initChannels(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-
-            // 1. Channel for Incoming Calls (High Importance, Ringtone Sound & Vibration)
-            val incomingCallChannel = NotificationChannel(
-                Constants.CHANNEL_INCOMING_CALLS,
-                context.getString(R.string.notif_channel_incoming_voice),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = context.getString(R.string.notif_channel_incoming_voice_desc)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 1000, 1000, 1000, 1000)
-                val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                val audioAttributes = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .build()
-                setSound(ringtoneUri, audioAttributes)
-                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-                setShowBadge(true)
-            }
-
-            // 1b. Channel for Incoming Video Calls
-            val incomingVideoCallChannel = NotificationChannel(
-                Constants.CHANNEL_INCOMING_VIDEO_CALLS,
-                context.getString(R.string.notif_channel_incoming_video),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = context.getString(R.string.notif_channel_incoming_video_desc)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 1000, 1000, 1000, 1000)
-                val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                val audioAttributes = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .build()
-                setSound(ringtoneUri, audioAttributes)
-                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-                setShowBadge(true)
-            }
-
-            // 2. Channel for Ongoing Calls (Low Importance foreground status)
-            val activeCallChannel = NotificationChannel(
-                Constants.CHANNEL_ACTIVE_CALLS,
-                context.getString(R.string.notif_channel_active_call),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = context.getString(R.string.notif_channel_active_call_desc)
-                setShowBadge(false)
-            }
-
-            // 3. Channel for Missed Calls
-            val missedCallChannel = NotificationChannel(
-                Constants.CHANNEL_MISSED_CALLS,
-                context.getString(R.string.notif_channel_missed_calls),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = context.getString(R.string.notif_channel_missed_calls_desc)
-                setShowBadge(true)
-            }
-
-            // 4. Channel for Direct Messages (High Importance, Popup Heads-Up & Notification Sound)
-            val messageChannel = NotificationChannel(
-                Constants.CHANNEL_MESSAGES,
-                context.getString(R.string.notif_channel_messages),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = context.getString(R.string.notif_channel_messages_desc)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 200, 100, 200)
-                val msgSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                val audioAttributes = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
-                    .build()
-                setSound(msgSoundUri, audioAttributes)
-                setShowBadge(true)
-            }
-
-            // 5. Channel for Social & Friend Updates
-            val friendsChannel = NotificationChannel(
-                Constants.CHANNEL_FRIENDS,
-                context.getString(R.string.notif_channel_friend_updates),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = context.getString(R.string.notif_channel_friend_updates_desc)
-                setShowBadge(true)
-            }
-
-            // 5a. Channel A: "Friend Requests" (High Importance, Accept & Cancel Actions)
-            val friendRequestsChannel = NotificationChannel(
-                Constants.CHANNEL_FRIEND_REQUESTS,
-                context.getString(R.string.notif_channel_friend_requests),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = context.getString(R.string.notif_channel_friend_requests_desc)
-                enableVibration(true)
-                setShowBadge(true)
-            }
-
-            // 5b. Channel B: "Friend Accepted" (High Importance, Say Hi Action)
-            val friendAcceptedChannel = NotificationChannel(
-                Constants.CHANNEL_FRIEND_ACCEPTED,
-                context.getString(R.string.notif_channel_friend_accepted),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = context.getString(R.string.notif_channel_friend_accepted_desc)
-                enableVibration(true)
-                setShowBadge(true)
-            }
-
-            // 6. Channel for Network Stability Alerts
-            val networkChannel = NotificationChannel(
-                Constants.CHANNEL_NETWORK,
-                context.getString(R.string.notif_channel_connection),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = context.getString(R.string.notif_channel_connection_desc)
-            }
-
-            // 2b. Channel for Ongoing Video Calls (Low Importance foreground status)
-            val activeVideoCallChannel = NotificationChannel(
-                Constants.CHANNEL_ACTIVE_VIDEO_CALLS,
-                context.getString(R.string.notif_channel_ongoing_video),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = context.getString(R.string.notif_channel_ongoing_video_desc)
-                setShowBadge(false)
-            }
-
-            manager.createNotificationChannel(incomingCallChannel)
-            manager.createNotificationChannel(incomingVideoCallChannel)
-            manager.createNotificationChannel(activeCallChannel)
-            manager.createNotificationChannel(activeVideoCallChannel)
-            manager.createNotificationChannel(missedCallChannel)
-            manager.createNotificationChannel(messageChannel)
-            manager.createNotificationChannel(friendsChannel)
-            manager.createNotificationChannel(friendRequestsChannel)
-            manager.createNotificationChannel(friendAcceptedChannel)
-            manager.createNotificationChannel(networkChannel)
-
-            Log.d(TAG, "All OpenChat notification channels initialized.")
-        }
+        NotificationChannelHelper.ensureAllChannels(context)
     }
 
     fun showIncomingCallNotification(
@@ -257,16 +115,14 @@ object OpenChatNotificationManager {
             .setImportant(true)
             .build()
 
-        val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-
+        // Channel sound/vibration is managed centrally by SoundManager & VibrationManager
+        // to honor user-selected ringtone, scaled in-app volume, and vibration pattern.
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_INCOMING_CALLS)
             .setContentTitle(context.getString(R.string.call_incoming_title))
             .setContentText(context.getString(R.string.notif_incoming_voice_body, callerName))
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setSound(ringtoneUri)
-            .setVibrate(longArrayOf(0, 1000, 1000, 1000, 1000))
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
             .setAutoCancel(true)
@@ -296,6 +152,7 @@ object OpenChatNotificationManager {
         }
 
         manager.notify(Constants.NOTIFICATION_ID_CALL, builder.build())
+        AppNotificationController.startIncomingCallFeedback(context, callId)
         Log.d(TAG, "Dispatched CallStyle incoming notification for $callId from $callerName")
 
         // If screen is off or device is locked, launch full-screen incoming call activity directly
@@ -314,6 +171,13 @@ object OpenChatNotificationManager {
     }
 
     fun showMissedCallNotification(context: Context, callerName: String) {
+        val decision = AppNotificationController.evaluatePolicy(
+            context,
+            NotificationCategory.MISSED_AUDIO_CALLS,
+            null
+        )
+        if (!decision.shouldShowNotification) return
+
         initChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
@@ -327,17 +191,63 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, Constants.CHANNEL_MISSED_CALLS)
+        val builder = NotificationCompat.Builder(context, Constants.CHANNEL_MISSED_CALLS)
             .setContentTitle(context.getString(R.string.notif_missed_call_title))
             .setContentText(context.getString(R.string.notif_missed_call_body, callerName))
             .setSmallIcon(android.R.drawable.stat_notify_missed_call)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
-            .build()
 
-        manager.notify(201, notification)
+        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_MISSED_CALLS, android.R.drawable.stat_notify_missed_call, decision)
+
+        manager.notify(201, builder.build())
+        AppNotificationController.playNotificationFeedbackIfAllowed(
+            context,
+            NotificationCategory.MISSED_AUDIO_CALLS,
+            decision
+        )
+    }
+
+    fun showMissedVideoCallNotification(context: Context, callerName: String) {
+        val decision = AppNotificationController.evaluatePolicy(
+            context,
+            NotificationCategory.MISSED_VIDEO_CALLS,
+            null
+        )
+        if (!decision.shouldShowNotification) return
+
+        initChannels(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            202,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, Constants.CHANNEL_MISSED_VIDEO_CALLS)
+            .setContentTitle(context.getString(R.string.notif_missed_video_call_title))
+            .setContentText(context.getString(R.string.notif_missed_video_call_body, callerName))
+            .setSmallIcon(android.R.drawable.stat_notify_missed_call)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+
+        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_MISSED_VIDEO_CALLS, android.R.drawable.stat_notify_missed_call, decision)
+
+        manager.notify(202, builder.build())
+        AppNotificationController.playNotificationFeedbackIfAllowed(
+            context,
+            NotificationCategory.MISSED_VIDEO_CALLS,
+            decision
+        )
     }
 
     fun cancelIncomingCallNotification(context: Context) {
@@ -414,16 +324,12 @@ object OpenChatNotificationManager {
             .setImportant(true)
             .build()
 
-        val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_INCOMING_VIDEO_CALLS)
             .setContentTitle(context.getString(R.string.call_video_incoming_title))
             .setContentText(context.getString(R.string.notif_incoming_video_body, callerName))
             .setSmallIcon(R.drawable.baseline_videocam_24)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setSound(ringtoneUri)
-            .setVibrate(longArrayOf(0, 1000, 1000, 1000, 1000))
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
             .setAutoCancel(true)
@@ -452,6 +358,7 @@ object OpenChatNotificationManager {
         }
 
         manager.notify(Constants.NOTIFICATION_ID_VIDEO_CALL, builder.build())
+        AppNotificationController.startIncomingCallFeedback(context, callId)
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
@@ -473,18 +380,31 @@ object OpenChatNotificationManager {
         manager?.cancel(Constants.NOTIFICATION_ID_VIDEO_CALL)
     }
 
+    @JvmOverloads
     fun showMessageNotification(
         context: Context,
         conversationId: String,
         senderId: String,
         senderName: String,
         content: String,
-        messageType: String = "text"
+        messageType: String = "text",
+        isGroupMessage: Boolean = false
     ) {
+        val category = if (isGroupMessage) {
+            NotificationCategory.GROUP_MESSAGES
+        } else {
+            NotificationCategory.INCOMING_MESSAGES
+        }
+        val decision = AppNotificationController.evaluatePolicy(context, category, conversationId)
+        if (!decision.shouldShowNotification) {
+            Log.d(TAG, "Suppressed message notification for conv=$conversationId reason=${decision.suppressedReason}")
+            return
+        }
+
         initChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-        val displayBody = when (messageType) {
+        val rawDisplayBody = when (messageType) {
             "audio" -> context.getString(R.string.notif_voice_preview)
             "image" -> context.getString(R.string.notif_photo_preview)
             "file" -> context.getString(
@@ -492,6 +412,16 @@ object OpenChatNotificationManager {
                 content.ifBlank { context.getString(R.string.common_file_cap) }
             )
             else -> content
+        }
+        val visibleTitle = if (decision.hideLockScreenContent) {
+            context.getString(R.string.app_name)
+        } else {
+            senderName
+        }
+        val visibleBody = if (decision.hideLockScreenContent) {
+            context.getString(R.string.notif_private_hidden_content)
+        } else {
+            rawDisplayBody
         }
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -507,53 +437,70 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val notifId = (conversationId.hashCode() and 0x7FFFFFFF).coerceAtLeast(100)
+        val channelId = if (isGroupMessage) Constants.CHANNEL_GROUP_MESSAGES else Constants.CHANNEL_MESSAGES
 
-        val notifId = conversationId.hashCode().coerceAtLeast(100)
-
-        // 1. Direct Reply RemoteInput for inline replies from notification shade
-        val replyInput = androidx.core.app.RemoteInput.Builder(NotificationReplyReceiver.KEY_TEXT_REPLY)
-            .setLabel(context.getString(R.string.notif_reply_hint, senderName))
-            .build()
-
-        val replyIntent = Intent(context, NotificationReplyReceiver::class.java).apply {
-            action = NotificationReplyReceiver.ACTION_REPLY_MESSAGE
-            putExtra(NotificationReplyReceiver.EXTRA_CONVERSATION_ID, conversationId)
-            putExtra(NotificationReplyReceiver.EXTRA_RECIPIENT_ID, senderId)
-            putExtra(NotificationReplyReceiver.EXTRA_RECIPIENT_NAME, senderName)
-            putExtra(NotificationReplyReceiver.EXTRA_NOTIFICATION_ID, notifId)
-        }
-        val replyPendingIntent = PendingIntent.getBroadcast(
-            context,
-            notifId,
-            replyIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        )
-
-        val replyAction = NotificationCompat.Action.Builder(
-            android.R.drawable.ic_menu_send,
-            context.getString(R.string.notif_reply_action),
-            replyPendingIntent
-        ).addRemoteInput(replyInput)
-            .setAllowGeneratedReplies(true)
-            .build()
-
-        val notification = NotificationCompat.Builder(context, Constants.CHANNEL_MESSAGES)
-            .setContentTitle(senderName)
-            .setContentText(displayBody)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setContentTitle(visibleTitle)
+            .setContentText(visibleBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(visibleBody))
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setSound(soundUri)
-            .setVibrate(longArrayOf(0, 200, 100, 200))
             .setContentIntent(pendingIntent)
-            .addAction(replyAction)
             .setAutoCancel(true)
-            .build()
 
-        manager.notify(notifId, notification)
-        Log.d(TAG, "Dispatched message notification with inline Reply action for conversation $conversationId from $senderName")
+        if (!decision.hideLockScreenContent) {
+            val replyInput = androidx.core.app.RemoteInput.Builder(NotificationReplyReceiver.KEY_TEXT_REPLY)
+                .setLabel(context.getString(R.string.notif_reply_hint, senderName))
+                .build()
+
+            val replyIntent = Intent(context, NotificationReplyReceiver::class.java).apply {
+                action = NotificationReplyReceiver.ACTION_REPLY_MESSAGE
+                putExtra(NotificationReplyReceiver.EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(NotificationReplyReceiver.EXTRA_RECIPIENT_ID, senderId)
+                putExtra(NotificationReplyReceiver.EXTRA_RECIPIENT_NAME, senderName)
+                putExtra(NotificationReplyReceiver.EXTRA_NOTIFICATION_ID, notifId)
+            }
+            val replyPendingIntent = PendingIntent.getBroadcast(
+                context,
+                notifId,
+                replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+
+            val replyAction = NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_send,
+                context.getString(R.string.notif_reply_action),
+                replyPendingIntent
+            ).addRemoteInput(replyInput)
+                .setAllowGeneratedReplies(true)
+                .build()
+            builder.addAction(replyAction)
+        }
+
+        applyPrivacyAndBadge(context, builder, channelId, android.R.drawable.stat_notify_chat, decision)
+
+        if (decision.useGrouping) {
+            builder.setGroup(AppNotificationController.GROUP_KEY_MESSAGES)
+        }
+
+        manager.notify(notifId, builder.build())
+
+        if (decision.useGrouping) {
+            val summary = NotificationCompat.Builder(context, channelId)
+                .setContentTitle(context.getString(R.string.notif_group_summary_title))
+                .setContentText(context.getString(R.string.notif_group_summary_body))
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setGroup(AppNotificationController.GROUP_KEY_MESSAGES)
+                .setGroupSummary(true)
+                .setAutoCancel(true)
+            applyPrivacyAndBadge(context, summary, channelId, android.R.drawable.stat_notify_chat, decision)
+            manager.notify(AppNotificationController.SUMMARY_ID_MESSAGES, summary.build())
+        }
+
+        AppNotificationController.playNotificationFeedbackIfAllowed(context, category, decision)
+        Log.d(TAG, "Dispatched message notification for conv=$conversationId from $senderName")
     }
 
     /**
@@ -568,6 +515,13 @@ object OpenChatNotificationManager {
         senderId: String,
         senderName: String
     ) {
+        val decision = AppNotificationController.evaluatePolicy(
+            context,
+            NotificationCategory.INCOMING_FRIEND_REQUESTS,
+            null
+        )
+        if (!decision.shouldShowNotification) return
+
         initChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
@@ -614,9 +568,12 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, Constants.CHANNEL_FRIEND_REQUESTS)
+        val builder = NotificationCompat.Builder(context, Constants.CHANNEL_FRIEND_REQUESTS)
             .setContentTitle(context.getString(R.string.notif_friend_request_title))
-            .setContentText(context.getString(R.string.notif_friend_request_body, senderName))
+            .setContentText(
+                if (decision.hideLockScreenContent) context.getString(R.string.notif_private_hidden_content)
+                else context.getString(R.string.notif_friend_request_body, senderName)
+            )
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
@@ -632,9 +589,15 @@ object OpenChatNotificationManager {
                 context.getString(R.string.common_cancel),
                 cancelPendingIntent
             )
-            .build()
 
-        manager.notify(notifId, notification)
+        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_FRIEND_REQUESTS, android.R.drawable.stat_notify_more, decision)
+
+        manager.notify(notifId, builder.build())
+        AppNotificationController.playNotificationFeedbackIfAllowed(
+            context,
+            NotificationCategory.INCOMING_FRIEND_REQUESTS,
+            decision
+        )
         Log.d(TAG, "Dispatched friend request notification (Channel A) for requestId=$requestId from $senderName")
     }
 
@@ -656,6 +619,13 @@ object OpenChatNotificationManager {
         friendId: String,
         friendName: String
     ) {
+        val decision = AppNotificationController.evaluatePolicy(
+            context,
+            NotificationCategory.FRIEND_REQUEST_ACCEPTED,
+            null
+        )
+        if (!decision.shouldShowNotification) return
+
         initChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
@@ -689,9 +659,12 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, Constants.CHANNEL_FRIEND_ACCEPTED)
+        val builder = NotificationCompat.Builder(context, Constants.CHANNEL_FRIEND_ACCEPTED)
             .setContentTitle(context.getString(R.string.notif_friend_accepted_title))
-            .setContentText(context.getString(R.string.notif_friend_accepted_body, friendName))
+            .setContentText(
+                if (decision.hideLockScreenContent) context.getString(R.string.notif_private_hidden_content)
+                else context.getString(R.string.notif_friend_accepted_body, friendName)
+            )
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
@@ -702,49 +675,186 @@ object OpenChatNotificationManager {
                 context.getString(R.string.notif_say_hi),
                 sayHiPendingIntent
             )
-            .build()
 
-        manager.notify(notifId, notification)
+        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_FRIEND_ACCEPTED, android.R.drawable.stat_notify_more, decision)
+
+        manager.notify(notifId, builder.build())
+        AppNotificationController.playNotificationFeedbackIfAllowed(
+            context,
+            NotificationCategory.FRIEND_REQUEST_ACCEPTED,
+            decision
+        )
         Log.d(TAG, "Dispatched friend accepted notification (Channel B) for friend $friendName (conv=$conversationId)")
     }
 
-    /**
-     * Contextual connection notification handling:
-     * - CONNECTED -> hide notification entirely (no permanent notification).
-     * - RECONNECTING / SYNCING -> transient notification, auto-cancelled once connected.
-     * Uses monochrome app icon (ic_chat_24) for universal rendering across Android versions.
-     */
-    fun updateConnectionNotification(context: Context, status: String, isConnected: Boolean) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (isConnected) {
-            manager.cancel(Constants.NOTIFICATION_ID_NETWORK)
-            return
-        }
+    fun showNewFriendAddedNotification(
+        context: Context,
+        friendId: String,
+        friendName: String,
+        conversationId: String = ""
+    ) {
+        val decision = AppNotificationController.evaluatePolicy(
+            context,
+            NotificationCategory.NEW_FRIEND_ADDED,
+            null
+        )
+        if (!decision.shouldShowNotification) return
 
         initChannels(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val notifId = (friendId.hashCode() and 0x7FFFFFFF).coerceAtLeast(5000)
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (conversationId.isNotBlank()) {
+                putExtra(EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(EXTRA_CONTACT_NAME, friendName)
+                putExtra(EXTRA_CONTACT_ID, friendId)
+            }
         }
-        val pendingIntent = PendingIntent.getActivity(
+        val pi = PendingIntent.getActivity(
             context,
-            Constants.NOTIFICATION_ID_NETWORK,
+            notifId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, Constants.CHANNEL_NETWORK)
-            .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(status)
-            .setSmallIcon(R.drawable.ic_chat_24)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setContentIntent(pendingIntent)
-            .setOngoing(false)
+        val builder = NotificationCompat.Builder(context, Constants.CHANNEL_FRIENDS)
+            .setContentTitle(context.getString(R.string.notif_new_friend_added_title))
+            .setContentText(context.getString(R.string.notif_new_friend_added_body, friendName))
+            .setSmallIcon(R.drawable.ic_notifications_24)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setContentIntent(pi)
             .setAutoCancel(true)
-            .build()
 
-        manager.notify(Constants.NOTIFICATION_ID_NETWORK, notification)
+        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_FRIENDS, R.drawable.ic_notifications_24, decision)
+        manager.notify(notifId, builder.build())
+        AppNotificationController.playNotificationFeedbackIfAllowed(context, NotificationCategory.NEW_FRIEND_ADDED, decision)
+    }
+
+    fun showAnnouncementNotification(context: Context, title: String, body: String) {
+        dispatchInformationalNotification(
+            context = context,
+            category = NotificationCategory.NEW_FEATURE_ANNOUNCEMENTS,
+            channelId = Constants.CHANNEL_ANNOUNCEMENTS,
+            notifId = 6001,
+            title = title.ifBlank { context.getString(R.string.notif_cat_announcements) },
+            body = body,
+            priority = NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showAppUpdateNotification(context: Context, title: String, body: String) {
+        dispatchInformationalNotification(
+            context = context,
+            category = NotificationCategory.APP_UPDATES,
+            channelId = Constants.CHANNEL_APP_UPDATES,
+            notifId = 6002,
+            title = title.ifBlank { context.getString(R.string.notif_cat_app_updates) },
+            body = body,
+            priority = NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showSecurityAlertNotification(context: Context, title: String, body: String) {
+        dispatchInformationalNotification(
+            context = context,
+            category = NotificationCategory.SECURITY_ALERTS,
+            channelId = Constants.CHANNEL_SECURITY_ALERTS,
+            notifId = (7000 + ((title.hashCode() and 0x7FFF) % 500)),
+            title = title.ifBlank { context.getString(R.string.notif_cat_security_alerts) },
+            body = body,
+            priority = NotificationCompat.PRIORITY_HIGH
+        )
+    }
+
+    fun showImportantAccountNotification(context: Context, title: String, body: String) {
+        dispatchInformationalNotification(
+            context = context,
+            category = NotificationCategory.IMPORTANT_ACCOUNT_NOTIFICATIONS,
+            channelId = Constants.CHANNEL_IMPORTANT_ACCOUNT,
+            notifId = (7500 + ((title.hashCode() and 0x7FFF) % 500)),
+            title = title.ifBlank { context.getString(R.string.notif_cat_important_account) },
+            body = body,
+            priority = NotificationCompat.PRIORITY_HIGH
+        )
+    }
+
+    private fun dispatchInformationalNotification(
+        context: Context,
+        category: NotificationCategory,
+        channelId: String,
+        notifId: Int,
+        title: String,
+        body: String,
+        priority: Int
+    ) {
+        val decision = AppNotificationController.evaluatePolicy(context, category, null)
+        if (!decision.shouldShowNotification) return
+
+        initChannels(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            notifId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setSmallIcon(R.drawable.ic_notifications_24)
+            .setPriority(priority)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+
+        applyPrivacyAndBadge(context, builder, channelId, R.drawable.ic_notifications_24, decision)
+        manager.notify(notifId, builder.build())
+        AppNotificationController.playNotificationFeedbackIfAllowed(context, category, decision)
+    }
+
+    private fun applyPrivacyAndBadge(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        channelId: String,
+        smallIcon: Int,
+        decision: AppNotificationController.NotificationDecision
+    ) {
+        if (decision.hideLockScreenContent) {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            val publicNotification = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(smallIcon)
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(R.string.notif_private_hidden_content))
+                .setAutoCancel(true)
+                .build()
+            builder.setPublicVersion(publicNotification)
+        } else {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
+        if (!decision.showBadge) {
+            builder.setNumber(0)
+        }
+    }
+
+    /**
+     * Contextual connection notification handling routed through AppNotificationController
+     * to honor background sync visibility, reconnection alerts, debounce protection, and sound/vibration settings.
+     */
+    fun updateConnectionNotification(context: Context, status: String, isConnected: Boolean) {
+        AppNotificationController.handleConnectionStateChange(
+            context,
+            isConnected,
+            !isConnected,
+            status
+        )
     }
 
     fun cancelConnectionNotification(context: Context) {

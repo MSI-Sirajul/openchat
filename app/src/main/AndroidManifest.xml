@@ -117,6 +117,13 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
 
+        <!-- Full-Screen Edge-to-Edge Sound & Notification Management -->
+        <activity
+            android:name="com.msi.openchat.feature.notifications.SoundNotificationActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Video Call Actions BroadcastReceiver (Strictly Isolated from Audio) -->
         <receiver
             android:name="com.msi.openchat.feature.videocall.VideoCallActionReceiver"
@@ -191,6 +198,20 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Quiet Hours Transition & Schedule Restoration Receiver -->
+        <receiver
+            android:name="com.msi.openchat.core.notification.QuietHoursReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.msi.openchat.action.QUIET_HOURS_BOUNDARY" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

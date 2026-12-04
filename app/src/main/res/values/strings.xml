@@ -976,4 +976,229 @@
     <string name="color_picker_contrast_warn">Low contrast %1$.1f:1 — text or icons may be hard to read</string>
     <string name="color_picker_apply">Select Color</string>
     <string name="color_picker_reset">Reset Default</string>
+
+    <!-- Sound & Notification Management System -->
+    <string name="settings_sounds_notifications_title">Sounds &amp; Notifications</string>
+    <string name="settings_sounds_notifications_desc_active">Ringtone &amp; alerts active</string>
+    <string name="settings_sounds_notifications_desc_quiet">Quiet Hours active • Calls still ring</string>
+    <string name="settings_sounds_notifications_desc_muted_chats">Sounds active • %1$d muted chat(s)</string>
+    <string name="settings_sounds_notifications_desc_silent">General notification sounds muted</string>
+
+    <string name="sound_notif_screen_title">Sounds &amp; Notifications</string>
+    <string name="sound_notif_os_banner_title">System Notification Settings</string>
+    <string name="sound_notif_os_banner_desc">Device-level channel rules can also be adjusted in Android System Settings.</string>
+    <string name="sound_notif_open_os_settings">System Settings</string>
+
+    <!-- Section 1: Call Sound & Vibration -->
+    <string name="sound_notif_section_calls">Call Sound &amp; Vibration</string>
+    <string name="sound_notif_call_ringtone_toggle">Call Ringtone</string>
+    <string name="sound_notif_call_ringtone_toggle_desc">Play ringtone when an audio or video call arrives</string>
+    <string name="sound_notif_call_ringtone_select">Incoming Call Ringtone</string>
+    <string name="sound_notif_call_ringtone_volume">Call Ringtone Volume</string>
+    <string name="sound_notif_call_vibration_toggle">Incoming Call Vibration</string>
+    <string name="sound_notif_call_vibration_toggle_desc">Vibrate alongside ringtone on incoming calls</string>
+    <string name="sound_notif_call_vibration_pattern">Call Vibration Pattern</string>
+    <string name="sound_notif_mandatory_calls_title">Mandatory Incoming Call Alerts</string>
+    <string name="sound_notif_mandatory_calls_desc">Always enabled so incoming audio and video calls are never silently dropped</string>
+    <string name="sound_notif_mandatory_badge">Protected</string>
+
+    <!-- Section 2: General Sound & Vibration -->
+    <string name="sound_notif_section_general">General Notification Sound &amp; Vibration</string>
+    <string name="sound_notif_master_sound_title">Master Notification Sound</string>
+    <string name="sound_notif_master_sound_desc">Enable sound for non-call notifications</string>
+    <string name="sound_notif_master_vib_title">Master Notification Vibration</string>
+    <string name="sound_notif_master_vib_desc">Enable haptic vibration for notifications</string>
+    <string name="sound_notif_general_sound_select">Notification Sound</string>
+    <string name="sound_notif_general_volume">Notification Volume</string>
+    <string name="sound_notif_general_vib_pattern">Notification Vibration Pattern</string>
+    <string name="sound_notif_volume_value" translatable="false">%1$d%%</string>
+    <string name="sound_notif_preview_play">Preview</string>
+    <string name="sound_notif_preview_stop">Stop</string>
+    <string name="sound_notif_system_default">System Default</string>
+    <string name="sound_notif_system_default_ringtone_desc">Uses device default ringtone</string>
+    <string name="sound_notif_system_default_tone_desc">Uses device default notification tone</string>
+    <string name="sound_notif_custom_prefix">Custom: %1$s</string>
+    <string name="sound_notif_custom_choose">Choose Custom Audio File…</string>
+    <string name="sound_notif_custom_choose_desc">Select MP3, WAV, M4A, or OGG from device storage</string>
+    <string name="sound_notif_custom_fallback_notice">Selected custom audio is no longer accessible. Using default sound.</string>
+    <string name="sound_notif_custom_pick_failed">Unable to access the selected audio file</string>
+    <string name="sound_notif_custom_pick_success">Custom audio set: %1$s</string>
+    <string name="sound_notif_dialog_sound_title_call">Choose Call Ringtone</string>
+    <string name="sound_notif_dialog_sound_title_general">Choose Notification Sound</string>
+    <string name="sound_notif_dialog_vib_title_call">Call Vibration Pattern</string>
+    <string name="sound_notif_dialog_vib_title_general">Notification Vibration Pattern</string>
+
+    <!-- Built-in Ringtones & Notification Chimes -->
+    <string name="sound_ring_classic">OpenChat Classic</string>
+    <string name="sound_ring_classic_desc">Warm harmonic ascending ring</string>
+    <string name="sound_ring_crystal">Crystal Chime</string>
+    <string name="sound_ring_crystal_desc">Clear resonant bell chords</string>
+    <string name="sound_ring_marimba">Marimba Pulse</string>
+    <string name="sound_ring_marimba_desc">Rhythmic acoustic marimba motif</string>
+    <string name="sound_ring_horizon">Gentle Horizon</string>
+    <string name="sound_ring_horizon_desc">Soft ambient melodic sweep</string>
+
+    <string name="sound_notif_pop">OpenChat Pop</string>
+    <string name="sound_notif_pop_desc">Crisp signature two-note pop</string>
+    <string name="sound_notif_drop">Soft Drop</string>
+    <string name="sound_notif_drop_desc">Subtle rounded chime</string>
+    <string name="sound_notif_bell">Bright Bell</string>
+    <string name="sound_notif_bell_desc">Clean high bell shimmer</string>
+    <string name="sound_notif_ping">Dual Ping</string>
+    <string name="sound_notif_ping_desc">Quick alert double ping</string>
+    <string name="sound_notif_marimba">Warm Marimba</string>
+    <string name="sound_notif_marimba_desc">Gentle three-note wood tone</string>
+
+    <!-- Vibration Patterns -->
+    <string name="vib_pattern_call_default">Standard Ring</string>
+    <string name="vib_pattern_call_default_desc">Steady 1s vibrate / 1s pause</string>
+    <string name="vib_pattern_call_short">Short Pulse</string>
+    <string name="vib_pattern_call_short_desc">Quick alternating double pulse</string>
+    <string name="vib_pattern_call_double">Heartbeat Beat</string>
+    <string name="vib_pattern_call_double_desc">Short then strong emphatic beat</string>
+    <string name="vib_pattern_call_long">Long Continuous</string>
+    <string name="vib_pattern_call_long_desc">Extended 1.5s vibration cycle</string>
+
+    <string name="vib_pattern_notif_default">Default Double</string>
+    <string name="vib_pattern_notif_default_desc">Two balanced medium taps</string>
+    <string name="vib_pattern_notif_short">Crisp Tick</string>
+    <string name="vib_pattern_notif_short_desc">Single light tap</string>
+    <string name="vib_pattern_notif_gentle">Gentle Pulse</string>
+    <string name="vib_pattern_notif_gentle_desc">Two soft subtle pulses</string>
+    <string name="vib_pattern_notif_long">Long Alert</string>
+    <string name="vib_pattern_notif_long_desc">Single longer 450ms vibration</string>
+    <string name="vib_pattern_notif_triple">Rapid Triple</string>
+    <string name="vib_pattern_notif_triple_desc">Three quick alert taps</string>
+
+    <!-- Section 3: Notification Categories -->
+    <string name="sound_notif_section_categories">Notification Categories</string>
+    <string name="sound_notif_section_categories_desc">Manage alerts, sound, and vibration independently per category</string>
+    <string name="notif_cat_sound_chip">Sound</string>
+    <string name="notif_cat_vibrate_chip">Vibrate</string>
+    <string name="notif_cat_critical_badge">Critical</string>
+
+    <string name="notif_cat_incoming_audio_call">Incoming Audio Calls</string>
+    <string name="notif_cat_incoming_audio_call_desc">Full-screen alerts and ringing for voice calls</string>
+    <string name="notif_cat_incoming_video_call">Incoming Video Calls</string>
+    <string name="notif_cat_incoming_video_call_desc">Full-screen alerts and ringing for video calls</string>
+    <string name="notif_cat_incoming_messages">Incoming Messages</string>
+    <string name="notif_cat_incoming_messages_desc">Direct 1-on-1 message alerts and quick replies</string>
+    <string name="notif_cat_group_messages">Group Messages</string>
+    <string name="notif_cat_group_messages_desc">Alerts for group chat conversations</string>
+    <string name="notif_cat_friend_requests">Incoming Friend Requests</string>
+    <string name="notif_cat_friend_requests_desc">Alerts when someone wants to connect with you</string>
+    <string name="notif_cat_friend_accepted">Friend Request Accepted</string>
+    <string name="notif_cat_friend_accepted_desc">Alerts when a user accepts your request</string>
+    <string name="notif_cat_new_friend_added">New Friend Added</string>
+    <string name="notif_cat_new_friend_added_desc">Confirmation when new contacts join your friend list</string>
+    <string name="notif_cat_missed_audio_calls">Missed Audio Calls</string>
+    <string name="notif_cat_missed_audio_calls_desc">Alerts when an incoming voice call goes unanswered</string>
+    <string name="notif_cat_missed_video_calls">Missed Video Calls</string>
+    <string name="notif_cat_missed_video_calls_desc">Alerts when an incoming video call goes unanswered</string>
+    <string name="notif_cat_announcements">New Feature Announcements</string>
+    <string name="notif_cat_announcements_desc">Highlights about new OpenChat capabilities</string>
+    <string name="notif_cat_app_updates">App Updates</string>
+    <string name="notif_cat_app_updates_desc">Version availability and maintenance notices</string>
+    <string name="notif_cat_security_alerts">Security Alerts</string>
+    <string name="notif_cat_security_alerts_desc">Critical sign-in, passcode, and account safety alerts (always prioritized)</string>
+    <string name="notif_cat_important_account">Important Account Notifications</string>
+    <string name="notif_cat_important_account_desc">Essential account status and verification notices (always prioritized)</string>
+
+    <!-- Section 4: Background Services & Connection Notifications -->
+    <string name="sound_notif_section_sync">Background Services &amp; Connection</string>
+    <string name="sound_notif_bg_sync_visible">Background Sync Notification Visibility</string>
+    <string name="sound_notif_bg_sync_visible_desc">Show status details for live connection syncing; turning off never stops message or call delivery</string>
+    <string name="sound_notif_bg_sync_keep_active">Keep Background Sync Active When Hidden</string>
+    <string name="sound_notif_bg_sync_keep_active_desc">Keep realtime Firebase &amp; calling listeners running reliably even when visual sync alerts are hidden</string>
+    <string name="sound_notif_reconnecting">Reconnecting Notification</string>
+    <string name="sound_notif_reconnecting_desc">Show transient status when OpenChat reconnects</string>
+    <string name="sound_notif_reconnection_sound">Reconnection Sound</string>
+    <string name="sound_notif_reconnection_sound_desc">Play a subtle sound on connection state alerts</string>
+    <string name="sound_notif_reconnection_vibration">Reconnection Vibration</string>
+    <string name="sound_notif_reconnection_vibration_desc">Vibrate briefly on connection state alerts</string>
+    <string name="sound_notif_connection_restored">Connection Restored Notification</string>
+    <string name="sound_notif_connection_restored_desc">Briefly confirm when realtime messaging recovers</string>
+    <string name="sound_notif_connection_lost">Connection Lost Notification</string>
+    <string name="sound_notif_connection_lost_desc">Notify when offline and unable to sync</string>
+    <string name="sound_notif_suppress_reconnect">Suppress Repeated Reconnection Alerts</string>
+    <string name="sound_notif_suppress_reconnect_desc">Apply 15s cooldown to prevent spam during unstable networks</string>
+
+    <!-- Section 5: Advanced Controls -->
+    <string name="sound_notif_section_advanced">Advanced Controls</string>
+    <string name="sound_notif_quiet_hours_title">Quiet Hours / Scheduled Silent Mode</string>
+    <string name="sound_notif_quiet_hours_off">Off • All enabled sounds play normally</string>
+    <string name="sound_notif_quiet_hours_on">%1$s – %2$s (Active now: %3$s)</string>
+    <string name="sound_notif_quiet_hours_yes">Yes</string>
+    <string name="sound_notif_quiet_hours_no">No</string>
+    <string name="sound_notif_quiet_enable">Enable Quiet Hours Schedule</string>
+    <string name="sound_notif_quiet_start">Start Time</string>
+    <string name="sound_notif_quiet_end">End Time</string>
+    <string name="sound_notif_quiet_overnight_hint">Supports overnight schedules (e.g., 10:00 PM to 7:00 AM). Incoming calls &amp; critical security alerts still break through.</string>
+    <string name="sound_notif_respect_dnd">Respect System Do Not Disturb</string>
+    <string name="sound_notif_respect_dnd_desc">Silence general notification sound and vibration when Android DND is active</string>
+    <string name="sound_notif_lockscreen_privacy">Hide Content on Lock Screen</string>
+    <string name="sound_notif_lockscreen_privacy_desc">Hide sender text and message previews on locked devices</string>
+    <string name="sound_notif_badges">App Icon &amp; Notification Badges</string>
+    <string name="sound_notif_badges_desc">Display unread badge counts on channels and launcher icon</string>
+    <string name="sound_notif_grouping">Group Conversation Notifications</string>
+    <string name="sound_notif_grouping_desc">Bundle multiple message alerts under a clean summary</string>
+    <string name="sound_notif_muted_chats_row">Muted Conversations</string>
+    <string name="sound_notif_muted_chats_none">No muted conversations</string>
+    <string name="sound_notif_muted_chats_count">%1$d conversation(s) currently muted</string>
+    <string name="sound_notif_unmute_all_title">Unmute All Conversations?</string>
+    <string name="sound_notif_unmute_all_msg">Restore message notifications for all %1$d currently muted conversations?</string>
+    <string name="sound_notif_unmute_all_action">Unmute All</string>
+    <string name="sound_notif_unmute_all_done">All conversations unmuted</string>
+
+    <!-- Test & Restore Actions -->
+    <string name="sound_notif_test_button">Send Test Notification</string>
+    <string name="sound_notif_restore_button">Restore All Defaults</string>
+    <string name="sound_notif_restore_title">Restore Sound &amp; Notification Defaults?</string>
+    <string name="sound_notif_restore_message">Reset ringtones, notification sounds, volumes, category toggles, quiet hours, and muted conversations back to OpenChat defaults? Your chats and account data will not be affected.</string>
+    <string name="sound_notif_restore_done">Sound &amp; notification defaults restored</string>
+    <string name="sound_notif_test_sent_full">Test notification sent with sound &amp; vibration</string>
+    <string name="sound_notif_test_sent_silent">Test notification sent silently (Quiet Hours, DND, or Mute active)</string>
+
+    <!-- Per-Conversation Mute Dialog -->
+    <string name="notif_mute_dialog_title">Mute Notifications</string>
+    <string name="notif_mute_dialog_subtitle">Silence message alerts for %1$s without deleting messages or affecting calls.</string>
+    <string name="notif_mute_1_hour">For 1 hour</string>
+    <string name="notif_mute_8_hours">For 8 hours</string>
+    <string name="notif_mute_24_hours">For 24 hours</string>
+    <string name="notif_mute_7_days">For 7 days</string>
+    <string name="notif_mute_always">Until I turn it back on</string>
+    <string name="chat_menu_unmute_notifications">Unmute notifications</string>
+    <string name="chat_toast_unmuted">Notifications unmuted for this chat</string>
+    <string name="chat_muted_badge_cd">Muted conversation</string>
+
+    <!-- New Notification Channel & Alert Strings -->
+    <string name="notif_channel_group_messages">Group Messages</string>
+    <string name="notif_channel_group_messages_desc">Notifications for incoming group messages</string>
+    <string name="notif_channel_missed_video_calls">Missed Video Calls</string>
+    <string name="notif_channel_missed_video_calls_desc">Alerts for unanswered video calls</string>
+    <string name="notif_channel_announcements">Feature Announcements</string>
+    <string name="notif_channel_announcements_desc">New OpenChat features and product updates</string>
+    <string name="notif_channel_app_updates">App Updates</string>
+    <string name="notif_channel_app_updates_desc">Application updates and maintenance</string>
+    <string name="notif_channel_security_alerts">Security Alerts</string>
+    <string name="notif_channel_security_alerts_desc">Critical security and sign-in notices</string>
+    <string name="notif_channel_important_account">Important Account</string>
+    <string name="notif_channel_important_account_desc">Critical account verification and status updates</string>
+
+    <string name="notif_connection_restored_title">Connection Restored</string>
+    <string name="notif_connection_restored_body">OpenChat is connected and synced</string>
+    <string name="notif_connection_lost_title">Connection Lost</string>
+    <string name="notif_connection_lost_body">Waiting for network to resume messaging &amp; calls</string>
+    <string name="notif_keepalive_silent">Background sync active</string>
+
+    <string name="notif_test_title">OpenChat Test Notification</string>
+    <string name="notif_test_body">This preview reflects your current sound, volume, vibration, and privacy settings.</string>
+    <string name="notif_private_hidden_content">New notification • Content hidden</string>
+
+    <string name="notif_missed_video_call_title">Missed Video Call</string>
+    <string name="notif_missed_video_call_body">You missed a video call from %1$s</string>
+    <string name="notif_new_friend_added_title">New Friend Added</string>
+    <string name="notif_new_friend_added_body">%1$s is now in your OpenChat friends list</string>
+    <string name="notif_group_summary_title">OpenChat Messages</string>
+    <string name="notif_group_summary_body">New unread conversations</string>
 </resources>

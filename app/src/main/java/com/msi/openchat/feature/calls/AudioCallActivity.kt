@@ -451,7 +451,7 @@ class AudioCallActivity : AppCompatActivity() {
 
         if (mode == MODE_INCOMING && !hasAcceptedIncoming) {
             acquireWakeLock()
-            AppServiceManager.startCallRinging(this)
+            AppServiceManager.startCallRinging(this, callId.takeIf { it.isNotBlank() })
             observeRemoteSessionBeforeService()
             return
         }

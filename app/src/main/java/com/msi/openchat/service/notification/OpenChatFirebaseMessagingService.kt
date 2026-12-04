@@ -110,8 +110,9 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
                     }
                 }
             }
-            "new_message" -> {
+            "new_message", "group_message" -> {
                 val convId = conversationId.orEmpty()
+                val isGroup = type == "group_message" || remoteMessage.data["is_group"] == "true"
                 if (convId.isNotBlank()) {
                     try {
                         ServiceLocator.initialize(applicationContext)
@@ -137,7 +138,8 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
                         senderId = senderId.orEmpty(),
                         senderName = title,
                         content = body,
-                        messageType = remoteMessage.data["message_type"] ?: "text"
+                        messageType = remoteMessage.data["message_type"] ?: "text",
+                        isGroupMessage = isGroup
                     )
                 }
             }
@@ -162,6 +164,36 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
                     friendId = accepterId,
                     friendName = accepterName
                 )
+            }
+            "new_friend" -> {
+                val friendId = remoteMessage.data["friend_id"] ?: senderId.orEmpty()
+                val friendName = remoteMessage.data["friend_name"] ?: title
+                OpenChatNotificationManager.showNewFriendAddedNotification(
+                    context = applicationContext,
+                    friendId = friendId,
+                    friendName = friendName,
+                    conversationId = conversationId.orEmpty()
+                )
+            }
+            "missed_audio_call" -> {
+                val callerName = remoteMessage.data["caller_name"] ?: title
+                OpenChatNotificationManager.showMissedCallNotification(applicationContext, callerName)
+            }
+            "missed_video_call" -> {
+                val callerName = remoteMessage.data["caller_name"] ?: title
+                OpenChatNotificationManager.showMissedVideoCallNotification(applicationContext, callerName)
+            }
+            "feature_announcement" -> {
+                OpenChatNotificationManager.showAnnouncementNotification(applicationContext, title, body)
+            }
+            "app_update" -> {
+                OpenChatNotificationManager.showAppUpdateNotification(applicationContext, title, body)
+            }
+            "security_alert" -> {
+                OpenChatNotificationManager.showSecurityAlertNotification(applicationContext, title, body)
+            }
+            "account_important" -> {
+                OpenChatNotificationManager.showImportantAccountNotification(applicationContext, title, body)
             }
             else -> {
                 OpenChatNotificationManager.showMessageNotification(

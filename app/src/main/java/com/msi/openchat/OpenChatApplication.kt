@@ -41,6 +41,7 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         // Initialize lightweight app context reference in ServiceLocator & BackendManager
         ServiceLocator.initialize(this)
         com.msi.openchat.core.backend.BackendManager.initialize(this)
+        com.msi.openchat.core.notification.AppNotificationController.initialize(this)
 
         // Schedule reliable periodic background data sync via WorkManager & start keep-alive service
         try {
