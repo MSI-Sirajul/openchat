@@ -56,10 +56,9 @@
                     android:contentDescription="@string/theme_reset_all"
                     android:gravity="center"
                     android:minHeight="48dp"
-                    android:textColor="@color/color_error"
                     app:icon="@drawable/baseline_reset_alt_24"
                     app:iconSize="32dp"
-                    app:iconTint="@color/amoled_error" />
+                    app:iconTint="@color/amoled_error" android:backgroundTint="@color/white" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
     </LinearLayout>
@@ -1380,9 +1379,9 @@
             android:paddingLeft="10dp"
             android:paddingRight="10dp"
             app:cornerRadius="10dp"
-            android:backgroundTint="@color/color_nav_indicator"
+            android:backgroundTint="@color/openchat_signup_header_end"
             app:icon="@drawable/baseline_save_24"
-            app:iconTint="@color/color_primary_accent" />
+            app:iconTint="@color/white" />
     </LinearLayout>
 
 </LinearLayout>
