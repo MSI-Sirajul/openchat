@@ -12,6 +12,7 @@ import android.os.Looper
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -32,6 +33,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.chip.Chip
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
@@ -54,6 +56,7 @@ import com.msi.openchat.core.theme.ThemeAware
 import com.msi.openchat.core.theme.ThemeCategory
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.theme.ThemeDomain
+import com.msi.openchat.core.theme.ThemeRegistry
 import com.msi.openchat.core.theme.ThemeRepository
 import com.msi.openchat.core.theme.ThemeResolver
 import com.msi.openchat.core.theme.WallpaperConfig
@@ -68,6 +71,7 @@ import com.msi.openchat.feature.settings.CustomizeThemeActivity
 import com.msi.openchat.feature.settings.CustomizeThemeViewModel
 import com.msi.openchat.feature.settings.PreviewMode
 import com.msi.openchat.feature.settings.SettingsFragment
+import com.msi.openchat.feature.settings.ThemeTokenIconResolver
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -772,12 +776,19 @@ class ThemeEngineAndCustomizationTest {
             val root = studio.findViewById<View>(R.id.customize_theme_root)
             val header = studio.findViewById<View>(R.id.layout_customize_header)
             val toolbar = studio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
-            val bottomBar = studio.findViewById<View>(R.id.layout_customize_bottom_bar)
+            val scrollView = studio.findViewById<View>(R.id.scroll_theme_sections)
+            val resetBtnInToolbar = toolbar.findViewById<MaterialButton>(R.id.btn_reset_all_theme)
+            val saveBtnInToolbar = toolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
             val previewStageCard = studio.findViewById<MaterialCardView>(R.id.card_preview_stage)
             val previewCard = studio.findViewById<MaterialCardView>(R.id.card_theme_preview)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
 
-            val baseToolbarPx = (48 * studio.resources.displayMetrics.density).toInt()
+            assertNotNull("Reset button must live inside top toolbar", resetBtnInToolbar)
+            assertNotNull("Save button must live inside top toolbar beside Reset", saveBtnInToolbar)
+            assertNotNull("Reset button must have an icon", resetBtnInToolbar.icon)
+            assertNotNull("Save button must have an icon", saveBtnInToolbar.icon)
+
+            val baseToolbarPx = (52 * studio.resources.displayMetrics.density).toInt()
             assertEquals(baseToolbarPx, toolbar.layoutParams.height)
             val syntheticInsets = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 120, 0, 0))
@@ -789,7 +800,7 @@ class ThemeEngineAndCustomizationTest {
 
             assertEquals(120, header.paddingTop)
             assertEquals(0, toolbar.paddingTop)
-            assertTrue("Expected bottomBar paddingBottom >= 64, got ${bottomBar.paddingBottom}", bottomBar.paddingBottom >= 64)
+            assertTrue("Expected scrollView paddingBottom >= 64, got ${scrollView.paddingBottom}", scrollView.paddingBottom >= 64)
 
             // Preview stage is enlarged and contains no duplicate pill tab bar buttons inside card_theme_preview
             assertTrue(
@@ -933,6 +944,134 @@ class ThemeEngineAndCustomizationTest {
             assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.preview_profile_wave).visibility)
         } finally {
             studioController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `CustomizeThemeActivity toolbar save adapts across themes and every customization row renders token icon`() {
+        // Every registered color token has an explicit representative icon mapping
+        ThemeRegistry.colorTokens.forEach { token ->
+            val spec = ThemeTokenIconResolver.forToken(token.id)
+            assertNotNull("Drawable missing for ${token.id}", ContextCompat.getDrawable(context, spec.iconRes))
+            if (token.id != "global.primaryColor") {
+                assertNotEquals(
+                    "Token ${token.id} fell back to generic ic_palette_24",
+                    R.drawable.ic_palette_24,
+                    spec.iconRes
+                )
+            }
+        }
+        ThemeRegistry.componentSpecs.forEach { comp ->
+            val iconRes = ThemeTokenIconResolver.forComponentChip(comp.id)
+            assertNotNull("Chip drawable missing for ${comp.id}", ContextCompat.getDrawable(context, iconRes))
+            assertNotEquals(
+                "Component ${comp.id} fell back to generic ic_palette_24",
+                R.drawable.ic_palette_24,
+                iconRes
+            )
+        }
+
+        ServiceLocator.themeRuntime.resetAll()
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = studioController.get()
+        try {
+            pumpMainLooper(5)
+            val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+            val toolbar = studio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
+            val saveBtn = toolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
+
+            // Saved state starts as tonal outlined pill
+            assertTrue("Saved state save button should have visible stroke", saveBtn.strokeWidth > 0)
+            val savedLightOrSystemBg = saveBtn.backgroundTintList?.defaultColor
+
+            // Switch to Light (unsaved) -> filled primary pill with no stroke
+            vm.setThemeMode(AppThemeMode.LIGHT)
+            pumpMainLooper(3)
+            assertEquals("Unsaved state save button should be filled without stroke", 0, saveBtn.strokeWidth)
+            val unsavedLightBg = saveBtn.backgroundTintList?.defaultColor
+            assertNotEquals(savedLightOrSystemBg, unsavedLightBg)
+
+            // Apply Light, capture saved tonal background
+            saveBtn.performClick()
+            pumpMainLooper(3)
+            assertTrue(saveBtn.strokeWidth > 0)
+            val savedLightBg = saveBtn.backgroundTintList?.defaultColor
+            studioController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // Switch to Dark mode and launch a fresh CustomizeThemeActivity (night-mode changes recreate activities)
+            ServiceLocator.themeRuntime.applyConfig(ThemeConfig(mode = AppThemeMode.DARK))
+            val darkController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+            val darkStudio = darkController.get()
+            try {
+                pumpMainLooper(5)
+                val darkVm = ViewModelProvider(darkStudio)[CustomizeThemeViewModel::class.java]
+                val darkToolbar = darkStudio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
+                val darkSaveBtn = darkToolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
+                val darkTabs = darkStudio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+                val darkSectionContent = darkStudio.findViewById<View>(R.id.layout_theme_section_content)
+
+                assertTrue(darkSaveBtn.strokeWidth > 0)
+                val savedDarkBg = darkSaveBtn.backgroundTintList?.defaultColor
+                assertNotEquals("Saved toolbar save button should adapt between Light and Dark", savedLightBg, savedDarkBg)
+
+                // Toggle AMOLED Pure Black within Dark mode (no night-mode recreation)
+                darkVm.setAmoledPureBlack(true)
+                pumpMainLooper(3)
+                assertEquals("Unsaved AMOLED change should fill save button", 0, darkSaveBtn.strokeWidth)
+                darkSaveBtn.performClick()
+                pumpMainLooper(3)
+                assertTrue("Saved AMOLED state should restore tonal stroke", darkSaveBtn.strokeWidth > 0)
+                val savedAmoledBg = darkSaveBtn.backgroundTintList?.defaultColor
+                assertNotEquals("Saved toolbar save button should adapt for AMOLED black", savedDarkBg, savedAmoledBg)
+                assertEquals(darkVm.draftResolved.value.global.surfaceVariant, savedAmoledBg)
+
+                // Verify every color token row in every category renders badge + icon drawable + swatch dot
+                listOf(
+                    ThemeCategory.GLOBAL,
+                    ThemeCategory.HOME,
+                    ThemeCategory.CHAT,
+                    ThemeCategory.BUBBLES,
+                    ThemeCategory.PROFILE
+                ).forEach { category ->
+                    darkTabs.getTabAt(category.ordinal)?.select()
+                    pumpMainLooper(3)
+                    val expectedTokens = ThemeRegistry.colorTokens.filter { it.category == category }
+                    assertTrue("Expected tokens for $category", expectedTokens.isNotEmpty())
+                    expectedTokens.forEach { token ->
+                        val badge = darkSectionContent.findViewWithTag<View>("badge_token:${token.id}")
+                        val icon = darkSectionContent.findViewWithTag<ImageView>("icon_token:${token.id}")
+                        val swatch = darkSectionContent.findViewWithTag<View>("swatch_token:${token.id}")
+                        assertNotNull("Missing badge_token for ${token.id}", badge)
+                        assertNotNull("Missing icon_token for ${token.id}", icon)
+                        assertNotNull("Missing icon drawable for ${token.id}", icon.drawable)
+                        assertNotNull("Missing swatch_token for ${token.id}", swatch)
+                    }
+                }
+
+                // Components tab: verify component selector chips and color rows carry icons
+                darkTabs.getTabAt(ThemeCategory.COMPONENTS.ordinal)?.select()
+                pumpMainLooper(3)
+                val chips = findViewsOfType(darkSectionContent, Chip::class.java)
+                assertEquals(ThemeRegistry.componentSpecs.size, chips.size)
+                chips.forEach { chip ->
+                    assertNotNull("Component chip '${chip.text}' must render an icon", chip.chipIcon)
+                }
+                val firstCompId = ThemeRegistry.componentSpecs.first().id
+                listOf("background", "text", "secondaryText", "icon", "accent", "border").forEach { suffix ->
+                    val icon = darkSectionContent.findViewWithTag<ImageView>("icon_token:$firstCompId.$suffix")
+                    assertNotNull("Missing component icon for $firstCompId.$suffix", icon)
+                    assertNotNull("Missing drawable for $firstCompId.$suffix", icon.drawable)
+                }
+            } finally {
+                darkController.pause().stop().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        } finally {
+            if (!studio.isDestroyed) {
+                studioController.pause().stop().destroy()
+            }
             shadowOf(Looper.getMainLooper()).idle()
         }
     }

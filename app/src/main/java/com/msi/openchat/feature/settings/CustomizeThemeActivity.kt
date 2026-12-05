@@ -126,11 +126,6 @@ class CustomizeThemeActivity : ThemedActivity() {
     }
 
     private fun setupEdgeToEdgeInsets() {
-        val density = resources.displayMetrics.density
-        val horizontalBarPadPx = (12 * density).toInt()
-        val topBarPadPx = (4 * density).toInt()
-        val bottomBarPadPx = (4 * density).toInt()
-
         ViewCompat.setOnApplyWindowInsetsListener(binding.customizeThemeRoot) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars()
@@ -138,12 +133,7 @@ class CustomizeThemeActivity : ThemedActivity() {
                     or WindowInsetsCompat.Type.ime()
             )
             binding.layoutCustomizeHeader.setPadding(bars.left, bars.top, bars.right, 0)
-            binding.layoutCustomizeBottomBar.setPadding(
-                horizontalBarPadPx + bars.left,
-                topBarPadPx,
-                horizontalBarPadPx + bars.right,
-                bars.bottom + bottomBarPadPx
-            )
+            binding.scrollThemeSections.setPadding(bars.left, 0, bars.right, bars.bottom)
             insets
         }
         ViewCompat.requestApplyInsets(binding.customizeThemeRoot)
@@ -292,20 +282,27 @@ class CustomizeThemeActivity : ThemedActivity() {
     private fun observeViewModel() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(
-                    viewModel.draftConfig,
-                    viewModel.draftResolved,
-                    viewModel.selectedCategory,
-                    viewModel.previewMode,
-                    viewModel.selectedComponentId
-                ) { cfg, res, cat, preview, compId ->
-                    StudioRenderSnapshot(cfg, res, cat, preview, compId)
-                }.collect { snap ->
-                    applyStudioChrome(snap.resolved)
-                    ThemePreviewRenderer.render(binding, snap.resolved, snap.previewMode)
-                    binding.textThemeSectionHeading.text = getString(snap.category.titleRes)
-                    renderSectionIfNeeded(snap.category, snap.config, snap.resolved, snap.componentId)
-                    renderBottomStatus(snap.config)
+                launch {
+                    combine(
+                        viewModel.draftConfig,
+                        viewModel.draftResolved,
+                        viewModel.selectedCategory,
+                        viewModel.previewMode,
+                        viewModel.selectedComponentId
+                    ) { cfg, res, cat, preview, compId ->
+                        StudioRenderSnapshot(cfg, res, cat, preview, compId)
+                    }.collect { snap ->
+                        applyStudioChrome(snap.resolved)
+                        ThemePreviewRenderer.render(binding, snap.resolved, snap.previewMode)
+                        binding.textThemeSectionHeading.text = getString(snap.category.titleRes)
+                        renderSectionIfNeeded(snap.category, snap.config, snap.resolved, snap.componentId)
+                        renderToolbarStatus(snap.config, snap.resolved, viewModel.hasUnsavedChanges.value)
+                    }
+                }
+                launch {
+                    viewModel.hasUnsavedChanges.collect { hasUnsaved ->
+                        renderToolbarStatus(viewModel.draftConfig.value, viewModel.draftResolved.value, hasUnsaved)
+                    }
                 }
             }
         }
@@ -318,13 +315,14 @@ class CustomizeThemeActivity : ThemedActivity() {
     private fun applyStudioChrome(resolved: ResolvedTheme) {
         val g = resolved.global
         val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
-        val primaryBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
+        val density = resources.displayMetrics.density
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
 
         SystemBarsThemeAdapter.apply(
             activity = this,
             rootView = binding.customizeThemeRoot,
             statusBarColor = g.surface,
-            navigationBarColor = g.surface
+            navigationBarColor = g.background
         )
         binding.customizeThemeRoot.setBackgroundColor(g.background)
         binding.layoutCustomizeHeader.setBackgroundColor(g.surface)
@@ -332,15 +330,34 @@ class CustomizeThemeActivity : ThemedActivity() {
         binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
         binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
         binding.textCustomizeToolbarTitle.setTextColor(g.primaryText)
+
+        // Adaptive Reset All button tint & border across Light / Dark / System / AMOLED
+        val resetBgAlpha = when {
+            resolved.isAmoled -> 40
+            resolved.isDark -> 34
+            else -> 20
+        }
+        val resetStrokeAlpha = when {
+            resolved.isAmoled -> 115
+            resolved.isDark -> 76
+            else -> 52
+        }
         binding.btnResetAllTheme.backgroundTintList = ColorStateList.valueOf(
-            ColorUtils.setAlphaComponent(g.error, 24)
+            ColorUtils.setAlphaComponent(g.error, resetBgAlpha)
         )
+        binding.btnResetAllTheme.strokeColor = ColorStateList.valueOf(
+            ColorUtils.setAlphaComponent(g.error, resetStrokeAlpha)
+        )
+        binding.btnResetAllTheme.strokeWidth = strokePx
         binding.btnResetAllTheme.setTextColor(g.error)
         binding.btnResetAllTheme.iconTint = ColorStateList.valueOf(g.error)
+        binding.btnResetAllTheme.rippleColor = ColorStateList.valueOf(
+            ColorUtils.setAlphaComponent(g.error, 48)
+        )
 
         binding.cardThemePreview.setCardBackgroundColor(cardTheme.backgroundColor)
         binding.cardThemePreview.strokeColor = cardTheme.borderColor
-        binding.cardThemePreview.radius = cardTheme.cornerRadiusDp.coerceAtMost(14f) * resources.displayMetrics.density
+        binding.cardThemePreview.radius = cardTheme.cornerRadiusDp.coerceAtMost(14f) * density
         binding.cardPreviewStage.strokeColor = g.divider
 
         binding.tabLayoutThemeCategories.setBackgroundColor(g.surface)
@@ -350,13 +367,6 @@ class CustomizeThemeActivity : ThemedActivity() {
 
         binding.textThemeSectionHeading.setTextColor(g.primaryText)
         binding.btnResetSectionTheme.setTextColor(g.primary)
-
-        binding.layoutCustomizeBottomBar.setBackgroundColor(g.surface)
-        binding.viewCustomizeBottomDivider.setBackgroundColor(g.divider)
-        binding.textCustomizeStatus.setTextColor(g.secondaryText)
-        binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
-        binding.btnApplyTheme.setTextColor(primaryBtn.textColor)
-        binding.btnApplyTheme.iconTint = ColorStateList.valueOf(primaryBtn.iconColor)
     }
 
     private fun renderSectionIfNeeded(
@@ -385,15 +395,51 @@ class CustomizeThemeActivity : ThemedActivity() {
         )
     }
 
-    private fun renderBottomStatus(config: ThemeConfig) {
+    private fun renderToolbarStatus(config: ThemeConfig, resolved: ResolvedTheme, hasUnsaved: Boolean) {
+        val g = resolved.global
+        val primaryBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
         val count = config.countCustomOverrides()
-        val hasUnsaved = viewModel.hasUnsavedChanges.value
+        val density = resources.displayMetrics.density
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
+
         binding.textCustomizeStatus.text = when {
             hasUnsaved -> getString(R.string.theme_status_unsaved, count)
             count > 0 -> getString(R.string.theme_status_custom_count, count)
             else -> getString(R.string.theme_status_saved)
         }
-        binding.btnApplyTheme.isEnabled = hasUnsaved || count >= 0
+        binding.textCustomizeStatus.setTextColor(if (hasUnsaved) g.primary else g.secondaryText)
+
+        // Adaptive Save / Apply button styling for Light, Dark, System Default, and AMOLED
+        if (hasUnsaved) {
+            binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
+            binding.btnApplyTheme.iconTint = ColorStateList.valueOf(primaryBtn.iconColor)
+            binding.btnApplyTheme.setTextColor(primaryBtn.textColor)
+            binding.btnApplyTheme.strokeWidth = 0
+            binding.btnApplyTheme.strokeColor = ColorStateList.valueOf(primaryBtn.backgroundColor)
+            binding.btnApplyTheme.rippleColor = ColorStateList.valueOf(
+                ColorUtils.setAlphaComponent(primaryBtn.iconColor, 48)
+            )
+        } else {
+            val savedBg = if (resolved.isAmoled) {
+                g.surfaceVariant
+            } else {
+                ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 36 else 22)
+            }
+            val savedStroke = if (resolved.isAmoled) {
+                g.divider
+            } else {
+                ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 84 else 58)
+            }
+            binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(savedBg)
+            binding.btnApplyTheme.iconTint = ColorStateList.valueOf(g.primary)
+            binding.btnApplyTheme.setTextColor(g.primary)
+            binding.btnApplyTheme.strokeWidth = strokePx
+            binding.btnApplyTheme.strokeColor = ColorStateList.valueOf(savedStroke)
+            binding.btnApplyTheme.rippleColor = ColorStateList.valueOf(
+                ColorUtils.setAlphaComponent(g.primary, 48)
+            )
+        }
+        binding.btnApplyTheme.isEnabled = true
     }
 
     private data class SectionStructureKey(

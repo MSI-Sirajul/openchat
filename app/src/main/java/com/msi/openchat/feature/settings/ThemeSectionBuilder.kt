@@ -22,6 +22,7 @@ import android.widget.TextView
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import androidx.annotation.ColorInt
+import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.graphics.ColorUtils
 import com.example.R
@@ -327,6 +328,7 @@ class ThemeSectionBuilder(
                 switchRow(
                     title = { context.getString(R.string.settings_show_nav_labels_title) },
                     subtitle = { context.getString(R.string.settings_show_nav_labels_desc) },
+                    iconRes = R.drawable.ic_theme_token_bottom_nav_24,
                     readChecked = { cfg -> cfg.home.showNavLabels },
                     readEnabled = { true },
                     onToggle = { enabled ->
@@ -413,6 +415,7 @@ class ThemeSectionBuilder(
                 switchRow(
                     title = { context.getString(R.string.theme_chat_inherit_bg_title) },
                     subtitle = { context.getString(R.string.theme_chat_inherit_bg_desc) },
+                    iconRes = R.drawable.ic_wallpaper_24,
                     readChecked = { cfg -> cfg.chat.inheritGlobalBackground },
                     readEnabled = { true },
                     onToggle = { inherit ->
@@ -587,6 +590,7 @@ class ThemeSectionBuilder(
                 switchRow(
                     title = { context.getString(R.string.theme_profile_show_wave_title) },
                     subtitle = { context.getString(R.string.theme_profile_show_wave_desc) },
+                    iconRes = R.drawable.ic_theme_token_wave_24,
                     readChecked = { cfg -> cfg.profile.showHeaderWave },
                     readEnabled = { true },
                     onToggle = { show ->
@@ -669,7 +673,10 @@ class ThemeSectionBuilder(
             }
             val compChips = mutableListOf<Pair<String, Chip>>()
             ThemeRegistry.componentSpecs.forEach { comp ->
-                val chip = createCompactChip(context.getString(comp.labelRes)) {
+                val chip = createCompactChip(
+                    label = context.getString(comp.labelRes),
+                    iconRes = ThemeTokenIconResolver.forComponentChip(comp.id)
+                ) {
                     viewModel.selectComponent(comp.id)
                 }
                 compChips.add(comp.id to chip)
@@ -698,7 +705,10 @@ class ThemeSectionBuilder(
             val inner = verticalColumn()
             val rows: List<ComponentColorSpec> = listOf(
                 ComponentColorSpec(
+                    key = "${spec.id}.background",
                     labelRes = R.string.theme_component_bg,
+                    iconRes = R.drawable.ic_theme_token_surface_24,
+                    isSurface = true,
                     supportsAlpha = false,
                     readRaw = { it?.backgroundColor },
                     readResolved = { it.backgroundColor },
@@ -706,7 +716,10 @@ class ThemeSectionBuilder(
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(backgroundColor = c) } }
                 ),
                 ComponentColorSpec(
+                    key = "${spec.id}.text",
                     labelRes = R.string.theme_component_text,
+                    iconRes = R.drawable.ic_theme_token_text_24,
+                    isSurface = false,
                     supportsAlpha = false,
                     readRaw = { it?.textColor },
                     readResolved = { it.textColor },
@@ -714,7 +727,10 @@ class ThemeSectionBuilder(
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(textColor = c) } }
                 ),
                 ComponentColorSpec(
+                    key = "${spec.id}.secondaryText",
                     labelRes = R.string.theme_component_secondary_text,
+                    iconRes = R.drawable.ic_subtitles_24,
+                    isSurface = false,
                     supportsAlpha = false,
                     readRaw = { it?.secondaryTextColor },
                     readResolved = { it.secondaryTextColor },
@@ -722,7 +738,10 @@ class ThemeSectionBuilder(
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(secondaryTextColor = c) } }
                 ),
                 ComponentColorSpec(
+                    key = "${spec.id}.icon",
                     labelRes = R.string.theme_component_icon,
+                    iconRes = R.drawable.ic_sparkles_24,
+                    isSurface = false,
                     supportsAlpha = false,
                     readRaw = { it?.iconColor },
                     readResolved = { it.iconColor },
@@ -730,7 +749,10 @@ class ThemeSectionBuilder(
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(iconColor = c) } }
                 ),
                 ComponentColorSpec(
+                    key = "${spec.id}.accent",
                     labelRes = R.string.theme_component_accent,
+                    iconRes = R.drawable.ic_theme_token_accent_24,
+                    isSurface = false,
                     supportsAlpha = false,
                     readRaw = { it?.accentColor },
                     readResolved = { it.accentColor },
@@ -738,7 +760,10 @@ class ThemeSectionBuilder(
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(accentColor = c) } }
                 ),
                 ComponentColorSpec(
+                    key = "${spec.id}.border",
                     labelRes = R.string.theme_component_border,
+                    iconRes = R.drawable.ic_theme_token_border_24,
+                    isSurface = false,
                     supportsAlpha = true,
                     readRaw = { it?.borderColor },
                     readResolved = { it.borderColor },
@@ -749,7 +774,10 @@ class ThemeSectionBuilder(
             rows.forEachIndexed { idx, rowSpec ->
                 inner.addView(
                     colorRow(
+                        tokenKey = rowSpec.key,
                         label = context.getString(rowSpec.labelRes),
+                        iconRes = rowSpec.iconRes,
+                        isSurface = rowSpec.isSurface,
                         supportsAlpha = rowSpec.supportsAlpha,
                         readRaw = { cfg -> rowSpec.readRaw(cfg.componentOverrides[spec.id]) },
                         readResolved = { res -> rowSpec.readResolved(res.component(spec.id)) },
@@ -805,9 +833,13 @@ class ThemeSectionBuilder(
         return styledCard().apply {
             val inner = verticalColumn()
             tokens.forEachIndexed { idx, token ->
+                val iconSpec = ThemeTokenIconResolver.forToken(token.id)
                 inner.addView(
                     colorRow(
+                        tokenKey = token.id,
                         label = context.getString(token.labelRes),
+                        iconRes = iconSpec.iconRes,
+                        isSurface = iconSpec.isSurface,
                         supportsAlpha = token.supportsAlpha,
                         readRaw = token.readRaw,
                         readResolved = token.readResolved,
@@ -824,7 +856,10 @@ class ThemeSectionBuilder(
     }
 
     private fun colorRow(
+        tokenKey: String,
         label: String,
+        @DrawableRes iconRes: Int,
+        isSurface: Boolean,
         supportsAlpha: Boolean,
         readRaw: (ThemeConfig) -> Int?,
         readResolved: (ResolvedTheme) -> Int,
@@ -840,7 +875,7 @@ class ThemeSectionBuilder(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(40)
+            minimumHeight = dp(42)
             setPadding(dp(2), dp(4), dp(2), dp(4))
             val outValue = TypedValue()
             if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
@@ -861,29 +896,50 @@ class ThemeSectionBuilder(
             }
         }
 
-        val swatch = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(10) }
+        // Leading exact component/token icon badge with smart live color preview
+        val iconBadge = FrameLayout(context).apply {
+            tag = "badge_token:$tokenKey"
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(10) }
         }
+        val iconIv = ImageView(context).apply {
+            tag = "icon_token:$tokenKey"
+            layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
+            setImageResource(iconRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        iconBadge.addView(iconIv)
 
         val textCol = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
             orientation = LinearLayout.VERTICAL
         }
         val titleTv = TextView(context).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val hexTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.8f)
             typeface = Typeface.MONOSPACE
+            maxLines = 1
         }
         textCol.addView(titleTv)
         textCol.addView(hexTv)
 
+        // Trailing compact circular color swatch for fast palette scanning
+        val swatch = View(context).apply {
+            tag = "swatch_token:$tokenKey"
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(2) }
+        }
+
         val resetBtn = ImageButton(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(2) }
+            setPadding(dp(7), dp(7), dp(7), dp(7))
             scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundResource(android.R.color.transparent)
             setImageResource(R.drawable.ic_close_24)
@@ -891,8 +947,9 @@ class ThemeSectionBuilder(
             setOnClickListener { onResetColor() }
         }
 
-        row.addView(swatch)
+        row.addView(iconBadge)
         row.addView(textCol)
+        row.addView(swatch)
         row.addView(resetBtn)
 
         updaters.add { cfg, res ->
@@ -903,10 +960,48 @@ class ThemeSectionBuilder(
             latestPartner = readContrastPartner?.invoke(res)
             latestIsCustom = rawColor != null
 
+            val opaqueComposite = ColorUtils.compositeColors(resolvedColor, g.surface)
+            val badgeBgColor: Int
+            val iconTintColor: Int
+            if (isSurface) {
+                badgeBgColor = opaqueComposite
+                iconTintColor = if (ColorUtils.calculateLuminance(opaqueComposite) > 0.46) {
+                    Color.parseColor("#FF0F172A")
+                } else {
+                    Color.parseColor("#FFF8FAFC")
+                }
+            } else {
+                val opaqueToken = ColorUtils.setAlphaComponent(resolvedColor, 255)
+                val baseBackdrop = g.surfaceVariant
+                val ratio = ColorUtils.calculateContrast(opaqueToken, ColorUtils.setAlphaComponent(baseBackdrop, 255))
+                badgeBgColor = if (ratio >= 2.6) {
+                    baseBackdrop
+                } else if (ColorUtils.calculateLuminance(opaqueToken) > 0.5) {
+                    Color.parseColor("#FF1E293B")
+                } else {
+                    Color.parseColor("#FFE2E8F0")
+                }
+                iconTintColor = opaqueToken
+            }
+
+            iconBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(8.5f)
+                setColor(badgeBgColor)
+                setStroke(
+                    dp(1).coerceAtLeast(1),
+                    if (latestIsCustom) ColorUtils.setAlphaComponent(g.primary, 150) else g.divider
+                )
+            }
+            iconIv.imageTintList = ColorStateList.valueOf(iconTintColor)
+
             swatch.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(resolvedColor)
-                setStroke(dp(1.5f).coerceAtLeast(2), g.divider)
+                setColor(opaqueComposite)
+                setStroke(
+                    dp(1.25f).coerceAtLeast(1),
+                    if (latestIsCustom) g.primary else g.divider
+                )
             }
             titleTv.setTextColor(g.primaryText)
             val statusText = if (latestIsCustom) context.getString(R.string.theme_token_state_custom)
@@ -938,6 +1033,11 @@ class ThemeSectionBuilder(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
+            val wpHeaderIcon = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) }
+                setImageResource(R.drawable.ic_wallpaper_24)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
             val descTv = TextView(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -958,6 +1058,7 @@ class ThemeSectionBuilder(
                 cornerRadius = dp(8)
                 setOnClickListener { onReset() }
             }
+            headerRow.addView(wpHeaderIcon)
             headerRow.addView(descTv)
             headerRow.addView(resetWpBtn)
             inner.addView(headerRow)
@@ -1092,6 +1193,7 @@ class ThemeSectionBuilder(
                     switchRow(
                         title = { context.getString(R.string.settings_app_background_apply_home_title) },
                         subtitle = { context.getString(R.string.settings_app_background_apply_home_desc) },
+                        iconRes = R.drawable.ic_image_24,
                         readChecked = { cfg -> readWallpaper(cfg).applyToHome },
                         readEnabled = { true },
                         onToggle = onApplyHomeToggle
@@ -1106,6 +1208,7 @@ class ThemeSectionBuilder(
                 latestResolvedBg = g.background
                 latestPrimaryText = g.primaryText
 
+                wpHeaderIcon.imageTintList = ColorStateList.valueOf(g.primary)
                 val desc = AppBackgroundManager.describeCurrentBackground(context, wp.toAppBackgroundConfig())
                 descTv.text = context.getString(R.string.settings_app_background_current, desc)
                 descTv.setTextColor(g.primaryText)
@@ -1142,6 +1245,7 @@ class ThemeSectionBuilder(
     private fun switchRow(
         title: (ThemeConfig) -> String,
         subtitle: (ThemeConfig) -> String,
+        @DrawableRes iconRes: Int? = null,
         readChecked: (ThemeConfig) -> Boolean,
         readEnabled: (ThemeConfig) -> Boolean,
         onToggle: (Boolean) -> Unit
@@ -1151,20 +1255,34 @@ class ThemeSectionBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(40)
-            setPadding(0, dp(3), 0, dp(3))
+            setPadding(dp(2), dp(3), 0, dp(3))
+        }
+        var leadBadge: FrameLayout? = null
+        var leadIcon: ImageView? = null
+        if (iconRes != null) {
+            leadBadge = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(9) }
+            }
+            leadIcon = ImageView(context).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+                setImageResource(iconRes)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            leadBadge.addView(leadIcon)
+            row.addView(leadBadge)
         }
         val textCol = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(10)
+                marginEnd = dp(8)
             }
             orientation = LinearLayout.VERTICAL
         }
         val titleTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
             typeface = Typeface.DEFAULT_BOLD
         }
         val subTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
         }
         textCol.addView(titleTv)
         textCol.addView(subTv)
@@ -1189,6 +1307,17 @@ class ThemeSectionBuilder(
             val g = res.global
             val enabled = readEnabled(cfg)
             val checked = readChecked(cfg) && enabled
+
+            leadBadge?.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(8f)
+                setColor(
+                    if (checked) ColorUtils.setAlphaComponent(g.primary, 28) else g.surfaceVariant
+                )
+            }
+            leadIcon?.imageTintList = ColorStateList.valueOf(
+                if (checked) g.primary else g.secondaryText
+            )
 
             titleTv.text = title(cfg)
             subTv.text = subtitle(cfg)
@@ -1319,7 +1448,11 @@ class ThemeSectionBuilder(
         return (from + steps * step).coerceIn(from, to)
     }
 
-    private fun createCompactChip(label: String, onClick: () -> Unit): Chip {
+    private fun createCompactChip(
+        label: String,
+        @DrawableRes iconRes: Int? = null,
+        onClick: () -> Unit
+    ): Chip {
         return Chip(context).apply {
             text = label
             isCheckable = true
@@ -1330,7 +1463,15 @@ class ThemeSectionBuilder(
             chipEndPadding = dpF(6f)
             textStartPadding = dpF(4f)
             textEndPadding = dpF(4f)
-            chipCornerRadius = dpF(8f)
+            shapeAppearanceModel = shapeAppearanceModel.toBuilder()
+                .setAllCornerSizes(dpF(8f))
+                .build()
+            if (iconRes != null) {
+                setChipIconResource(iconRes)
+                chipIconSize = dpF(13.5f)
+                isChipIconVisible = true
+                isCheckedIconVisible = false
+            }
             setOnClickListener { onClick() }
         }
     }
@@ -1341,6 +1482,7 @@ class ThemeSectionBuilder(
         chip.chipStrokeColor = ColorStateList.valueOf(if (checked) g.primary else g.divider)
         chip.chipStrokeWidth = if (checked) 0f else dpF(1f)
         chip.setTextColor(if (checked) g.onPrimary else g.primaryText)
+        chip.chipIconTint = ColorStateList.valueOf(if (checked) g.onPrimary else g.secondaryText)
         chip.checkedIconTint = ColorStateList.valueOf(g.onPrimary)
     }
 
@@ -1404,7 +1546,10 @@ class ThemeSectionBuilder(
     )
 
     private data class ComponentColorSpec(
+        val key: String,
         val labelRes: Int,
+        @DrawableRes val iconRes: Int,
+        val isSurface: Boolean,
         val supportsAlpha: Boolean,
         val readRaw: (ComponentThemeOverride?) -> Int?,
         val readResolved: (com.msi.openchat.core.theme.ResolvedComponentTheme) -> Int,

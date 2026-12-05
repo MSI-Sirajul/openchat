@@ -82,9 +82,9 @@ class CustomizeThemeViewModel(
 
     private fun updateDraft(transform: (ThemeConfig) -> ThemeConfig) {
         val next = transform(_draftConfig.value).normalized()
+        _hasUnsavedChanges.value = stripTimestamp(next) != stripTimestamp(_appliedConfig.value)
         _draftConfig.value = next
         _draftResolved.value = themeRuntime.resolvePreview(next, activeContext())
-        _hasUnsavedChanges.value = stripTimestamp(next) != stripTimestamp(_appliedConfig.value)
     }
 
     fun isSystemDarkMode(context: Context = activeContext()): Boolean {
@@ -335,9 +335,9 @@ class CustomizeThemeViewModel(
         val resetResolved = themeRuntime.resetAll()
         val persisted = themeRuntime.config.value
         _appliedConfig.value = persisted
+        _hasUnsavedChanges.value = false
         _draftConfig.value = persisted
         _draftResolved.value = resetResolved
-        _hasUnsavedChanges.value = false
         return resetResolved
     }
 
@@ -345,17 +345,17 @@ class CustomizeThemeViewModel(
         val applied = themeRuntime.applyConfig(_draftConfig.value)
         val persisted = themeRuntime.config.value
         _appliedConfig.value = persisted
+        _hasUnsavedChanges.value = false
         _draftConfig.value = persisted
         _draftResolved.value = applied
-        _hasUnsavedChanges.value = false
         return applied
     }
 
     fun discardChanges() {
         val applied = _appliedConfig.value
+        _hasUnsavedChanges.value = false
         _draftConfig.value = applied
         _draftResolved.value = themeRuntime.resolvePreview(applied, activeContext())
-        _hasUnsavedChanges.value = false
     }
 
     private fun stripTimestamp(config: ThemeConfig): ThemeConfig = config.copy(updatedAtMs = 0L)

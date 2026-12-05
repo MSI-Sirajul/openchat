@@ -18,10 +18,10 @@
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar_customize_theme"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="52dp"
             android:background="@android:color/transparent"
-            android:minHeight="48dp"
-            app:contentInsetEnd="6dp"
+            android:minHeight="52dp"
+            app:contentInsetEnd="8dp"
             app:contentInsetStart="0dp"
             app:contentInsetStartWithNavigation="0dp"
             app:elevation="0dp"
@@ -35,38 +35,81 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/text_customize_toolbar_title"
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-bold"
                     android:gravity="center_vertical"
-                    android:maxLines="1"
-                    android:text="@string/customize_theme_title"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="16.5sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/text_customize_toolbar_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-bold"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/customize_theme_title"
+                        android:textColor="@color/color_primary_text"
+                        android:textSize="15.5sp" />
+
+                    <TextView
+                        android:id="@+id/text_customize_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1.5dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/theme_status_saved"
+                        android:textColor="@color/color_secondary_text"
+                        android:textSize="10sp" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_reset_all_theme"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="48dp"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="42dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/theme_reset_all"
-                    android:insetLeft="6dp"
-                    android:insetTop="6dp"
-                    android:insetRight="6dp"
-                    android:insetBottom="6dp"
-                    android:minWidth="48dp"
+                    android:insetLeft="3dp"
+                    android:insetTop="7dp"
+                    android:insetRight="3dp"
+                    android:insetBottom="7dp"
+                    android:minWidth="42dp"
                     android:minHeight="48dp"
                     android:padding="0dp"
                     app:cornerRadius="10dp"
                     app:icon="@drawable/baseline_reset_alt_24"
                     app:iconGravity="textStart"
                     app:iconPadding="0dp"
-                    app:iconSize="20dp"
-                    app:iconTint="@color/amoled_error" />
+                    app:iconSize="18dp"
+                    app:iconTint="@color/amoled_error"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_apply_theme"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="42dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="2dp"
+                    android:contentDescription="@string/theme_apply_button"
+                    android:insetLeft="3dp"
+                    android:insetTop="7dp"
+                    android:insetRight="3dp"
+                    android:insetBottom="7dp"
+                    android:minWidth="42dp"
+                    android:minHeight="48dp"
+                    android:padding="0dp"
+                    app:cornerRadius="10dp"
+                    app:icon="@drawable/baseline_save_24"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="18dp"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
     </LinearLayout>
@@ -1217,12 +1260,13 @@
         android:layout_height="1dp"
         android:background="@color/color_divider" />
 
-    <!-- Active Category Controls (Compact High-DPI Density) -->
+    <!-- Active Category Controls (Compact High-DPI Density, Edge-to-Edge Bottom) -->
     <ScrollView
         android:id="@+id/scroll_theme_sections"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
         android:fillViewport="true">
 
         <LinearLayout
@@ -1231,7 +1275,7 @@
             android:orientation="vertical"
             android:paddingHorizontal="10dp"
             android:paddingTop="4dp"
-            android:paddingBottom="14dp">
+            android:paddingBottom="18dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -1271,57 +1315,5 @@
                 android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
-
-    <View
-        android:id="@+id/view_customize_bottom_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/color_divider" />
-
-    <!-- Sleek Compact Bottom Sticky Apply Bar -->
-    <LinearLayout
-        android:id="@+id/layout_customize_bottom_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/color_surface"
-        android:elevation="4dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="4dp">
-
-        <TextView
-            android:id="@+id/text_customize_status"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:text="@string/theme_status_saved"
-            android:textColor="@color/color_secondary_text"
-            android:textSize="11.5sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_apply_theme"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:backgroundTint="@color/openchat_signup_header_end"
-            android:contentDescription="@string/theme_apply_button"
-            android:insetLeft="2dp"
-            android:insetTop="6dp"
-            android:insetRight="2dp"
-            android:insetBottom="6dp"
-            android:minWidth="48dp"
-            android:minHeight="48dp"
-            android:padding="0dp"
-            app:cornerRadius="10dp"
-            app:icon="@drawable/baseline_save_24"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconSize="20dp"
-            app:iconTint="@color/white" />
-    </LinearLayout>
 
 </LinearLayout>
