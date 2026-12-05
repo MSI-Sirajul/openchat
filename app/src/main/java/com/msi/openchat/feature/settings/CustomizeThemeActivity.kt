@@ -1,12 +1,19 @@
 package com.msi.openchat.feature.settings
 
+import android.content.DialogInterface
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.util.TypedValue
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.widget.TooltipCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -100,6 +107,7 @@ class CustomizeThemeActivity : ThemedActivity() {
             }
         )
 
+        viewModel.refreshPreviewResolution(this)
         setupEdgeToEdgeInsets()
         setupToolbarAndActions()
         setupTabs()
@@ -107,11 +115,21 @@ class CustomizeThemeActivity : ThemedActivity() {
         observeViewModel()
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshPreviewResolution(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        viewModel.refreshPreviewResolution(this)
+    }
+
     private fun setupEdgeToEdgeInsets() {
         val density = resources.displayMetrics.density
-        val horizontalBarPadPx = (16 * density).toInt()
-        val topBarPadPx = (8 * density).toInt()
-        val bottomBarPadPx = (8 * density).toInt()
+        val horizontalBarPadPx = (12 * density).toInt()
+        val topBarPadPx = (4 * density).toInt()
+        val bottomBarPadPx = (4 * density).toInt()
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.customizeThemeRoot) { _, insets ->
             val bars = insets.getInsets(
@@ -136,50 +154,31 @@ class CustomizeThemeActivity : ThemedActivity() {
             handleCloseRequest()
         }
 
-        binding.btnPreviewHomeTitleBar.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.HOME_TITLE_BAR)
-        }
-        binding.btnPreviewHomeBottomNav.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.HOME_BOTTOM_NAV)
-        }
-        binding.btnPreviewHomeFull.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.HOME_SCREEN)
-        }
-        binding.btnPreviewChatTitleBar.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.CHAT_TITLE_BAR)
-        }
-        binding.btnPreviewChatBubbles.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.CHAT_BUBBLES)
-        }
-        binding.btnPreviewChatComposer.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.CHAT_COMPOSER)
-        }
-        binding.btnPreviewProfile.setOnClickListener {
-            viewModel.selectPreviewMode(PreviewMode.PROFILE)
-        }
+        TooltipCompat.setTooltipText(binding.btnResetAllTheme, getString(R.string.theme_reset_all))
+        TooltipCompat.setTooltipText(binding.btnApplyTheme, getString(R.string.theme_apply_button))
 
         binding.btnResetSectionTheme.setOnClickListener {
             val category = viewModel.selectedCategory.value
-            MaterialAlertDialogBuilder(this)
-                .setTitle(getString(R.string.theme_reset_section_title, getString(category.titleRes)))
-                .setMessage(getString(R.string.theme_reset_section_message))
-                .setNegativeButton(getString(R.string.common_cancel), null)
-                .setPositiveButton(getString(R.string.settings_bubble_reset)) { _, _ ->
-                    viewModel.resetCurrentSection()
-                }
-                .show()
+            showCompactConfirmDialog(
+                title = getString(R.string.theme_reset_section_title, getString(category.titleRes)),
+                message = getString(R.string.theme_reset_section_message),
+                positiveLabel = getString(R.string.settings_bubble_reset),
+                positiveIsDestructive = true,
+                onPositive = { viewModel.resetCurrentSection() }
+            )
         }
 
         binding.btnResetAllTheme.setOnClickListener {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(getString(R.string.theme_reset_all_title))
-                .setMessage(getString(R.string.theme_reset_all_message))
-                .setNegativeButton(getString(R.string.common_cancel), null)
-                .setPositiveButton(getString(R.string.theme_reset_all)) { _, _ ->
+            showCompactConfirmDialog(
+                title = getString(R.string.theme_reset_all_title),
+                message = getString(R.string.theme_reset_all_message),
+                positiveLabel = getString(R.string.theme_reset_all),
+                positiveIsDestructive = true,
+                onPositive = {
                     viewModel.resetAll()
                     Toast.makeText(this, getString(R.string.settings_app_background_reset_toast), Toast.LENGTH_SHORT).show()
                 }
-                .show()
+            )
         }
 
         binding.btnApplyTheme.setOnClickListener {
@@ -220,20 +219,74 @@ class CustomizeThemeActivity : ThemedActivity() {
             finish()
             return
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.theme_unsaved_title))
-            .setMessage(getString(R.string.theme_unsaved_message))
-            .setPositiveButton(getString(R.string.theme_unsaved_apply)) { _, _ ->
+        showCompactConfirmDialog(
+            title = getString(R.string.theme_unsaved_title),
+            message = getString(R.string.theme_unsaved_message),
+            positiveLabel = getString(R.string.theme_unsaved_apply),
+            positiveIsDestructive = false,
+            onPositive = {
                 viewModel.applyTheme()
                 Toast.makeText(this, getString(R.string.theme_applied_toast), Toast.LENGTH_SHORT).show()
                 finish()
-            }
-            .setNeutralButton(getString(R.string.theme_unsaved_discard)) { _, _ ->
+            },
+            neutralLabel = getString(R.string.theme_unsaved_discard),
+            onNeutral = {
                 viewModel.discardChanges()
                 finish()
             }
+        )
+    }
+
+    private fun showCompactConfirmDialog(
+        title: String,
+        message: String,
+        positiveLabel: String,
+        positiveIsDestructive: Boolean,
+        onPositive: () -> Unit,
+        neutralLabel: String? = null,
+        onNeutral: (() -> Unit)? = null
+    ) {
+        val resolved = viewModel.draftResolved.value
+        val g = resolved.global
+        val dialogTheme = resolved.component(ThemeConfig.COMPONENT_DIALOG)
+        val density = resources.displayMetrics.density
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message)
             .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
+            .setPositiveButton(positiveLabel) { _, _ -> onPositive() }
+        if (neutralLabel != null && onNeutral != null) {
+            builder.setNeutralButton(neutralLabel) { _, _ -> onNeutral() }
+        }
+        val dialog = builder.create()
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dialogTheme.cornerRadiusDp.coerceAtMost(18f) * density
+            setColor(dialogTheme.backgroundColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), dialogTheme.borderColor)
+        })
+        dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(dialogTheme.textColor)
+        }
+        dialog.findViewById<TextView>(android.R.id.message)?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(dialogTheme.secondaryTextColor)
+        }
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(if (positiveIsDestructive) g.error else g.primary)
+        }
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(dialogTheme.secondaryTextColor)
+        }
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL)?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(g.error)
+        }
     }
 
     private fun observeViewModel() {
@@ -279,12 +332,15 @@ class CustomizeThemeActivity : ThemedActivity() {
         binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
         binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
         binding.textCustomizeToolbarTitle.setTextColor(g.primaryText)
+        binding.btnResetAllTheme.backgroundTintList = ColorStateList.valueOf(
+            ColorUtils.setAlphaComponent(g.error, 24)
+        )
         binding.btnResetAllTheme.setTextColor(g.error)
         binding.btnResetAllTheme.iconTint = ColorStateList.valueOf(g.error)
 
         binding.cardThemePreview.setCardBackgroundColor(cardTheme.backgroundColor)
         binding.cardThemePreview.strokeColor = cardTheme.borderColor
-        binding.cardThemePreview.radius = cardTheme.cornerRadiusDp * resources.displayMetrics.density
+        binding.cardThemePreview.radius = cardTheme.cornerRadiusDp.coerceAtMost(14f) * resources.displayMetrics.density
         binding.cardPreviewStage.strokeColor = g.divider
 
         binding.tabLayoutThemeCategories.setBackgroundColor(g.surface)

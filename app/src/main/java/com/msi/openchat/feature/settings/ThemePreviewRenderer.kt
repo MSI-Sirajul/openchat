@@ -2,13 +2,11 @@ package com.msi.openchat.feature.settings
 
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import com.example.databinding.ActivityCustomizeThemeBinding
-import com.google.android.material.button.MaterialButton
 import com.msi.openchat.core.theme.BubbleThemeAdapter
 import com.msi.openchat.core.theme.ProfileThemeAdapter
 import com.msi.openchat.core.theme.ResolvedTheme
@@ -49,43 +47,6 @@ object ThemePreviewRenderer {
             if (previewMode == PreviewMode.CHAT_BUBBLES) View.VISIBLE else View.GONE
         binding.layoutPreviewChatComposer.visibility =
             if (previewMode == PreviewMode.CHAT_COMPOSER) View.VISIBLE else View.GONE
-
-        // Style slim scrollable preview mode pills
-        binding.layoutPreviewSwitcherTrack.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
-            setColor(g.surfaceVariant)
-            setStroke((1f * density).toInt().coerceAtLeast(1), g.divider)
-        }
-
-        val modeButtons: List<Pair<PreviewMode, MaterialButton>> = listOf(
-            PreviewMode.HOME_TITLE_BAR to binding.btnPreviewHomeTitleBar,
-            PreviewMode.HOME_BOTTOM_NAV to binding.btnPreviewHomeBottomNav,
-            PreviewMode.HOME_SCREEN to binding.btnPreviewHomeFull,
-            PreviewMode.CHAT_TITLE_BAR to binding.btnPreviewChatTitleBar,
-            PreviewMode.CHAT_BUBBLES to binding.btnPreviewChatBubbles,
-            PreviewMode.CHAT_COMPOSER to binding.btnPreviewChatComposer,
-            PreviewMode.PROFILE to binding.btnPreviewProfile
-        )
-        var selectedBtn: MaterialButton? = null
-        modeButtons.forEach { (mode, btn) ->
-            val selected = mode == previewMode
-            if (selected) selectedBtn = btn
-            btn.backgroundTintList = ColorStateList.valueOf(
-                if (selected) g.primary else Color.TRANSPARENT
-            )
-            btn.setTextColor(if (selected) g.onPrimary else g.secondaryText)
-            btn.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        }
-        selectedBtn?.let { target ->
-            binding.scrollPreviewModeTabs.post {
-                val scrollWidth = binding.scrollPreviewModeTabs.width
-                if (scrollWidth > 0 && target.width > 0) {
-                    val centerX = (target.left - (scrollWidth - target.width) / 2).coerceAtLeast(0)
-                    binding.scrollPreviewModeTabs.smoothScrollTo(centerX, 0)
-                }
-            }
-        }
 
         when {
             isHomeCanvas -> renderHomeStages(binding, resolved, previewMode, density)
@@ -208,6 +169,15 @@ object ThemePreviewRenderer {
             binding.previewHomeIconAi.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
             binding.previewHomeIconRequests.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
             binding.previewHomeIconSettings.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
+
+            binding.previewHomeSearchPill.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                setColor(h.searchBg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), h.searchStroke)
+            }
+            binding.previewHomeSearchIcon.imageTintList = ColorStateList.valueOf(h.searchIcon)
+            binding.previewHomeSearchHint.setTextColor(h.searchHint)
 
             binding.previewHomeRowAvatar.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
             binding.previewHomeRowAvatar.setTextColor(g.avatarText)

@@ -1,8 +1,10 @@
 package com.msi.openchat.feature.settings
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.annotation.ColorInt
 import androidx.lifecycle.ViewModel
+import java.lang.ref.WeakReference
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.theme.BubbleCornerStyle
@@ -34,19 +36,22 @@ class CustomizeThemeViewModel(
     private val appContext: Context = ServiceLocator.context
 ) : ViewModel() {
 
+    private var resolutionContextRef: WeakReference<Context> = WeakReference(appContext)
+    private fun activeContext(): Context = resolutionContextRef.get() ?: appContext
+
     private val _appliedConfig = MutableStateFlow(themeRuntime.config.value)
     val appliedConfig: StateFlow<ThemeConfig> = _appliedConfig.asStateFlow()
 
     private val _draftConfig = MutableStateFlow(_appliedConfig.value)
     val draftConfig: StateFlow<ThemeConfig> = _draftConfig.asStateFlow()
 
-    private val _draftResolved = MutableStateFlow(themeRuntime.resolvePreview(_draftConfig.value, appContext))
+    private val _draftResolved = MutableStateFlow(themeRuntime.resolvePreview(_draftConfig.value, activeContext()))
     val draftResolved: StateFlow<ResolvedTheme> = _draftResolved.asStateFlow()
 
     private val _selectedCategory = MutableStateFlow(ThemeCategory.GLOBAL)
     val selectedCategory: StateFlow<ThemeCategory> = _selectedCategory.asStateFlow()
 
-    private val _previewMode = MutableStateFlow(PreviewMode.HOME_TITLE_BAR)
+    private val _previewMode = MutableStateFlow(PreviewMode.HOME_SCREEN)
     val previewMode: StateFlow<PreviewMode> = _previewMode.asStateFlow()
 
     private val _selectedComponentId = MutableStateFlow(ThemeConfig.COMPONENT_CARD)
@@ -78,11 +83,25 @@ class CustomizeThemeViewModel(
     private fun updateDraft(transform: (ThemeConfig) -> ThemeConfig) {
         val next = transform(_draftConfig.value).normalized()
         _draftConfig.value = next
-        _draftResolved.value = themeRuntime.resolvePreview(next, appContext)
+        _draftResolved.value = themeRuntime.resolvePreview(next, activeContext())
         _hasUnsavedChanges.value = stripTimestamp(next) != stripTimestamp(_appliedConfig.value)
     }
 
-    fun refreshPreviewResolution(context: Context = appContext) {
+    fun isSystemDarkMode(context: Context = activeContext()): Boolean {
+        val flags = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return flags == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    fun isAmoledOptionAvailable(
+        config: ThemeConfig = _draftConfig.value,
+        resolved: ResolvedTheme = _draftResolved.value
+    ): Boolean {
+        return config.mode == AppThemeMode.DARK ||
+            (config.mode == AppThemeMode.SYSTEM && resolved.isDark)
+    }
+
+    fun refreshPreviewResolution(context: Context = activeContext()) {
+        resolutionContextRef = WeakReference(context)
         _draftResolved.value = themeRuntime.resolvePreview(_draftConfig.value, context)
     }
 
@@ -99,8 +118,10 @@ class CustomizeThemeViewModel(
 
     fun setAmoledPureBlack(enabled: Boolean) {
         val current = _draftConfig.value
-        val target = current.mode == AppThemeMode.DARK && enabled
-        if (current.global.amoledPureBlack == target && (current.mode == AppThemeMode.DARK || !enabled)) {
+        val allowed = current.mode == AppThemeMode.DARK ||
+            (current.mode == AppThemeMode.SYSTEM && isSystemDarkMode(activeContext()))
+        val target = allowed && enabled
+        if (current.global.amoledPureBlack == target && (allowed || !enabled)) {
             return
         }
         updateDraft { cfg ->
@@ -333,7 +354,7 @@ class CustomizeThemeViewModel(
     fun discardChanges() {
         val applied = _appliedConfig.value
         _draftConfig.value = applied
-        _draftResolved.value = themeRuntime.resolvePreview(applied, appContext)
+        _draftResolved.value = themeRuntime.resolvePreview(applied, activeContext())
         _hasUnsavedChanges.value = false
     }
 

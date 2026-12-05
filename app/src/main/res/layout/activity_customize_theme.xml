@@ -18,10 +18,10 @@
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar_customize_theme"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="48dp"
             android:background="@android:color/transparent"
-            android:minHeight="56dp"
-            app:contentInsetEnd="8dp"
+            android:minHeight="48dp"
+            app:contentInsetEnd="6dp"
             app:contentInsetStart="0dp"
             app:contentInsetStartWithNavigation="0dp"
             app:elevation="0dp"
@@ -46,19 +46,27 @@
                     android:maxLines="1"
                     android:text="@string/customize_theme_title"
                     android:textColor="@color/color_primary_text"
-                    android:textSize="19sp" />
+                    android:textSize="16.5sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_reset_all_theme"
                     style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="53dp"
+                    android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/theme_reset_all"
-                    android:gravity="center"
+                    android:insetLeft="6dp"
+                    android:insetTop="6dp"
+                    android:insetRight="6dp"
+                    android:insetBottom="6dp"
+                    android:minWidth="48dp"
                     android:minHeight="48dp"
+                    android:padding="0dp"
+                    app:cornerRadius="10dp"
                     app:icon="@drawable/baseline_reset_alt_24"
-                    app:iconSize="32dp"
-                    app:iconTint="@color/amoled_error" android:backgroundTint="@color/white" />
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="20dp"
+                    app:iconTint="@color/amoled_error" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
     </LinearLayout>
@@ -69,17 +77,17 @@
         android:layout_height="1dp"
         android:background="@color/color_divider" />
 
-    <!-- Compact Minimal Component-by-Component Live Preview Studio -->
+    <!-- Enlarged Live Preview Studio (single category tab bar directly below) -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_theme_preview"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="12dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginHorizontal="10dp"
+        android:layout_marginTop="6dp"
         android:layout_marginBottom="6dp"
         app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="16dp"
-        app:cardElevation="1dp"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0.5dp"
         app:strokeColor="@color/color_divider"
         app:strokeWidth="1dp">
 
@@ -87,137 +95,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="8dp">
+            android:padding="5dp">
 
-            <!-- Slim Granular Preview Pill Switcher -->
-            <HorizontalScrollView
-                android:id="@+id/scroll_preview_mode_tabs"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/layout_preview_switcher_track"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="2dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_preview_home_title_bar"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="3dp"
-                        android:insetTop="9dp"
-                        android:insetBottom="9dp"
-                        android:minWidth="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="11dp"
-                        android:text="@string/theme_preview_home_title_bar"
-                        android:textSize="11sp"
-                        app:cornerRadius="16dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_preview_home_bottom_nav"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="3dp"
-                        android:insetTop="9dp"
-                        android:insetBottom="9dp"
-                        android:minWidth="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="11dp"
-                        android:text="@string/theme_preview_home_bottom_nav"
-                        android:textSize="11sp"
-                        app:cornerRadius="16dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_preview_home_full"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="3dp"
-                        android:insetTop="9dp"
-                        android:insetBottom="9dp"
-                        android:minWidth="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="11dp"
-                        android:text="@string/theme_preview_home_full"
-                        android:textSize="11sp"
-                        app:cornerRadius="16dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_preview_chat_title_bar"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="3dp"
-                        android:insetTop="9dp"
-                        android:insetBottom="9dp"
-                        android:minWidth="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="11dp"
-                        android:text="@string/theme_preview_chat_title_bar"
-                        android:textSize="11sp"
-                        app:cornerRadius="16dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_preview_chat_bubbles"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="3dp"
-                        android:insetTop="9dp"
-                        android:insetBottom="9dp"
-                        android:minWidth="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="11dp"
-                        android:text="@string/theme_preview_chat_bubbles"
-                        android:textSize="11sp"
-                        app:cornerRadius="16dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_preview_chat_composer"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="3dp"
-                        android:insetTop="9dp"
-                        android:insetBottom="9dp"
-                        android:minWidth="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="11dp"
-                        android:text="@string/theme_preview_chat_composer"
-                        android:textSize="11sp"
-                        app:cornerRadius="16dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_preview_profile"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:insetTop="9dp"
-                        android:insetBottom="9dp"
-                        android:minWidth="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="11dp"
-                        android:text="@string/theme_preview_profile"
-                        android:textSize="11sp"
-                        app:cornerRadius="16dp" />
-                </LinearLayout>
-            </HorizontalScrollView>
-
-            <!-- Compact Miniature Stage (112dp) -->
+            <!-- Enlarged Preview Stage (168dp) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_preview_stage"
                 android:layout_width="match_parent"
-                android:layout_height="112dp"
-                app:cardCornerRadius="12dp"
+                android:layout_height="168dp"
+                app:cardCornerRadius="10dp"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/color_divider"
                 app:strokeWidth="1dp">
@@ -252,7 +137,8 @@
                             android:id="@+id/layout_preview_home_title_bar"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:orientation="vertical">
+                            android:orientation="vertical"
+                            android:visibility="gone">
 
                             <LinearLayout
                                 android:id="@+id/preview_home_titlebar_toolbar"
@@ -524,26 +410,25 @@
                             </LinearLayout>
                         </LinearLayout>
 
-                        <!-- 3. HOME FULL OVERVIEW PREVIEW -->
+                        <!-- 3. HOME FULL OVERVIEW PREVIEW (Default Enlarged Showcase) -->
                         <LinearLayout
                             android:id="@+id/layout_preview_home"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:orientation="vertical"
-                            android:visibility="gone">
+                            android:orientation="vertical">
 
                             <LinearLayout
                                 android:id="@+id/preview_home_toolbar"
                                 android:layout_width="match_parent"
-                                android:layout_height="32dp"
+                                android:layout_height="38dp"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingHorizontal="10dp">
+                                android:paddingHorizontal="12dp">
 
                                 <FrameLayout
                                     android:id="@+id/preview_home_avatar_ring"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
                                     android:padding="1.5dp">
 
                                     <TextView
@@ -554,13 +439,13 @@
                                         android:fontFamily="sans-serif-bold"
                                         android:gravity="center"
                                         android:text="O"
-                                        android:textSize="9.5sp" />
+                                        android:textSize="10.5sp" />
                                 </FrameLayout>
 
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="7dp"
+                                    android:layout_marginStart="8dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -571,37 +456,37 @@
                                         android:fontFamily="sans-serif-bold"
                                         android:maxLines="1"
                                         android:text="@string/app_name"
-                                        android:textSize="12.5sp" />
+                                        android:textSize="13.5sp" />
 
                                     <TextView
                                         android:id="@+id/preview_home_subtitle"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:maxLines="1"
-                                        android:textSize="8.5sp"
+                                        android:textSize="9sp"
                                         android:visibility="gone" />
                                 </LinearLayout>
 
                                 <ImageView
                                     android:id="@+id/preview_home_icon_ai"
-                                    android:layout_width="15dp"
-                                    android:layout_height="15dp"
-                                    android:layout_marginEnd="8dp"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_marginEnd="10dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_sparkles_24" />
 
                                 <ImageView
                                     android:id="@+id/preview_home_icon_requests"
-                                    android:layout_width="15dp"
-                                    android:layout_height="15dp"
-                                    android:layout_marginEnd="8dp"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_marginEnd="10dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_group_24" />
 
                                 <ImageView
                                     android:id="@+id/preview_home_icon_settings"
-                                    android:layout_width="15dp"
-                                    android:layout_height="15dp"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_settings_24" />
                             </LinearLayout>
@@ -610,71 +495,105 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="0dp"
                                 android:layout_weight="1"
-                                android:paddingHorizontal="10dp">
+                                android:paddingHorizontal="12dp"
+                                android:paddingVertical="6dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_gravity="center_vertical"
+                                    android:layout_height="match_parent"
                                     android:gravity="center_vertical"
-                                    android:orientation="horizontal"
-                                    android:paddingEnd="34dp">
+                                    android:orientation="vertical">
 
-                                    <TextView
-                                        android:id="@+id/preview_home_row_avatar"
-                                        android:layout_width="26dp"
-                                        android:layout_height="26dp"
-                                        android:background="@drawable/bg_avatar_circle"
-                                        android:fontFamily="sans-serif-bold"
-                                        android:gravity="center"
-                                        android:text="A"
-                                        android:textSize="11sp" />
-
+                                    <!-- Compact Capsule Search Preview -->
                                     <LinearLayout
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="8dp"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
+                                        android:id="@+id/preview_home_search_pill"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="28dp"
+                                        android:layout_marginBottom="8dp"
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal"
+                                        android:paddingHorizontal="10dp">
+
+                                        <ImageView
+                                            android:id="@+id/preview_home_search_icon"
+                                            android:layout_width="13dp"
+                                            android:layout_height="13dp"
+                                            android:contentDescription="@null"
+                                            android:src="@drawable/ic_search_24" />
 
                                         <TextView
-                                            android:id="@+id/preview_home_row_name"
+                                            android:id="@+id/preview_home_search_hint"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:fontFamily="sans-serif-bold"
-                                            android:maxLines="1"
-                                            android:text="@string/theme_preview_home_sample_name"
-                                            android:textSize="11.5sp" />
-
-                                        <TextView
-                                            android:id="@+id/preview_home_row_msg"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:ellipsize="end"
-                                            android:maxLines="1"
-                                            android:text="@string/theme_preview_home_sample_msg"
-                                            android:textSize="10sp" />
+                                            android:layout_marginStart="6dp"
+                                            android:text="@string/theme_preview_search_placeholder"
+                                            android:textSize="10.5sp" />
                                     </LinearLayout>
 
-                                    <TextView
-                                        android:id="@+id/preview_home_row_time"
-                                        android:layout_width="wrap_content"
+                                    <!-- Sample Chat Row -->
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:text="@string/theme_preview_home_sample_time"
-                                        android:textSize="9.5sp" />
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal"
+                                        android:paddingEnd="38dp">
+
+                                        <TextView
+                                            android:id="@+id/preview_home_row_avatar"
+                                            android:layout_width="32dp"
+                                            android:layout_height="32dp"
+                                            android:background="@drawable/bg_avatar_circle"
+                                            android:fontFamily="sans-serif-bold"
+                                            android:gravity="center"
+                                            android:text="A"
+                                            android:textSize="12sp" />
+
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="9dp"
+                                            android:layout_weight="1"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:id="@+id/preview_home_row_name"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:fontFamily="sans-serif-bold"
+                                                android:maxLines="1"
+                                                android:text="@string/theme_preview_home_sample_name"
+                                                android:textSize="12sp" />
+
+                                            <TextView
+                                                android:id="@+id/preview_home_row_msg"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:ellipsize="end"
+                                                android:maxLines="1"
+                                                android:text="@string/theme_preview_home_sample_msg"
+                                                android:textSize="10.5sp" />
+                                        </LinearLayout>
+
+                                        <TextView
+                                            android:id="@+id/preview_home_row_time"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="@string/theme_preview_home_sample_time"
+                                            android:textSize="9.5sp" />
+                                    </LinearLayout>
                                 </LinearLayout>
 
                                 <FrameLayout
                                     android:id="@+id/preview_home_fab"
-                                    android:layout_width="26dp"
-                                    android:layout_height="26dp"
+                                    android:layout_width="32dp"
+                                    android:layout_height="32dp"
                                     android:layout_gravity="bottom|end"
-                                    android:layout_marginBottom="4dp">
+                                    android:layout_marginBottom="2dp">
 
                                     <ImageView
                                         android:id="@+id/preview_home_fab_icon"
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_chat_24" />
@@ -689,7 +608,7 @@
                             <LinearLayout
                                 android:id="@+id/preview_home_bottom_nav"
                                 android:layout_width="match_parent"
-                                android:layout_height="39dp"
+                                android:layout_height="44dp"
                                 android:gravity="center"
                                 android:orientation="horizontal"
                                 android:paddingHorizontal="12dp">
@@ -703,13 +622,13 @@
 
                                     <FrameLayout
                                         android:id="@+id/preview_nav_indicator"
-                                        android:layout_width="36dp"
-                                        android:layout_height="19dp">
+                                        android:layout_width="40dp"
+                                        android:layout_height="22dp">
 
                                         <ImageView
                                             android:id="@+id/preview_nav_selected_icon"
-                                            android:layout_width="14dp"
-                                            android:layout_height="14dp"
+                                            android:layout_width="15dp"
+                                            android:layout_height="15dp"
                                             android:layout_gravity="center"
                                             android:contentDescription="@null"
                                             android:src="@drawable/ic_chat_24" />
@@ -719,9 +638,10 @@
                                         android:id="@+id/preview_nav_selected_label"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
+                                        android:layout_marginTop="1dp"
                                         android:fontFamily="sans-serif-medium"
                                         android:text="@string/nav_chats"
-                                        android:textSize="8.5sp" />
+                                        android:textSize="9sp" />
                                 </LinearLayout>
 
                                 <LinearLayout
@@ -733,8 +653,8 @@
 
                                     <ImageView
                                         android:id="@+id/preview_nav_unselected_icon_1"
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
+                                        android:layout_width="15dp"
+                                        android:layout_height="15dp"
                                         android:contentDescription="@null"
                                         android:src="@drawable/outline_call_24" />
 
@@ -742,8 +662,9 @@
                                         android:id="@+id/preview_nav_unselected_label_1"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
+                                        android:layout_marginTop="1dp"
                                         android:text="@string/nav_calls"
-                                        android:textSize="8.5sp" />
+                                        android:textSize="9sp" />
                                 </LinearLayout>
 
                                 <LinearLayout
@@ -755,8 +676,8 @@
 
                                     <ImageView
                                         android:id="@+id/preview_nav_unselected_icon_2"
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
+                                        android:layout_width="15dp"
+                                        android:layout_height="15dp"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_group_24" />
 
@@ -764,8 +685,9 @@
                                         android:id="@+id/preview_nav_unselected_label_2"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
+                                        android:layout_marginTop="1dp"
                                         android:text="@string/nav_friends"
-                                        android:textSize="8.5sp" />
+                                        android:textSize="9sp" />
                                 </LinearLayout>
                             </LinearLayout>
                         </LinearLayout>
@@ -906,8 +828,8 @@
                             android:layout_height="match_parent"
                             android:gravity="center_vertical"
                             android:orientation="vertical"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
                             android:visibility="gone">
 
                             <TextView
@@ -915,12 +837,12 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_gravity="center_horizontal"
-                                android:layout_marginBottom="3dp"
+                                android:layout_marginBottom="8dp"
                                 android:fontFamily="sans-serif-medium"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="1.5dp"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="2.5dp"
                                 android:text="@string/theme_preview_chat_date"
-                                android:textSize="9sp" />
+                                android:textSize="9.5sp" />
 
                             <TextView
                                 android:id="@+id/preview_bubble_incoming"
@@ -928,20 +850,20 @@
                                 android:layout_height="wrap_content"
                                 android:layout_gravity="start"
                                 android:layout_marginEnd="48dp"
-                                android:maxLines="1"
+                                android:maxLines="2"
                                 android:text="@string/theme_preview_chat_in"
-                                android:textSize="11.5sp" />
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/preview_bubble_incoming_ts"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_gravity="start"
-                                android:layout_marginStart="4dp"
-                                android:layout_marginTop="1dp"
-                                android:layout_marginBottom="3dp"
+                                android:layout_marginStart="5dp"
+                                android:layout_marginTop="2dp"
+                                android:layout_marginBottom="6dp"
                                 android:text="14:30"
-                                android:textSize="8.5sp" />
+                                android:textSize="9sp" />
 
                             <TextView
                                 android:id="@+id/preview_bubble_outgoing"
@@ -949,23 +871,23 @@
                                 android:layout_height="wrap_content"
                                 android:layout_gravity="end"
                                 android:layout_marginStart="48dp"
-                                android:maxLines="1"
+                                android:maxLines="2"
                                 android:text="@string/theme_preview_chat_out"
-                                android:textSize="11.5sp" />
+                                android:textSize="12sp" />
 
                             <LinearLayout
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_gravity="end"
-                                android:layout_marginTop="1dp"
-                                android:layout_marginEnd="4dp"
+                                android:layout_marginTop="2dp"
+                                android:layout_marginEnd="5dp"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
                                 <ImageView
                                     android:id="@+id/preview_bubble_read_tick"
-                                    android:layout_width="11dp"
-                                    android:layout_height="11dp"
+                                    android:layout_width="12dp"
+                                    android:layout_height="12dp"
                                     android:layout_marginEnd="3dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_check_double_16" />
@@ -975,7 +897,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="14:31"
-                                    android:textSize="8.5sp" />
+                                    android:textSize="9sp" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -1094,28 +1016,28 @@
                         <ImageView
                             android:id="@+id/preview_profile_wave"
                             android:layout_width="match_parent"
-                            android:layout_height="44dp"
+                            android:layout_height="64dp"
                             android:layout_gravity="top"
                             android:contentDescription="@null"
                             android:scaleType="fitXY" />
 
                         <ImageView
                             android:id="@+id/preview_profile_back_icon"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
                             android:layout_gravity="top|start"
-                            android:layout_marginStart="10dp"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginStart="12dp"
+                            android:layout_marginTop="10dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_arrow_back_24" />
 
                         <ImageView
                             android:id="@+id/preview_profile_menu_icon"
-                            android:layout_width="15dp"
-                            android:layout_height="15dp"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
                             android:layout_gravity="top|end"
-                            android:layout_marginTop="8dp"
-                            android:layout_marginEnd="10dp"
+                            android:layout_marginTop="10dp"
+                            android:layout_marginEnd="12dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_more_vert_24" />
 
@@ -1124,9 +1046,9 @@
                             android:layout_height="match_parent"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="28dp"
-                            android:paddingTop="12dp"
-                            android:paddingBottom="8dp">
+                            android:paddingHorizontal="24dp"
+                            android:paddingTop="18dp"
+                            android:paddingBottom="10dp">
 
                             <!-- Left Identity Cluster -->
                             <LinearLayout
@@ -1136,30 +1058,30 @@
                                 android:orientation="vertical">
 
                                 <FrameLayout
-                                    android:layout_width="44dp"
-                                    android:layout_height="44dp">
+                                    android:layout_width="58dp"
+                                    android:layout_height="58dp">
 
                                     <TextView
                                         android:id="@+id/preview_profile_avatar"
-                                        android:layout_width="42dp"
-                                        android:layout_height="42dp"
+                                        android:layout_width="54dp"
+                                        android:layout_height="54dp"
                                         android:layout_gravity="center"
                                         android:fontFamily="sans-serif-bold"
                                         android:gravity="center"
                                         android:text="J"
                                         android:textColor="@android:color/white"
-                                        android:textSize="15sp" />
+                                        android:textSize="18sp" />
 
                                     <FrameLayout
                                         android:id="@+id/preview_profile_camera_badge"
-                                        android:layout_width="16dp"
-                                        android:layout_height="16dp"
+                                        android:layout_width="20dp"
+                                        android:layout_height="20dp"
                                         android:layout_gravity="bottom|end">
 
                                         <ImageView
                                             android:id="@+id/preview_profile_camera_icon"
-                                            android:layout_width="10dp"
-                                            android:layout_height="10dp"
+                                            android:layout_width="11dp"
+                                            android:layout_height="11dp"
                                             android:layout_gravity="center"
                                             android:contentDescription="@null"
                                             android:src="@drawable/ic_camera_24" />
@@ -1170,11 +1092,11 @@
                                     android:id="@+id/preview_profile_name"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="3dp"
+                                    android:layout_marginTop="5dp"
                                     android:fontFamily="sans-serif-bold"
                                     android:maxLines="1"
                                     android:text="@string/theme_preview_chat_contact"
-                                    android:textSize="11.5sp" />
+                                    android:textSize="12.5sp" />
 
                                 <TextView
                                     android:id="@+id/preview_profile_username"
@@ -1182,7 +1104,7 @@
                                     android:layout_height="wrap_content"
                                     android:maxLines="1"
                                     android:text="\@jordan_lee"
-                                    android:textSize="9.5sp" />
+                                    android:textSize="10sp" />
                             </LinearLayout>
 
                             <!-- Right Card & Action Pill -->
@@ -1275,14 +1197,19 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Category Tabs -->
+    <!-- Single Slim Category Tab Bar -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tab_layout_theme_categories"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="38dp"
         android:background="@color/color_surface"
-        app:tabIndicatorHeight="3dp"
-        app:tabMode="scrollable" />
+        app:tabIndicatorFullWidth="false"
+        app:tabIndicatorHeight="2dp"
+        app:tabMinWidth="0dp"
+        app:tabMode="scrollable"
+        app:tabPaddingEnd="11dp"
+        app:tabPaddingStart="11dp"
+        app:tabTextAppearance="@style/TextAppearance.OpenChat.CompactTab" />
 
     <View
         android:id="@+id/view_customize_tab_divider"
@@ -1290,7 +1217,7 @@
         android:layout_height="1dp"
         android:background="@color/color_divider" />
 
-    <!-- Active Category Controls -->
+    <!-- Active Category Controls (Compact High-DPI Density) -->
     <ScrollView
         android:id="@+id/scroll_theme_sections"
         android:layout_width="match_parent"
@@ -1302,16 +1229,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingHorizontal="14dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="20dp">
+            android:paddingHorizontal="10dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="14dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
+                android:layout_marginBottom="2dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="3dp">
 
                 <TextView
                     android:id="@+id/text_theme_section_heading"
@@ -1320,16 +1248,20 @@
                     android:layout_weight="1"
                     android:fontFamily="sans-serif-bold"
                     android:textColor="@color/color_primary_text"
-                    android:textSize="15.5sp" />
+                    android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_reset_section_theme"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:minHeight="48dp"
+                    android:layout_height="40dp"
+                    android:insetTop="5dp"
+                    android:insetBottom="5dp"
+                    android:minWidth="0dp"
+                    android:minHeight="40dp"
+                    android:paddingHorizontal="8dp"
                     android:text="@string/theme_reset_section"
-                    android:textSize="12.5sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -1346,41 +1278,49 @@
         android:layout_height="1dp"
         android:background="@color/color_divider" />
 
-    <!-- Bottom Sticky Apply Bar -->
+    <!-- Sleek Compact Bottom Sticky Apply Bar -->
     <LinearLayout
         android:id="@+id/layout_customize_bottom_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/color_surface"
-        android:elevation="6dp"
+        android:elevation="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="8dp">
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp">
 
         <TextView
             android:id="@+id/text_customize_status"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="10dp"
             android:layout_weight="1"
+            android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
             android:text="@string/theme_status_saved"
             android:textColor="@color/color_secondary_text"
-            android:textSize="12.5sp" />
+            android:textSize="11.5sp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_apply_theme"
-            android:layout_width="50dp"
+            android:layout_width="48dp"
             android:layout_height="48dp"
-            android:contentDescription="@string/theme_apply_button"
-            android:minHeight="48dp"
-            app:iconSize="32dp"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            app:cornerRadius="10dp"
             android:backgroundTint="@color/openchat_signup_header_end"
+            android:contentDescription="@string/theme_apply_button"
+            android:insetLeft="2dp"
+            android:insetTop="6dp"
+            android:insetRight="2dp"
+            android:insetBottom="6dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:padding="0dp"
+            app:cornerRadius="10dp"
             app:icon="@drawable/baseline_save_24"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="20dp"
             app:iconTint="@color/white" />
     </LinearLayout>
 

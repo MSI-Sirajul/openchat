@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -91,7 +92,7 @@ object ColorPickerDialogHelper {
         binding.textColorBlueVal.setTextColor(subtitleColor)
         binding.textColorAlphaVal.setTextColor(subtitleColor)
         binding.cardColorComparison.strokeColor = dividerColor
-        binding.frameColorCheckerboard.background = CheckerboardDrawable(7f * density)
+        binding.frameColorCheckerboard.background = CheckerboardDrawable(5.5f * density)
         binding.viewAospColorSpectrum.setBorderColor(dividerColor)
 
         binding.tilColorHex.boxStrokeColor = primaryColor
@@ -295,14 +296,14 @@ object ColorPickerDialogHelper {
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        // Populate 2 rows of 7 AOSP/Material swatches with check indicator
-        val swatchPx = (36 * density).toInt()
+        // Populate 2 compact rows of 7 AOSP/Material swatches with check indicator
+        val swatchPx = (29 * density).toInt()
         fun populateRow(row: LinearLayout, colors: List<Int>) {
             row.removeAllViews()
             colors.forEachIndexed { index, colorInt ->
                 val container = FrameLayout(context).apply {
                     layoutParams = LinearLayout.LayoutParams(swatchPx, swatchPx).apply {
-                        if (index < colors.lastIndex) marginEnd = (6 * density).toInt()
+                        if (index < colors.lastIndex) marginEnd = (5 * density).toInt()
                     }
                     contentDescription = ThemeResolver.formatHex(colorInt)
                     setOnClickListener {
@@ -321,7 +322,7 @@ object ColorPickerDialogHelper {
                     )
                 }
                 val check = ImageView(context).apply {
-                    val iconSize = (18 * density).toInt()
+                    val iconSize = (14 * density).toInt()
                     layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
                     setImageResource(R.drawable.ic_check_24)
                     val isLight = ColorUtils.calculateLuminance(colorInt) > 0.45
@@ -357,13 +358,22 @@ object ColorPickerDialogHelper {
         dialog.show()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = (dialogTheme?.cornerRadiusDp ?: 24f) * density
+            cornerRadius = (dialogTheme?.cornerRadiusDp ?: 18f).coerceAtMost(18f) * density
             setColor(surfaceBg)
             setStroke((1 * density).toInt().coerceAtLeast(1), dividerColor)
         })
-        dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setTextColor(primaryColor)
-        dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.setTextColor(subtitleColor)
-        dialog.getButton(DialogInterface.BUTTON_NEUTRAL)?.setTextColor(errorColor)
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.apply {
+            setTextColor(primaryColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.apply {
+            setTextColor(subtitleColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL)?.apply {
+            setTextColor(errorColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }
     }
 
     private data class SwatchHolder(

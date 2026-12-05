@@ -19,11 +19,15 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import androidx.annotation.ColorInt
+import androidx.appcompat.widget.TooltipCompat
 import androidx.core.graphics.ColorUtils
 import com.example.R
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -83,68 +87,221 @@ class ThemeSectionBuilder(
     }
 
     private fun buildGlobalSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
-        container.addView(sectionLabel(R.string.theme_section_mode_title))
-        container.addView(styledCard().apply {
-            val inner = verticalColumn()
-            val modeRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            }
-            val modeButtons = mutableListOf<Pair<AppThemeMode, MaterialButton>>()
-            AppThemeMode.values().forEachIndexed { index, mode ->
-                val btn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                        if (index < AppThemeMode.values().lastIndex) marginEnd = dp(8)
-                    }
-                    insetTop = 0
-                    insetBottom = 0
-                    minWidth = 0
-                    text = context.getString(mode.displayNameRes)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                    cornerRadius = dp(12)
-                    maxLines = 1
-                    setOnClickListener { viewModel.setThemeMode(mode) }
-                }
-                modeButtons.add(mode to btn)
-                modeRow.addView(btn)
-            }
-            updaters.add { cfg, res ->
-                val g = res.global
-                modeButtons.forEach { (mode, btn) ->
-                    val selected = cfg.mode == mode
-                    btn.backgroundTintList = ColorStateList.valueOf(
-                        if (selected) g.primary else g.surfaceVariant
-                    )
-                    btn.strokeColor = ColorStateList.valueOf(
-                        if (selected) g.primary else g.divider
-                    )
-                    btn.strokeWidth = if (selected) 0 else dp(1).coerceAtLeast(1)
-                    btn.setTextColor(if (selected) g.onPrimary else g.primaryText)
-                    btn.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                }
-            }
-            inner.addView(modeRow)
-            inner.addView(divider())
-            inner.addView(
-                switchRow(
-                    title = { context.getString(R.string.theme_amoled_title) },
-                    subtitle = { cfg ->
-                        if (cfg.mode == AppThemeMode.DARK) {
-                            context.getString(R.string.theme_amoled_desc)
-                        } else {
-                            context.getString(R.string.theme_amoled_disabled_desc)
-                        }
-                    },
-                    readChecked = { cfg -> cfg.mode == AppThemeMode.DARK && cfg.global.amoledPureBlack },
-                    readEnabled = { cfg -> cfg.mode == AppThemeMode.DARK },
-                    onToggle = { enabled -> viewModel.setAmoledPureBlack(enabled) }
-                )
+        // Inline heading row with subtle active-mode badge
+        val modeHeaderRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), dp(5), dp(3), dp(3))
+        }
+        val modeHeadingTv = TextView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            text = context.getString(R.string.theme_section_mode_title)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.03f
+        }
+        val activeModeBadge = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        modeHeaderRow.addView(modeHeadingTv)
+        modeHeaderRow.addView(activeModeBadge)
+        container.addView(modeHeaderRow)
+
+        val modeCard = styledCard()
+        val inner = verticalColumn()
+
+        // Compact Icon-Based Segmented Track (System / Light / Dark)
+        val modeTrack = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            addView(inner)
-        })
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val modeButtons = mutableListOf<Pair<AppThemeMode, MaterialButton>>()
+        AppThemeMode.values().forEachIndexed { index, mode ->
+            val iconRes = when (mode) {
+                AppThemeMode.SYSTEM -> R.drawable.ic_theme_system_24
+                AppThemeMode.LIGHT -> R.drawable.ic_theme_light_24
+                AppThemeMode.DARK -> R.drawable.ic_theme_dark_24
+            }
+            val labelText = context.getString(mode.displayNameRes)
+            val btn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                tag = "btn_theme_mode_${mode.storageKey}"
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                    if (index < AppThemeMode.values().lastIndex) marginEnd = dp(3)
+                }
+                insetTop = 0
+                insetBottom = 0
+                insetLeft = 0
+                insetRight = 0
+                minWidth = 0
+                minHeight = dp(36)
+                setPadding(0, 0, 0, 0)
+                text = ""
+                contentDescription = labelText
+                setIconResource(iconRes)
+                iconSize = dp(18)
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                iconPadding = 0
+                cornerRadius = dp(8)
+                strokeWidth = 0
+                setOnClickListener { viewModel.setThemeMode(mode) }
+            }
+            TooltipCompat.setTooltipText(btn, labelText)
+            modeButtons.add(mode to btn)
+            modeTrack.addView(btn)
+        }
+        inner.addView(modeTrack)
+
+        // Conditional Pure Black (AMOLED) Dropdown Checkbox Row
+        // Visible in DARK mode and in SYSTEM mode ONLY when the OS night mode is Dark.
+        var isSyncingAmoled = false
+        val amoledDropdownContainer = LinearLayout(context).apply {
+            tag = "container_amoled_dropdown"
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val amoledDivider = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1).coerceAtLeast(1)
+            ).apply {
+                topMargin = dp(6)
+                bottomMargin = dp(5)
+            }
+        }
+        val amoledSubRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(38)
+            setPadding(dp(4), dp(3), dp(8), dp(3))
+        }
+        val amoledCheckBox = MaterialCheckBox(context).apply {
+            tag = "checkbox_amoled_pure_black"
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                marginEnd = dp(4)
+            }
+            minWidth = 0
+            minHeight = 0
+            scaleX = 0.88f
+            scaleY = 0.88f
+            contentDescription = context.getString(R.string.theme_amoled_title)
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!isSyncingAmoled) {
+                    viewModel.setAmoledPureBlack(isChecked)
+                }
+            }
+        }
+        val amoledTextCol = LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+        }
+        val amoledTitleTv = TextView(context).apply {
+            text = context.getString(R.string.theme_amoled_title)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }
+        val amoledSubTv = TextView(context).apply {
+            text = context.getString(R.string.theme_amoled_desc)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        amoledTextCol.addView(amoledTitleTv)
+        amoledTextCol.addView(amoledSubTv)
+        amoledSubRow.addView(amoledCheckBox)
+        amoledSubRow.addView(amoledTextCol)
+        amoledSubRow.setOnClickListener {
+            if (amoledCheckBox.isEnabled) {
+                amoledCheckBox.performClick()
+            }
+        }
+        amoledDropdownContainer.addView(amoledDivider)
+        amoledDropdownContainer.addView(amoledSubRow)
+        inner.addView(amoledDropdownContainer)
+
+        updaters.add { cfg, res ->
+            val g = res.global
+            modeHeadingTv.setTextColor(g.secondaryText)
+            activeModeBadge.text = when (cfg.mode) {
+                AppThemeMode.SYSTEM -> context.getString(
+                    if (res.isDark) R.string.theme_mode_system_dark else R.string.theme_mode_system_light
+                )
+                AppThemeMode.LIGHT, AppThemeMode.DARK -> context.getString(cfg.mode.displayNameRes)
+            }
+            activeModeBadge.setTextColor(g.primary)
+            activeModeBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(6f)
+                setColor(ColorUtils.setAlphaComponent(g.primary, 24))
+            }
+
+            modeTrack.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(10f)
+                setColor(g.surfaceVariant)
+                setStroke(dp(1).coerceAtLeast(1), g.divider)
+            }
+
+            modeButtons.forEach { (mode, btn) ->
+                val selected = cfg.mode == mode
+                btn.isSelected = selected
+                btn.backgroundTintList = ColorStateList.valueOf(
+                    if (selected) g.primary else Color.TRANSPARENT
+                )
+                btn.iconTint = ColorStateList.valueOf(
+                    if (selected) g.onPrimary else g.secondaryText
+                )
+                btn.strokeWidth = 0
+            }
+
+            val showAmoled = viewModel.isAmoledOptionAvailable(cfg, res)
+            val targetVis = if (showAmoled) View.VISIBLE else View.GONE
+            if (amoledDropdownContainer.visibility != targetVis) {
+                if (modeCard.isLaidOut) {
+                    TransitionManager.beginDelayedTransition(
+                        modeCard,
+                        AutoTransition().apply { duration = 150L }
+                    )
+                }
+                amoledDropdownContainer.visibility = targetVis
+            }
+
+            amoledDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 150))
+            amoledSubRow.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(9f)
+                setColor(ColorUtils.setAlphaComponent(g.surfaceVariant, 155))
+            }
+            amoledTitleTv.setTextColor(g.primaryText)
+            amoledSubTv.setTextColor(g.secondaryText)
+
+            val states = arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf()
+            )
+            amoledCheckBox.buttonTintList = ColorStateList(states, intArrayOf(g.primary, g.secondaryText))
+
+            val checked = showAmoled && cfg.global.amoledPureBlack
+            isSyncingAmoled = true
+            amoledCheckBox.isEnabled = showAmoled
+            if (amoledCheckBox.isChecked != checked) {
+                amoledCheckBox.isChecked = checked
+            }
+            isSyncingAmoled = false
+        }
+
+        modeCard.addView(inner)
+        container.addView(modeCard)
 
         container.addView(sectionLabel(R.string.theme_section_global_wallpaper))
         container.addView(
@@ -184,15 +341,17 @@ class ThemeSectionBuilder(
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(8) }
+                ).apply { topMargin = dp(5) }
                 hint = context.getString(R.string.theme_home_subtitle_label)
                 helperText = context.getString(R.string.theme_home_subtitle_hint)
                 boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-                setBoxCornerRadii(dpF(12f), dpF(12f), dpF(12f), dpF(12f))
+                setBoxCornerRadii(dpF(9f), dpF(9f), dpF(9f), dpF(9f))
             }
             var syncingText = false
             val et = TextInputEditText(til.context).apply {
                 setText(config.home.toolbarSubtitleText.orEmpty())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setPadding(dp(11), dp(9), dp(11), dp(9))
                 maxLines = 1
                 setOnFocusChangeListener { _, hasFocus ->
                     if (hasFocus) viewModel.selectPreviewMode(PreviewMode.HOME_TITLE_BAR)
@@ -302,23 +461,22 @@ class ThemeSectionBuilder(
 
             val styleHeading = TextView(context).apply {
                 text = context.getString(R.string.theme_bubble_style_label)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(8))
+                setPadding(0, 0, 0, dp(5))
             }
             inner.addView(styleHeading)
 
             val styleGroup = ChipGroup(context).apply {
                 isSingleSelection = true
                 isSelectionRequired = true
-                chipSpacingHorizontal = dp(6)
+                chipSpacingHorizontal = dp(5)
+                chipSpacingVertical = dp(4)
             }
             val styleChips = mutableListOf<Pair<BubbleCornerStyle, Chip>>()
             BubbleCornerStyle.values().forEach { style ->
-                val chip = Chip(context).apply {
-                    text = context.getString(style.labelRes)
-                    isCheckable = true
-                    setOnClickListener { viewModel.setBubbleCornerStyle(style) }
+                val chip = createCompactChip(context.getString(style.labelRes)) {
+                    viewModel.setBubbleCornerStyle(style)
                 }
                 styleChips.add(style to chip)
                 styleGroup.addView(chip)
@@ -506,24 +664,21 @@ class ThemeSectionBuilder(
         container.addView(styledCard().apply {
             val inner = verticalColumn()
             val chipGroup = ChipGroup(context).apply {
-                chipSpacingHorizontal = dp(6)
+                chipSpacingHorizontal = dp(5)
+                chipSpacingVertical = dp(4)
             }
             val compChips = mutableListOf<Pair<String, Chip>>()
             ThemeRegistry.componentSpecs.forEach { comp ->
-                val chip = Chip(context).apply {
-                    text = context.getString(comp.labelRes)
-                    isCheckable = true
-                    setOnClickListener {
-                        viewModel.selectComponent(comp.id)
-                    }
+                val chip = createCompactChip(context.getString(comp.labelRes)) {
+                    viewModel.selectComponent(comp.id)
                 }
                 compChips.add(comp.id to chip)
                 chipGroup.addView(chip)
             }
             val descTv = TextView(context).apply {
                 text = context.getString(spec.descriptionRes)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                setPadding(0, dp(6), 0, 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setPadding(0, dp(5), 0, 0)
             }
             updaters.add { _, res ->
                 descTv.setTextColor(res.global.secondaryText)
@@ -621,8 +776,15 @@ class ThemeSectionBuilder(
             )
 
             val resetCompBtn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(34)
+                ).apply { topMargin = dp(4) }
+                insetTop = 0
+                insetBottom = 0
                 text = context.getString(R.string.theme_component_reset)
-                cornerRadius = dp(12)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                cornerRadius = dp(9)
                 setOnClickListener { viewModel.resetComponent(spec.id) }
             }
             updaters.add { cfg, res ->
@@ -678,8 +840,8 @@ class ThemeSectionBuilder(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(dp(2), dp(8), dp(2), dp(8))
+            minimumHeight = dp(40)
+            setPadding(dp(2), dp(4), dp(2), dp(4))
             val outValue = TypedValue()
             if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
                 setBackgroundResource(outValue.resourceId)
@@ -700,7 +862,7 @@ class ThemeSectionBuilder(
         }
 
         val swatch = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(10) }
         }
 
         val textCol = LinearLayout(context).apply {
@@ -709,18 +871,20 @@ class ThemeSectionBuilder(
         }
         val titleTv = TextView(context).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
         }
         val hexTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = Typeface.MONOSPACE
         }
         textCol.addView(titleTv)
         textCol.addView(hexTv)
 
         val resetBtn = ImageButton(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundResource(android.R.color.transparent)
             setImageResource(R.drawable.ic_close_24)
             contentDescription = context.getString(R.string.theme_reset_token_cd)
@@ -776,39 +940,66 @@ class ThemeSectionBuilder(
             }
             val descTv = TextView(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                typeface = Typeface.DEFAULT_BOLD
             }
             val resetWpBtn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(28)
+                )
+                insetTop = 0
+                insetBottom = 0
+                minWidth = 0
+                minHeight = dp(28)
+                setPadding(dp(10), 0, dp(10), 0)
                 text = context.getString(R.string.settings_bubble_reset)
-                cornerRadius = dp(12)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                cornerRadius = dp(8)
                 setOnClickListener { onReset() }
             }
             headerRow.addView(descTv)
             headerRow.addView(resetWpBtn)
             inner.addView(headerRow)
 
-            // Image & Solid picker buttons
+            // Image & Solid picker buttons (compact high-DPI)
             val btnRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(10) }
+                ).apply { topMargin = dp(7) }
             }
             val pickImageBtn = MaterialButton(
                 ContextThemeWrapper(context, com.google.android.material.R.style.Widget_Material3_Button_TonalButton)
             ).apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) }
+                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(6) }
+                insetTop = 0
+                insetBottom = 0
+                minHeight = dp(34)
+                setPadding(dp(8), 0, dp(8), 0)
                 text = context.getString(R.string.settings_app_background_pick_image)
-                cornerRadius = dp(12)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                maxLines = 1
+                cornerRadius = dp(9)
                 setIconResource(R.drawable.ic_image_24)
+                iconSize = dp(15)
+                iconPadding = dp(5)
                 setOnClickListener { onPickWallpaperImage(isGlobal) }
             }
             val pickSolidBtn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
+                insetTop = 0
+                insetBottom = 0
+                minHeight = dp(34)
+                setPadding(dp(8), 0, dp(8), 0)
                 text = context.getString(R.string.settings_app_background_pick_color)
-                cornerRadius = dp(12)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                maxLines = 1
+                cornerRadius = dp(9)
                 setIconResource(R.drawable.ic_palette_24)
+                iconSize = dp(15)
+                iconPadding = dp(5)
                 setOnClickListener {
                     val currentSolid = ThemeResolver.parseHexOrNull(latestWallpaper.value) ?: latestResolvedBg
                     ColorPickerDialogHelper.show(
@@ -829,10 +1020,10 @@ class ThemeSectionBuilder(
             btnRow.addView(pickSolidBtn)
             inner.addView(btnRow)
 
-            // Presets Horizontal Row
+            // Presets Horizontal Row (compact swatches)
             val presetsRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(12), 0, dp(4))
+                setPadding(0, dp(8), 0, dp(2))
             }
             val presetHolders = mutableListOf<PresetHolder>()
             AppBackgroundManager.builtInPresets.forEach { preset ->
@@ -842,13 +1033,13 @@ class ThemeSectionBuilder(
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { marginEnd = dp(10) }
+                    ).apply { marginEnd = dp(7) }
                     setOnClickListener { onSelectPreset(preset.type, preset.value) }
                 }
                 val card = MaterialCardView(context).apply {
                     tag = "swatch_preset:${preset.value}"
-                    layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
-                    radius = dpF(14f)
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                    radius = dpF(10f)
                     cardElevation = 0f
                 }
                 val frame = FrameLayout(context)
@@ -859,7 +1050,7 @@ class ThemeSectionBuilder(
                     )
                 })
                 val checkIv = ImageView(context).apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
                     setImageResource(R.drawable.ic_check_24)
                     val light = ColorUtils.calculateLuminance(preset.startColor) > 0.45
                     setColorFilter(if (light) Color.BLACK else Color.WHITE)
@@ -869,8 +1060,8 @@ class ThemeSectionBuilder(
                 card.addView(frame)
                 val labelTv = TextView(context).apply {
                     text = context.getString(preset.labelRes)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                    setPadding(0, dp(4), 0, 0)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                    setPadding(0, dp(2), 0, 0)
                 }
                 itemCol.addView(card)
                 itemCol.addView(labelTv)
@@ -959,26 +1150,29 @@ class ThemeSectionBuilder(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(0, dp(6), 0, dp(6))
+            minimumHeight = dp(40)
+            setPadding(0, dp(3), 0, dp(3))
         }
         val textCol = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(12)
+                marginEnd = dp(10)
             }
             orientation = LinearLayout.VERTICAL
         }
         val titleTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
         }
         val subTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         }
         textCol.addView(titleTv)
         textCol.addView(subTv)
 
         val toggle = MaterialSwitch(context).apply {
+            scaleX = 0.82f
+            scaleY = 0.82f
+            minHeight = 0
             setOnCheckedChangeListener { _, isChecked ->
                 if (!isSyncing) onToggle(isChecked)
             }
@@ -1033,7 +1227,7 @@ class ThemeSectionBuilder(
     ): View {
         var isUserDragging = false
 
-        val col = verticalColumn().apply { setPadding(0, dp(8), 0, dp(4)) }
+        val col = verticalColumn().apply { setPadding(0, dp(4), 0, dp(1)) }
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1041,25 +1235,29 @@ class ThemeSectionBuilder(
         val titleTv = TextView(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             text = title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
         }
         val valTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = Typeface.MONOSPACE
-            setPadding(dp(10), dp(3), dp(10), dp(3))
+            setPadding(dp(7), dp(2), dp(7), dp(2))
         }
         top.addView(titleTv)
         top.addView(valTv)
         col.addView(top)
 
         val slider = Slider(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(32)
+            )
             valueFrom = from
             valueTo = to
             stepSize = step
-            trackHeight = dp(6)
-            thumbRadius = dp(10)
-            haloRadius = dp(18)
+            trackHeight = dp(4)
+            thumbRadius = dp(7)
+            haloRadius = dp(13)
             labelBehavior = LabelFormatter.LABEL_FLOATING
             setLabelFormatter { v -> formatValue(snapToStep(v, from, to, step)) }
 
@@ -1095,8 +1293,8 @@ class ThemeSectionBuilder(
             valTv.setTextColor(g.primary)
             valTv.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(8f)
-                setColor(ColorUtils.setAlphaComponent(g.primary, 28))
+                cornerRadius = dpF(6f)
+                setColor(ColorUtils.setAlphaComponent(g.primary, 24))
             }
             if (!isUserDragging) {
                 if (abs(slider.value - target) > 0.001f) {
@@ -1107,9 +1305,9 @@ class ThemeSectionBuilder(
             slider.thumbTintList = ColorStateList.valueOf(g.primary)
             slider.trackActiveTintList = ColorStateList.valueOf(g.primary)
             slider.trackInactiveTintList = ColorStateList.valueOf(g.divider)
-            slider.haloTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.primary, 56))
-            slider.tickActiveTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.onPrimary, 120))
-            slider.tickInactiveTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.secondaryText, 96))
+            slider.haloTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.primary, 48))
+            slider.tickActiveTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.onPrimary, 110))
+            slider.tickInactiveTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.secondaryText, 85))
         }
         return col
     }
@@ -1119,6 +1317,22 @@ class ThemeSectionBuilder(
         if (step <= 0f) return clamped
         val steps = round((clamped - from) / step)
         return (from + steps * step).coerceIn(from, to)
+    }
+
+    private fun createCompactChip(label: String, onClick: () -> Unit): Chip {
+        return Chip(context).apply {
+            text = label
+            isCheckable = true
+            setEnsureMinTouchTargetSize(false)
+            chipMinHeight = dpF(28f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            chipStartPadding = dpF(6f)
+            chipEndPadding = dpF(6f)
+            textStartPadding = dpF(4f)
+            textEndPadding = dpF(4f)
+            chipCornerRadius = dpF(8f)
+            setOnClickListener { onClick() }
+        }
     }
 
     private fun styleChip(chip: Chip, checked: Boolean, resolved: ResolvedTheme) {
@@ -1135,16 +1349,16 @@ class ThemeSectionBuilder(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
+            ).apply { bottomMargin = dp(6) }
             cardElevation = 0.5f * density
-            setContentPadding(dp(14), dp(10), dp(14), dp(10))
+            setContentPadding(dp(10), dp(7), dp(10), dp(7))
         }
         updaters.add { _, res ->
             val comp = res.component(ThemeConfig.COMPONENT_CARD)
             card.setCardBackgroundColor(comp.backgroundColor)
             card.strokeColor = comp.borderColor
             card.strokeWidth = dp(1).coerceAtLeast(1)
-            card.radius = dpF(comp.cornerRadiusDp)
+            card.radius = dpF((comp.cornerRadiusDp * 0.8f).coerceIn(4f, 16f))
         }
         return card
     }
@@ -1157,9 +1371,10 @@ class ThemeSectionBuilder(
     private fun sectionLabel(resId: Int): TextView {
         val tv = TextView(context).apply {
             text = context.getString(resId)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(4), dp(8), dp(4), dp(6))
+            letterSpacing = 0.03f
+            setPadding(dp(3), dp(5), dp(3), dp(3))
         }
         updaters.add { _, res -> tv.setTextColor(res.global.secondaryText) }
         return tv
@@ -1168,11 +1383,11 @@ class ThemeSectionBuilder(
     private fun divider(): View {
         val v = View(context).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(4)
+                topMargin = dp(2)
+                bottomMargin = dp(2)
             }
         }
-        updaters.add { _, res -> v.setBackgroundColor(res.global.divider) }
+        updaters.add { _, res -> v.setBackgroundColor(ColorUtils.setAlphaComponent(res.global.divider, 160)) }
         return v
     }
 

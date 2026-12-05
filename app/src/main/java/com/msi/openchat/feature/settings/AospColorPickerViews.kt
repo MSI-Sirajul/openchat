@@ -28,7 +28,7 @@ class AospColorSpectrumView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private val density = resources.displayMetrics.density
-    private val cornerRadiusPx = 14f * density
+    private val cornerRadiusPx = 10f * density
     private val rect = RectF()
     private val spectrumPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -116,11 +116,11 @@ class AospColorSpectrumView @JvmOverloads constructor(
         canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, spectrumPaint)
         canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, borderPaint)
 
-        val cx = (saturation * rect.width()).coerceIn(8f * density, rect.width() - 8f * density)
-        val cy = ((1f - value) * rect.height()).coerceIn(8f * density, rect.height() - 8f * density)
-        val radius = 10f * density
+        val cx = (saturation * rect.width()).coerceIn(6f * density, rect.width() - 6f * density)
+        val cy = ((1f - value) * rect.height()).coerceIn(6f * density, rect.height() - 6f * density)
+        val radius = 7.5f * density
         fillReticlePaint.color = Color.HSVToColor(floatArrayOf(hue, saturation, value))
-        canvas.drawCircle(cx, cy, radius - 1.5f * density, fillReticlePaint)
+        canvas.drawCircle(cx, cy, radius - 1.25f * density, fillReticlePaint)
         canvas.drawCircle(cx, cy, radius, outerRingPaint)
         canvas.drawCircle(cx, cy, radius + 1f * density, innerRingPaint)
     }
@@ -204,8 +204,8 @@ class AospHueBarView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val pad = 12f * density
-        val barHeight = 14f * density
+        val pad = 10f * density
+        val barHeight = 10f * density
         val top = (h - barHeight) / 2f
         rect.set(pad, top, (w - pad).coerceAtLeast(pad + 1f), top + barHeight)
 
@@ -233,7 +233,7 @@ class AospHueBarView @JvmOverloads constructor(
         val fraction = (hue / 360f).coerceIn(0f, 1f)
         val cx = rect.left + fraction * rect.width()
         val cy = rect.centerY()
-        val thumbRadius = 11f * density
+        val thumbRadius = 8.5f * density
         thumbFillPaint.color = Color.HSVToColor(floatArrayOf(hue, 1f, 1f))
         canvas.drawCircle(cx, cy, thumbRadius, thumbFillPaint)
         canvas.drawCircle(cx, cy, thumbRadius, thumbStrokePaint)

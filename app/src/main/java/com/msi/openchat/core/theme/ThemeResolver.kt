@@ -187,7 +187,7 @@ class ThemeResolver {
 
     fun resolve(context: Context, config: ThemeConfig, forceIsDark: Boolean? = null): ResolvedTheme {
         val isDark = forceIsDark ?: resolveEffectiveIsDark(context, config.mode)
-        val isAmoled = (config.mode == AppThemeMode.DARK) && isDark && config.global.amoledPureBlack
+        val isAmoled = (config.mode != AppThemeMode.LIGHT) && isDark && config.global.amoledPureBlack
         val key = CacheKey(config.hashCode(), isDark, isAmoled)
         val existing = cachedResolved
         if (existing != null && cachedKey == key) {

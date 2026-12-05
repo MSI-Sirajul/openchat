@@ -3,6 +3,7 @@ package com.msi.openchat
 import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -28,7 +29,9 @@ import com.example.databinding.FragmentHomeBinding
 import com.example.databinding.FragmentProfileBinding
 import com.example.databinding.FragmentSettingsBinding
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
@@ -401,7 +404,7 @@ class ThemeEngineAndCustomizationTest {
             assertEquals(PreviewMode.HOME_TITLE_BAR, studioVm.previewMode.value)
             assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_home_title_bar).visibility)
 
-            studio.findViewById<View>(R.id.btn_preview_home_full).performClick()
+            tabs.getTabAt(ThemeCategory.GLOBAL.ordinal)?.select()
             pumpMainLooper(2)
             assertEquals(PreviewMode.HOME_SCREEN, studioVm.previewMode.value)
             assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_home).visibility)
@@ -605,31 +608,45 @@ class ThemeEngineAndCustomizationTest {
     }
 
     @Test
-    fun `AMOLED Pure Black is gated exclusively to Dark Mode and resets custom colors on mode transitions`() {
+    fun `AMOLED Pure Black checkbox is shown only in Dark or System-Dark mode and theme mode uses icon buttons`() {
         val resolver = ThemeResolver()
-        // Raw configs with amoledPureBlack=true in SYSTEM or LIGHT must normalize & resolve with isAmoled=false
+        val lightOsCtx = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_NO
+            }
+        )
+        val darkOsCtx = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+            }
+        )
+
+        // SYSTEM preserves amoledPureBlack preference, activating isAmoled only when OS is in night mode
         val rawSystem = ThemeConfig(
             mode = AppThemeMode.SYSTEM,
             global = GlobalThemeTokens(amoledPureBlack = true)
         )
-        assertFalse(rawSystem.normalized().global.amoledPureBlack)
-        assertFalse(resolver.resolve(context, rawSystem).isAmoled)
+        assertTrue(rawSystem.normalized().global.amoledPureBlack)
+        assertFalse(resolver.resolve(lightOsCtx, rawSystem).isAmoled)
+        assertTrue(resolver.resolve(darkOsCtx, rawSystem).isAmoled)
 
+        // LIGHT strictly strips amoledPureBlack
         val rawLight = ThemeConfig(
             mode = AppThemeMode.LIGHT,
             global = GlobalThemeTokens(amoledPureBlack = true)
         )
         assertFalse(rawLight.normalized().global.amoledPureBlack)
-        assertFalse(resolver.resolve(context, rawLight).isAmoled)
+        assertFalse(resolver.resolve(darkOsCtx, rawLight).isAmoled)
 
+        // DARK supports amoledPureBlack regardless of OS night mode
         val rawDark = ThemeConfig(
             mode = AppThemeMode.DARK,
             global = GlobalThemeTokens(amoledPureBlack = true)
         )
         assertTrue(rawDark.normalized().global.amoledPureBlack)
-        assertTrue(resolver.resolve(context, rawDark).isAmoled)
+        assertTrue(resolver.resolve(lightOsCtx, rawDark).isAmoled)
 
-        // Launch CustomizeThemeActivity and verify UI switch gating & color reset
+        // Launch CustomizeThemeActivity and verify icon-based mode buttons & conditional AMOLED checkbox
         val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
         val studio = studioController.get()
         try {
@@ -637,12 +654,41 @@ class ThemeEngineAndCustomizationTest {
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
 
-            // Default mode is SYSTEM -> AMOLED switch must be disabled and unchecked
-            val initialSwitch = findViewsOfType(sectionContent, MaterialSwitch::class.java).first()
-            assertFalse(initialSwitch.isEnabled)
-            assertFalse(initialSwitch.isChecked)
+            // Verify 3 icon-only theme mode buttons with accessible content descriptions
+            AppThemeMode.values().forEach { mode ->
+                val btn = sectionContent.findViewWithTag<MaterialButton>("btn_theme_mode_${mode.storageKey}")
+                assertNotNull("Expected mode icon button for $mode", btn)
+                assertTrue("Mode button should be icon-only", btn.text.isNullOrEmpty())
+                assertNotNull("Mode button should have an icon", btn.icon)
+                assertFalse("Mode button needs contentDescription", btn.contentDescription.isNullOrBlank())
+            }
 
-            // Add custom color in SYSTEM mode, then switch to DARK -> custom colors reset, AMOLED switch enabled
+            // Force Light OS context in SYSTEM mode -> AMOLED dropdown checkbox must be GONE
+            vm.refreshPreviewResolution(lightOsCtx)
+            pumpMainLooper(3)
+            val amoledDropdown = sectionContent.findViewWithTag<View>("container_amoled_dropdown")
+            val amoledCheckBox = sectionContent.findViewWithTag<MaterialCheckBox>("checkbox_amoled_pure_black")
+            assertNotNull(amoledDropdown)
+            assertNotNull(amoledCheckBox)
+            assertEquals(View.GONE, amoledDropdown.visibility)
+            assertFalse(amoledCheckBox.isChecked)
+
+            // Attempting to enable AMOLED in SYSTEM+Light OS must stay false
+            vm.setAmoledPureBlack(true)
+            pumpMainLooper(2)
+            assertFalse(vm.draftConfig.value.global.amoledPureBlack)
+
+            // Switch to Dark OS context while still in SYSTEM mode -> AMOLED dropdown checkbox becomes VISIBLE
+            vm.refreshPreviewResolution(darkOsCtx)
+            pumpMainLooper(3)
+            assertEquals(View.VISIBLE, amoledDropdown.visibility)
+            assertTrue(amoledCheckBox.isEnabled)
+            amoledCheckBox.performClick()
+            pumpMainLooper(3)
+            assertTrue(vm.draftConfig.value.global.amoledPureBlack)
+            assertTrue(vm.draftResolved.value.isAmoled)
+
+            // Add custom color, then switch to DARK -> custom colors reset, AMOLED checkbox stays VISIBLE
             vm.updateTokenColor("global.primaryColor", Color.RED)
             vm.updateTokenColor("bubbles.outgoingBgColor", Color.MAGENTA)
             assertEquals(Color.RED, vm.draftConfig.value.global.primaryColor)
@@ -651,11 +697,11 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(4)
             assertNull(vm.draftConfig.value.global.primaryColor)
             assertNull(vm.draftConfig.value.bubbles.outgoingBgColor)
-            val darkSwitch = findViewsOfType(sectionContent, MaterialSwitch::class.java).first()
-            assertTrue(darkSwitch.isEnabled)
-            assertFalse(darkSwitch.isChecked)
+            assertEquals(View.VISIBLE, amoledDropdown.visibility)
+            assertTrue(amoledCheckBox.isEnabled)
+            assertFalse(amoledCheckBox.isChecked)
 
-            // Enable AMOLED in DARK mode, add color, then switch to LIGHT -> AMOLED disabled/unchecked & colors reset
+            // Enable AMOLED in DARK mode, add color, then switch to LIGHT -> AMOLED hidden/unchecked & colors reset
             vm.setAmoledPureBlack(true)
             vm.updateTokenColor("global.surfaceColor", Color.DKGRAY)
             pumpMainLooper(3)
@@ -665,9 +711,8 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(4)
             assertFalse(vm.draftConfig.value.global.amoledPureBlack)
             assertNull(vm.draftConfig.value.global.surfaceColor)
-            val lightSwitch = findViewsOfType(sectionContent, MaterialSwitch::class.java).first()
-            assertFalse(lightSwitch.isEnabled)
-            assertFalse(lightSwitch.isChecked)
+            assertEquals(View.GONE, amoledDropdown.visibility)
+            assertFalse(amoledCheckBox.isChecked)
         } finally {
             studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
@@ -719,7 +764,7 @@ class ThemeEngineAndCustomizationTest {
     }
 
     @Test
-    fun `CustomizeThemeActivity toolbar expands for displayCutout top insets without clipping and switches all 7 compact previews`() {
+    fun `CustomizeThemeActivity toolbar handles displayCutout insets, enlarges single-tab preview, and switches all 7 stages`() {
         val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
         val studio = studioController.get()
         try {
@@ -729,9 +774,10 @@ class ThemeEngineAndCustomizationTest {
             val toolbar = studio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
             val bottomBar = studio.findViewById<View>(R.id.layout_customize_bottom_bar)
             val previewStageCard = studio.findViewById<MaterialCardView>(R.id.card_preview_stage)
+            val previewCard = studio.findViewById<MaterialCardView>(R.id.card_theme_preview)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
 
-            val baseToolbarPx = (56 * studio.resources.displayMetrics.density).toInt()
+            val baseToolbarPx = (48 * studio.resources.displayMetrics.density).toInt()
             assertEquals(baseToolbarPx, toolbar.layoutParams.height)
             val syntheticInsets = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 120, 0, 0))
@@ -744,22 +790,29 @@ class ThemeEngineAndCustomizationTest {
             assertEquals(120, header.paddingTop)
             assertEquals(0, toolbar.paddingTop)
             assertTrue("Expected bottomBar paddingBottom >= 64, got ${bottomBar.paddingBottom}", bottomBar.paddingBottom >= 64)
-            assertTrue(previewStageCard.layoutParams.height <= (120 * studio.resources.displayMetrics.density).toInt())
 
-            // Verify every compact preview pill activates its exact component stage exclusively
-            val stagePairs = listOf(
-                Triple(R.id.btn_preview_home_title_bar, PreviewMode.HOME_TITLE_BAR, R.id.layout_preview_home_title_bar),
-                Triple(R.id.btn_preview_home_bottom_nav, PreviewMode.HOME_BOTTOM_NAV, R.id.layout_preview_home_bottom_nav),
-                Triple(R.id.btn_preview_home_full, PreviewMode.HOME_SCREEN, R.id.layout_preview_home),
-                Triple(R.id.btn_preview_chat_title_bar, PreviewMode.CHAT_TITLE_BAR, R.id.layout_preview_chat_title_bar),
-                Triple(R.id.btn_preview_chat_bubbles, PreviewMode.CHAT_BUBBLES, R.id.layout_preview_chat),
-                Triple(R.id.btn_preview_chat_composer, PreviewMode.CHAT_COMPOSER, R.id.layout_preview_chat_composer),
-                Triple(R.id.btn_preview_profile, PreviewMode.PROFILE, R.id.layout_preview_profile)
+            // Preview stage is enlarged and contains no duplicate pill tab bar buttons inside card_theme_preview
+            assertTrue(
+                "Expected enlarged preview stage >= 160dp",
+                previewStageCard.layoutParams.height >= (160 * studio.resources.displayMetrics.density).toInt()
             )
-            val allStageIds = stagePairs.map { it.third }
+            assertEquals(0, findViewsOfType(previewCard, MaterialButton::class.java).size)
+            assertEquals(PreviewMode.HOME_SCREEN, vm.previewMode.value)
 
-            stagePairs.forEach { (btnId, expectedMode, activeStageId) ->
-                studio.findViewById<View>(btnId).performClick()
+            // Verify all 7 preview stages activate exclusively when driven by ViewModel / sub-controls
+            val stagePairs = listOf(
+                PreviewMode.HOME_TITLE_BAR to R.id.layout_preview_home_title_bar,
+                PreviewMode.HOME_BOTTOM_NAV to R.id.layout_preview_home_bottom_nav,
+                PreviewMode.HOME_SCREEN to R.id.layout_preview_home,
+                PreviewMode.CHAT_TITLE_BAR to R.id.layout_preview_chat_title_bar,
+                PreviewMode.CHAT_BUBBLES to R.id.layout_preview_chat,
+                PreviewMode.CHAT_COMPOSER to R.id.layout_preview_chat_composer,
+                PreviewMode.PROFILE to R.id.layout_preview_profile
+            )
+            val allStageIds = stagePairs.map { it.second }
+
+            stagePairs.forEach { (expectedMode, activeStageId) ->
+                vm.selectPreviewMode(expectedMode)
                 pumpMainLooper(2)
                 assertEquals(expectedMode, vm.previewMode.value)
                 allStageIds.forEach { stageId ->

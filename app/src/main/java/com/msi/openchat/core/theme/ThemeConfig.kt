@@ -257,7 +257,7 @@ data class ThemeConfig(
         }
         return copy(
             global = GlobalThemeTokens(
-                amoledPureBlack = if (mode == AppThemeMode.DARK) global.amoledPureBlack else false,
+                amoledPureBlack = if (mode != AppThemeMode.LIGHT) global.amoledPureBlack else false,
                 wallpaper = cleanGlobalWallpaper
             ),
             home = HomeThemeTokens(
@@ -326,7 +326,7 @@ data class ThemeConfig(
             )
         ),
         global = global.copy(
-            amoledPureBlack = if (mode == AppThemeMode.DARK) global.amoledPureBlack else false,
+            amoledPureBlack = if (mode != AppThemeMode.LIGHT) global.amoledPureBlack else false,
             wallpaper = global.wallpaper.copy(
                 opacityPercent = global.wallpaper.opacityPercent.coerceIn(
                     AppBackgroundConfig.MIN_OPACITY_PERCENT,

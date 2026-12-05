@@ -82,7 +82,9 @@ class ThemeManager(
 
     fun setAmoledMode(enabled: Boolean) {
         val current = runtime.config.value
-        val targetEnabled = current.mode == AppThemeMode.DARK && enabled
+        val allowed = current.mode == AppThemeMode.DARK ||
+            (current.mode == AppThemeMode.SYSTEM && isDarkMode(appContext))
+        val targetEnabled = allowed && enabled
         if (current.global.amoledPureBlack == targetEnabled) return
         val cleared = current.clearAllColorOverrides()
         runtime.applyConfig(
@@ -103,7 +105,7 @@ class ThemeManager(
     }
 
     fun isAmoledMode(context: Context): Boolean {
-        return runtime.config.value.mode == AppThemeMode.DARK &&
+        return runtime.config.value.mode != AppThemeMode.LIGHT &&
             isDarkMode(context) &&
             runtime.config.value.global.amoledPureBlack
     }
