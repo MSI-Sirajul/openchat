@@ -54,17 +54,17 @@
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:minHeight="36dp"
+                android:minHeight="38dp"
                 android:paddingVertical="5dp"
                 android:text="@string/color_picker_tab_spectrum"
-                android:textSize="11.5sp"
-                app:cornerRadius="9dp" />
+                android:textSize="12sp"
+                app:cornerRadius="18dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_picker_mode_rgb"
@@ -76,11 +76,11 @@
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:minHeight="36dp"
+                android:minHeight="38dp"
                 android:paddingVertical="5dp"
                 android:text="@string/color_picker_tab_rgb"
-                android:textSize="11.5sp"
-                app:cornerRadius="9dp" />
+                android:textSize="12sp"
+                app:cornerRadius="18dp" />
         </LinearLayout>
 
         <!-- Color Importer: Spectrum & Hue Bar -->
@@ -136,7 +136,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:minHeight="34dp"
-                    android:stepSize="1"
+                    android:stepSize="0"
                     android:valueFrom="0"
                     android:valueTo="255"
                     app:haloRadius="12dp"
@@ -179,7 +179,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:minHeight="34dp"
-                    android:stepSize="1"
+                    android:stepSize="0"
                     android:valueFrom="0"
                     android:valueTo="255"
                     app:haloRadius="12dp"
@@ -222,7 +222,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:minHeight="34dp"
-                    android:stepSize="1"
+                    android:stepSize="0"
                     android:valueFrom="0"
                     android:valueTo="255"
                     app:haloRadius="12dp"
@@ -270,7 +270,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:minHeight="34dp"
-                android:stepSize="1"
+                android:stepSize="0"
                 android:valueFrom="0"
                 android:valueTo="255"
                 app:haloRadius="12dp"
@@ -297,10 +297,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:hint="@string/color_picker_hex_label"
-            app:boxCornerRadiusBottomEnd="9dp"
-            app:boxCornerRadiusBottomStart="9dp"
-            app:boxCornerRadiusTopEnd="9dp"
-            app:boxCornerRadiusTopStart="9dp">
+            app:boxCornerRadiusBottomEnd="14dp"
+            app:boxCornerRadiusBottomStart="14dp"
+            app:boxCornerRadiusTopEnd="14dp"
+            app:boxCornerRadiusTopStart="14dp">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_color_hex"

@@ -82,7 +82,7 @@
                     android:minWidth="48dp"
                     android:minHeight="48dp"
                     android:padding="0dp"
-                    app:cornerRadius="10dp"
+                    app:cornerRadius="20dp"
                     app:icon="@drawable/baseline_reset_alt_24"
                     app:iconGravity="textStart"
                     app:iconPadding="0dp"
@@ -104,7 +104,7 @@
                     android:minWidth="48dp"
                     android:minHeight="48dp"
                     android:padding="0dp"
-                    app:cornerRadius="10dp"
+                    app:cornerRadius="20dp"
                     app:icon="@drawable/baseline_save_24"
                     app:iconGravity="textStart"
                     app:iconPadding="0dp"
@@ -120,24 +120,29 @@
         android:layout_height="1dp"
         android:background="@color/color_divider" />
 
-    <!-- Icon-Based Top Category Tab Bar (8 sections) -->
+    <!-- Material 3 Pill-Shaped Category Tab Bar (Icon + Name Side-by-Side) -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tab_layout_theme_categories"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="@dimen/oc_theme_tab_min_height"
         android:background="@color/color_surface"
+        android:clipToPadding="false"
+        android:paddingHorizontal="@dimen/oc_page_padding_h"
+        android:paddingVertical="8dp"
+        app:tabGravity="start"
         app:tabIconTint="@color/color_secondary_text"
-        app:tabIndicatorFullWidth="false"
-        app:tabIndicatorHeight="2.5dp"
-        app:tabInlineLabel="false"
-        app:tabMinWidth="64dp"
+        app:tabIndicator="@null"
+        app:tabIndicatorHeight="0dp"
+        app:tabInlineLabel="true"
+        app:tabMinWidth="0dp"
         app:tabMode="scrollable"
-        app:tabPaddingBottom="4dp"
-        app:tabPaddingEnd="10dp"
-        app:tabPaddingStart="10dp"
-        app:tabPaddingTop="4dp"
-        app:tabTextAppearance="@style/TextAppearance.OpenChat.CompactTab" />
+        app:tabPaddingBottom="0dp"
+        app:tabPaddingEnd="0dp"
+        app:tabPaddingStart="0dp"
+        app:tabPaddingTop="0dp"
+        app:tabRippleColor="@android:color/transparent"
+        app:tabTextAppearance="@style/TextAppearance.OpenChat.PillTab" />
 
     <View
         android:id="@+id/view_customize_tab_divider"
@@ -163,8 +168,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingHorizontal="@dimen/oc_page_padding_h"
-                android:paddingTop="8dp"
-                android:paddingBottom="20dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="24dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
@@ -173,10 +178,10 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="4dp"
+                    android:layout_marginBottom="6dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="3dp">
+                    android:paddingStart="4dp">
 
                     <TextView
                         android:id="@+id/text_theme_section_heading"
@@ -185,7 +190,7 @@
                         android:layout_weight="1"
                         android:fontFamily="sans-serif-bold"
                         android:textColor="@color/color_primary_text"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_reset_section_theme"
@@ -196,9 +201,10 @@
                         android:insetBottom="2dp"
                         android:minWidth="0dp"
                         android:minHeight="@dimen/oc_compact_btn_min_height"
-                        android:paddingHorizontal="8dp"
+                        android:paddingHorizontal="12dp"
                         android:text="@string/theme_reset_section"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp"
+                        app:cornerRadius="20dp" />
                 </LinearLayout>
 
                 <LinearLayout

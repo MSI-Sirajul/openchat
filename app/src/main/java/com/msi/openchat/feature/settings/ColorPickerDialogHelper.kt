@@ -296,7 +296,7 @@ object ColorPickerDialogHelper {
         dialog.show()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dialogTheme.cornerRadiusDp.coerceAtMost(18f) * density
+            cornerRadius = dialogTheme.cornerRadiusDp.coerceIn(18f, 28f) * density
             setColor(surfaceBg)
             setStroke((1 * density).toInt().coerceAtLeast(1), dividerColor)
         })

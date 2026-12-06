@@ -386,11 +386,13 @@ class ThemeEngineAndCustomizationTest {
             val studioVm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
             assertEquals(8, tabs.tabCount)
+            assertTrue("Category tabs must render icon and name side by side", tabs.isInlineLabel)
             ThemeCategory.values().forEach { cat ->
                 val tab = tabs.getTabAt(cat.ordinal)
                 assertNotNull("Missing tab for $cat", tab)
                 assertNotNull("Expected icon for tab $cat", tab!!.icon)
                 assertEquals(studio.getString(cat.titleRes), tab.text?.toString())
+                assertTrue("Expected pill RippleDrawable background on tab $cat", tab.view.background is android.graphics.drawable.RippleDrawable)
             }
             assertEquals(0, studio.resources.getIdentifier("card_theme_preview", "id", studio.packageName))
 
@@ -693,13 +695,22 @@ class ThemeEngineAndCustomizationTest {
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
 
-            // Verify 3 icon-only theme mode buttons with accessible content descriptions
+            // Verify 3 square theme mode cards (System Default, Light, Dark) with icon + label & 1:1 aspect ratio
+            val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+            val heightSpec = View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.AT_MOST)
+            studio.window.decorView.measure(widthSpec, heightSpec)
+            studio.window.decorView.layout(0, 0, 1080, studio.window.decorView.measuredHeight)
+
             AppThemeMode.values().forEach { mode ->
-                val btn = sectionContent.findViewWithTag<MaterialButton>("btn_theme_mode_${mode.storageKey}")
-                assertNotNull("Expected mode icon button for $mode", btn)
-                assertTrue("Mode button should be icon-only", btn.text.isNullOrEmpty())
-                assertNotNull("Mode button should have an icon", btn.icon)
-                assertFalse("Mode button needs contentDescription", btn.contentDescription.isNullOrBlank())
+                val tile = sectionContent.findViewWithTag<MaterialCardView>("btn_theme_mode_${mode.storageKey}")
+                val icon = sectionContent.findViewWithTag<ImageView>("icon_theme_mode_${mode.storageKey}")
+                val label = sectionContent.findViewWithTag<TextView>("label_theme_mode_${mode.storageKey}")
+                assertNotNull("Expected square mode tile for $mode", tile)
+                assertNotNull("Mode tile should have an icon", icon?.drawable)
+                assertFalse("Mode tile needs visible label", label?.text.isNullOrBlank())
+                assertFalse("Mode tile needs contentDescription", tile.contentDescription.isNullOrBlank())
+                assertTrue("Mode tile should have positive measured width", tile.measuredWidth > 0)
+                assertEquals("Mode tile must be square (width == height)", tile.measuredWidth, tile.measuredHeight)
             }
 
             // Force Light OS context in SYSTEM mode -> AMOLED dropdown checkbox must be GONE
@@ -777,7 +788,11 @@ class ThemeEngineAndCustomizationTest {
             val spacingSlider = slidersBefore[5]
             val maxWidthSlider = slidersBefore[6]
 
-            // Mutate slider-backed properties -> must update in-place without recreating Slider instances
+            slidersBefore.forEach { slider ->
+                assertEquals("All theme sliders must be smooth continuous (stepSize == 0)", 0f, slider.stepSize, 0.001f)
+            }
+
+            // Mutate slider-backed properties -> must update in-place in smooth percent space without recreating Slider instances
             vm.setBubbleCornerRadius(24f)
             vm.setBubbleItemSpacing(12f)
             vm.setBubbleMaxWidthPercent(64)
@@ -788,9 +803,13 @@ class ThemeEngineAndCustomizationTest {
             assertTrue("Slider instance must remain identical during drag/updates", cornerSlider === slidersAfter[0])
             assertTrue(spacingSlider === slidersAfter[5])
             assertTrue(maxWidthSlider === slidersAfter[6])
-            assertEquals(24f, cornerSlider.value, 0.01f)
-            assertEquals(12f, spacingSlider.value, 0.01f)
-            assertEquals(64f, maxWidthSlider.value, 0.01f)
+            val expectedCornerPct = ((24f - com.msi.openchat.core.security.SessionManager.MIN_BUBBLE_CORNER_RADIUS_DP) /
+                (com.msi.openchat.core.security.SessionManager.MAX_BUBBLE_CORNER_RADIUS_DP - com.msi.openchat.core.security.SessionManager.MIN_BUBBLE_CORNER_RADIUS_DP)) * 100f
+            val expectedSpacingPct = ((12f - BubbleThemeTokens.MIN_ITEM_SPACING_DP) /
+                (BubbleThemeTokens.MAX_ITEM_SPACING_DP - BubbleThemeTokens.MIN_ITEM_SPACING_DP)) * 100f
+            assertEquals(expectedCornerPct, cornerSlider.value, 0.05f)
+            assertEquals(expectedSpacingPct, spacingSlider.value, 0.05f)
+            assertEquals(64f, maxWidthSlider.value, 0.05f)
 
             // Open a bubble color dialog and verify the in-dialog preview renders updated bubble geometry
             val outSwatch = sectionContent.findViewWithTag<View>("swatch_token:bubbles.outgoingBgColor")!!

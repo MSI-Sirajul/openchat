@@ -45,6 +45,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.io.FileOutputStream
@@ -493,24 +494,33 @@ class ChatRealtimeAndBubbleSettingsTest {
             assertEquals(AppBackgroundConfig.TYPE_DEFAULT, vm.draftConfig.value.global.wallpaper.type)
             assertTrue(vm.draftConfig.value.global.wallpaper.applyToHome)
 
-            // Click preset swatch ("ocean") inside Home section and Apply
-            val oceanCard = sectionContainer.findViewWithTag<View>("swatch_preset:ocean")
-            assertNotNull(oceanCard)
-            (oceanCard.parent as View).performClick()
+            // Verify gradient presets are removed and ONLY Solid Color, Color Importer, and Image Importer are shown
+            assertNull(sectionContainer.findViewWithTag<View>("swatch_preset:ocean"))
+            val colorImporterBtn = sectionContainer.findViewWithTag<View>("btn_wallpaper_color_importer")
+            val imageImporterBtn = sectionContainer.findViewWithTag<View>("btn_wallpaper_image_importer")
+            assertNotNull(colorImporterBtn)
+            assertNotNull(imageImporterBtn)
+
+            // Verify Color Importer opens dialog cleanly
+            colorImporterBtn.performClick()
+            pumpMainLooper(3)
+            val importerDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            assertNotNull(importerDialog.findViewById<View>(R.id.et_color_hex))
+            importerDialog.dismiss()
+            pumpMainLooper(2)
+
+            // Click solid color swatch ("#DCEBFB") inside Home section and Apply
+            val solidCard = sectionContainer.findViewWithTag<View>("swatch_solid:#DCEBFB")
+            assertNotNull(solidCard)
+            (solidCard.parent as View).performClick()
             pumpMainLooper(4)
-            assertEquals(AppBackgroundConfig.TYPE_PRESET, vm.draftConfig.value.global.wallpaper.type)
-            assertEquals("ocean", vm.draftConfig.value.global.wallpaper.value)
+            assertEquals(AppBackgroundConfig.TYPE_SOLID, vm.draftConfig.value.global.wallpaper.type)
+            assertEquals("#DCEBFB", vm.draftConfig.value.global.wallpaper.value)
 
             applyBtn.performClick()
-            pumpMainLooper(4)
-            assertEquals(AppBackgroundConfig.TYPE_PRESET, session.getAppBackgroundConfig().type)
-            assertEquals("ocean", session.getAppBackgroundConfig().value)
-
-            // Select solid color option via ViewModel + verify in-dialog preview + Apply
-            vm.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_SOLID, "#DCEBFB")
-            vm.applyTheme()
             pumpMainLooper(6)
             assertEquals(AppBackgroundConfig.TYPE_SOLID, session.getAppBackgroundConfig().type)
+            assertEquals("#DCEBFB", session.getAppBackgroundConfig().value)
 
             // Save custom image from temp URI via AppBackgroundManager and verify in-dialog preview + Apply
             val sourceImg = File(context.cacheDir, "test_bg_pick.png")

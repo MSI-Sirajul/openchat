@@ -4,8 +4,10 @@ import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.util.TypedValue
+import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -178,6 +180,8 @@ class CustomizeThemeActivity : ThemedActivity() {
     }
 
     private fun setupTabs() {
+        binding.tabLayoutThemeCategories.isInlineLabel = true
+        binding.tabLayoutThemeCategories.setSelectedTabIndicator(null as android.graphics.drawable.Drawable?)
         ThemeCategory.values().forEach { cat ->
             val label = getString(cat.titleRes)
             val tab = binding.tabLayoutThemeCategories.newTab()
@@ -188,14 +192,20 @@ class CustomizeThemeActivity : ThemedActivity() {
             binding.tabLayoutThemeCategories.addTab(tab)
             TooltipCompat.setTooltipText(tab.view, label)
         }
+        styleCategoryTabs(viewModel.draftResolved.value)
         binding.tabLayoutThemeCategories.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 val category = tab.tag as? ThemeCategory ?: return
                 viewModel.selectCategory(category)
+                styleCategoryTabs(viewModel.draftResolved.value)
                 binding.scrollThemeSections.smoothScrollTo(0, 0)
             }
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
+            override fun onTabUnselected(tab: TabLayout.Tab) {
+                styleCategoryTabs(viewModel.draftResolved.value)
+            }
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                styleCategoryTabs(viewModel.draftResolved.value)
+            }
         })
     }
 
@@ -256,7 +266,7 @@ class CustomizeThemeActivity : ThemedActivity() {
         dialog.show()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dialogTheme.cornerRadiusDp.coerceAtMost(18f) * density
+            cornerRadius = dialogTheme.cornerRadiusDp.coerceIn(18f, 28f) * density
             setColor(dialogTheme.backgroundColor)
             setStroke((1f * density).toInt().coerceAtLeast(1), dialogTheme.borderColor)
         })
@@ -357,17 +367,70 @@ class CustomizeThemeActivity : ThemedActivity() {
             ColorUtils.setAlphaComponent(g.error, 48)
         )
 
-        binding.tabLayoutThemeCategories.setBackgroundColor(g.surface)
-        binding.tabLayoutThemeCategories.setTabTextColors(g.secondaryText, g.primary)
-        binding.tabLayoutThemeCategories.tabIconTint = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
-            intArrayOf(g.primary, g.secondaryText)
-        )
-        binding.tabLayoutThemeCategories.setSelectedTabIndicatorColor(g.primary)
+        styleCategoryTabs(resolved)
         binding.viewCustomizeTabDivider.setBackgroundColor(g.divider)
 
         binding.textThemeSectionHeading.setTextColor(g.primaryText)
         binding.btnResetSectionTheme.setTextColor(g.primary)
+    }
+
+    private fun styleCategoryTabs(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val tabLayout = binding.tabLayoutThemeCategories
+        val density = resources.displayMetrics.density
+        val pillRadius = 999f * density
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
+        val padH = (14f * density).toInt()
+        val padV = (8f * density).toInt()
+        val gapEnd = (8f * density).toInt()
+        val minPillHeight = (38f * density).toInt()
+
+        tabLayout.setBackgroundColor(g.surface)
+        tabLayout.setSelectedTabIndicator(null as android.graphics.drawable.Drawable?)
+        tabLayout.setTabTextColors(g.secondaryText, g.onPrimary)
+        tabLayout.tabIconTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+            intArrayOf(g.onPrimary, g.secondaryText)
+        )
+
+        val selectedIndex = tabLayout.selectedTabPosition
+        for (i in 0 until tabLayout.tabCount) {
+            val tab = tabLayout.getTabAt(i) ?: continue
+            val tabView = tab.view
+            val isSelected = i == selectedIndex || tab.isSelected
+            tabView.minimumWidth = 0
+            tabView.minimumHeight = minPillHeight
+            tabView.setPadding(padH, padV, padH, padV)
+
+            val lp = tabView.layoutParams as? ViewGroup.MarginLayoutParams
+            if (lp != null) {
+                val targetEnd = if (i < tabLayout.tabCount - 1) gapEnd else 0
+                if (lp.marginEnd != targetEnd) {
+                    lp.marginEnd = targetEnd
+                    tabView.layoutParams = lp
+                }
+            }
+
+            val pillDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = pillRadius
+                if (isSelected) {
+                    setColor(g.primary)
+                } else {
+                    setColor(g.surfaceVariant)
+                    setStroke(strokePx, g.divider)
+                }
+            }
+            val maskDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = pillRadius
+                setColor(android.graphics.Color.WHITE)
+            }
+            val rippleColor = ColorStateList.valueOf(
+                ColorUtils.setAlphaComponent(if (isSelected) g.onPrimary else g.primary, 42)
+            )
+            tabView.background = RippleDrawable(rippleColor, pillDrawable, maskDrawable)
+        }
     }
 
     private fun renderSectionIfNeeded(

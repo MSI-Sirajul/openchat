@@ -809,6 +809,8 @@
     <string name="theme_status_custom_count">%1$d customizations active</string>
 
     <string name="theme_section_mode_title">Theme Mode</string>
+    <string name="theme_mode_light_short">Light</string>
+    <string name="theme_mode_dark_short">Dark</string>
     <string name="theme_mode_system_dark">System • Dark</string>
     <string name="theme_mode_system_light">System • Light</string>
     <string name="theme_amoled_title">Pure Black (AMOLED)</string>
@@ -816,6 +818,9 @@
     <string name="theme_amoled_disabled_desc">Available when Dark Theme or dark System Default is active</string>
     <string name="theme_section_global_colors">Global Palette Tokens</string>
     <string name="theme_section_global_wallpaper">App &amp; Home Wallpaper</string>
+    <string name="theme_bg_solid_colors">Solid Color</string>
+    <string name="theme_bg_color_importer">Color Importer</string>
+    <string name="theme_bg_image_importer">Image Importer</string>
 
     <string name="theme_section_home_behavior">Home Layout &amp; Labels</string>
     <string name="theme_home_subtitle_label">Toolbar Subtitle (Optional)</string>
