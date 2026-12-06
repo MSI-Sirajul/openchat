@@ -140,15 +140,13 @@ class AppLockFragment : Fragment() {
                         return@collect
                     }
 
-                    // Update 4 dots
+                    // Update 4 dots. pin_dot_tint resolves the active/inactive colors
+                    // from the current theme, so light, dark, and AMOLED all stay in sync.
                     val pinLength = state.enteredPin.length
-                    val activeColor = requireContext().getColor(R.color.color_primary)
-                    val inactiveColor = requireContext().getColor(R.color.color_divider)
-
-                    binding.dotPin1.backgroundTintList = android.content.res.ColorStateList.valueOf(if (pinLength >= 1) activeColor else inactiveColor)
-                    binding.dotPin2.backgroundTintList = android.content.res.ColorStateList.valueOf(if (pinLength >= 2) activeColor else inactiveColor)
-                    binding.dotPin3.backgroundTintList = android.content.res.ColorStateList.valueOf(if (pinLength >= 3) activeColor else inactiveColor)
-                    binding.dotPin4.backgroundTintList = android.content.res.ColorStateList.valueOf(if (pinLength >= 4) activeColor else inactiveColor)
+                    binding.dotPin1.isSelected = pinLength >= 1
+                    binding.dotPin2.isSelected = pinLength >= 2
+                    binding.dotPin3.isSelected = pinLength >= 3
+                    binding.dotPin4.isSelected = pinLength >= 4
 
                     // Lockout / Error state
                     if (state.isLockedOut) {
@@ -160,7 +158,7 @@ class AppLockFragment : Fragment() {
                         binding.textLockError.visibility = View.VISIBLE
                         setKeypadEnabled(true)
                     } else {
-                        binding.textLockError.visibility = View.GONE
+                        binding.textLockError.visibility = View.INVISIBLE
                         setKeypadEnabled(true)
                     }
 
@@ -172,10 +170,16 @@ class AppLockFragment : Fragment() {
 
     private fun setKeypadEnabled(enabled: Boolean) {
         binding.tableKeypad.isEnabled = enabled
-        for (i in 0 until binding.tableKeypad.childCount) {
-            val row = binding.tableKeypad.getChildAt(i) as? ViewGroup ?: continue
-            for (j in 0 until row.childCount) {
-                row.getChildAt(j).isEnabled = enabled
+        binding.tableKeypad.alpha = if (enabled) 1f else 0.45f
+        setKeypadChildrenEnabled(binding.tableKeypad, enabled)
+    }
+
+    private fun setKeypadChildrenEnabled(group: ViewGroup, enabled: Boolean) {
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            child.isEnabled = enabled
+            if (child is ViewGroup) {
+                setKeypadChildrenEnabled(child, enabled)
             }
         }
     }

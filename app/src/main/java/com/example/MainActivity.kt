@@ -745,6 +745,10 @@ class MainActivity : AppCompatActivity() {
                 statusBarBgColor = resolved.profile.statusBarColor
                 navBarBgColor = resolved.profile.screenBg
             }
+            is AppLockFragment -> {
+                statusBarBgColor = resolved.global.background
+                navBarBgColor = resolved.global.background
+            }
             else -> {
                 statusBarBgColor = resolved.global.surface
                 navBarBgColor = resolved.global.surface

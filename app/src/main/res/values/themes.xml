@@ -143,6 +143,9 @@
         <item name="ocSuccessBg">@color/openchat_success_bg</item>
         <item name="ocSuccessStroke">@color/openchat_success_stroke</item>
         <item name="ocSuccessText">@color/openchat_success_text</item>
+
+        <item name="ocKeypadKeyBg">@color/color_surface</item>
+        <item name="ocKeypadKeyStroke">@color/color_divider</item>
     </style>
 
     <!-- Pure Black (AMOLED) Theme Overlay: Pure #000000 Black & Crisp #FFFFFF White -->
@@ -303,6 +306,9 @@
         <item name="ocSuccessBg">@color/amoled_surface_elevated</item>
         <item name="ocSuccessStroke">@color/amoled_stroke</item>
         <item name="ocSuccessText">@color/amoled_white</item>
+
+        <item name="ocKeypadKeyBg">@color/amoled_surface_variant</item>
+        <item name="ocKeypadKeyStroke">@color/amoled_stroke</item>
     </style>
 
     <style name="Theme.OpenChat.CallScreen" parent="Theme.Material3.DayNight.NoActionBar">

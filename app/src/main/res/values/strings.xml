@@ -368,9 +368,11 @@
 
     <!-- Security & App Lock -->
     <string name="applock_locked_cd">Locked</string>
-    <string name="applock_title">OpenChat Locked</string>
+    <string name="applock_title">Locked</string>
     <string name="applock_enter_pin">Enter your 4-digit PIN</string>
     <string name="applock_forgot_pin">Forgot PIN?</string>
+    <string name="applock_biometric_cd">Unlock with biometrics</string>
+    <string name="applock_backspace_cd">Delete last digit</string>
     <string name="applock_privacy_lock_title">OpenChat Privacy Lock</string>
     <string name="applock_use_pin">Use PIN</string>
     <string name="applock_use_password">Use Password</string>
@@ -608,7 +610,7 @@
     <!-- Settings OpenChat AI Toggle -->
     <string name="settings_ai_header">AI Features</string>
     <string name="settings_openchat_ai_title">OpenChat AI</string>
-    <string name="settings_openchat_ai_desc">Enable OpenChat AI assistant, smart replies, draft polish &amp; chat summaries</string>
+    <string name="settings_openchat_ai_desc">AI assistant, smart replies, draft &amp; chat summaries</string>
     <string name="settings_openchat_ai_enabled_toast">OpenChat AI enabled</string>
     <string name="settings_openchat_ai_disabled_toast">OpenChat AI disabled</string>
 

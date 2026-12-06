@@ -143,6 +143,9 @@
         <item name="ocSuccessBg">@color/openchat_success_bg</item>
         <item name="ocSuccessStroke">@color/openchat_success_stroke</item>
         <item name="ocSuccessText">@color/openchat_success_text</item>
+
+        <item name="ocKeypadKeyBg">@color/color_surface</item>
+        <item name="ocKeypadKeyStroke">@color/color_composer_input_border</item>
     </style>
 
     <style name="Theme.OpenChat.CallScreen" parent="Theme.Material3.DayNight.NoActionBar">

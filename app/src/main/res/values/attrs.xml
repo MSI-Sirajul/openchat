@@ -132,4 +132,8 @@
     <attr name="ocSuccessBg" format="color|reference" />
     <attr name="ocSuccessStroke" format="color|reference" />
     <attr name="ocSuccessText" format="color|reference" />
+
+    <!-- App Lock -->
+    <attr name="ocKeypadKeyBg" format="color|reference" />
+    <attr name="ocKeypadKeyStroke" format="color|reference" />
 </resources>
