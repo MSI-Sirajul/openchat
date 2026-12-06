@@ -16,8 +16,8 @@ android {
     applicationId = "com.msi.openchat"
       minSdk = 25
       targetSdk = 37
-      versionCode = 333000
-    versionName = "3.3.0"
+      versionCode = 334000
+    versionName = "3.4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
