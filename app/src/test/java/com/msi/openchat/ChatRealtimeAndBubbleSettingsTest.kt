@@ -389,7 +389,6 @@ class ChatRealtimeAndBubbleSettingsTest {
             tabs.getTabAt(com.msi.openchat.core.theme.ThemeCategory.BUBBLES.ordinal)?.select()
             pumpMainLooper(6)
 
-            val previewOutgoing = activity.findViewById<TextView>(R.id.preview_bubble_outgoing)
             val sectionContainer = activity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
             val applyBtn = activity.findViewById<View>(R.id.btn_apply_theme)
 
@@ -406,15 +405,23 @@ class ChatRealtimeAndBubbleSettingsTest {
             val transparencySlider = sliders[2]
             assertEquals(0f, transparencySlider.value, 0.01f)
 
-            // Move bubble transparency to 60% via CustomizeThemeViewModel draft and verify preview updates live
+            // Move bubble transparency to 60% via CustomizeThemeViewModel draft and verify in-dialog preview updates live
             val vm = androidx.lifecycle.ViewModelProvider(activity)[com.msi.openchat.feature.settings.CustomizeThemeViewModel::class.java]
             vm.setBubbleTransparency(60f)
             pumpMainLooper(6)
 
             val expectedAlpha = AppBackgroundManager.computeBubbleBackgroundAlpha(60f)
+            val outgoingSwatch = sectionContainer.findViewWithTag<View>("swatch_token:bubbles.outgoingBgColor")
+            assertNotNull(outgoingSwatch)
+            (outgoingSwatch.parent as View).performClick()
+            pumpMainLooper(4)
+            val colorDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            val previewOutgoing = colorDialog.findViewById<TextView>(R.id.preview_bubble_outgoing)!!
             val previewBg = previewOutgoing.background as GradientDrawable
             assertEquals(expectedAlpha, previewBg.color?.defaultColor?.let { Color.alpha(it) })
             assertEquals(1.0f, previewOutgoing.alpha, 0.01f)
+            colorDialog.dismiss()
+            pumpMainLooper(2)
 
             // Apply and verify SessionManager + ChatMessageAdapter match
             applyBtn.performClick()
@@ -479,35 +486,33 @@ class ChatRealtimeAndBubbleSettingsTest {
         try {
             pumpMainLooper(6)
 
-            val previewBg = studioActivity.findViewById<ImageView>(R.id.img_preview_home_bg)
             val sectionContainer = studioActivity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
             val applyBtn = studioActivity.findViewById<View>(R.id.btn_apply_theme)
             val vm = androidx.lifecycle.ViewModelProvider(studioActivity)[com.msi.openchat.feature.settings.CustomizeThemeViewModel::class.java]
 
-            assertEquals(View.GONE, previewBg.visibility)
+            assertEquals(AppBackgroundConfig.TYPE_DEFAULT, vm.draftConfig.value.global.wallpaper.type)
             assertTrue(vm.draftConfig.value.global.wallpaper.applyToHome)
 
-            // Click preset swatch ("ocean") inside Global section and Apply
+            // Click preset swatch ("ocean") inside Home section and Apply
             val oceanCard = sectionContainer.findViewWithTag<View>("swatch_preset:ocean")
             assertNotNull(oceanCard)
             (oceanCard.parent as View).performClick()
             pumpMainLooper(4)
-            assertEquals(View.VISIBLE, previewBg.visibility)
-            assertTrue(previewBg.drawable is GradientDrawable)
+            assertEquals(AppBackgroundConfig.TYPE_PRESET, vm.draftConfig.value.global.wallpaper.type)
+            assertEquals("ocean", vm.draftConfig.value.global.wallpaper.value)
 
             applyBtn.performClick()
             pumpMainLooper(4)
             assertEquals(AppBackgroundConfig.TYPE_PRESET, session.getAppBackgroundConfig().type)
             assertEquals("ocean", session.getAppBackgroundConfig().value)
 
-            // Select solid color option via ViewModel + Apply
+            // Select solid color option via ViewModel + verify in-dialog preview + Apply
             vm.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_SOLID, "#DCEBFB")
             vm.applyTheme()
             pumpMainLooper(6)
-            assertEquals(View.VISIBLE, previewBg.visibility)
-            assertTrue(previewBg.drawable is ColorDrawable)
+            assertEquals(AppBackgroundConfig.TYPE_SOLID, session.getAppBackgroundConfig().type)
 
-            // Save custom image from temp URI via AppBackgroundManager and apply
+            // Save custom image from temp URI via AppBackgroundManager and verify in-dialog preview + Apply
             val sourceImg = File(context.cacheDir, "test_bg_pick.png")
             val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             bmp.eraseColor(Color.parseColor("#336699"))
@@ -524,9 +529,18 @@ class ChatRealtimeAndBubbleSettingsTest {
             vm.setGlobalWallpaperOpacity(45f)
             vm.applyTheme()
             pumpMainLooper(6)
-            assertEquals(View.VISIBLE, previewBg.visibility)
             assertEquals(45f, session.getAppBackgroundConfig().opacityPercent, 0.01f)
-            assertEquals(0.45f, previewBg.alpha, 0.01f)
+
+            val homeBgSwatch = sectionContainer.findViewWithTag<View>("swatch_token:global.backgroundColor")
+            assertNotNull(homeBgSwatch)
+            (homeBgSwatch.parent as View).performClick()
+            pumpMainLooper(4)
+            val homeColorDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            val dialogPreviewBg = homeColorDialog.findViewById<ImageView>(R.id.img_preview_home_bg)!!
+            assertEquals(View.VISIBLE, dialogPreviewBg.visibility)
+            assertEquals(0.45f, dialogPreviewBg.alpha, 0.01f)
+            homeColorDialog.dismiss()
+            pumpMainLooper(2)
 
             // Verify ChatFragment renders custom background with opacity
             val chatController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
@@ -579,7 +593,7 @@ class ChatRealtimeAndBubbleSettingsTest {
             pumpMainLooper(6)
             assertEquals(AppBackgroundConfig.TYPE_DEFAULT, session.getAppBackgroundConfig().type)
             assertEquals(100f, session.getAppBackgroundConfig().opacityPercent, 0.01f)
-            assertEquals(View.GONE, previewBg.visibility)
+            assertEquals(AppBackgroundConfig.TYPE_DEFAULT, vm.draftConfig.value.global.wallpaper.type)
             assertFalse(File(savedPath).exists())
         } finally {
             studioController.pause().stop().destroy()

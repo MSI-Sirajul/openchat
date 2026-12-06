@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -272,10 +273,12 @@ class ResponsiveLayoutsRobolectricTest {
         assertTrue(avatarContainer.measuredHeight > 0)
 
         val themeRoot = inflateMeasureAndLayout(ctxLand, R.layout.activity_customize_theme, 780, 360)
-        val previewCard = themeRoot.findViewById<View>(R.id.card_theme_preview)
+        val header = themeRoot.findViewById<View>(R.id.layout_customize_header)
         val tabBar = themeRoot.findViewById<View>(R.id.tab_layout_theme_categories)
         val scrollSections = themeRoot.findViewById<View>(R.id.scroll_theme_sections)
-        assertTrue(previewCard.bottom <= tabBar.top)
+        assertEquals(0, ctxLand.resources.getIdentifier("card_theme_preview", "id", ctxLand.packageName))
+        assertTrue(header.bottom <= tabBar.top)
+        assertTrue(tabBar.bottom <= scrollSections.top)
         assertTrue("Scroll section collapsed in landscape", scrollSections.measuredHeight > dpToPx(ctxLand, 60))
     }
 

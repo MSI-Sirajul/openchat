@@ -12,6 +12,7 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -494,30 +495,47 @@ public class NotificationSystemRobolectricTest {
             SoundNotificationActivity activity = controller.get();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
 
-            MaterialSwitch mandatoryCalls = activity.findViewById(R.id.switch_mandatory_incoming_calls);
             MaterialSwitch masterSound = activity.findViewById(R.id.switch_master_sound);
-            MaterialSwitch bgSyncVisible = activity.findViewById(R.id.switch_bg_sync_visible);
+            MaterialSwitch syncReconnSwitch = activity.findViewById(R.id.switch_sync_reconnecting_notif);
             MaterialSwitch ascendingSwitch = activity.findViewById(R.id.switch_ascending_ringtone);
-            MaterialSwitch respectRingerSwitch = activity.findViewById(R.id.switch_respect_device_ringer);
-            MaterialSwitch cooldownSwitch = activity.findViewById(R.id.switch_notif_sound_cooldown);
             Slider callVolumeSlider = activity.findViewById(R.id.slider_call_ringtone_volume);
             Slider generalVolumeSlider = activity.findViewById(R.id.slider_general_volume);
             View root = activity.findViewById(R.id.sound_notif_root);
             View headerContainer = activity.findViewById(R.id.layout_sound_notif_header);
             View toolbar = activity.findViewById(R.id.toolbar_sound_notification);
-            TextView mandatoryTitle = activity.findViewById(R.id.text_mandatory_calls_title);
-            TextView mandatoryBadge = activity.findViewById(R.id.badge_mandatory_calls);
+            com.google.android.material.button.MaterialButton notifSettingsBtn =
+                    activity.findViewById(R.id.btn_notification_settings);
+            com.google.android.material.button.MaterialButton resetAllBtn =
+                    activity.findViewById(R.id.btn_restore_notification_defaults);
 
-            Assert.assertNotNull(mandatoryCalls);
-            Assert.assertTrue(mandatoryCalls.isChecked());
-            Assert.assertFalse(mandatoryCalls.isEnabled());
+            // Clutter sections & extra toggles must be absent
+            Assert.assertEquals(0, activity.getResources().getIdentifier("card_categories", "id", activity.getPackageName()));
+            Assert.assertEquals(0, activity.getResources().getIdentifier("card_advanced_controls", "id", activity.getPackageName()));
+            Assert.assertEquals(0, activity.getResources().getIdentifier("row_mandatory_calls", "id", activity.getPackageName()));
+            Assert.assertEquals(0, activity.getResources().getIdentifier("row_respect_device_ringer", "id", activity.getPackageName()));
+            Assert.assertEquals(0, activity.getResources().getIdentifier("row_notif_sound_cooldown", "id", activity.getPackageName()));
+            Assert.assertEquals(0, activity.getResources().getIdentifier("btn_test_notification", "id", activity.getPackageName()));
+
+            Assert.assertNotNull(activity.findViewById(R.id.card_call_sound));
+            Assert.assertNotNull(activity.findViewById(R.id.card_general_sound));
+            Assert.assertNotNull(activity.findViewById(R.id.card_background_sync));
             Assert.assertNotNull(headerContainer);
             Assert.assertNotNull(toolbar);
             Assert.assertNotNull(ascendingSwitch);
-            Assert.assertNotNull(respectRingerSwitch);
-            Assert.assertNotNull(cooldownSwitch);
+            Assert.assertNotNull(syncReconnSwitch);
+            Assert.assertNotNull(notifSettingsBtn);
+            Assert.assertNotNull(resetAllBtn);
+            Assert.assertEquals(
+                    activity.getString(R.string.sound_notif_open_os_settings),
+                    notifSettingsBtn.getText().toString()
+            );
+            Assert.assertEquals(
+                    activity.getString(R.string.sound_notif_restore_button),
+                    resetAllBtn.getText().toString()
+            );
+            Assert.assertNotNull("Reset all button must carry reset icon", resetAllBtn.getIcon());
 
-            // Verify top display-cutout inset applies to header wrapper, keeping 56dp toolbar aligned
+            // Verify top display-cutout inset applies to header wrapper, keeping toolbar aligned
             WindowInsetsCompat testInsets = new WindowInsetsCompat.Builder()
                     .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 72, 0, 0))
                     .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, 120, 0, 0))
@@ -525,26 +543,15 @@ public class NotificationSystemRobolectricTest {
             ViewCompat.dispatchApplyWindowInsets(root, testInsets);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
 
-            float density = activity.getResources().getDisplayMetrics().density;
-            int expectedToolbarPx = Math.round(56f * density);
+            int expectedToolbarPx = activity.getResources().getDimensionPixelSize(R.dimen.oc_toolbar_height);
             Assert.assertEquals(120, headerContainer.getPaddingTop());
             Assert.assertEquals(0, toolbar.getPaddingTop());
             Assert.assertEquals(expectedToolbarPx, toolbar.getLayoutParams().height);
 
-            // Verify Protected badge sits inside the vertical column below its title (never squished beside it)
-            Assert.assertSame(mandatoryTitle.getParent(), mandatoryBadge.getParent());
-            ViewGroup badgeParent = (ViewGroup) mandatoryBadge.getParent();
-            Assert.assertTrue(badgeParent.indexOfChild(mandatoryBadge) > badgeParent.indexOfChild(mandatoryTitle));
-            Assert.assertEquals(1, mandatoryBadge.getMaxLines());
-
-            // Toggle new ringtone & ringer switches and verify persistence
+            // Toggle ascending ringtone switch and verify persistence
             ascendingSwitch.setChecked(false);
-            respectRingerSwitch.setChecked(false);
-            cooldownSwitch.setChecked(false);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().ascendingCallRingtone);
-            Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().respectDeviceRingerMode);
-            Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().notificationSoundCooldownEnabled);
 
             // Toggle master sound switch and verify persistence + visual dim hierarchy
             Assert.assertTrue(masterSound.isChecked());
@@ -553,11 +560,16 @@ public class NotificationSystemRobolectricTest {
             Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().masterNotificationSoundEnabled);
             Assert.assertFalse(generalVolumeSlider.isEnabled());
 
-            // Toggle background sync visibility switch off
-            bgSyncVisible.setChecked(false);
+            // Toggle Sync & Reconnecting notification OFF -> keeps background sync active!
+            syncReconnSwitch.setChecked(false);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().backgroundSyncNotificationVisible);
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().keepBackgroundSyncActiveWhenHidden);
+            NotificationConfig afterSyncOff = NotificationRepository.getInstance(context).getConfig();
+            Assert.assertFalse(afterSyncOff.backgroundSyncNotificationVisible);
+            Assert.assertFalse(afterSyncOff.reconnectingNotificationEnabled);
+            Assert.assertFalse(afterSyncOff.connectionRestoredNotificationEnabled);
+            Assert.assertFalse(afterSyncOff.connectionLostNotificationEnabled);
+            Assert.assertTrue(afterSyncOff.keepBackgroundSyncActiveWhenHidden);
+            Assert.assertTrue(OpenChatKeepAliveService.shouldRunService(context));
 
             // Adjust sliders and verify labels
             callVolumeSlider.setValue(60f);
@@ -573,25 +585,26 @@ public class NotificationSystemRobolectricTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             Assert.assertFalse(NotificationRepository.getInstance(context).getConfig().masterNotificationSoundEnabled);
 
-            // Click Restore Defaults -> confirm AlertDialog -> resets config
-            activity.findViewById(R.id.btn_restore_notification_defaults).performClick();
+            // Click Notification Settings -> launches OS notification settings
+            notifSettingsBtn.performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Intent settingsIntent = Shadows.shadowOf(activity).getNextStartedActivity();
+            Assert.assertNotNull(settingsIntent);
+            Assert.assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, settingsIntent.getAction());
+
+            // Click Reset all -> confirm AlertDialog -> resets config
+            resetAllBtn.performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             AlertDialog restoreDialog = (AlertDialog) ShadowAlertDialog.getLatestDialog();
             Assert.assertNotNull(restoreDialog);
             restoreDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
 
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().masterNotificationSoundEnabled);
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().backgroundSyncNotificationVisible);
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().ascendingCallRingtone);
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().respectDeviceRingerMode);
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().notificationSoundCooldownEnabled);
-
-            // Click Send Test Notification -> dispatches notification without error
-            activity.findViewById(R.id.btn_test_notification).performClick();
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            Assert.assertNotNull(Shadows.shadowOf(nm).getNotification(AppNotificationController.NOTIFICATION_ID_TEST));
+            NotificationConfig restored = NotificationRepository.getInstance(context).getConfig();
+            Assert.assertTrue(restored.masterNotificationSoundEnabled);
+            Assert.assertTrue(restored.backgroundSyncNotificationVisible);
+            Assert.assertTrue(restored.reconnectingNotificationEnabled);
+            Assert.assertTrue(restored.ascendingCallRingtone);
         } finally {
             controller.pause().stop().destroy();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
@@ -694,90 +707,40 @@ public class NotificationSystemRobolectricTest {
     }
 
     @Test
-    public void soundNotificationActivity_liveSubtitlesRowClickAndSystemBroadcasts() {
-        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        ShadowNotificationManager shadowNm = Shadows.shadowOf(nm);
-        shadowNm.setNotificationPolicyAccessGranted(true);
-        am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
-        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
-
+    public void soundNotificationActivity_syncTogglePreservesBackgroundServiceAndRowClicksToggle() {
         ActivityController<SoundNotificationActivity> controller =
                 Robolectric.buildActivity(SoundNotificationActivity.class).setup();
         try {
             SoundNotificationActivity activity = controller.get();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
 
-            // Full-row click toggles Lock Screen Privacy and updates live subtitle
-            View rowLockscreen = activity.findViewById(R.id.row_hide_lockscreen);
-            MaterialSwitch switchLockscreen = activity.findViewById(R.id.switch_hide_lockscreen);
-            TextView descLockscreen = activity.findViewById(R.id.text_lockscreen_privacy_desc);
-            Assert.assertFalse(switchLockscreen.isChecked());
-            Assert.assertEquals(
-                    activity.getString(R.string.sound_notif_live_lockscreen_off),
-                    descLockscreen.getText().toString()
-            );
-            rowLockscreen.performClick();
+            View rowSync = activity.findViewById(R.id.row_sync_reconnecting_notif);
+            MaterialSwitch switchSync = activity.findViewById(R.id.switch_sync_reconnecting_notif);
+            Assert.assertTrue(switchSync.isChecked());
+
+            // Row click toggles Sync & Reconnecting notifications OFF while keeping background sync running
+            rowSync.performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            Assert.assertTrue(switchLockscreen.isChecked());
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().hideLockScreenContent);
-            Assert.assertEquals(
-                    activity.getString(R.string.sound_notif_live_lockscreen_on),
-                    descLockscreen.getText().toString()
-            );
+            Assert.assertFalse(switchSync.isChecked());
+            NotificationConfig cfgOff = NotificationRepository.getInstance(context).getConfig();
+            Assert.assertFalse(cfgOff.backgroundSyncNotificationVisible);
+            Assert.assertFalse(cfgOff.reconnectingNotificationEnabled);
+            Assert.assertFalse(cfgOff.connectionRestoredNotificationEnabled);
+            Assert.assertFalse(cfgOff.connectionLostNotificationEnabled);
+            Assert.assertTrue(cfgOff.keepBackgroundSyncActiveWhenHidden);
+            Assert.assertTrue(OpenChatKeepAliveService.shouldRunService(context));
 
-            // Full-row click toggles Background Sync Visibility OFF -> disables dependent sub-toggles
-            View rowBgVisible = activity.findViewById(R.id.row_bg_sync_visible);
-            MaterialSwitch switchReconnecting = activity.findViewById(R.id.switch_reconnecting_notif);
-            MaterialSwitch switchReconnSound = activity.findViewById(R.id.switch_reconnection_sound);
-            MaterialSwitch switchRestored = activity.findViewById(R.id.switch_connection_restored);
-            MaterialSwitch switchLost = activity.findViewById(R.id.switch_connection_lost);
-            TextView descReconnecting = activity.findViewById(R.id.text_reconnecting_desc);
-            TextView descKeepActive = activity.findViewById(R.id.text_bg_sync_keep_active_desc);
-
-            Assert.assertTrue(switchReconnecting.isEnabled());
-            rowBgVisible.performClick();
+            // Row click toggles Sync & Reconnecting notifications back ON
+            rowSync.performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            Assert.assertFalse(switchReconnecting.isEnabled());
-            Assert.assertFalse(switchReconnSound.isEnabled());
-            Assert.assertFalse(switchRestored.isEnabled());
-            Assert.assertFalse(switchLost.isEnabled());
-            Assert.assertEquals(
-                    activity.getString(R.string.sound_notif_live_bg_sub_hidden),
-                    descReconnecting.getText().toString()
-            );
-            Assert.assertEquals(
-                    activity.getString(R.string.sound_notif_live_bg_keep_active_running),
-                    descKeepActive.getText().toString()
-            );
-
-            // Tap keep-active row OFF -> subtitle flips to Paused
-            activity.findViewById(R.id.row_bg_sync_keep_active).performClick();
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-            Assert.assertEquals(
-                    activity.getString(R.string.sound_notif_live_bg_keep_active_paused),
-                    descKeepActive.getText().toString()
-            );
-
-            // Live Ringer mode & DND system broadcasts refresh subtitles immediately
-            am.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
-            activity.sendBroadcast(new Intent(AudioManager.RINGER_MODE_CHANGED_ACTION).setPackage(context.getPackageName()));
-            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
-            activity.sendBroadcast(new Intent(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).setPackage(context.getPackageName()));
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-
-            TextView descRinger = activity.findViewById(R.id.text_respect_ringer_desc);
-            TextView descDnd = activity.findViewById(R.id.text_respect_dnd_desc);
-            Assert.assertTrue(descRinger.getText().toString().contains(
-                    activity.getString(R.string.sound_notif_ringer_mode_vibrate)
-            ));
-            Assert.assertEquals(
-                    activity.getString(R.string.sound_notif_live_dnd_on_active),
-                    descDnd.getText().toString()
-            );
+            Assert.assertTrue(switchSync.isChecked());
+            NotificationConfig cfgOn = NotificationRepository.getInstance(context).getConfig();
+            Assert.assertTrue(cfgOn.backgroundSyncNotificationVisible);
+            Assert.assertTrue(cfgOn.reconnectingNotificationEnabled);
+            Assert.assertTrue(cfgOn.connectionRestoredNotificationEnabled);
+            Assert.assertTrue(cfgOn.connectionLostNotificationEnabled);
+            Assert.assertTrue(cfgOn.keepBackgroundSyncActiveWhenHidden);
         } finally {
-            am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
-            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
             controller.pause().stop().destroy();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
@@ -821,30 +784,6 @@ public class NotificationSystemRobolectricTest {
             Assert.assertNotNull(vibDialog.getButton(DialogInterface.BUTTON_POSITIVE));
             vibDialog.dismiss();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-
-            // 3. Quiet Hours dialog: NestedScrollView + live status pill updating on row tap + Save persists
-            activity.findViewById(R.id.row_quiet_hours).performClick();
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-            AlertDialog quietDialog = (AlertDialog) ShadowAlertDialog.getLatestDialog();
-            Assert.assertNotNull(quietDialog);
-            NestedScrollView scroll = quietDialog.findViewById(R.id.scroll_quiet_hours_dialog);
-            TextView statusPill = quietDialog.findViewById(R.id.text_quiet_dialog_status);
-            View enableRow = quietDialog.findViewById(R.id.row_dialog_quiet_enable);
-            MaterialSwitch quietSwitch = quietDialog.findViewById(R.id.switch_dialog_quiet_enabled);
-            Assert.assertNotNull(scroll);
-            Assert.assertEquals(activity.getString(R.string.sound_notif_quiet_status_off), statusPill.getText().toString());
-
-            enableRow.performClick();
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-            Assert.assertTrue(quietSwitch.isChecked());
-            String pillAfter = statusPill.getText().toString();
-            Assert.assertTrue(
-                    pillAfter.equals(activity.getString(R.string.sound_notif_quiet_status_active))
-                            || pillAfter.equals(activity.getString(R.string.sound_notif_quiet_status_scheduled))
-            );
-            quietDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-            Assert.assertTrue(NotificationRepository.getInstance(context).getConfig().quietHoursEnabled);
         } finally {
             controller.pause().stop().destroy();
             Shadows.shadowOf(Looper.getMainLooper()).idle();

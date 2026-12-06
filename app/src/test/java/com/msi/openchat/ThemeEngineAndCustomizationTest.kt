@@ -385,33 +385,47 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(6)
             val studioVm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
-            assertEquals(6, tabs.tabCount)
+            assertEquals(8, tabs.tabCount)
+            ThemeCategory.values().forEach { cat ->
+                val tab = tabs.getTabAt(cat.ordinal)
+                assertNotNull("Missing tab for $cat", tab)
+                assertNotNull("Expected icon for tab $cat", tab!!.icon)
+                assertEquals(studio.getString(cat.titleRes), tab.text?.toString())
+            }
+            assertEquals(0, studio.resources.getIdentifier("card_theme_preview", "id", studio.packageName))
 
-            // Switch tabs -> CHAT updates preview to Chat Title Bar, BUBBLES to Bubbles, HOME to Home Title Bar, PROFILE to Profile
-            tabs.getTabAt(ThemeCategory.CHAT.ordinal)?.select()
+            // Switch tabs -> updates selectedCategory & previewMode cleanly
+            tabs.getTabAt(ThemeCategory.CHAT_BAR.ordinal)?.select()
             pumpMainLooper(3)
             assertEquals(PreviewMode.CHAT_TITLE_BAR, studioVm.previewMode.value)
-            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_chat_title_bar).visibility)
 
             tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
             pumpMainLooper(3)
             assertEquals(PreviewMode.CHAT_BUBBLES, studioVm.previewMode.value)
-            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_chat).visibility)
+
+            tabs.getTabAt(ThemeCategory.COMPOSER.ordinal)?.select()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.CHAT_COMPOSER, studioVm.previewMode.value)
 
             tabs.getTabAt(ThemeCategory.PROFILE.ordinal)?.select()
             pumpMainLooper(3)
             assertEquals(PreviewMode.PROFILE, studioVm.previewMode.value)
-            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_profile).visibility)
 
-            tabs.getTabAt(ThemeCategory.HOME.ordinal)?.select()
+            tabs.getTabAt(ThemeCategory.TITLE_BAR.ordinal)?.select()
             pumpMainLooper(3)
             assertEquals(PreviewMode.HOME_TITLE_BAR, studioVm.previewMode.value)
-            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_home_title_bar).visibility)
 
-            tabs.getTabAt(ThemeCategory.GLOBAL.ordinal)?.select()
+            tabs.getTabAt(ThemeCategory.BOTTOM_NAV.ordinal)?.select()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.HOME_BOTTOM_NAV, studioVm.previewMode.value)
+
+            tabs.getTabAt(ThemeCategory.COMPONENTS.ordinal)?.select()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.COMPONENT, studioVm.previewMode.value)
+
+            tabs.getTabAt(ThemeCategory.HOME.ordinal)?.select()
             pumpMainLooper(2)
             assertEquals(PreviewMode.HOME_SCREEN, studioVm.previewMode.value)
-            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.layout_preview_home).visibility)
 
             // Customize Home toolbar, bottom nav selected/unselected icon & text, Chat toolbar & composer, and PILL bubbles
             val customHomeToolbarBg = Color.parseColor("#FF0F172A")
@@ -529,27 +543,48 @@ class ThemeEngineAndCustomizationTest {
                 supportsAlpha = true,
                 contrastPartnerColor = Color.WHITE,
                 showReset = true,
+                previewMode = PreviewMode.CHAT_BUBBLES,
+                previewMutator = { cfg, color ->
+                    cfg.copy(bubbles = cfg.bubbles.copy(outgoingBgColor = color))
+                },
                 onColorSelected = { pickedColor = it },
                 onReset = { wasReset = true }
             )
             shadowOf(Looper.getMainLooper()).idle()
 
             val dialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            val container = dialog.findViewById<LinearLayout>(R.id.layout_color_picker_container)!!
             val hexInput = dialog.findViewById<EditText>(R.id.et_color_hex)!!
+            val hexTil = dialog.findViewById<View>(R.id.til_color_hex)!!
+            val colorSpectrumPanel = dialog.findViewById<View>(R.id.layout_picker_spectrum_panel)!!
+            val previewStage = dialog.findViewById<View>(R.id.include_dialog_preview_stage)!!
+            val previewBubbleOut = dialog.findViewById<View>(R.id.preview_bubble_outgoing)!!
             val contrastText = dialog.findViewById<TextView>(R.id.text_color_contrast_status)!!
             val alphaRow = dialog.findViewById<View>(R.id.layout_color_alpha_row)!!
             val alphaSlider = dialog.findViewById<Slider>(R.id.slider_color_alpha)!!
             assertEquals(View.VISIBLE, alphaRow.visibility)
             assertNotNull(alphaSlider)
+            assertEquals(View.VISIBLE, previewStage.visibility)
+            assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_preview_chat)!!.visibility)
+            // Verify Live Preview sits BELOW color importer and HEX importer
+            assertTrue(container.indexOfChild(previewStage) > container.indexOfChild(colorSpectrumPanel))
+            assertTrue(container.indexOfChild(previewStage) > container.indexOfChild(hexTil))
 
-            // Set near-white color against WHITE contrast partner -> triggers Low Contrast warning
+            // Set near-white color against WHITE contrast partner -> triggers Low Contrast warning & updates live preview
             hexInput.setText("#FFF8FAFC")
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(contrastText.text.toString().contains("Low", ignoreCase = true))
+            val lowColorBg = previewBubbleOut.background as GradientDrawable
+            assertEquals(Color.parseColor("#FFF8FAFC"), lowColorBg.color?.defaultColor)
 
-            // Set strong dark indigo color -> passes WCAG contrast and returns exact color
+            // Set strong dark indigo color -> passes WCAG contrast, updates live preview, returns exact color on Save
             hexInput.setText("#FF1E3A8A")
             shadowOf(Looper.getMainLooper()).idle()
+            val indigoBg = previewBubbleOut.background as GradientDrawable
+            assertEquals(Color.parseColor("#FF1E3A8A"), indigoBg.color?.defaultColor)
+            assertEquals(activity.getString(R.string.color_picker_apply), dialog.getButton(DialogInterface.BUTTON_POSITIVE).text.toString())
+            assertEquals(activity.getString(R.string.common_cancel), dialog.getButton(DialogInterface.BUTTON_NEGATIVE).text.toString())
+            assertEquals(activity.getString(R.string.color_picker_reset), dialog.getButton(DialogInterface.BUTTON_NEUTRAL).text.toString())
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(Color.parseColor("#FF1E3A8A"), pickedColor)
@@ -757,10 +792,16 @@ class ThemeEngineAndCustomizationTest {
             assertEquals(12f, spacingSlider.value, 0.01f)
             assertEquals(64f, maxWidthSlider.value, 0.01f)
 
-            val outBubble = studio.findViewById<View>(R.id.preview_bubble_outgoing)
+            // Open a bubble color dialog and verify the in-dialog preview renders updated bubble geometry
+            val outSwatch = sectionContent.findViewWithTag<View>("swatch_token:bubbles.outgoingBgColor")!!
+            (outSwatch.parent as View).performClick()
+            pumpMainLooper(4)
+            val bubbleDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            val outBubble = bubbleDialog.findViewById<View>(R.id.preview_bubble_outgoing)!!
             val outLp = outBubble.layoutParams as LinearLayout.LayoutParams
             assertTrue("Outgoing bubble topMargin should reflect itemSpacing", outLp.topMargin > 0)
             assertTrue("Outgoing bubble marginStart should reflect narrower maxWidth", outLp.marginStart > 0)
+            bubbleDialog.dismiss()
         } finally {
             studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
@@ -768,7 +809,7 @@ class ThemeEngineAndCustomizationTest {
     }
 
     @Test
-    fun `CustomizeThemeActivity toolbar handles displayCutout insets, enlarges single-tab preview, and switches all 7 stages`() {
+    fun `CustomizeThemeActivity toolbar handles displayCutout insets, removes inline preview, and dialog switches all 8 stages`() {
         val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
         val studio = studioController.get()
         try {
@@ -779,16 +820,15 @@ class ThemeEngineAndCustomizationTest {
             val scrollView = studio.findViewById<View>(R.id.scroll_theme_sections)
             val resetBtnInToolbar = toolbar.findViewById<MaterialButton>(R.id.btn_reset_all_theme)
             val saveBtnInToolbar = toolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
-            val previewStageCard = studio.findViewById<MaterialCardView>(R.id.card_preview_stage)
-            val previewCard = studio.findViewById<MaterialCardView>(R.id.card_theme_preview)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
 
+            assertEquals("Inline preview must be removed from CustomizeThemeActivity", 0, studio.resources.getIdentifier("card_theme_preview", "id", studio.packageName))
             assertNotNull("Reset button must live inside top toolbar", resetBtnInToolbar)
             assertNotNull("Save button must live inside top toolbar beside Reset", saveBtnInToolbar)
             assertNotNull("Reset button must have an icon", resetBtnInToolbar.icon)
             assertNotNull("Save button must have an icon", saveBtnInToolbar.icon)
 
-            val baseToolbarPx = (52 * studio.resources.displayMetrics.density).toInt()
+            val baseToolbarPx = studio.resources.getDimensionPixelSize(R.dimen.oc_toolbar_height)
             assertEquals(baseToolbarPx, toolbar.layoutParams.height)
             val syntheticInsets = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 120, 0, 0))
@@ -801,16 +841,9 @@ class ThemeEngineAndCustomizationTest {
             assertEquals(120, header.paddingTop)
             assertEquals(0, toolbar.paddingTop)
             assertTrue("Expected scrollView paddingBottom >= 64, got ${scrollView.paddingBottom}", scrollView.paddingBottom >= 64)
-
-            // Preview stage is enlarged and contains no duplicate pill tab bar buttons inside card_theme_preview
-            assertTrue(
-                "Expected enlarged preview stage >= 160dp",
-                previewStageCard.layoutParams.height >= (160 * studio.resources.displayMetrics.density).toInt()
-            )
-            assertEquals(0, findViewsOfType(previewCard, MaterialButton::class.java).size)
             assertEquals(PreviewMode.HOME_SCREEN, vm.previewMode.value)
 
-            // Verify all 7 preview stages activate exclusively when driven by ViewModel / sub-controls
+            // Verify all 8 preview stages activate exclusively inside ColorPickerDialogHelper
             val stagePairs = listOf(
                 PreviewMode.HOME_TITLE_BAR to R.id.layout_preview_home_title_bar,
                 PreviewMode.HOME_BOTTOM_NAV to R.id.layout_preview_home_bottom_nav,
@@ -818,18 +851,29 @@ class ThemeEngineAndCustomizationTest {
                 PreviewMode.CHAT_TITLE_BAR to R.id.layout_preview_chat_title_bar,
                 PreviewMode.CHAT_BUBBLES to R.id.layout_preview_chat,
                 PreviewMode.CHAT_COMPOSER to R.id.layout_preview_chat_composer,
-                PreviewMode.PROFILE to R.id.layout_preview_profile
+                PreviewMode.PROFILE to R.id.layout_preview_profile,
+                PreviewMode.COMPONENT to R.id.layout_preview_component
             )
             val allStageIds = stagePairs.map { it.second }
 
             stagePairs.forEach { (expectedMode, activeStageId) ->
-                vm.selectPreviewMode(expectedMode)
+                ColorPickerDialogHelper.show(
+                    context = studio,
+                    title = expectedMode.name,
+                    initialColor = Color.BLUE,
+                    previewMode = expectedMode,
+                    previewConfig = vm.draftConfig.value,
+                    componentId = ThemeConfig.COMPONENT_CARD,
+                    onColorSelected = {}
+                )
                 pumpMainLooper(2)
-                assertEquals(expectedMode, vm.previewMode.value)
+                val dlg = ShadowAlertDialog.getLatestDialog() as AlertDialog
                 allStageIds.forEach { stageId ->
                     val expectedVis = if (stageId == activeStageId) View.VISIBLE else View.GONE
-                    assertEquals("Stage mismatch for $expectedMode", expectedVis, studio.findViewById<View>(stageId).visibility)
+                    assertEquals("Stage mismatch for $expectedMode", expectedVis, dlg.findViewById<View>(stageId)!!.visibility)
                 }
+                dlg.dismiss()
+                pumpMainLooper(1)
             }
         } finally {
             studioController.pause().stop().destroy()
@@ -901,14 +945,21 @@ class ThemeEngineAndCustomizationTest {
             vm.updateTokenColor("profile.nameTextColor", customName)
             pumpMainLooper(4)
 
-            val previewStage = studio.findViewById<View>(R.id.layout_preview_profile)
-            val previewWave = studio.findViewById<View>(R.id.preview_profile_wave)
-            val previewCard = studio.findViewById<MaterialCardView>(R.id.preview_profile_card)
-            val previewActionText = studio.findViewById<TextView>(R.id.preview_profile_action_text)
+            val sectionContent = studio.findViewById<View>(R.id.layout_theme_section_content)
+            val profileBgSwatch = sectionContent.findViewWithTag<View>("swatch_token:profile.screenBgColor")!!
+            (profileBgSwatch.parent as View).performClick()
+            pumpMainLooper(4)
+            val profileDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            val previewStage = profileDialog.findViewById<View>(R.id.layout_preview_profile)!!
+            val previewWave = profileDialog.findViewById<View>(R.id.preview_profile_wave)!!
+            val previewCard = profileDialog.findViewById<MaterialCardView>(R.id.preview_profile_card)!!
+            val previewActionText = profileDialog.findViewById<TextView>(R.id.preview_profile_action_text)!!
             assertEquals(customScreenBg, (previewStage.background as ColorDrawable).color)
             assertEquals(View.GONE, previewWave.visibility)
             assertEquals(customCardBg, previewCard.cardBackgroundColor.defaultColor)
             assertEquals(customBtnText, previewActionText.currentTextColor)
+            profileDialog.dismiss()
+            pumpMainLooper(2)
 
             // Apply and verify live ProfileFragment consumes ResolvedProfileTheme
             studio.findViewById<View>(R.id.btn_apply_theme).performClick()
@@ -941,7 +992,7 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(4)
             assertTrue(vm.draftConfig.value.profile.showHeaderWave)
             assertEquals(ProfileThemeTokens.DEFAULT_CARD_CORNER_RADIUS_DP, vm.draftConfig.value.profile.cardCornerRadiusDp, 0.01f)
-            assertEquals(View.VISIBLE, studio.findViewById<View>(R.id.preview_profile_wave).visibility)
+            assertTrue(vm.draftResolved.value.profile.showHeaderWave)
         } finally {
             studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
@@ -1029,10 +1080,12 @@ class ThemeEngineAndCustomizationTest {
 
                 // Verify every color token row in every category renders badge + icon drawable + swatch dot
                 listOf(
-                    ThemeCategory.GLOBAL,
                     ThemeCategory.HOME,
-                    ThemeCategory.CHAT,
+                    ThemeCategory.TITLE_BAR,
+                    ThemeCategory.BOTTOM_NAV,
+                    ThemeCategory.CHAT_BAR,
                     ThemeCategory.BUBBLES,
+                    ThemeCategory.COMPOSER,
                     ThemeCategory.PROFILE
                 ).forEach { category ->
                     darkTabs.getTabAt(category.ordinal)?.select()

@@ -28,7 +28,8 @@ enum class PreviewMode {
     CHAT_TITLE_BAR,
     CHAT_BUBBLES,
     CHAT_COMPOSER,
-    PROFILE
+    PROFILE,
+    COMPONENT
 }
 
 class CustomizeThemeViewModel(
@@ -48,7 +49,7 @@ class CustomizeThemeViewModel(
     private val _draftResolved = MutableStateFlow(themeRuntime.resolvePreview(_draftConfig.value, activeContext()))
     val draftResolved: StateFlow<ResolvedTheme> = _draftResolved.asStateFlow()
 
-    private val _selectedCategory = MutableStateFlow(ThemeCategory.GLOBAL)
+    private val _selectedCategory = MutableStateFlow(ThemeCategory.HOME)
     val selectedCategory: StateFlow<ThemeCategory> = _selectedCategory.asStateFlow()
 
     private val _previewMode = MutableStateFlow(PreviewMode.HOME_SCREEN)
@@ -62,13 +63,15 @@ class CustomizeThemeViewModel(
 
     fun selectCategory(category: ThemeCategory) {
         _selectedCategory.value = category
-        when (category) {
-            ThemeCategory.GLOBAL -> _previewMode.value = PreviewMode.HOME_SCREEN
-            ThemeCategory.HOME -> _previewMode.value = PreviewMode.HOME_TITLE_BAR
-            ThemeCategory.CHAT -> _previewMode.value = PreviewMode.CHAT_TITLE_BAR
-            ThemeCategory.BUBBLES -> _previewMode.value = PreviewMode.CHAT_BUBBLES
-            ThemeCategory.PROFILE -> _previewMode.value = PreviewMode.PROFILE
-            ThemeCategory.COMPONENTS -> Unit
+        _previewMode.value = when (category) {
+            ThemeCategory.HOME -> PreviewMode.HOME_SCREEN
+            ThemeCategory.TITLE_BAR -> PreviewMode.HOME_TITLE_BAR
+            ThemeCategory.BOTTOM_NAV -> PreviewMode.HOME_BOTTOM_NAV
+            ThemeCategory.CHAT_BAR -> PreviewMode.CHAT_TITLE_BAR
+            ThemeCategory.BUBBLES -> PreviewMode.CHAT_BUBBLES
+            ThemeCategory.COMPOSER -> PreviewMode.CHAT_COMPOSER
+            ThemeCategory.PROFILE -> PreviewMode.PROFILE
+            ThemeCategory.COMPONENTS -> PreviewMode.COMPONENT
         }
     }
 

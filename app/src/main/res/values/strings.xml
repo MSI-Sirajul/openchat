@@ -905,11 +905,15 @@
     <string name="theme_token_bubble_date_text">Date Capsule Text</string>
 
     <string name="theme_tab_global">Theme &amp; Global</string>
-    <string name="theme_tab_home">Home Screen</string>
+    <string name="theme_tab_home">Home</string>
+    <string name="theme_tab_title_bar">Title Bar</string>
+    <string name="theme_tab_bottom_nav">Bottom Nav</string>
+    <string name="theme_tab_chat_bar">Chat bar</string>
     <string name="theme_tab_chat">Chat Screen</string>
-    <string name="theme_tab_bubbles">Message Bubbles</string>
+    <string name="theme_tab_bubbles">Bubbles</string>
+    <string name="theme_tab_composer">Composer</string>
     <string name="theme_tab_profile">Profile</string>
-    <string name="theme_tab_components">Components</string>
+    <string name="theme_tab_components">Component</string>
 
     <string name="theme_preview_home_title_bar">Home Title Bar</string>
     <string name="theme_preview_home_bottom_nav">Bottom Nav</string>
@@ -918,6 +922,12 @@
     <string name="theme_preview_chat_bubbles">Bubbles</string>
     <string name="theme_preview_chat_composer">Composer</string>
     <string name="theme_preview_profile">Profile</string>
+    <string name="theme_preview_component">Component</string>
+    <string name="theme_preview_component_sample_title">Sample Card Title</string>
+    <string name="theme_preview_component_sample_subtitle">Clean adaptive component preview</string>
+    <string name="theme_preview_component_primary_btn">Primary</string>
+    <string name="theme_preview_component_tonal_btn">Tonal</string>
+    <string name="theme_preview_component_badge">3 New</string>
 
     <string name="theme_section_profile_layout">Profile Layout &amp; Shape</string>
     <string name="theme_profile_show_wave_title">Decorative Header Wave</string>
@@ -978,8 +988,9 @@
     <string name="color_picker_hue_cd">Color hue spectrum bar</string>
     <string name="color_picker_contrast_ok">Contrast %1$.1f:1 (WCAG Readable)</string>
     <string name="color_picker_contrast_warn">Low contrast %1$.1f:1 — text or icons may be hard to read</string>
-    <string name="color_picker_apply">Select Color</string>
-    <string name="color_picker_reset">Reset Default</string>
+    <string name="color_picker_apply">Save</string>
+    <string name="color_picker_reset">Reset</string>
+    <string name="color_picker_preview_label">Live Preview</string>
 
     <!-- Sound & Notification Management System -->
     <string name="settings_sounds_notifications_title">Sounds &amp; Notifications</string>
@@ -991,7 +1002,7 @@
     <string name="sound_notif_screen_title">Sounds &amp; Notifications</string>
     <string name="sound_notif_os_banner_title">System Notification Settings</string>
     <string name="sound_notif_os_banner_desc">Device-level channel rules can also be adjusted in Android System Settings.</string>
-    <string name="sound_notif_open_os_settings">System Settings</string>
+    <string name="sound_notif_open_os_settings">Notification Settings</string>
 
     <!-- Section 1: Call Sound & Vibration -->
     <string name="sound_notif_section_calls">Call Sound &amp; Vibration</string>
@@ -1170,7 +1181,9 @@
     <string name="notif_cat_important_account_desc">Essential account status and verification notices (always prioritized)</string>
 
     <!-- Section 4: Background Services & Connection Notifications -->
-    <string name="sound_notif_section_sync">Background Services &amp; Connection</string>
+    <string name="sound_notif_section_sync">Sync &amp; Reconnecting</string>
+    <string name="sound_notif_sync_reconn_title">Sync &amp; Reconnecting notification</string>
+    <string name="sound_notif_sync_reconn_desc">Show sync &amp; reconnecting alerts (background sync &amp; auto-reconnect always stay active)</string>
     <string name="sound_notif_bg_sync_visible">Background Sync Notification Visibility</string>
     <string name="sound_notif_bg_sync_visible_desc">Show status details for live connection syncing; turning off never stops message or call delivery</string>
     <string name="sound_notif_bg_sync_keep_active">Keep Background Sync Active When Hidden</string>
@@ -1217,9 +1230,9 @@
 
     <!-- Test & Restore Actions -->
     <string name="sound_notif_test_button">Send Test Notification</string>
-    <string name="sound_notif_restore_button">Restore All Defaults</string>
-    <string name="sound_notif_restore_title">Restore Sound &amp; Notification Defaults?</string>
-    <string name="sound_notif_restore_message">Reset ringtones, notification sounds, volumes, category toggles, quiet hours, and muted conversations back to OpenChat defaults? Your chats and account data will not be affected.</string>
+    <string name="sound_notif_restore_button">Reset all</string>
+    <string name="sound_notif_restore_title">Reset Sound &amp; Notification Defaults?</string>
+    <string name="sound_notif_restore_message">Reset ringtones, notification sounds, volumes, and sync alert settings back to OpenChat defaults? Your chats and account data will not be affected.</string>
     <string name="sound_notif_restore_done">Sound &amp; notification defaults restored</string>
     <string name="sound_notif_test_sent_full">Test notification sent with sound &amp; vibration</string>
     <string name="sound_notif_test_sent_silent">Test notification sent silently (Quiet Hours, DND, or Mute active)</string>

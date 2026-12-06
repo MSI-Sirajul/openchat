@@ -19,7 +19,8 @@
     <dimen name="oc_profile_wave_height">132dp</dimen>
     <dimen name="oc_profile_avatar_size">84dp</dimen>
     <dimen name="oc_theme_preview_stage_height">108dp</dimen>
-    <dimen name="oc_theme_tab_min_height">36dp</dimen>
+    <dimen name="oc_dialog_preview_height">104dp</dimen>
+    <dimen name="oc_theme_tab_min_height">48dp</dimen>
     <dimen name="oc_color_spectrum_height">88dp</dimen>
     <dimen name="oc_dialog_list_max_height">144dp</dimen>
     <dimen name="oc_empty_icon_size">48dp</dimen>

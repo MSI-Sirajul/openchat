@@ -178,18 +178,76 @@ class ThemeRuntime(
     companion object {
         fun resetCategoryTokens(config: ThemeConfig, category: ThemeCategory): ThemeConfig {
             return when (category) {
-                ThemeCategory.GLOBAL -> config.copy(
-                    mode = AppThemeMode.SYSTEM,
-                    global = GlobalThemeTokens()
-                )
                 ThemeCategory.HOME -> config.copy(
-                    home = HomeThemeTokens()
+                    mode = AppThemeMode.SYSTEM,
+                    global = GlobalThemeTokens(),
+                    home = config.home.copy(searchBgColor = null)
                 )
-                ThemeCategory.CHAT -> config.copy(
-                    chat = ChatThemeTokens()
+                ThemeCategory.TITLE_BAR -> config.copy(
+                    home = config.home.copy(
+                        toolbarSubtitleText = null,
+                        toolbarBackgroundColor = null,
+                        toolbarTitleColor = null,
+                        toolbarSubtitleColor = null,
+                        toolbarProfileRingColor = null,
+                        toolbarAiIconColor = null,
+                        toolbarRequestsIconColor = null,
+                        toolbarSettingsIconColor = null,
+                        toolbarSelectionIconColor = null
+                    ),
+                    chat = config.chat.copy(
+                        toolbarBackgroundColor = null,
+                        toolbarTitleColor = null,
+                        toolbarSubtitleColor = null,
+                        toolbarBackIconColor = null,
+                        toolbarAudioCallIconColor = null,
+                        toolbarVideoCallIconColor = null,
+                        toolbarOverflowIconColor = null
+                    )
+                )
+                ThemeCategory.BOTTOM_NAV -> config.copy(
+                    home = config.home.copy(
+                        showNavLabels = false,
+                        bottomNavBgColor = null,
+                        bottomNavSelectedIconColor = null,
+                        bottomNavUnselectedIconColor = null,
+                        bottomNavSelectedTextColor = null,
+                        bottomNavUnselectedTextColor = null,
+                        bottomNavIndicatorColor = null,
+                        bottomNavDividerColor = null,
+                        bottomNavRippleColor = null,
+                        fabBgColor = null,
+                        fabIconColor = null,
+                        badgeBgColor = null,
+                        badgeTextColor = null
+                    )
+                )
+                ThemeCategory.CHAT_BAR -> config.copy(
+                    chat = config.chat.copy(
+                        inheritGlobalBackground = true,
+                        chatWallpaper = null,
+                        chatBackgroundColor = null,
+                        dividerColor = null
+                    )
                 )
                 ThemeCategory.BUBBLES -> config.copy(
                     bubbles = BubbleThemeTokens()
+                )
+                ThemeCategory.COMPOSER -> config.copy(
+                    chat = config.chat.copy(
+                        composerBgColor = null,
+                        composerInputBgColor = null,
+                        composerInputBorderColor = null,
+                        composerTextColor = null,
+                        composerHintColor = null,
+                        composerCursorColor = null,
+                        composerAttachIconColor = null,
+                        composerAiIconColor = null,
+                        composerCameraIconColor = null,
+                        composerEmojiIconColor = null,
+                        composerSendBgColor = null,
+                        composerSendIconColor = null
+                    )
                 )
                 ThemeCategory.PROFILE -> config.copy(
                     profile = ProfileThemeTokens()

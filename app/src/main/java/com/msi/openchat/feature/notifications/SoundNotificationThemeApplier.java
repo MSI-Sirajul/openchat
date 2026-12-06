@@ -21,10 +21,9 @@ import com.msi.openchat.core.theme.ResolvedGlobalTheme;
 import com.msi.openchat.core.theme.ResolvedTheme;
 import com.msi.openchat.core.theme.SystemBarsThemeAdapter;
 import com.msi.openchat.core.theme.ThemeConfig;
-import com.msi.openchat.core.theme.ThemeResolver;
 
 /**
- * Applies OpenChat's Dynamic Theme Engine tokens cleanly across SoundNotificationActivity
+ * Applies OpenChat's Dynamic Theme Engine tokens cleanly across the streamlined SoundNotificationActivity
  * without hardcoding colors or duplicating theme storage.
  */
 public final class SoundNotificationThemeApplier {
@@ -38,7 +37,6 @@ public final class SoundNotificationThemeApplier {
     ) {
         ResolvedGlobalTheme g = resolved.getGlobal();
         ResolvedComponentTheme cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD);
-        ResolvedComponentTheme primaryBtnTheme = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY);
         ResolvedComponentTheme tonalBtnTheme = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL);
 
         float density = binding.getRoot().getResources().getDisplayMetrics().density;
@@ -70,9 +68,7 @@ public final class SoundNotificationThemeApplier {
         MaterialCardView[] cards = new MaterialCardView[]{
                 binding.cardCallSound,
                 binding.cardGeneralSound,
-                binding.cardCategories,
-                binding.cardBackgroundSync,
-                binding.cardAdvancedControls
+                binding.cardBackgroundSync
         };
         for (MaterialCardView card : cards) {
             card.setCardBackgroundColor(cardTheme.getBackgroundColor());
@@ -83,11 +79,7 @@ public final class SoundNotificationThemeApplier {
         // Section Headers
         TextView[] headers = new TextView[]{
                 binding.textHeaderCallSound,
-                binding.textHeaderGeneralSound,
-                binding.textHeaderCategories,
-                binding.textCategoriesSubtitle,
-                binding.textHeaderBackgroundSync,
-                binding.textHeaderAdvanced
+                binding.textHeaderGeneralSound
         };
         for (TextView tv : headers) {
             tv.setTextColor(g.getSecondaryText());
@@ -101,28 +93,12 @@ public final class SoundNotificationThemeApplier {
                 binding.textAscendingRingTitle,
                 binding.textCallVibrationTitle,
                 binding.textCallVibPatternLabel,
-                binding.textMandatoryCallsTitle,
                 binding.textMasterSoundTitle,
                 binding.textMasterVibrationTitle,
                 binding.textGeneralSoundLabel,
                 binding.textGeneralVolumeLabel,
                 binding.textGeneralVibPatternLabel,
-                binding.textRespectRingerTitle,
-                binding.textSoundCooldownTitle,
-                binding.textBgSyncVisibleTitle,
-                binding.textBgSyncKeepActiveTitle,
-                binding.textReconnectingTitle,
-                binding.textReconnectionSoundTitle,
-                binding.textReconnectionVibTitle,
-                binding.textConnectionRestoredTitle,
-                binding.textConnectionLostTitle,
-                binding.textSuppressReconnectTitle,
-                binding.textQuietHoursTitle,
-                binding.textRespectDndTitle,
-                binding.textLockscreenPrivacyTitle,
-                binding.textBadgesTitle,
-                binding.textGroupingTitle,
-                binding.textMutedConversationsTitle
+                binding.textSyncReconnectingTitle
         };
         for (TextView tv : titles) {
             tv.setTextColor(cardTheme.getTextColor());
@@ -136,40 +112,20 @@ public final class SoundNotificationThemeApplier {
                 binding.textAscendingRingDesc,
                 binding.textCallVibrationDesc,
                 binding.textCallVibPatternValue,
-                binding.textMandatoryCallsDesc,
                 binding.textMasterSoundDesc,
                 binding.textMasterVibrationDesc,
                 binding.textGeneralSoundValue,
                 binding.textGeneralVolumeNote,
                 binding.textGeneralVibPatternValue,
-                binding.textRespectRingerDesc,
-                binding.textSoundCooldownDesc,
-                binding.textBgSyncVisibleDesc,
-                binding.textBgSyncKeepActiveDesc,
-                binding.textReconnectingDesc,
-                binding.textReconnectionSoundDesc,
-                binding.textReconnectionVibDesc,
-                binding.textConnectionRestoredDesc,
-                binding.textConnectionLostDesc,
-                binding.textSuppressReconnectDesc,
-                binding.textQuietHoursSummary,
-                binding.textRespectDndDesc,
-                binding.textLockscreenPrivacyDesc,
-                binding.textBadgesDesc,
-                binding.textGroupingDesc,
-                binding.textMutedConversationsSummary
+                binding.textSyncReconnectingDesc
         };
         for (TextView tv : subtitles) {
             tv.setTextColor(cardTheme.getSecondaryTextColor());
         }
 
-        // Accent values & badge
+        // Accent values
         binding.textCallRingtoneVolumeValue.setTextColor(g.getPrimary());
         binding.textGeneralVolumeValue.setTextColor(g.getPrimary());
-        binding.badgeMandatoryCalls.setBackgroundTintList(
-                ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.getPrimary(), 28))
-        );
-        binding.badgeMandatoryCalls.setTextColor(g.getPrimary());
 
         // Icons
         ColorStateList primaryTint = ColorStateList.valueOf(g.getPrimary());
@@ -178,14 +134,11 @@ public final class SoundNotificationThemeApplier {
                 binding.imgCallRingtonePicker,
                 binding.imgCallVolume,
                 binding.imgCallVibration,
-                binding.imgMandatoryCalls,
                 binding.imgMasterSound,
                 binding.imgMasterVibration,
                 binding.imgGeneralSoundPicker,
                 binding.imgGeneralVolume,
-                binding.imgBgSyncVisible,
-                binding.imgQuietHours,
-                binding.imgMutedConversations
+                binding.imgSyncReconnectingNotif
         };
         for (ImageView iv : primaryIcons) {
             iv.setImageTintList(primaryTint);
@@ -196,8 +149,6 @@ public final class SoundNotificationThemeApplier {
         binding.imgCallVibArrow.setImageTintList(arrowTint);
         binding.imgGeneralSoundArrow.setImageTintList(arrowTint);
         binding.imgGeneralVibArrow.setImageTintList(arrowTint);
-        binding.imgQuietHoursArrow.setImageTintList(arrowTint);
-        binding.imgMutedConversationsArrow.setImageTintList(arrowTint);
 
         // Dividers
         View[] dividers = new View[]{
@@ -206,25 +157,10 @@ public final class SoundNotificationThemeApplier {
                 binding.dividerCall3,
                 binding.dividerCall4,
                 binding.dividerCall5,
-                binding.dividerCall6,
                 binding.dividerGeneral1,
                 binding.dividerGeneral2,
                 binding.dividerGeneral3,
-                binding.dividerGeneral4,
-                binding.dividerGeneral5,
-                binding.dividerGeneral6,
-                binding.dividerSync1,
-                binding.dividerSync2,
-                binding.dividerSync3,
-                binding.dividerSync4,
-                binding.dividerSync5,
-                binding.dividerSync6,
-                binding.dividerSync7,
-                binding.dividerAdv1,
-                binding.dividerAdv2,
-                binding.dividerAdv3,
-                binding.dividerAdv4,
-                binding.dividerAdv5
+                binding.dividerGeneral4
         };
         for (View div : dividers) {
             div.setBackgroundColor(g.getDivider());
@@ -252,23 +188,9 @@ public final class SoundNotificationThemeApplier {
                 binding.switchCallRingtone,
                 binding.switchAscendingRingtone,
                 binding.switchCallVibration,
-                binding.switchMandatoryIncomingCalls,
                 binding.switchMasterSound,
                 binding.switchMasterVibration,
-                binding.switchRespectDeviceRinger,
-                binding.switchNotifSoundCooldown,
-                binding.switchBgSyncVisible,
-                binding.switchBgSyncKeepActive,
-                binding.switchReconnectingNotif,
-                binding.switchReconnectionSound,
-                binding.switchReconnectionVibration,
-                binding.switchConnectionRestored,
-                binding.switchConnectionLost,
-                binding.switchSuppressRepeatedReconnect,
-                binding.switchRespectDnd,
-                binding.switchHideLockscreen,
-                binding.switchBadgesEnabled,
-                binding.switchGroupingEnabled
+                binding.switchSyncReconnectingNotif
         };
         for (MaterialSwitch sw : switches) {
             sw.setThumbTintList(thumbTint);
@@ -290,11 +212,11 @@ public final class SoundNotificationThemeApplier {
             sl.setHaloTintList(ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.getPrimary(), 45)));
         }
 
-        // Preview & OS Settings Tonal Buttons
+        // Preview & Notification Settings Tonal Buttons
         MaterialButton[] tonalButtons = new MaterialButton[]{
                 binding.btnPreviewCallRingtone,
                 binding.btnPreviewGeneralSound,
-                binding.btnOsNotificationSettings
+                binding.btnNotificationSettings
         };
         for (MaterialButton btn : tonalButtons) {
             btn.setBackgroundTintList(ColorStateList.valueOf(tonalBtnTheme.getBackgroundColor()));
@@ -302,14 +224,9 @@ public final class SoundNotificationThemeApplier {
             btn.setIconTint(ColorStateList.valueOf(tonalBtnTheme.getTextColor()));
         }
 
-        // Primary Test Notification Button
-        binding.btnTestNotification.setBackgroundTintList(ColorStateList.valueOf(primaryBtnTheme.getBackgroundColor()));
-        int primaryFg = ThemeResolver.Companion.suggestReadableOnColor(primaryBtnTheme.getBackgroundColor());
-        binding.btnTestNotification.setTextColor(primaryFg);
-        binding.btnTestNotification.setIconTint(ColorStateList.valueOf(primaryFg));
-
-        // Restore Defaults Danger Button
+        // Reset All Button
         binding.btnRestoreNotificationDefaults.setTextColor(g.getError());
+        binding.btnRestoreNotificationDefaults.setIconTint(ColorStateList.valueOf(g.getError()));
         binding.btnRestoreNotificationDefaults.setStrokeColor(ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.getError(), 120)));
 
         // Custom Audio Warning Banner

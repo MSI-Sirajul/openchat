@@ -1,18 +1,22 @@
 package com.msi.openchat.core.theme
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.example.R
 
 enum class ThemeCategory(
     val key: String,
-    @StringRes val titleRes: Int
+    @StringRes val titleRes: Int,
+    @DrawableRes val iconRes: Int
 ) {
-    GLOBAL("global", R.string.theme_tab_global),
-    HOME("home", R.string.theme_tab_home),
-    CHAT("chat", R.string.theme_tab_chat),
-    BUBBLES("bubbles", R.string.theme_tab_bubbles),
-    PROFILE("profile", R.string.theme_tab_profile),
-    COMPONENTS("components", R.string.theme_tab_components)
+    HOME("home", R.string.theme_tab_home, R.drawable.ic_home_24),
+    TITLE_BAR("title_bar", R.string.theme_tab_title_bar, R.drawable.ic_theme_token_toolbar_24),
+    BOTTOM_NAV("bottom_nav", R.string.theme_tab_bottom_nav, R.drawable.ic_theme_token_bottom_nav_24),
+    CHAT_BAR("chat_bar", R.string.theme_tab_chat_bar, R.drawable.ic_wallpaper_24),
+    BUBBLES("bubbles", R.string.theme_tab_bubbles, R.drawable.ic_chat_24),
+    COMPOSER("composer", R.string.theme_tab_composer, R.drawable.ic_edit_24),
+    PROFILE("profile", R.string.theme_tab_profile, R.drawable.ic_person_24),
+    COMPONENTS("components", R.string.theme_tab_components, R.drawable.ic_widgets_24)
 }
 
 data class ThemeTokenDescriptor(
@@ -70,10 +74,10 @@ object ThemeRegistry {
     )
 
     val colorTokens: List<ThemeTokenDescriptor> = listOf(
-        // ---------------- GLOBAL ----------------
+        // ---------------- HOME (Global Palette + Home Base) ----------------
         ThemeTokenDescriptor(
             id = "global.backgroundColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_background,
             readRaw = { it.global.backgroundColor },
             readResolved = { it.global.background },
@@ -82,7 +86,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.surfaceColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_surface,
             readRaw = { it.global.surfaceColor },
             readResolved = { it.global.surface },
@@ -91,7 +95,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.surfaceVariantColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_surface_variant,
             readRaw = { it.global.surfaceVariantColor },
             readResolved = { it.global.surfaceVariant },
@@ -100,7 +104,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.primaryColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_primary,
             readRaw = { it.global.primaryColor },
             readResolved = { it.global.primary },
@@ -109,7 +113,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.secondaryColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_secondary,
             readRaw = { it.global.secondaryColor },
             readResolved = { it.global.secondary },
@@ -118,7 +122,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.accentColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_accent,
             readRaw = { it.global.accentColor },
             readResolved = { it.global.accent },
@@ -127,7 +131,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.primaryTextColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_primary_text,
             readRaw = { it.global.primaryTextColor },
             readResolved = { it.global.primaryText },
@@ -136,7 +140,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.secondaryTextColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_secondary_text,
             readRaw = { it.global.secondaryTextColor },
             readResolved = { it.global.secondaryText },
@@ -145,7 +149,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "global.dividerColor",
-            category = ThemeCategory.GLOBAL,
+            category = ThemeCategory.HOME,
             labelRes = R.string.theme_token_global_divider,
             supportsAlpha = true,
             readRaw = { it.global.dividerColor },
@@ -153,10 +157,10 @@ object ThemeRegistry {
             write = { cfg, v -> cfg.copy(global = cfg.global.copy(dividerColor = v)) }
         ),
 
-        // ---------------- HOME ----------------
+        // ---------------- TITLE BAR (Home & Chat Toolbars) ----------------
         ThemeTokenDescriptor(
             id = "home.toolbarBackgroundColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_home_toolbar_bg,
             readRaw = { it.home.toolbarBackgroundColor },
             readResolved = { it.home.toolbarBackground },
@@ -165,7 +169,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.toolbarTitleColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_home_toolbar_title,
             readRaw = { it.home.toolbarTitleColor },
             readResolved = { it.home.toolbarTitle },
@@ -174,7 +178,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.toolbarSubtitleColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_home_toolbar_subtitle,
             readRaw = { it.home.toolbarSubtitleColor },
             readResolved = { it.home.toolbarSubtitle },
@@ -183,7 +187,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.toolbarProfileRingColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_home_profile_ring,
             supportsAlpha = true,
             readRaw = { it.home.toolbarProfileRingColor },
@@ -192,7 +196,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.toolbarAiIconColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_home_ai_icon,
             readRaw = { it.home.toolbarAiIconColor },
             readResolved = { it.home.toolbarAiIcon },
@@ -201,7 +205,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.toolbarRequestsIconColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_home_requests_icon,
             readRaw = { it.home.toolbarRequestsIconColor },
             readResolved = { it.home.toolbarRequestsIcon },
@@ -210,16 +214,18 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.toolbarSettingsIconColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_home_settings_icon,
             readRaw = { it.home.toolbarSettingsIconColor },
             readResolved = { it.home.toolbarSettingsIcon },
             readContrastPartner = { it.home.toolbarBackground },
             write = { cfg, v -> cfg.copy(home = cfg.home.copy(toolbarSettingsIconColor = v)) }
         ),
+
+        // ---------------- BOTTOM NAV ----------------
         ThemeTokenDescriptor(
             id = "home.bottomNavBgColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_nav_bg,
             readRaw = { it.home.bottomNavBgColor },
             readResolved = { it.home.bottomNavBg },
@@ -228,7 +234,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.bottomNavSelectedIconColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_nav_selected_icon,
             readRaw = { it.home.bottomNavSelectedIconColor },
             readResolved = { it.home.bottomNavSelectedIcon },
@@ -237,7 +243,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.bottomNavUnselectedIconColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_nav_unselected_icon,
             readRaw = { it.home.bottomNavUnselectedIconColor },
             readResolved = { it.home.bottomNavUnselectedIcon },
@@ -246,7 +252,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.bottomNavSelectedTextColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_nav_selected_text,
             readRaw = { it.home.bottomNavSelectedTextColor },
             readResolved = { it.home.bottomNavSelectedText },
@@ -255,7 +261,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.bottomNavUnselectedTextColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_nav_unselected_text,
             readRaw = { it.home.bottomNavUnselectedTextColor },
             readResolved = { it.home.bottomNavUnselectedText },
@@ -264,7 +270,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.bottomNavIndicatorColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_nav_indicator,
             supportsAlpha = true,
             readRaw = { it.home.bottomNavIndicatorColor },
@@ -282,7 +288,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.fabBgColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_fab_bg,
             readRaw = { it.home.fabBgColor },
             readResolved = { it.home.fabBg },
@@ -291,7 +297,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "home.fabIconColor",
-            category = ThemeCategory.HOME,
+            category = ThemeCategory.BOTTOM_NAV,
             labelRes = R.string.theme_token_home_fab_icon,
             readRaw = { it.home.fabIconColor },
             readResolved = { it.home.fabIcon },
@@ -299,10 +305,10 @@ object ThemeRegistry {
             write = { cfg, v -> cfg.copy(home = cfg.home.copy(fabIconColor = v)) }
         ),
 
-        // ---------------- CHAT ----------------
+        // ---------------- TITLE BAR (Chat Toolbar Tokens) ----------------
         ThemeTokenDescriptor(
             id = "chat.toolbarBackgroundColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_chat_toolbar_bg,
             readRaw = { it.chat.toolbarBackgroundColor },
             readResolved = { it.chat.toolbarBackground },
@@ -311,7 +317,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.toolbarTitleColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_chat_toolbar_title,
             readRaw = { it.chat.toolbarTitleColor },
             readResolved = { it.chat.toolbarTitle },
@@ -320,7 +326,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.toolbarSubtitleColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_chat_toolbar_subtitle,
             readRaw = { it.chat.toolbarSubtitleColor },
             readResolved = { it.chat.toolbarSubtitle },
@@ -329,7 +335,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.toolbarBackIconColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_chat_back_icon,
             readRaw = { it.chat.toolbarBackIconColor },
             readResolved = { it.chat.toolbarBackIcon },
@@ -338,7 +344,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.toolbarAudioCallIconColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_chat_audio_call_icon,
             readRaw = { it.chat.toolbarAudioCallIconColor },
             readResolved = { it.chat.toolbarAudioCallIcon },
@@ -347,7 +353,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.toolbarVideoCallIconColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_chat_video_call_icon,
             readRaw = { it.chat.toolbarVideoCallIconColor },
             readResolved = { it.chat.toolbarVideoCallIcon },
@@ -356,24 +362,28 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.toolbarOverflowIconColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.TITLE_BAR,
             labelRes = R.string.theme_token_chat_overflow_icon,
             readRaw = { it.chat.toolbarOverflowIconColor },
             readResolved = { it.chat.toolbarOverflowIcon },
             readContrastPartner = { it.chat.toolbarBackground },
             write = { cfg, v -> cfg.copy(chat = cfg.chat.copy(toolbarOverflowIconColor = v)) }
         ),
+
+        // ---------------- CHAT BAR (Background / Wallpaper) ----------------
         ThemeTokenDescriptor(
             id = "chat.chatBackgroundColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.CHAT_BAR,
             labelRes = R.string.theme_token_chat_bg_color,
             readRaw = { it.chat.chatBackgroundColor },
             readResolved = { it.chat.chatBackground },
             write = { cfg, v -> cfg.copy(chat = cfg.chat.copy(chatBackgroundColor = v)) }
         ),
+
+        // ---------------- COMPOSER ----------------
         ThemeTokenDescriptor(
             id = "chat.composerBgColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_composer_bg,
             readRaw = { it.chat.composerBgColor },
             readResolved = { it.chat.composerBg },
@@ -381,7 +391,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerInputBgColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_input_bg,
             readRaw = { it.chat.composerInputBgColor },
             readResolved = { it.chat.composerInputBg },
@@ -390,7 +400,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerInputBorderColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_input_border,
             readRaw = { it.chat.composerInputBorderColor },
             readResolved = { it.chat.composerInputBorder },
@@ -398,7 +408,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerTextColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_input_text,
             readRaw = { it.chat.composerTextColor },
             readResolved = { it.chat.composerText },
@@ -407,7 +417,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerHintColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_input_hint,
             readRaw = { it.chat.composerHintColor },
             readResolved = { it.chat.composerHint },
@@ -416,7 +426,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerCursorColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_input_cursor,
             readRaw = { it.chat.composerCursorColor },
             readResolved = { it.chat.composerCursor },
@@ -425,7 +435,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerAttachIconColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_attach_icon,
             readRaw = { it.chat.composerAttachIconColor },
             readResolved = { it.chat.composerAttachIcon },
@@ -434,7 +444,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerAiIconColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_ai_icon,
             readRaw = { it.chat.composerAiIconColor },
             readResolved = { it.chat.composerAiIcon },
@@ -443,7 +453,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerSendBgColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_send_bg,
             readRaw = { it.chat.composerSendBgColor },
             readResolved = { it.chat.composerSendBg },
@@ -452,7 +462,7 @@ object ThemeRegistry {
         ),
         ThemeTokenDescriptor(
             id = "chat.composerSendIconColor",
-            category = ThemeCategory.CHAT,
+            category = ThemeCategory.COMPOSER,
             labelRes = R.string.theme_token_chat_send_icon,
             readRaw = { it.chat.composerSendIconColor },
             readResolved = { it.chat.composerSendIcon },

@@ -73,10 +73,12 @@ class ThemeSectionBuilder(
         updaters.clear()
         container.removeAllViews()
         when (category) {
-            ThemeCategory.GLOBAL -> buildGlobalSection(container, config, resolved)
-            ThemeCategory.HOME -> buildHomeSection(container, config, resolved)
-            ThemeCategory.CHAT -> buildChatSection(container, config, resolved)
+            ThemeCategory.HOME -> buildHomeTabSection(container, config, resolved)
+            ThemeCategory.TITLE_BAR -> buildTitleBarSection(container, config, resolved)
+            ThemeCategory.BOTTOM_NAV -> buildBottomNavSection(container, config, resolved)
+            ThemeCategory.CHAT_BAR -> buildChatBarSection(container, config, resolved)
             ThemeCategory.BUBBLES -> buildBubblesSection(container, config, resolved)
+            ThemeCategory.COMPOSER -> buildComposerSection(container, config, resolved)
             ThemeCategory.PROFILE -> buildProfileSection(container, config, resolved)
             ThemeCategory.COMPONENTS -> buildComponentsSection(container, config, resolved, selectedComponentId)
         }
@@ -87,7 +89,7 @@ class ThemeSectionBuilder(
         updaters.forEach { updater -> updater(config, resolved) }
     }
 
-    private fun buildGlobalSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
+    private fun buildHomeTabSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
         // Inline heading row with subtle active-mode badge
         val modeHeaderRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -160,7 +162,6 @@ class ThemeSectionBuilder(
         inner.addView(modeTrack)
 
         // Conditional Pure Black (AMOLED) Dropdown Checkbox Row
-        // Visible in DARK mode and in SYSTEM mode ONLY when the OS night mode is Dark.
         var isSyncingAmoled = false
         val amoledDropdownContainer = LinearLayout(context).apply {
             tag = "container_amoled_dropdown"
@@ -317,33 +318,22 @@ class ThemeSectionBuilder(
         )
 
         container.addView(sectionLabel(R.string.theme_section_global_colors))
-        container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.GLOBAL)))
+        container.addView(
+            tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.HOME)) { token ->
+                if (token.id == "home.searchBgColor") PreviewMode.HOME_TITLE_BAR else PreviewMode.HOME_SCREEN
+            }
+        )
     }
 
-    private fun buildHomeSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
+    private fun buildTitleBarSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
         container.addView(sectionLabel(R.string.theme_section_home_behavior))
         container.addView(styledCard().apply {
             val inner = verticalColumn()
-            inner.addView(
-                switchRow(
-                    title = { context.getString(R.string.settings_show_nav_labels_title) },
-                    subtitle = { context.getString(R.string.settings_show_nav_labels_desc) },
-                    iconRes = R.drawable.ic_theme_token_bottom_nav_24,
-                    readChecked = { cfg -> cfg.home.showNavLabels },
-                    readEnabled = { true },
-                    onToggle = { enabled ->
-                        viewModel.selectPreviewMode(PreviewMode.HOME_BOTTOM_NAV)
-                        viewModel.setShowNavLabels(enabled)
-                    }
-                )
-            )
-            inner.addView(divider())
-
             val til = TextInputLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(5) }
+                )
                 hint = context.getString(R.string.theme_home_subtitle_label)
                 helperText = context.getString(R.string.theme_home_subtitle_hint)
                 boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
@@ -355,9 +345,6 @@ class ThemeSectionBuilder(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 setPadding(dp(11), dp(9), dp(11), dp(9))
                 maxLines = 1
-                setOnFocusChangeListener { _, hasFocus ->
-                    if (hasFocus) viewModel.selectPreviewMode(PreviewMode.HOME_TITLE_BAR)
-                }
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -386,28 +373,50 @@ class ThemeSectionBuilder(
             addView(inner)
         })
 
-        val allHomeTokens = ThemeRegistry.tokensForCategory(ThemeCategory.HOME)
+        val titleBarTokens = ThemeRegistry.tokensForCategory(ThemeCategory.TITLE_BAR)
         container.addView(sectionLabel(R.string.theme_section_home_toolbar))
         container.addView(
-            tokenListCard(allHomeTokens.filter { it.id.startsWith("home.toolbar") }) {
-                viewModel.selectPreviewMode(PreviewMode.HOME_TITLE_BAR)
+            tokenListCard(titleBarTokens.filter { it.id.startsWith("home.toolbar") }) {
+                PreviewMode.HOME_TITLE_BAR
             }
         )
 
-        container.addView(sectionLabel(R.string.theme_section_home_nav))
+        container.addView(sectionLabel(R.string.theme_section_chat_toolbar))
         container.addView(
-            tokenListCard(allHomeTokens.filter { !it.id.startsWith("home.toolbar") }) { token ->
-                val targetMode = if (token.id.startsWith("home.search")) {
-                    PreviewMode.HOME_TITLE_BAR
-                } else {
-                    PreviewMode.HOME_BOTTOM_NAV
-                }
-                viewModel.selectPreviewMode(targetMode)
+            tokenListCard(titleBarTokens.filter { it.id.startsWith("chat.toolbar") }) {
+                PreviewMode.CHAT_TITLE_BAR
             }
         )
     }
 
-    private fun buildChatSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
+    private fun buildBottomNavSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
+        container.addView(sectionLabel(R.string.theme_section_home_behavior))
+        container.addView(styledCard().apply {
+            val inner = verticalColumn()
+            inner.addView(
+                switchRow(
+                    title = { context.getString(R.string.settings_show_nav_labels_title) },
+                    subtitle = { context.getString(R.string.settings_show_nav_labels_desc) },
+                    iconRes = R.drawable.ic_theme_token_bottom_nav_24,
+                    readChecked = { cfg -> cfg.home.showNavLabels },
+                    readEnabled = { true },
+                    onToggle = { enabled ->
+                        viewModel.setShowNavLabels(enabled)
+                    }
+                )
+            )
+            addView(inner)
+        })
+
+        container.addView(sectionLabel(R.string.theme_section_home_nav))
+        container.addView(
+            tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.BOTTOM_NAV)) {
+                PreviewMode.HOME_BOTTOM_NAV
+            }
+        )
+    }
+
+    private fun buildChatBarSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
         container.addView(sectionLabel(R.string.theme_section_chat_wallpaper))
         container.addView(styledCard().apply {
             val inner = verticalColumn()
@@ -439,20 +448,22 @@ class ThemeSectionBuilder(
             )
         }
 
-        val chatTokens = ThemeRegistry.tokensForCategory(ThemeCategory.CHAT)
-        container.addView(sectionLabel(R.string.theme_section_chat_toolbar))
-        container.addView(
-            tokenListCard(
-                chatTokens.filter { it.id.startsWith("chat.toolbar") || it.id == "chat.chatBackgroundColor" }
-            ) {
-                viewModel.selectPreviewMode(PreviewMode.CHAT_TITLE_BAR)
-            }
-        )
+        val chatBarTokens = ThemeRegistry.tokensForCategory(ThemeCategory.CHAT_BAR)
+        if (chatBarTokens.isNotEmpty()) {
+            container.addView(sectionLabel(R.string.theme_token_chat_bg_color))
+            container.addView(
+                tokenListCard(chatBarTokens) {
+                    PreviewMode.CHAT_TITLE_BAR
+                }
+            )
+        }
+    }
 
+    private fun buildComposerSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
         container.addView(sectionLabel(R.string.theme_section_chat_composer))
         container.addView(
-            tokenListCard(chatTokens.filter { it.id.startsWith("chat.composer") }) {
-                viewModel.selectPreviewMode(PreviewMode.CHAT_COMPOSER)
+            tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.COMPOSER)) {
+                PreviewMode.CHAT_COMPOSER
             }
         )
     }
@@ -578,7 +589,7 @@ class ThemeSectionBuilder(
 
         container.addView(sectionLabel(R.string.theme_section_bubble_colors))
         container.addView(tokenListCard(ThemeRegistry.tokensForCategory(ThemeCategory.BUBBLES)) {
-            viewModel.selectPreviewMode(PreviewMode.CHAT_BUBBLES)
+            PreviewMode.CHAT_BUBBLES
         })
     }
 
@@ -641,17 +652,17 @@ class ThemeSectionBuilder(
 
         container.addView(sectionLabel(R.string.theme_section_profile_header))
         container.addView(tokenListCard(profileTokens.filter { it.id in headerIds }) {
-            viewModel.selectPreviewMode(PreviewMode.PROFILE)
+            PreviewMode.PROFILE
         })
 
         container.addView(sectionLabel(R.string.theme_section_profile_card))
         container.addView(tokenListCard(profileTokens.filter { it.id in cardIds }) {
-            viewModel.selectPreviewMode(PreviewMode.PROFILE)
+            PreviewMode.PROFILE
         })
 
         container.addView(sectionLabel(R.string.theme_section_profile_actions))
         container.addView(tokenListCard(profileTokens.filter { it.id in actionIds }) {
-            viewModel.selectPreviewMode(PreviewMode.PROFILE)
+            PreviewMode.PROFILE
         })
     }
 
@@ -713,6 +724,7 @@ class ThemeSectionBuilder(
                     readRaw = { it?.backgroundColor },
                     readResolved = { it.backgroundColor },
                     readPartner = { it.textColor },
+                    applyToOverride = { ov, c -> ov.copy(backgroundColor = c) },
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(backgroundColor = c) } }
                 ),
                 ComponentColorSpec(
@@ -724,6 +736,7 @@ class ThemeSectionBuilder(
                     readRaw = { it?.textColor },
                     readResolved = { it.textColor },
                     readPartner = { it.backgroundColor },
+                    applyToOverride = { ov, c -> ov.copy(textColor = c) },
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(textColor = c) } }
                 ),
                 ComponentColorSpec(
@@ -735,6 +748,7 @@ class ThemeSectionBuilder(
                     readRaw = { it?.secondaryTextColor },
                     readResolved = { it.secondaryTextColor },
                     readPartner = { it.backgroundColor },
+                    applyToOverride = { ov, c -> ov.copy(secondaryTextColor = c) },
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(secondaryTextColor = c) } }
                 ),
                 ComponentColorSpec(
@@ -746,6 +760,7 @@ class ThemeSectionBuilder(
                     readRaw = { it?.iconColor },
                     readResolved = { it.iconColor },
                     readPartner = { it.backgroundColor },
+                    applyToOverride = { ov, c -> ov.copy(iconColor = c) },
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(iconColor = c) } }
                 ),
                 ComponentColorSpec(
@@ -757,6 +772,7 @@ class ThemeSectionBuilder(
                     readRaw = { it?.accentColor },
                     readResolved = { it.accentColor },
                     readPartner = { it.backgroundColor },
+                    applyToOverride = { ov, c -> ov.copy(accentColor = c) },
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(accentColor = c) } }
                 ),
                 ComponentColorSpec(
@@ -768,6 +784,7 @@ class ThemeSectionBuilder(
                     readRaw = { it?.borderColor },
                     readResolved = { it.borderColor },
                     readPartner = { it.backgroundColor },
+                    applyToOverride = { ov, c -> ov.copy(borderColor = c) },
                     write = { c -> viewModel.updateComponentOverride(spec.id) { it.copy(borderColor = c) } }
                 )
             )
@@ -782,6 +799,13 @@ class ThemeSectionBuilder(
                         readRaw = { cfg -> rowSpec.readRaw(cfg.componentOverrides[spec.id]) },
                         readResolved = { res -> rowSpec.readResolved(res.component(spec.id)) },
                         readContrastPartner = { res -> rowSpec.readPartner(res.component(spec.id)) },
+                        previewMode = PreviewMode.COMPONENT,
+                        componentId = spec.id,
+                        previewMutator = { cfg, picked ->
+                            val currentOv = cfg.componentOverrides[spec.id] ?: ComponentThemeOverride()
+                            val nextOv = rowSpec.applyToOverride(currentOv, picked)
+                            cfg.copy(componentOverrides = cfg.componentOverrides + (spec.id to nextOv))
+                        },
                         onSelectColor = rowSpec.write,
                         onResetColor = { rowSpec.write(null) }
                     )
@@ -828,12 +852,13 @@ class ThemeSectionBuilder(
 
     private fun tokenListCard(
         tokens: List<ThemeTokenDescriptor>,
-        onFocusToken: ((ThemeTokenDescriptor) -> Unit)? = null
+        previewModeResolver: ((ThemeTokenDescriptor) -> PreviewMode)? = null
     ): MaterialCardView {
         return styledCard().apply {
             val inner = verticalColumn()
             tokens.forEachIndexed { idx, token ->
                 val iconSpec = ThemeTokenIconResolver.forToken(token.id)
+                val targetPreviewMode = previewModeResolver?.invoke(token) ?: PreviewMode.HOME_SCREEN
                 inner.addView(
                     colorRow(
                         tokenKey = token.id,
@@ -844,7 +869,9 @@ class ThemeSectionBuilder(
                         readRaw = token.readRaw,
                         readResolved = token.readResolved,
                         readContrastPartner = token.readContrastPartner,
-                        onFocus = { onFocusToken?.invoke(token) },
+                        previewMode = targetPreviewMode,
+                        previewMutator = { cfg, picked -> token.write(cfg, picked) },
+                        onFocus = { viewModel.selectPreviewMode(targetPreviewMode) },
                         onSelectColor = { picked -> viewModel.updateTokenColor(token.id, picked) },
                         onResetColor = { viewModel.resetTokenColor(token.id) }
                     )
@@ -864,6 +891,9 @@ class ThemeSectionBuilder(
         readRaw: (ThemeConfig) -> Int?,
         readResolved: (ResolvedTheme) -> Int,
         readContrastPartner: ((ResolvedTheme) -> Int)?,
+        previewMode: PreviewMode = PreviewMode.HOME_SCREEN,
+        componentId: String? = null,
+        previewMutator: ((ThemeConfig, Int) -> ThemeConfig)? = null,
         onFocus: (() -> Unit)? = null,
         onSelectColor: (Int) -> Unit,
         onResetColor: () -> Unit
@@ -875,8 +905,8 @@ class ThemeSectionBuilder(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(42)
-            setPadding(dp(2), dp(4), dp(2), dp(4))
+            minimumHeight = dp(48)
+            setPadding(dp(2), dp(5), dp(2), dp(5))
             val outValue = TypedValue()
             if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
                 setBackgroundResource(outValue.resourceId)
@@ -890,6 +920,10 @@ class ThemeSectionBuilder(
                     supportsAlpha = supportsAlpha,
                     contrastPartnerColor = latestPartner,
                     showReset = latestIsCustom,
+                    previewMode = previewMode,
+                    previewConfig = viewModel.draftConfig.value,
+                    componentId = componentId,
+                    previewMutator = previewMutator,
                     onColorSelected = onSelectColor,
                     onReset = onResetColor
                 )
@@ -1103,6 +1137,7 @@ class ThemeSectionBuilder(
                 iconPadding = dp(5)
                 setOnClickListener {
                     val currentSolid = ThemeResolver.parseHexOrNull(latestWallpaper.value) ?: latestResolvedBg
+                    val dialogPreviewMode = if (isGlobal) PreviewMode.HOME_SCREEN else PreviewMode.CHAT_BUBBLES
                     ColorPickerDialogHelper.show(
                         context = context,
                         title = context.getString(R.string.settings_app_background_pick_color),
@@ -1110,6 +1145,33 @@ class ThemeSectionBuilder(
                         supportsAlpha = false,
                         contrastPartnerColor = latestPrimaryText,
                         showReset = latestWallpaper.type == AppBackgroundConfig.TYPE_SOLID,
+                        previewMode = dialogPreviewMode,
+                        previewConfig = viewModel.draftConfig.value,
+                        previewMutator = { cfg, picked ->
+                            val hex = ThemeResolver.formatHex(picked)
+                            if (isGlobal) {
+                                cfg.copy(
+                                    global = cfg.global.copy(
+                                        wallpaper = cfg.global.wallpaper.copy(
+                                            type = AppBackgroundConfig.TYPE_SOLID,
+                                            value = hex
+                                        )
+                                    )
+                                )
+                            } else {
+                                val currentChatWp = cfg.chat.chatWallpaper ?: WallpaperConfig(applyToHome = false)
+                                cfg.copy(
+                                    chat = cfg.chat.copy(
+                                        inheritGlobalBackground = false,
+                                        chatWallpaper = currentChatWp.copy(
+                                            type = AppBackgroundConfig.TYPE_SOLID,
+                                            value = hex,
+                                            applyToHome = false
+                                        )
+                                    )
+                                )
+                            }
+                        },
                         onColorSelected = { picked ->
                             onSelectPreset(AppBackgroundConfig.TYPE_SOLID, ThemeResolver.formatHex(picked))
                         },
@@ -1554,6 +1616,7 @@ class ThemeSectionBuilder(
         val readRaw: (ComponentThemeOverride?) -> Int?,
         val readResolved: (com.msi.openchat.core.theme.ResolvedComponentTheme) -> Int,
         val readPartner: (com.msi.openchat.core.theme.ResolvedComponentTheme) -> Int,
+        val applyToOverride: (ComponentThemeOverride, Int?) -> ComponentThemeOverride,
         val write: (Int?) -> Unit
     )
 }

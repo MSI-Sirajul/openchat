@@ -179,11 +179,14 @@ class CustomizeThemeActivity : ThemedActivity() {
 
     private fun setupTabs() {
         ThemeCategory.values().forEach { cat ->
-            binding.tabLayoutThemeCategories.addTab(
-                binding.tabLayoutThemeCategories.newTab()
-                    .setText(getString(cat.titleRes))
-                    .setTag(cat)
-            )
+            val label = getString(cat.titleRes)
+            val tab = binding.tabLayoutThemeCategories.newTab()
+                .setIcon(cat.iconRes)
+                .setText(label)
+                .setContentDescription(label)
+                .setTag(cat)
+            binding.tabLayoutThemeCategories.addTab(tab)
+            TooltipCompat.setTooltipText(tab.view, label)
         }
         binding.tabLayoutThemeCategories.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -293,7 +296,6 @@ class CustomizeThemeActivity : ThemedActivity() {
                         StudioRenderSnapshot(cfg, res, cat, preview, compId)
                     }.collect { snap ->
                         applyStudioChrome(snap.resolved)
-                        ThemePreviewRenderer.render(binding, snap.resolved, snap.previewMode)
                         binding.textThemeSectionHeading.text = getString(snap.category.titleRes)
                         renderSectionIfNeeded(snap.category, snap.config, snap.resolved, snap.componentId)
                         renderToolbarStatus(snap.config, snap.resolved, viewModel.hasUnsavedChanges.value)
@@ -355,13 +357,12 @@ class CustomizeThemeActivity : ThemedActivity() {
             ColorUtils.setAlphaComponent(g.error, 48)
         )
 
-        binding.cardThemePreview.setCardBackgroundColor(cardTheme.backgroundColor)
-        binding.cardThemePreview.strokeColor = cardTheme.borderColor
-        binding.cardThemePreview.radius = cardTheme.cornerRadiusDp.coerceAtMost(14f) * density
-        binding.cardPreviewStage.strokeColor = g.divider
-
         binding.tabLayoutThemeCategories.setBackgroundColor(g.surface)
         binding.tabLayoutThemeCategories.setTabTextColors(g.secondaryText, g.primary)
+        binding.tabLayoutThemeCategories.tabIconTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+            intArrayOf(g.primary, g.secondaryText)
+        )
         binding.tabLayoutThemeCategories.setSelectedTabIndicatorColor(g.primary)
         binding.viewCustomizeTabDivider.setBackgroundColor(g.divider)
 
@@ -378,7 +379,7 @@ class CustomizeThemeActivity : ThemedActivity() {
         val key = SectionStructureKey(
             category = category,
             componentId = if (category == ThemeCategory.COMPONENTS) componentId else "",
-            showIndependentChatWallpaper = category == ThemeCategory.CHAT && !config.chat.inheritGlobalBackground,
+            showIndependentChatWallpaper = category == ThemeCategory.CHAT_BAR && !config.chat.inheritGlobalBackground,
             epoch = sectionEpoch
         )
         if (lastStructureKey == key) {

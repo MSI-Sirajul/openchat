@@ -6,20 +6,21 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
-import com.example.databinding.ActivityCustomizeThemeBinding
+import com.example.databinding.LayoutThemePreviewStageBinding
 import com.msi.openchat.core.theme.BubbleThemeAdapter
 import com.msi.openchat.core.theme.ProfileThemeAdapter
 import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AppBackgroundManager
 
 object ThemePreviewRenderer {
 
     fun render(
-        binding: ActivityCustomizeThemeBinding,
+        binding: LayoutThemePreviewStageBinding,
         resolved: ResolvedTheme,
-        previewMode: PreviewMode
+        previewMode: PreviewMode,
+        componentId: String? = null
     ) {
-        val g = resolved.global
         val density = binding.root.resources.displayMetrics.density
 
         val isHomeCanvas = previewMode == PreviewMode.HOME_TITLE_BAR ||
@@ -29,10 +30,12 @@ object ThemePreviewRenderer {
             previewMode == PreviewMode.CHAT_BUBBLES ||
             previewMode == PreviewMode.CHAT_COMPOSER
         val isProfile = previewMode == PreviewMode.PROFILE
+        val isComponent = previewMode == PreviewMode.COMPONENT
 
         binding.layoutPreviewHomeCanvas.visibility = if (isHomeCanvas) View.VISIBLE else View.GONE
         binding.layoutPreviewChatCanvas.visibility = if (isChatCanvas) View.VISIBLE else View.GONE
         binding.layoutPreviewProfile.visibility = if (isProfile) View.VISIBLE else View.GONE
+        binding.layoutPreviewComponent.visibility = if (isComponent) View.VISIBLE else View.GONE
 
         binding.layoutPreviewHomeTitleBar.visibility =
             if (previewMode == PreviewMode.HOME_TITLE_BAR) View.VISIBLE else View.GONE
@@ -48,15 +51,18 @@ object ThemePreviewRenderer {
         binding.layoutPreviewChatComposer.visibility =
             if (previewMode == PreviewMode.CHAT_COMPOSER) View.VISIBLE else View.GONE
 
+        binding.cardPreviewStage.strokeColor = resolved.global.divider
+
         when {
             isHomeCanvas -> renderHomeStages(binding, resolved, previewMode, density)
             isChatCanvas -> renderChatStages(binding, resolved, previewMode, density)
-            else -> renderProfileStage(binding, resolved, density)
+            isProfile -> renderProfileStage(binding, resolved, density)
+            else -> renderComponentStage(binding, resolved, componentId, density)
         }
     }
 
     private fun renderHomeStages(
-        binding: ActivityCustomizeThemeBinding,
+        binding: LayoutThemePreviewStageBinding,
         resolved: ResolvedTheme,
         previewMode: PreviewMode,
         density: Float
@@ -83,7 +89,6 @@ object ThemePreviewRenderer {
         val toolbarColor = ColorUtils.setAlphaComponent(h.toolbarBackground, alpha)
         val bottomNavColor = ColorUtils.setAlphaComponent(h.bottomNavBg, alpha)
 
-        // Stage 1: Home Title Bar + Search Pill
         if (previewMode == PreviewMode.HOME_TITLE_BAR) {
             binding.previewHomeTitlebarToolbar.setBackgroundColor(toolbarColor)
             binding.previewHomeTitlebarTitle.setTextColor(h.toolbarTitle)
@@ -107,7 +112,7 @@ object ThemePreviewRenderer {
 
             binding.previewHomeTitlebarSearchPill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 17f * density
+                cornerRadius = 15f * density
                 setColor(h.searchBg)
                 setStroke((1f * density).toInt().coerceAtLeast(1), h.searchStroke)
             }
@@ -115,7 +120,6 @@ object ThemePreviewRenderer {
             binding.previewHomeTitlebarSearchHint.setTextColor(h.searchHint)
         }
 
-        // Stage 2: Home Bottom Navigation & FAB
         if (previewMode == PreviewMode.HOME_BOTTOM_NAV) {
             binding.previewHomeNavSampleAvatar.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
             binding.previewHomeNavSampleAvatar.setTextColor(g.avatarText)
@@ -132,7 +136,7 @@ object ThemePreviewRenderer {
             binding.previewHomeNavBar.setBackgroundColor(bottomNavColor)
             binding.previewHomeNavIndicator.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 12f * density
+                cornerRadius = 11f * density
                 setColor(h.bottomNavIndicator)
             }
             binding.previewHomeNavSelectedIcon.imageTintList = ColorStateList.valueOf(h.bottomNavSelectedIcon)
@@ -148,7 +152,6 @@ object ThemePreviewRenderer {
             binding.previewHomeNavUnselectedLabel2.visibility = labelVis
         }
 
-        // Stage 3: Full Home Overview
         if (previewMode == PreviewMode.HOME_SCREEN) {
             binding.previewHomeToolbar.setBackgroundColor(toolbarColor)
             binding.previewHomeTitle.setTextColor(h.toolbarTitle)
@@ -172,7 +175,7 @@ object ThemePreviewRenderer {
 
             binding.previewHomeSearchPill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 14f * density
+                cornerRadius = 12f * density
                 setColor(h.searchBg)
                 setStroke((1f * density).toInt().coerceAtLeast(1), h.searchStroke)
             }
@@ -213,7 +216,7 @@ object ThemePreviewRenderer {
     }
 
     private fun renderChatStages(
-        binding: ActivityCustomizeThemeBinding,
+        binding: LayoutThemePreviewStageBinding,
         resolved: ResolvedTheme,
         previewMode: PreviewMode,
         density: Float
@@ -231,7 +234,6 @@ object ThemePreviewRenderer {
             forHome = false
         )
 
-        // Stage 4: Chat Title Bar
         if (previewMode == PreviewMode.CHAT_TITLE_BAR) {
             binding.previewChatToolbar.setBackgroundColor(ch.toolbarBackground)
             binding.previewChatBackIcon.imageTintList = ColorStateList.valueOf(ch.toolbarBackIcon)
@@ -252,7 +254,6 @@ object ThemePreviewRenderer {
             binding.previewChatToolbarDateHint.setTextColor(b.dateCapsuleText)
         }
 
-        // Stage 5: Message Bubbles
         if (previewMode == PreviewMode.CHAT_BUBBLES) {
             binding.previewChatDateCapsule.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -265,9 +266,9 @@ object ThemePreviewRenderer {
             BubbleThemeAdapter.applyPreviewBubbleTextView(binding.previewBubbleOutgoing, b, isOutgoing = true)
 
             val parentWidthPx = (binding.layoutPreviewChatCanvas.width.takeIf { it > 0 }
-                ?: (binding.root.resources.displayMetrics.widthPixels - (48f * density).toInt()))
+                ?: (binding.root.resources.displayMetrics.widthPixels - (56f * density).toInt()))
             val sideAllowancePx = ((parentWidthPx * (100 - b.maxWidthPercent) / 100f)).toInt()
-                .coerceAtLeast((20f * density).toInt())
+                .coerceAtLeast((18f * density).toInt())
             val gapTopPx = (b.itemSpacingDp * 0.45f * density).toInt().coerceAtLeast(0)
 
             (binding.previewBubbleIncoming.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
@@ -285,7 +286,6 @@ object ThemePreviewRenderer {
             binding.previewBubbleReadTick.imageTintList = ColorStateList.valueOf(b.readReceipt)
         }
 
-        // Stage 6: Chat Composer
         if (previewMode == PreviewMode.CHAT_COMPOSER) {
             BubbleThemeAdapter.applyPreviewBubbleTextView(binding.previewChatComposerSampleBubble, b, isOutgoing = false)
             binding.previewChatComposerDivider.setBackgroundColor(ch.divider)
@@ -294,7 +294,7 @@ object ThemePreviewRenderer {
             binding.previewChatAiIcon.imageTintList = ColorStateList.valueOf(ch.composerAiIcon)
             binding.previewChatInputPill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 16f * density
+                cornerRadius = 15f * density
                 setColor(ch.composerInputBg)
                 setStroke((1f * density).toInt().coerceAtLeast(1), ch.composerInputBorder)
             }
@@ -310,7 +310,7 @@ object ThemePreviewRenderer {
     }
 
     private fun renderProfileStage(
-        binding: ActivityCustomizeThemeBinding,
+        binding: LayoutThemePreviewStageBinding,
         resolved: ResolvedTheme,
         density: Float
     ) {
@@ -359,10 +359,74 @@ object ThemePreviewRenderer {
 
         binding.previewProfileActionBtn.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 13f * density
+            cornerRadius = 12f * density
             setColor(p.actionButtonBg)
         }
         binding.previewProfileActionIcon.imageTintList = ColorStateList.valueOf(p.actionButtonText)
         binding.previewProfileActionText.setTextColor(p.actionButtonText)
+    }
+
+    private fun renderComponentStage(
+        binding: LayoutThemePreviewStageBinding,
+        resolved: ResolvedTheme,
+        componentId: String?,
+        density: Float
+    ) {
+        val targetId = componentId ?: ThemeConfig.COMPONENT_CARD
+        val targetTheme = resolved.component(targetId)
+        val containerTheme = when (targetId) {
+            ThemeConfig.COMPONENT_DIALOG,
+            ThemeConfig.COMPONENT_LIST_ITEM,
+            ThemeConfig.COMPONENT_CARD -> targetTheme
+            else -> resolved.component(ThemeConfig.COMPONENT_CARD)
+        }
+        val primaryTheme = if (targetId == ThemeConfig.COMPONENT_BUTTON_PRIMARY) {
+            targetTheme
+        } else {
+            resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
+        }
+        val tonalTheme = if (targetId == ThemeConfig.COMPONENT_BUTTON_TONAL) {
+            targetTheme
+        } else {
+            resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
+        }
+        val badgeTheme = if (targetId == ThemeConfig.COMPONENT_BADGE) {
+            targetTheme
+        } else {
+            resolved.component(ThemeConfig.COMPONENT_BADGE)
+        }
+
+        binding.layoutPreviewComponent.setBackgroundColor(resolved.global.background)
+
+        binding.previewCompCard.setCardBackgroundColor(containerTheme.backgroundColor)
+        binding.previewCompCard.strokeColor = containerTheme.borderColor
+        binding.previewCompCard.radius = containerTheme.cornerRadiusDp.coerceIn(4f, 20f) * density
+        binding.previewCompIcon.imageTintList = ColorStateList.valueOf(containerTheme.iconColor)
+        binding.previewCompTitle.setTextColor(containerTheme.textColor)
+        binding.previewCompSubtitle.setTextColor(containerTheme.secondaryTextColor)
+
+        binding.previewCompBadge.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = badgeTheme.cornerRadiusDp.coerceIn(6f, 16f) * density
+            setColor(badgeTheme.backgroundColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), badgeTheme.borderColor)
+        }
+        binding.previewCompBadge.setTextColor(badgeTheme.textColor)
+
+        binding.previewCompPrimaryBtn.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = primaryTheme.cornerRadiusDp.coerceIn(4f, 18f) * density
+            setColor(primaryTheme.backgroundColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), primaryTheme.borderColor)
+        }
+        binding.previewCompPrimaryBtn.setTextColor(primaryTheme.textColor)
+
+        binding.previewCompTonalBtn.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = tonalTheme.cornerRadiusDp.coerceIn(4f, 18f) * density
+            setColor(tonalTheme.backgroundColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), tonalTheme.borderColor)
+        }
+        binding.previewCompTonalBtn.setTextColor(tonalTheme.textColor)
     }
 }

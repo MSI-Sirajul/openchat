@@ -8,39 +8,19 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
 import com.example.R
 import com.example.databinding.DialogColorPickerBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.theme.ThemeResolver
 
 object ColorPickerDialogHelper {
-
-    private val quickSwatches: List<Int> = listOf(
-        Color.parseColor("#0866F5"),
-        Color.parseColor("#0088CC"),
-        Color.parseColor("#4F46E5"),
-        Color.parseColor("#7C3AED"),
-        Color.parseColor("#0D9488"),
-        Color.parseColor("#059669"),
-        Color.parseColor("#D97706"),
-        Color.parseColor("#E11D48"),
-        Color.parseColor("#0F172A"),
-        Color.parseColor("#111B21"),
-        Color.parseColor("#1F2C34"),
-        Color.parseColor("#F1F5F9"),
-        Color.parseColor("#FFFFFF"),
-        Color.parseColor("#000000")
-    )
 
     fun show(
         context: Context,
@@ -49,16 +29,31 @@ object ColorPickerDialogHelper {
         supportsAlpha: Boolean = false,
         @ColorInt contrastPartnerColor: Int? = null,
         showReset: Boolean = true,
+        previewMode: PreviewMode = PreviewMode.HOME_SCREEN,
+        previewConfig: ThemeConfig? = null,
+        componentId: String? = null,
+        previewMutator: ((ThemeConfig, Int) -> ThemeConfig)? = null,
         onColorSelected: (Int) -> Unit,
         onReset: (() -> Unit)? = null
     ) {
-        val resolvedTheme = try {
-            ServiceLocator.themeRuntime.resolvedTheme.value
+        val baseConfig = previewConfig ?: try {
+            ServiceLocator.themeRuntime.config.value
         } catch (_: Exception) {
-            null
+            ThemeConfig()
         }
-        val g = resolvedTheme?.global
-        val dialogTheme = resolvedTheme?.component(ThemeConfig.COMPONENT_DIALOG)
+        val fallbackResolver by lazy { ThemeResolver() }
+
+        fun resolveForConfig(cfg: ThemeConfig): ResolvedTheme {
+            return try {
+                ServiceLocator.themeRuntime.resolvePreview(cfg, context)
+            } catch (_: Exception) {
+                fallbackResolver.resolve(context, cfg.normalized())
+            }
+        }
+
+        val resolvedTheme = resolveForConfig(baseConfig)
+        val g = resolvedTheme.global
+        val dialogTheme = resolvedTheme.component(ThemeConfig.COMPONENT_DIALOG)
 
         val binding = DialogColorPickerBinding.inflate(LayoutInflater.from(context))
         val density = context.resources.displayMetrics.density
@@ -69,20 +64,17 @@ object ColorPickerDialogHelper {
         var isInternalSync = false
         var isSpectrumMode = true
 
-        // Apply active theme chrome to dialog surface & text labels
-        val surfaceBg = dialogTheme?.backgroundColor ?: Color.WHITE
-        val titleColor = dialogTheme?.textColor ?: Color.parseColor("#17212B")
-        val subtitleColor = dialogTheme?.secondaryTextColor ?: Color.parseColor("#64748B")
-        val dividerColor = dialogTheme?.borderColor ?: Color.parseColor("#E2E8F0")
-        val primaryColor = g?.primary ?: Color.parseColor("#087EBA")
-        val onPrimaryColor = g?.onPrimary ?: Color.WHITE
-        val surfaceVariant = g?.surfaceVariant ?: Color.parseColor("#F1F5F9")
-        val errorColor = g?.error ?: Color.parseColor("#BA1A1A")
+        val surfaceBg = dialogTheme.backgroundColor
+        val titleColor = dialogTheme.textColor
+        val subtitleColor = dialogTheme.secondaryTextColor
+        val dividerColor = dialogTheme.borderColor
+        val primaryColor = g.primary
+        val onPrimaryColor = g.onPrimary
+        val errorColor = g.error
 
         binding.textColorPickerTitle.text = title
         binding.textColorPickerTitle.setTextColor(titleColor)
-        binding.textColorPickerHexBadge.setTextColor(subtitleColor)
-        binding.labelColorPresets.setTextColor(subtitleColor)
+        binding.labelDialogPreview.setTextColor(subtitleColor)
         binding.labelColorRed.setTextColor(titleColor)
         binding.labelColorGreen.setTextColor(titleColor)
         binding.labelColorBlue.setTextColor(titleColor)
@@ -91,18 +83,12 @@ object ColorPickerDialogHelper {
         binding.textColorGreenVal.setTextColor(subtitleColor)
         binding.textColorBlueVal.setTextColor(subtitleColor)
         binding.textColorAlphaVal.setTextColor(subtitleColor)
-        binding.cardColorComparison.strokeColor = dividerColor
-        binding.frameColorCheckerboard.background = CheckerboardDrawable(5.5f * density)
         binding.viewAospColorSpectrum.setBorderColor(dividerColor)
 
         binding.tilColorHex.boxStrokeColor = primaryColor
         binding.tilColorHex.defaultHintTextColor = ColorStateList.valueOf(subtitleColor)
         binding.etColorHex.setTextColor(titleColor)
-
-        binding.viewColorBefore.setBackgroundColor(initialColor)
         binding.layoutColorAlphaRow.visibility = if (supportsAlpha) View.VISIBLE else View.GONE
-
-        val swatchHolders = mutableListOf<SwatchHolder>()
 
         fun updateModeSwitcher() {
             binding.layoutPickerSpectrumPanel.visibility = if (isSpectrumMode) View.VISIBLE else View.GONE
@@ -136,6 +122,17 @@ object ColorPickerDialogHelper {
             updateModeSwitcher()
         }
 
+        fun updateLivePreview() {
+            val draftCfg = previewMutator?.invoke(baseConfig, selectedColor) ?: baseConfig
+            val draftResolved = resolveForConfig(draftCfg)
+            ThemePreviewRenderer.render(
+                binding = binding.includeDialogPreviewStage,
+                resolved = draftResolved,
+                previewMode = previewMode,
+                componentId = componentId
+            )
+        }
+
         fun refreshUi(updateHexField: Boolean, updateHsvFromRgb: Boolean) {
             isInternalSync = true
             try {
@@ -157,11 +154,13 @@ object ColorPickerDialogHelper {
 
                 binding.viewAospHueBar.setHue(hsv[0])
                 binding.viewAospColorSpectrum.setHsv(hsv[0], hsv[1], hsv[2])
-                binding.viewColorAfter.setBackgroundColor(selectedColor)
+                binding.viewColorAfter.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(selectedColor)
+                    setStroke((1.5f * density).toInt().coerceAtLeast(1), dividerColor)
+                }
 
                 val hex = ThemeResolver.formatHex(selectedColor, includeAlpha = supportsAlpha)
-                binding.textColorPickerHexBadge.text = hex
-
                 if (updateHexField) {
                     val currentText = binding.etColorHex.text?.toString().orEmpty()
                     if (!currentText.equals(hex, ignoreCase = true)) {
@@ -187,48 +186,30 @@ object ColorPickerDialogHelper {
                     binding.sliderColorAlpha.trackInactiveTintList = ColorStateList.valueOf(dividerColor)
                 }
 
-                val opaqueSelected = ColorUtils.setAlphaComponent(selectedColor, 255)
-                swatchHolders.forEach { holder ->
-                    val matched = holder.color == opaqueSelected
-                    val ringStroke = if (matched) (2.5f * density).toInt().coerceAtLeast(2) else (1f * density).toInt().coerceAtLeast(1)
-                    holder.circle.background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(holder.color)
-                        setStroke(ringStroke, if (matched) primaryColor else dividerColor)
-                    }
-                    holder.check.visibility = if (matched) View.VISIBLE else View.GONE
-                }
-
                 if (contrastPartnerColor != null) {
                     val ratio = ThemeResolver.computeContrastRatio(selectedColor, contrastPartnerColor)
-                    val lowContrast = ratio < 4.5
-                    binding.textColorContrastStatus.visibility = View.VISIBLE
-                    binding.textColorContrastStatus.text = if (lowContrast) {
-                        context.getString(R.string.color_picker_contrast_warn, ratio)
+                    if (ratio < 4.5) {
+                        binding.textColorContrastStatus.visibility = View.VISIBLE
+                        binding.textColorContrastStatus.text = context.getString(R.string.color_picker_contrast_warn, ratio)
+                        binding.textColorContrastStatus.background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 8f * density
+                            setColor(ColorUtils.setAlphaComponent(errorColor, 30))
+                        }
+                        binding.textColorContrastStatus.setTextColor(errorColor)
                     } else {
-                        context.getString(R.string.color_picker_contrast_ok, ratio)
+                        binding.textColorContrastStatus.visibility = View.GONE
                     }
-                    val statusBg = if (lowContrast) {
-                        ColorUtils.setAlphaComponent(errorColor, 34)
-                    } else {
-                        surfaceVariant
-                    }
-                    val statusText = if (lowContrast) errorColor else titleColor
-                    binding.textColorContrastStatus.background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 10f * density
-                        setColor(statusBg)
-                    }
-                    binding.textColorContrastStatus.setTextColor(statusText)
                 } else {
                     binding.textColorContrastStatus.visibility = View.GONE
                 }
+
+                updateLivePreview()
             } finally {
                 isInternalSync = false
             }
         }
 
-        // Spectrum & Hue touch callbacks
         binding.viewAospHueBar.onHueChanged = { newHue ->
             if (!isInternalSync) {
                 preservedHue = newHue
@@ -249,7 +230,6 @@ object ColorPickerDialogHelper {
             }
         }
 
-        // RGB / Alpha Slider listeners (with ScrollView touch lock)
         val sliderListener = {
             if (!isInternalSync) {
                 val r = binding.sliderColorRed.value.toInt().coerceIn(0, 255)
@@ -296,48 +276,6 @@ object ColorPickerDialogHelper {
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        // Populate 2 compact rows of 7 AOSP/Material swatches with check indicator
-        val swatchPx = (29 * density).toInt()
-        fun populateRow(row: LinearLayout, colors: List<Int>) {
-            row.removeAllViews()
-            colors.forEachIndexed { index, colorInt ->
-                val container = FrameLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(swatchPx, swatchPx).apply {
-                        if (index < colors.lastIndex) marginEnd = (5 * density).toInt()
-                    }
-                    contentDescription = ThemeResolver.formatHex(colorInt)
-                    setOnClickListener {
-                        selectedColor = if (supportsAlpha) {
-                            ColorUtils.setAlphaComponent(colorInt, Color.alpha(selectedColor).coerceAtLeast(255))
-                        } else {
-                            colorInt
-                        }
-                        refreshUi(updateHexField = true, updateHsvFromRgb = true)
-                    }
-                }
-                val circle = View(context).apply {
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT
-                    )
-                }
-                val check = ImageView(context).apply {
-                    val iconSize = (14 * density).toInt()
-                    layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
-                    setImageResource(R.drawable.ic_check_24)
-                    val isLight = ColorUtils.calculateLuminance(colorInt) > 0.45
-                    setColorFilter(if (isLight) Color.BLACK else Color.WHITE)
-                    visibility = View.GONE
-                }
-                container.addView(circle)
-                container.addView(check)
-                row.addView(container)
-                swatchHolders.add(SwatchHolder(colorInt, circle, check))
-            }
-        }
-        populateRow(binding.layoutColorSwatchesRow1, quickSwatches.take(7))
-        populateRow(binding.layoutColorSwatchesRow2, quickSwatches.drop(7))
-
         updateModeSwitcher()
         refreshUi(updateHexField = true, updateHsvFromRgb = true)
 
@@ -358,7 +296,7 @@ object ColorPickerDialogHelper {
         dialog.show()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = (dialogTheme?.cornerRadiusDp ?: 18f).coerceAtMost(18f) * density
+            cornerRadius = dialogTheme.cornerRadiusDp.coerceAtMost(18f) * density
             setColor(surfaceBg)
             setStroke((1 * density).toInt().coerceAtLeast(1), dividerColor)
         })
@@ -375,10 +313,4 @@ object ColorPickerDialogHelper {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
         }
     }
-
-    private data class SwatchHolder(
-        @ColorInt val color: Int,
-        val circle: View,
-        val check: ImageView
-    )
 }
