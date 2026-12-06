@@ -397,8 +397,12 @@ class OpenChatKeepAliveService : Service() {
                 }
             }
         }
-        incomingAudioCallNode.addValueEventListener(aListener)
-        audioCallListener = aListener
+        try {
+            incomingAudioCallNode.addValueEventListener(aListener)
+            audioCallListener = aListener
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to add incomingAudioCall listener: ${e.message}")
+        }
 
         // 1b. Isolated Incoming VIDEO Call listener on /users/{uid}/incomingVideoCall
         val incomingVideoCallNode = FirebaseManager.usersRef.child(uid).child("incomingVideoCall")
@@ -464,8 +468,12 @@ class OpenChatKeepAliveService : Service() {
                 }
             }
         }
-        incomingVideoCallNode.addValueEventListener(vListener)
-        videoCallListener = vListener
+        try {
+            incomingVideoCallNode.addValueEventListener(vListener)
+            videoCallListener = vListener
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to add incomingVideoCall listener: ${e.message}")
+        }
 
         // 2. Incoming Messages listener on /conversations/{uid}
         val convNode = FirebaseManager.conversationsRef.child(uid)

@@ -107,46 +107,64 @@ class AppLockFragment : Fragment() {
 
         for ((btn, digit) in digitButtons) {
             btn.setOnClickListener {
+                animateButtonPress(it)
                 viewModel.onDigitEntered(digit)
             }
         }
 
         binding.btnKeyBackspace.setOnClickListener {
+            animateButtonPress(it)
             viewModel.onBackspace()
         }
 
         binding.btnKeyBiometric.setOnClickListener {
+            animateButtonPress(it)
             triggerBiometricPrompt()
         }
 
         binding.btnForgotPin.setOnClickListener {
+            animateButtonPress(it)
             showResetPasswordDialog()
         }
     }
+
+    private var lastFailedAttempts = 0
 
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     if (state.isUnlocked) {
-                        val uid = ServiceLocator.sessionManager.getUserId()
-                        if (!ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)) {
-                            (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = false)
-                        } else if (PermissionManager.shouldShowOnboarding(requireContext())) {
-                            (activity as? MainActivity)?.navigateToPermissionOnboarding()
-                        } else {
-                            (activity as? MainActivity)?.navigateToHome()
-                        }
+                        binding.root.animate()
+                            .alpha(0f)
+                            .scaleX(1.05f)
+                            .scaleY(1.05f)
+                            .setDuration(250)
+                            .withEndAction {
+                                val uid = ServiceLocator.sessionManager.getUserId()
+                                if (!ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)) {
+                                    (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = false)
+                                } else if (PermissionManager.shouldShowOnboarding(requireContext())) {
+                                    (activity as? MainActivity)?.navigateToPermissionOnboarding()
+                                } else {
+                                    (activity as? MainActivity)?.navigateToHome()
+                                }
+                            }
+                            .start()
                         return@collect
                     }
 
-                    // Update 4 dots. pin_dot_tint resolves the active/inactive colors
-                    // from the current theme, so light, dark, and AMOLED all stay in sync.
+                    // Update 4 dots with fill and pop animation
                     val pinLength = state.enteredPin.length
-                    binding.dotPin1.isSelected = pinLength >= 1
-                    binding.dotPin2.isSelected = pinLength >= 2
-                    binding.dotPin3.isSelected = pinLength >= 3
-                    binding.dotPin4.isSelected = pinLength >= 4
+                    updateDotState(binding.dotPin1, pinLength >= 1)
+                    updateDotState(binding.dotPin2, pinLength >= 2)
+                    updateDotState(binding.dotPin3, pinLength >= 3)
+                    updateDotState(binding.dotPin4, pinLength >= 4)
+
+                    if (state.failedAttempts > lastFailedAttempts && !state.isLockedOut) {
+                        shakeDots()
+                    }
+                    lastFailedAttempts = state.failedAttempts
 
                     // Lockout / Error state
                     if (state.isLockedOut) {
@@ -166,6 +184,49 @@ class AppLockFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun updateDotState(dot: View, isSelected: Boolean) {
+        if (dot.isSelected != isSelected) {
+            dot.isSelected = isSelected
+            dot.animate()
+                .scaleX(if (isSelected) 1.35f else 1.0f)
+                .scaleY(if (isSelected) 1.35f else 1.0f)
+                .setDuration(120)
+                .withEndAction {
+                    dot.animate()
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .setDuration(100)
+                        .start()
+                }
+                .start()
+        }
+    }
+
+    private fun animateButtonPress(view: View) {
+        view.animate()
+            .scaleX(0.92f)
+            .scaleY(0.92f)
+            .setDuration(70)
+            .withEndAction {
+                view.animate()
+                    .scaleX(1.0f)
+                    .scaleY(1.0f)
+                    .setDuration(70)
+                    .start()
+            }
+            .start()
+    }
+
+    private fun shakeDots() {
+        val animator = android.animation.ObjectAnimator.ofFloat(
+            binding.layoutPinDots,
+            "translationX",
+            0f, 25f, -25f, 20f, -20f, 10f, -10f, 0f
+        )
+        animator.duration = 400
+        animator.start()
     }
 
     private fun setKeypadEnabled(enabled: Boolean) {

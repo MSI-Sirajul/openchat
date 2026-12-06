@@ -500,7 +500,11 @@ class HomeViewModel(
             }
         }
         convListener = cl
-        FirebaseManager.conversationsRef.child(currentUserId).addValueEventListener(cl)
+        try {
+            FirebaseManager.conversationsRef.child(currentUserId).addValueEventListener(cl)
+        } catch (e: Exception) {
+            android.util.Log.w("HomeViewModel", "Failed to add conversation listener: ${e.message}")
+        }
 
         // 2. Observe real-time friend requests and friendships
         val fl = object : ValueEventListener {
@@ -519,7 +523,11 @@ class HomeViewModel(
             }
         }
         friendListener = fl
-        FirebaseManager.friendsRef.child(currentUserId).addValueEventListener(fl)
+        try {
+            FirebaseManager.friendsRef.child(currentUserId).addValueEventListener(fl)
+        } catch (e: Exception) {
+            android.util.Log.w("HomeViewModel", "Failed to add friends listener: ${e.message}")
+        }
 
         val rl = object : ValueEventListener {
             private var skippedInitial = false
@@ -537,7 +545,11 @@ class HomeViewModel(
             }
         }
         reqListener = rl
-        FirebaseManager.friendRequestsRef.child(currentUserId).addValueEventListener(rl)
+        try {
+            FirebaseManager.friendRequestsRef.child(currentUserId).addValueEventListener(rl)
+        } catch (e: Exception) {
+            android.util.Log.w("HomeViewModel", "Failed to add friend requests listener: ${e.message}")
+        }
     }
 
     private fun removeFirebaseListeners() {

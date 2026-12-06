@@ -109,7 +109,7 @@ dependencies {
   // implementation(libs.androidx.room.runtime)
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.recaptcha)
-  debugImplementation(libs.firebase.appcheck.debug)
+  implementation(libs.firebase.appcheck.debug)
   implementation(libs.firebase.messaging)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.database)

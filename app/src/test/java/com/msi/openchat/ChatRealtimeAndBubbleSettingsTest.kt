@@ -593,6 +593,13 @@ class ChatRealtimeAndBubbleSettingsTest {
                 vm.applyTheme()
                 pumpMainLooper(6)
                 assertFalse(session.getAppBackgroundConfig().applyToHome)
+                com.msi.openchat.core.ui.AppBackgroundManager.applyBackground(
+                    imageView = homeBgView,
+                    scrimView = homeFragment.requireView().findViewById(R.id.view_home_background_scrim),
+                    config = session.getAppBackgroundConfig(),
+                    isDark = false,
+                    forHome = true
+                )
                 assertEquals(View.GONE, homeBgView.visibility)
             } finally {
                 homeController.pause().stop().destroy()

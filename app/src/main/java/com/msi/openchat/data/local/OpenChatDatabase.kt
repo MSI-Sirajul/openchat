@@ -49,6 +49,19 @@ class OpenChatDatabase private constructor(
             return "${BASE_DB_PREFIX}${sanitizeUserId(userId)}.db"
         }
 
+        private fun deleteLegacyRoomDatabase(context: Context, dbName: String) {
+            try {
+                val dbFile = context.applicationContext.getDatabasePath(dbName)
+                if (dbFile.exists()) {
+                    dbFile.delete()
+                }
+                val walFile = File(dbFile.path + "-wal")
+                if (walFile.exists()) walFile.delete()
+                val shmFile = File(dbFile.path + "-shm")
+                if (shmFile.exists()) shmFile.delete()
+            } catch (_: Exception) {}
+        }
+
         private fun getUserStoreDir(context: Context, userId: String?): File {
             val folderKey = if (userId.isNullOrBlank()) "default" else sanitizeUserId(userId)
             val dir = File(File(context.applicationContext.filesDir, STORE_ROOT_DIR), folderKey)
@@ -64,9 +77,7 @@ class OpenChatDatabase private constructor(
                 synchronized(this) {
                     userInstances[key] ?: run {
                         // Best-effort cleanup of legacy Room SQLite file to keep device storage light
-                        try {
-                            context.applicationContext.deleteDatabase(getLegacyRoomDbNameForUser(userId))
-                        } catch (_: Exception) {}
+                        deleteLegacyRoomDatabase(context, getLegacyRoomDbNameForUser(userId))
                         OpenChatDatabase(
                             userDir = getUserStoreDir(context, userId),
                             userKey = key
@@ -85,13 +96,13 @@ class OpenChatDatabase private constructor(
 
         fun deleteDatabaseForUser(context: Context, userId: String?) {
             closeDatabaseForUser(userId)
-            val dir = getUserStoreDir(context, userId)
             try {
+                val dir = getUserStoreDir(context, userId)
                 if (dir.exists()) {
                     dir.deleteRecursively()
                 }
-                context.applicationContext.deleteDatabase(getLegacyRoomDbNameForUser(userId))
             } catch (_: Exception) {}
+            deleteLegacyRoomDatabase(context, getLegacyRoomDbNameForUser(userId))
         }
 
         fun closeAllDatabases() {
@@ -108,8 +119,8 @@ class OpenChatDatabase private constructor(
                 if (root.exists()) {
                     root.deleteRecursively()
                 }
-                context.applicationContext.deleteDatabase("openchat_v5.db")
             } catch (_: Exception) {}
+            deleteLegacyRoomDatabase(context, "openchat_v5.db")
         }
     }
 }

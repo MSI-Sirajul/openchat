@@ -1118,7 +1118,11 @@ class ChatRepository(
             }
         }
 
-        queryNode.addValueEventListener(listener)
+        try {
+            queryNode.addValueEventListener(listener)
+        } catch (e: Exception) {
+            close(e)
+        }
         awaitClose { queryNode.removeEventListener(listener) }
     }
 
@@ -1261,7 +1265,11 @@ class ChatRepository(
             override fun onCancelled(error: DatabaseError) {}
         }
         val node = typingRef.child(conversationId).child(otherUserId)
-        node.addValueEventListener(listener)
+        try {
+            node.addValueEventListener(listener)
+        } catch (e: Exception) {
+            close(e)
+        }
         awaitClose { node.removeEventListener(listener) }
     }
 

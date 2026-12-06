@@ -548,7 +548,11 @@ class UserRepository(
                 Log.w(tag, "observeUserProfile error for $userId: ${error.message}")
             }
         }
-        usersRef.child(userId).addValueEventListener(listener)
+        try {
+            usersRef.child(userId).addValueEventListener(listener)
+        } catch (e: Exception) {
+            close(e)
+        }
         awaitClose { usersRef.child(userId).removeEventListener(listener) }
     }
 
@@ -587,7 +591,9 @@ class UserRepository(
                 override fun onCancelled(error: DatabaseError) {}
             }
             listeners[uid] = l
-            usersRef.child(uid).addValueEventListener(l)
+            try {
+                usersRef.child(uid).addValueEventListener(l)
+            } catch (_: Exception) {}
         }
 
         awaitClose {

@@ -353,7 +353,11 @@ class CallRepository(
         }
 
         val ref = audioCallsRef.child(callId)
-        ref.addValueEventListener(listener)
+        try {
+            ref.addValueEventListener(listener)
+        } catch (e: Exception) {
+            close(e)
+        }
         awaitClose { ref.removeEventListener(listener) }
     }
 
