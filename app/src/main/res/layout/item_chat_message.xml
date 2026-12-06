@@ -59,8 +59,8 @@
         <!-- Media Container (Image or Video) -->
         <FrameLayout
             android:id="@+id/layoutMediaContainer"
-            android:layout_width="240dp"
-            android:layout_height="180dp"
+            android:layout_width="@dimen/oc_chat_media_width"
+            android:layout_height="@dimen/oc_chat_media_height"
             android:layout_marginBottom="5dp"
             android:background="@drawable/bg_media_rounded"
             android:clipToOutline="true"
@@ -117,7 +117,7 @@
         <!-- Voice Note Player Row -->
         <LinearLayout
             android:id="@+id/layoutVoiceNote"
-            android:layout_width="220dp"
+            android:layout_width="@dimen/oc_chat_attachment_width"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
@@ -127,8 +127,8 @@
 
             <ImageButton
                 android:id="@+id/btnPlayVoice"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_play_24"
                 android:contentDescription="@string/chat_play_voice_cd" />
@@ -158,7 +158,7 @@
         <!-- Document / File Row -->
         <LinearLayout
             android:id="@+id/layoutFileAttachment"
-            android:layout_width="220dp"
+            android:layout_width="@dimen/oc_chat_attachment_width"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
@@ -188,7 +188,7 @@
                 tools:text="Project_Report.pdf" />
         </LinearLayout>
 
-        <!-- Text Message Body (Compact Typography & Line Height) -->
+        <!-- Text Message Body -->
         <TextView
             android:id="@+id/textMessageBody"
             android:layout_width="wrap_content"

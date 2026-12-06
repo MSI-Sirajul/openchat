@@ -18,25 +18,25 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- 2. Unified Peer Stage (Ringing / Connecting / Remote Camera Off) -->
+    <!-- 2. Unified Peer Stage (Ringing / Connecting / Remote Camera Off; bounded from bars) -->
     <LinearLayout
         android:id="@+id/layout_remote_placeholder"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="24dp"
+        android:padding="@dimen/oc_empty_padding"
         android:visibility="visible"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/layout_bottom_controls"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.42">
+        app:layout_constraintTop_toBottomOf="@id/layout_top_bar"
+        app:layout_constraintVertical_bias="0.45">
 
         <FrameLayout
             android:id="@+id/layout_avatar_container"
-            android:layout_width="160dp"
-            android:layout_height="160dp">
+            android:layout_width="@dimen/oc_call_avatar_ring_size"
+            android:layout_height="@dimen/oc_call_avatar_ring_size">
 
             <View
                 android:id="@+id/ring_pulse"
@@ -47,8 +47,8 @@
 
             <ImageView
                 android:id="@+id/img_remote_avatar"
-                android:layout_width="120dp"
-                android:layout_height="120dp"
+                android:layout_width="@dimen/oc_call_avatar_size"
+                android:layout_height="@dimen/oc_call_avatar_size"
                 android:layout_gravity="center"
                 android:contentDescription="@string/common_avatar_cd"
                 android:scaleType="centerCrop"
@@ -56,14 +56,14 @@
 
             <TextView
                 android:id="@+id/text_remote_avatar_initial"
-                android:layout_width="120dp"
-                android:layout_height="120dp"
+                android:layout_width="@dimen/oc_call_avatar_size"
+                android:layout_height="@dimen/oc_call_avatar_size"
                 android:layout_gravity="center"
                 android:background="@drawable/bg_avatar_circle"
                 android:backgroundTint="#00838F"
                 android:gravity="center"
                 android:textColor="#FFFFFF"
-                android:textSize="48sp"
+                android:textSize="38sp"
                 android:textStyle="bold"
                 tools:text="J" />
         </FrameLayout>
@@ -72,10 +72,12 @@
             android:id="@+id/text_stage_name"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="14dp"
+            android:ellipsize="end"
             android:gravity="center"
+            android:maxLines="2"
             android:textColor="#FFFFFF"
-            android:textSize="24sp"
+            android:textSize="@dimen/oc_text_call_name"
             android:textStyle="bold"
             tools:text="Jane Doe" />
 
@@ -83,23 +85,23 @@
             android:id="@+id/text_placeholder_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_video_pill_status"
             android:paddingHorizontal="16dp"
             android:paddingVertical="7dp"
             android:textColor="#E0F7FA"
-            android:textSize="14sp"
+            android:textSize="@dimen/oc_text_call_status"
             android:textStyle="bold"
             tools:text="Calling video..." />
     </LinearLayout>
 
-    <!-- 3. Draggable & Pinch-Resizable Local Self-View Preview (Zero Backing Frame) -->
+    <!-- 3. Draggable & Pinch-Resizable Local Self-View Preview -->
     <FrameLayout
         android:id="@+id/card_local_preview"
-        android:layout_width="110dp"
-        android:layout_height="160dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="120dp"
+        android:layout_width="@dimen/oc_video_local_preview_width"
+        android:layout_height="@dimen/oc_video_local_preview_height"
+        android:layout_marginEnd="@dimen/oc_page_padding_h"
+        android:layout_marginBottom="@dimen/oc_video_local_preview_margin_bottom"
         android:background="@android:color/transparent"
         android:clipChildren="true"
         android:clipToPadding="true"
@@ -144,18 +146,17 @@
         android:layout_height="wrap_content"
         android:background="#4D000000"
         android:paddingStart="12dp"
-        android:paddingTop="36dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="12dp"
+        android:paddingTop="@dimen/oc_video_top_bar_pad_top"
+        android:paddingEnd="@dimen/oc_page_padding_h"
+        android:paddingBottom="10dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Back Button (Auto-PiP on ongoing video call; 48dp touch target) -->
         <ImageButton
             android:id="@+id/btn_back"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="@dimen/oc_min_touch_target"
+            android:layout_height="@dimen/oc_min_touch_target"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/common_back"
             android:padding="12dp"
@@ -166,7 +167,6 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="#FFFFFF" />
 
-        <!-- Peer Profile Avatar & Name -->
         <LinearLayout
             android:id="@+id/layout_peer_info"
             android:layout_width="0dp"
@@ -222,7 +222,6 @@
                 tools:text="Jane Doe" />
         </LinearLayout>
 
-        <!-- Duration Timer & Network Status Pill -->
         <LinearLayout
             android:id="@+id/layout_timer_pill"
             android:layout_width="wrap_content"
@@ -277,10 +276,9 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="#4D000000"
-        android:paddingStart="16dp"
-        android:paddingTop="16dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="28dp"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="@dimen/oc_video_bottom_pad_bottom"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
@@ -295,60 +293,60 @@
 
             <ImageButton
                 android:id="@+id/btn_mute"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="14dp"
+                android:layout_width="@dimen/oc_video_call_btn_size"
+                android:layout_height="@dimen/oc_video_call_btn_size"
+                android:layout_marginEnd="@dimen/oc_video_call_btn_gap"
                 android:background="@drawable/bg_video_call_control_circle"
                 android:contentDescription="@string/call_mute_audio_cd"
-                android:padding="12dp"
+                android:padding="11dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_mic_24"
                 app:tint="#FFFFFF" />
 
             <ImageButton
                 android:id="@+id/btn_camera_toggle"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="14dp"
+                android:layout_width="@dimen/oc_video_call_btn_size"
+                android:layout_height="@dimen/oc_video_call_btn_size"
+                android:layout_marginEnd="@dimen/oc_video_call_btn_gap"
                 android:background="@drawable/bg_video_call_control_circle"
                 android:contentDescription="@string/call_video_toggle_camera_cd"
-                android:padding="12dp"
+                android:padding="11dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/baseline_videocam_24"
                 app:tint="#FFFFFF" />
 
             <ImageButton
                 android:id="@+id/btn_switch_camera"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="14dp"
+                android:layout_width="@dimen/oc_video_call_btn_size"
+                android:layout_height="@dimen/oc_video_call_btn_size"
+                android:layout_marginEnd="@dimen/oc_video_call_btn_gap"
                 android:background="@drawable/bg_video_call_control_circle"
                 android:contentDescription="@string/call_video_switch_camera_cd"
-                android:padding="12dp"
+                android:padding="11dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/baseline_cameraswitch_24"
                 app:tint="#FFFFFF" />
 
             <ImageButton
                 android:id="@+id/btn_speaker"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="18dp"
+                android:layout_width="@dimen/oc_video_call_btn_size"
+                android:layout_height="@dimen/oc_video_call_btn_size"
+                android:layout_marginEnd="@dimen/oc_video_call_btn_gap"
                 android:background="@drawable/bg_video_call_control_circle"
                 android:contentDescription="@string/call_speakerphone_cd"
-                android:padding="12dp"
+                android:padding="11dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_volume_up_24"
                 app:tint="#FFFFFF" />
 
             <ImageButton
                 android:id="@+id/btn_end_call"
-                android:layout_width="58dp"
-                android:layout_height="58dp"
+                android:layout_width="@dimen/oc_video_call_end_btn_size"
+                android:layout_height="@dimen/oc_video_call_end_btn_size"
                 android:background="@drawable/bg_video_call_end_circle"
                 android:contentDescription="@string/call_video_end_cd"
                 android:elevation="6dp"
-                android:padding="14dp"
+                android:padding="13dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_call_end_24"
                 app:tint="#FFFFFF" />
@@ -367,18 +365,18 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="56dp"
+                android:layout_marginEnd="@dimen/oc_video_incoming_gap"
                 android:gravity="center"
                 android:orientation="vertical">
 
                 <ImageButton
                     android:id="@+id/btn_decline_incoming"
-                    android:layout_width="68dp"
-                    android:layout_height="68dp"
+                    android:layout_width="@dimen/oc_video_incoming_btn_size"
+                    android:layout_height="@dimen/oc_video_incoming_btn_size"
                     android:background="@drawable/bg_video_call_end_circle"
                     android:contentDescription="@string/call_video_decline_cd"
                     android:elevation="6dp"
-                    android:padding="18dp"
+                    android:padding="16dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_call_end_24"
                     app:tint="#FFFFFF" />
@@ -401,12 +399,12 @@
 
                 <ImageButton
                     android:id="@+id/btn_accept_incoming"
-                    android:layout_width="68dp"
-                    android:layout_height="68dp"
+                    android:layout_width="@dimen/oc_video_incoming_btn_size"
+                    android:layout_height="@dimen/oc_video_incoming_btn_size"
                     android:background="@drawable/bg_online_dot"
                     android:contentDescription="@string/call_video_accept_cd"
                     android:elevation="6dp"
-                    android:padding="18dp"
+                    android:padding="16dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/baseline_videocam_24"
                     app:tint="#FFFFFF" />

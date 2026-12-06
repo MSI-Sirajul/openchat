@@ -18,8 +18,8 @@
 
     <FrameLayout
         android:id="@+id/avatarContainer"
-        android:layout_width="54dp"
-        android:layout_height="54dp"
+        android:layout_width="@dimen/oc_avatar_size"
+        android:layout_height="@dimen/oc_avatar_size"
         android:clickable="true"
         android:focusable="true">
 
@@ -87,11 +87,12 @@
     <com.google.android.material.button.MaterialButton
         android:id="@+id/friendChatButton"
         android:layout_width="wrap_content"
-        android:layout_height="48dp"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/oc_min_touch_target"
         android:layout_marginStart="8dp"
         android:minWidth="64dp"
-        android:insetTop="6dp"
-        android:insetBottom="6dp"
+        android:insetTop="4dp"
+        android:insetBottom="4dp"
         android:text="@string/oc_chat"
         android:textAllCaps="false"
         android:textSize="13sp"

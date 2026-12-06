@@ -4,7 +4,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="16dp"
+    android:layout_marginHorizontal="@dimen/oc_page_padding_h"
     android:layout_marginVertical="4dp"
     app:cardCornerRadius="14dp"
     app:cardElevation="0.5dp"
@@ -17,16 +17,16 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="12dp">
+        android:padding="@dimen/oc_card_padding">
 
         <FrameLayout
-            android:layout_width="48dp"
-            android:layout_height="48dp">
+            android:layout_width="@dimen/oc_avatar_size"
+            android:layout_height="@dimen/oc_avatar_size">
 
             <TextView
                 android:id="@+id/text_request_avatar"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:background="@drawable/bg_avatar_circle"
                 android:backgroundTint="@color/color_avatar_bg"
                 android:gravity="center"
@@ -38,8 +38,8 @@
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/img_request_avatar"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_default_avatar"
                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
@@ -50,13 +50,16 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="8dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/text_request_name"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="@string/profile_default_name"
                 android:textColor="@color/color_primary_text"
                 android:textSize="15sp"
@@ -64,9 +67,11 @@
 
             <TextView
                 android:id="@+id/text_request_time"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="@string/common_just_now"
                 android:textColor="@color/color_secondary_text"
                 android:textSize="12sp" />
@@ -82,7 +87,13 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_accept_request"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_compact_btn_min_height"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:insetTop="2dp"
+                android:insetBottom="2dp"
+                android:maxLines="1"
                 android:text="@string/friends_accept_button"
                 android:textSize="12sp"
                 android:textColor="#FFFFFF"
@@ -92,7 +103,13 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_decline_request"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_compact_btn_min_height"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:insetTop="2dp"
+                android:insetBottom="2dp"
+                android:maxLines="1"
                 android:layout_marginStart="6dp"
                 android:text="@string/friends_decline_button"
                 android:textSize="12sp"
@@ -105,7 +122,13 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_cancel_request"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_compact_btn_min_height"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:insetTop="2dp"
+            android:insetBottom="2dp"
+            android:maxLines="1"
             android:text="@string/common_cancel"
             android:textSize="12sp"
             android:textColor="@color/color_error"

@@ -12,7 +12,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end"
-        android:layout_marginStart="56dp"
+        android:layout_marginStart="@dimen/oc_ai_user_margin_start"
         android:background="@drawable/bg_openchat_ai_user_bubble"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
@@ -34,7 +34,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start"
-        android:layout_marginEnd="32dp"
+        android:layout_marginEnd="@dimen/oc_ai_model_margin_end"
         android:background="@drawable/bg_openchat_ai_assistant_bubble"
         android:orientation="vertical"
         android:paddingHorizontal="14dp"
@@ -86,8 +86,8 @@
 
             <ImageButton
                 android:id="@+id/btn_openchat_ai_copy"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:layout_marginStart="2dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_copy_24"

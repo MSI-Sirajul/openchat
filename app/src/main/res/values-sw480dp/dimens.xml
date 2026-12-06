@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Phablets & compact foldables (480dp - 599dp smallest width) -->
+    <dimen name="oc_toolbar_height">68dp</dimen>
+    <dimen name="oc_row_horizontal_padding">20dp</dimen>
+    <dimen name="oc_fab_margin">22dp</dimen>
+
+    <dimen name="oc_page_padding_h">24dp</dimen>
+    <dimen name="oc_form_padding_h">36dp</dimen>
+    <dimen name="oc_list_padding_h">12dp</dimen>
+    <dimen name="oc_content_max_width">560dp</dimen>
+
+    <dimen name="oc_chat_media_width">272dp</dimen>
+    <dimen name="oc_chat_media_height">204dp</dimen>
+    <dimen name="oc_chat_attachment_width">252dp</dimen>
+    <dimen name="oc_ai_user_margin_start">72dp</dimen>
+    <dimen name="oc_ai_model_margin_end">48dp</dimen>
+
+    <dimen name="oc_video_call_btn_size">56dp</dimen>
+    <dimen name="oc_video_call_end_btn_size">64dp</dimen>
+    <dimen name="oc_video_call_btn_gap">18dp</dimen>
+</resources>

@@ -48,12 +48,20 @@
         android:fillViewport="true"
         android:scrollbars="none">
 
-        <LinearLayout
-            android:id="@+id/layout_sound_notif_content"
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="16dp">
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:id="@+id/layout_sound_notif_content"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintWidth_max="@dimen/oc_content_max_width">
 
             <!-- Missing Custom Audio Recovery Banner -->
             <com.google.android.material.card.MaterialCardView
@@ -333,10 +341,11 @@
                             android:id="@+id/btn_preview_call_ringtone"
                             style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="40dp"
+                            android:layout_height="wrap_content"
                             android:layout_marginStart="36dp"
                             android:layout_marginTop="2dp"
-                            android:minHeight="48dp"
+                            android:minHeight="@dimen/oc_min_touch_target"
+                            android:paddingVertical="8dp"
                             android:text="@string/sound_notif_preview_play"
                             android:textSize="12.5sp"
                             app:cornerRadius="20dp"
@@ -900,10 +909,11 @@
                             android:id="@+id/btn_preview_general_sound"
                             style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="40dp"
+                            android:layout_height="wrap_content"
                             android:layout_marginStart="36dp"
                             android:layout_marginTop="2dp"
-                            android:minHeight="48dp"
+                            android:minHeight="@dimen/oc_min_touch_target"
+                            android:paddingVertical="8dp"
                             android:text="@string/sound_notif_preview_play"
                             android:textSize="12.5sp"
                             app:cornerRadius="20dp"
@@ -1947,8 +1957,10 @@
                 android:id="@+id/btn_test_notification"
                 style="@style/Widget.Material3.Button"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_primary_btn_min_height"
                 android:layout_marginTop="24dp"
+                android:paddingVertical="10dp"
                 android:text="@string/sound_notif_test_button"
                 android:textSize="15sp"
                 app:cornerRadius="16dp"
@@ -1958,8 +1970,10 @@
                 android:id="@+id/btn_os_notification_settings"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
                 android:layout_marginTop="10dp"
+                android:paddingVertical="10dp"
                 android:text="@string/sound_notif_open_os_settings"
                 android:textSize="14sp"
                 app:cornerRadius="16dp"
@@ -1969,14 +1983,17 @@
                 android:id="@+id/btn_restore_notification_defaults"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
                 android:layout_marginTop="10dp"
                 android:layout_marginBottom="24dp"
+                android:paddingVertical="10dp"
                 android:text="@string/sound_notif_restore_button"
                 android:textColor="@color/color_error"
                 android:textSize="14sp"
                 app:cornerRadius="16dp"
                 app:strokeColor="@color/color_danger_stroke" />
-        </LinearLayout>
+            </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
 </LinearLayout>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Large phones (400dp - 479dp smallest width) -->
+    <dimen name="oc_toolbar_height">64dp</dimen>
+    <dimen name="oc_avatar_size">52dp</dimen>
+    <dimen name="oc_row_min_height">74dp</dimen>
+    <dimen name="oc_row_horizontal_padding">18dp</dimen>
+    <dimen name="oc_fab_margin">20dp</dimen>
+
+    <dimen name="oc_page_padding_h">20dp</dimen>
+    <dimen name="oc_form_padding_h">28dp</dimen>
+    <dimen name="oc_card_padding">18dp</dimen>
+
+    <dimen name="oc_primary_btn_min_height">58dp</dimen>
+    <dimen name="oc_toolbar_action_size">48dp</dimen>
+    <dimen name="oc_chat_toolbar_avatar_size">42dp</dimen>
+    <dimen name="oc_home_toolbar_avatar_size">40dp</dimen>
+    <dimen name="oc_home_toolbar_icon_size">46dp</dimen>
+
+    <dimen name="oc_text_auth_headline">30sp</dimen>
+    <dimen name="oc_text_call_name">28sp</dimen>
+
+    <dimen name="oc_chat_media_width">250dp</dimen>
+    <dimen name="oc_chat_media_height">188dp</dimen>
+    <dimen name="oc_chat_attachment_width">232dp</dimen>
+    <dimen name="oc_ai_user_margin_start">60dp</dimen>
+    <dimen name="oc_ai_model_margin_end">36dp</dimen>
+
+    <dimen name="oc_audio_call_btn_size">64dp</dimen>
+    <dimen name="oc_audio_call_end_btn_size">72dp</dimen>
+    <dimen name="oc_audio_call_btn_gap">32dp</dimen>
+    <dimen name="oc_video_call_btn_size">52dp</dimen>
+    <dimen name="oc_video_call_end_btn_size">58dp</dimen>
+    <dimen name="oc_video_call_btn_gap">14dp</dimen>
+    <dimen name="oc_video_incoming_btn_size">68dp</dimen>
+    <dimen name="oc_video_incoming_gap">60dp</dimen>
+    <dimen name="oc_video_top_bar_pad_top">20dp</dimen>
+    <dimen name="oc_video_bottom_pad_bottom">28dp</dimen>
+</resources>

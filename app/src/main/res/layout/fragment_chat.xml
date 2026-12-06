@@ -31,8 +31,9 @@
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar_chat"
             android:layout_width="match_parent"
-            android:layout_height="62dp"
-            android:minHeight="?attr/actionBarSize"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_toolbar_height"
+            android:paddingVertical="4dp"
             android:background="@color/color_toolbar_background"
             app:navigationIcon="@drawable/ic_arrow_back_24"
             app:navigationIconTint="@color/color_toolbar_icon"
@@ -45,7 +46,8 @@
             <!-- Master horizontal container inside Toolbar for reliable weight measurement -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
@@ -53,7 +55,8 @@
                 <LinearLayout
                     android:id="@+id/layout_contact_header"
                     android:layout_width="0dp"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/oc_min_touch_target"
                     android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
@@ -61,10 +64,10 @@
                     android:paddingStart="2dp"
                     android:paddingEnd="4dp">
 
-                    <!-- Contact Avatar Frame (40dp x 40dp) -->
+                    <!-- Contact Avatar Frame -->
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="@dimen/oc_chat_toolbar_avatar_size"
+                        android:layout_height="@dimen/oc_chat_toolbar_avatar_size"
                         android:layout_gravity="center_vertical">
 
                         <TextView
@@ -135,36 +138,33 @@
                 <!-- Actions: Video Call, Voice Call, Overflow Menu -->
                 <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingEnd="4dp">
 
-                    <!-- Video Call Action Button (44dp) -->
                     <ImageButton
                         android:id="@+id/btn_chat_video_call"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
+                        android:layout_width="@dimen/oc_toolbar_action_size"
+                        android:layout_height="@dimen/oc_toolbar_action_size"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/baseline_videocam_24"
                         android:contentDescription="@string/chat_video_call_cd"
                         app:tint="@color/color_toolbar_icon" />
 
-                    <!-- Voice Call Action Button (44dp) -->
                     <ImageButton
                         android:id="@+id/btn_chat_call"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
+                        android:layout_width="@dimen/oc_toolbar_action_size"
+                        android:layout_height="@dimen/oc_toolbar_action_size"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/outline_call_24"
                         android:contentDescription="@string/chat_voice_call_cd"
                         app:tint="@color/color_toolbar_icon" />
 
-                    <!-- Overflow Menu Button (44dp) -->
                     <ImageButton
                         android:id="@+id/btn_chat_more"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
+                        android:layout_width="@dimen/oc_toolbar_action_size"
+                        android:layout_height="@dimen/oc_toolbar_action_size"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_more_vert_24"
                         android:contentDescription="@string/chat_more_options_cd"
@@ -188,7 +188,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:background="@color/color_surface_variant"
-            android:paddingHorizontal="16dp"
+            android:paddingHorizontal="@dimen/oc_page_padding_h"
             android:paddingVertical="6dp"
             android:visibility="gone">
 
@@ -233,20 +233,23 @@
                 android:scrollbars="none"
                 android:visibility="gone">
 
-                <LinearLayout
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:padding="24dp">
+                    android:padding="@dimen/oc_page_padding_h">
 
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/card_chat_empty_state"
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         app:cardBackgroundColor="@color/color_surface"
                         app:cardCornerRadius="24dp"
                         app:cardElevation="0dp"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintWidth_max="@dimen/oc_content_max_width"
                         app:strokeColor="@color/color_divider"
                         app:strokeWidth="1dp">
 
@@ -255,12 +258,12 @@
                             android:layout_height="wrap_content"
                             android:gravity="center_horizontal"
                             android:orientation="vertical"
-                            android:padding="20dp">
+                            android:padding="@dimen/oc_card_padding">
 
                             <FrameLayout
                                 android:id="@+id/layout_chat_empty_icon_bg"
-                                android:layout_width="56dp"
-                                android:layout_height="56dp"
+                                android:layout_width="@dimen/oc_empty_icon_size"
+                                android:layout_height="@dimen/oc_empty_icon_size"
                                 android:background="@drawable/bg_avatar_circle"
                                 android:backgroundTint="@color/color_avatar_bg">
 
@@ -278,12 +281,12 @@
                                 android:id="@+id/text_chat_empty_title"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="14dp"
+                                android:layout_marginTop="12dp"
                                 android:fontFamily="sans-serif-bold"
                                 android:gravity="center"
                                 android:text="@string/chat_empty_title"
                                 android:textColor="@color/color_primary_text"
-                                android:textSize="18sp" />
+                                android:textSize="@dimen/oc_text_empty_title" />
 
                             <TextView
                                 android:id="@+id/text_chat_empty_subtitle"
@@ -301,8 +304,8 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="16dp"
-                                android:minHeight="48dp"
+                                android:layout_marginTop="14dp"
+                                android:minHeight="@dimen/oc_min_touch_target"
                                 android:text="@string/chat_suggestion_1"
                                 android:textAllCaps="false"
                                 android:textColor="@color/color_primary_text"
@@ -318,7 +321,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:minHeight="48dp"
+                                android:minHeight="@dimen/oc_min_touch_target"
                                 android:text="@string/chat_suggestion_2"
                                 android:textAllCaps="false"
                                 android:textColor="@color/color_primary_text"
@@ -334,7 +337,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:minHeight="48dp"
+                                android:minHeight="@dimen/oc_min_touch_target"
                                 android:text="@string/chat_suggestion_3"
                                 android:textAllCaps="false"
                                 android:textColor="@color/color_primary_text"
@@ -350,7 +353,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:minHeight="48dp"
+                                android:minHeight="@dimen/oc_min_touch_target"
                                 android:text="@string/chat_suggestion_4"
                                 android:textAllCaps="false"
                                 android:textColor="@color/color_primary_text"
@@ -361,7 +364,7 @@
                                 app:strokeWidth="1dp" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
             </ScrollView>
         </FrameLayout>
 
@@ -428,17 +431,19 @@
         <LinearLayout
             android:id="@+id/layout_recording_bar"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_composer_bar_min_height"
             android:background="@color/color_composer_background"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="16dp"
+            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
+            android:paddingVertical="6dp"
             android:visibility="gone">
 
             <ImageButton
                 android:id="@+id/btn_cancel_recording"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_close_24"
                 android:contentDescription="@string/chat_cancel_recording_cd"
@@ -466,7 +471,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_send_recording"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_compact_btn_min_height"
                 android:text="@string/chat_send_button"
                 android:textSize="13sp"
                 app:icon="@drawable/ic_send_24"
@@ -551,8 +557,8 @@
 
             <ImageButton
                 android:id="@+id/btn_dismiss_smart_replies"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_close_24"
                 android:contentDescription="@string/chat_ai_dismiss_cd"
@@ -574,32 +580,27 @@
             android:background="@color/color_composer_background"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp">
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="6dp">
 
-            <!-- Attachment Button (48dp touch target) -->
             <ImageButton
                 android:id="@+id/btn_chat_attach"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_attach_file_24"
                 android:contentDescription="@string/chat_attach_file_cd"
                 app:tint="@color/color_composer_icon" />
 
-            <!-- OpenChat AI Assist Button (48dp touch target) -->
             <ImageButton
                 android:id="@+id/btn_chat_ai"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_sparkles_24"
                 android:contentDescription="@string/chat_ai_smart_replies_cd"
                 app:tint="@color/color_primary" />
 
-            <!-- Rounded Pill Text Message Input -->
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_message_input"
                 android:layout_width="0dp"
@@ -617,11 +618,10 @@
                 android:maxLines="5"
                 android:minHeight="44dp" />
 
-            <!-- Send / Voice Record Action Floating Pill Button -->
             <ImageButton
                 android:id="@+id/btn_chat_send_or_mic"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_composer_action_btn"
                 android:src="@drawable/ic_mic_24"
@@ -634,11 +634,11 @@
             android:id="@+id/layout_deleted_user_notice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="56dp"
+            android:minHeight="@dimen/oc_composer_bar_min_height"
             android:background="@color/color_composer_background"
             android:gravity="center"
             android:orientation="horizontal"
-            android:paddingHorizontal="20dp"
+            android:paddingHorizontal="@dimen/oc_page_padding_h"
             android:paddingVertical="14dp"
             android:visibility="gone">
 
@@ -662,21 +662,20 @@
         android:background="#FF000000"
         android:visibility="gone">
 
-        <!-- Top Preview Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingHorizontal="16dp"
+            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
             android:paddingTop="36dp"
             android:paddingBottom="12dp"
             android:background="#A0000000">
 
             <ImageButton
                 android:id="@+id/btn_close_preview"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_close_24"
                 android:contentDescription="@string/chat_close_preview_cd"
@@ -688,23 +687,23 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="12dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:textColor="@color/white"
                 android:textSize="16sp"
                 android:fontFamily="sans-serif-bold"
                 android:text="@string/chat_media_preview" />
 
-            <!-- Download Button -->
             <ImageButton
                 android:id="@+id/btn_download_preview"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_download_24"
                 android:contentDescription="@string/chat_download_folder_cd"
                 app:tint="@color/white" />
         </LinearLayout>
 
-        <!-- Loading spinner for media download / resolution -->
         <ProgressBar
             android:id="@+id/progress_preview_loading"
             android:layout_width="48dp"
@@ -713,17 +712,17 @@
             android:indeterminate="true"
             android:visibility="gone" />
 
-        <!-- Error display if file could not be retrieved -->
         <TextView
             android:id="@+id/text_preview_error"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:paddingHorizontal="@dimen/oc_page_padding_h"
+            android:gravity="center"
             android:textColor="@color/white"
             android:textSize="14sp"
             android:visibility="gone" />
 
-        <!-- Photo ImageView -->
         <ImageView
             android:id="@+id/img_preview_photo"
             android:layout_width="match_parent"
@@ -731,7 +730,6 @@
             android:scaleType="fitCenter"
             android:visibility="gone" />
 
-        <!-- Video Player VideoView -->
         <VideoView
             android:id="@+id/video_preview_player"
             android:layout_width="match_parent"

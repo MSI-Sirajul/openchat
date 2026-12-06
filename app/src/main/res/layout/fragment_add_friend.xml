@@ -11,21 +11,22 @@
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar_add_friend"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/oc_toolbar_height"
         android:background="@color/color_surface"
         app:title="@string/nav_add_friend"
         app:titleTextColor="@color/color_primary_text"
-        app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge"
+        app:titleTextAppearance="@style/TextAppearance.OpenChat.ToolbarTitle"
         app:navigationIcon="@drawable/ic_arrow_back_24"
         app:navigationIconTint="@color/color_primary_text"
         app:elevation="0dp" />
 
-    <!-- Capsule Search Input Bar (No Outer Frame) -->
+    <!-- Capsule Search Input Bar -->
     <com.google.android.material.textfield.TextInputLayout
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
+        android:layout_marginHorizontal="@dimen/oc_page_padding_h"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="10dp"
         android:background="@android:color/transparent"
@@ -60,7 +61,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="@dimen/oc_page_padding_h"
             android:paddingVertical="8dp" />
 
         <ProgressBar
@@ -78,18 +79,18 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="32dp">
+            android:padding="@dimen/oc_empty_padding">
 
             <com.google.android.material.card.MaterialCardView
-                android:layout_width="72dp"
-                android:layout_height="72dp"
+                android:layout_width="@dimen/oc_empty_icon_size"
+                android:layout_height="@dimen/oc_empty_icon_size"
                 app:cardCornerRadius="36dp"
                 app:cardElevation="0dp"
                 app:cardBackgroundColor="@color/color_surface_variant">
 
                 <ImageView
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_person_add_24"
                     app:tint="@color/color_primary"
@@ -100,7 +101,7 @@
                 android:id="@+id/text_empty_search"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="14dp"
                 android:text="@string/friends_no_users_found"
                 android:textColor="@color/color_secondary_text"
                 android:textSize="14sp"

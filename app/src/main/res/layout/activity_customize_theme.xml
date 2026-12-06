@@ -121,34 +121,43 @@
         android:background="@color/color_divider" />
 
     <!-- Enlarged Live Preview Studio (single category tab bar directly below) -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/card_theme_preview"
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="10dp"
-        android:layout_marginTop="6dp"
-        android:layout_marginBottom="6dp"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="14dp"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:layout_height="wrap_content">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_theme_preview"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="5dp">
+            android:layout_marginHorizontal="10dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp"
+            app:cardBackgroundColor="@color/color_surface"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="0.5dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_max="@dimen/oc_content_max_width"
+            app:strokeColor="@color/color_divider"
+            app:strokeWidth="1dp">
 
-            <!-- Enlarged Preview Stage (168dp) -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/card_preview_stage"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="168dp"
-                app:cardCornerRadius="10dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/color_divider"
-                app:strokeWidth="1dp">
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="5dp">
+
+                <!-- Enlarged Preview Stage (adaptive height for portrait/landscape/short-height) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_preview_stage"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/oc_theme_preview_stage_height"
+                    app:cardCornerRadius="10dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/color_divider"
+                    app:strokeWidth="1dp">
 
                 <FrameLayout
                     android:id="@+id/frame_preview_stage"
@@ -1089,7 +1098,7 @@
                             android:layout_height="match_parent"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="24dp"
+                            android:paddingHorizontal="16dp"
                             android:paddingTop="18dp"
                             android:paddingBottom="10dp">
 
@@ -1239,12 +1248,14 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- Single Slim Category Tab Bar -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tab_layout_theme_categories"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/oc_theme_tab_min_height"
         android:background="@color/color_surface"
         app:tabIndicatorFullWidth="false"
         app:tabIndicatorHeight="2dp"
@@ -1269,51 +1280,60 @@
         android:clipToPadding="false"
         android:fillViewport="true">
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="18dp">
+            android:layout_height="wrap_content">
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="3dp">
+                android:orientation="vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="18dp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintWidth_max="@dimen/oc_content_max_width">
 
-                <TextView
-                    android:id="@+id/text_theme_section_heading"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="sans-serif-bold"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="13sp" />
+                    android:layout_marginBottom="2dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="3dp">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_reset_section_theme"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:insetTop="5dp"
-                    android:insetBottom="5dp"
-                    android:minWidth="0dp"
-                    android:minHeight="40dp"
-                    android:paddingHorizontal="8dp"
-                    android:text="@string/theme_reset_section"
-                    android:textSize="11sp" />
+                    <TextView
+                        android:id="@+id/text_theme_section_heading"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-bold"
+                        android:textColor="@color/color_primary_text"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_reset_section_theme"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:insetTop="2dp"
+                        android:insetBottom="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="@dimen/oc_compact_btn_min_height"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/theme_reset_section"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layout_theme_section_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
             </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layout_theme_section_content"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-        </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
 
 </LinearLayout>

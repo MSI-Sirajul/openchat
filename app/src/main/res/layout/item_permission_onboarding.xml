@@ -14,9 +14,9 @@
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
-        android:minHeight="56dp"
+        android:minHeight="@dimen/oc_row_min_height"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
+        android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
         android:paddingVertical="12dp">
 
         <FrameLayout

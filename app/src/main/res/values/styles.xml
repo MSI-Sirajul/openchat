@@ -3,10 +3,10 @@
     <style name="OpenChat.Input" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="boxBackgroundMode">outline</item>
         <item name="boxBackgroundColor">?attr/ocAuthInputBg</item>
-        <item name="boxCornerRadiusTopStart">22dp</item>
-        <item name="boxCornerRadiusTopEnd">22dp</item>
-        <item name="boxCornerRadiusBottomStart">22dp</item>
-        <item name="boxCornerRadiusBottomEnd">22dp</item>
+        <item name="boxCornerRadiusTopStart">@dimen/oc_input_corner_radius</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/oc_input_corner_radius</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/oc_input_corner_radius</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/oc_input_corner_radius</item>
         <item name="boxStrokeColor">?attr/ocAuthOutline</item>
         <item name="boxStrokeWidth">1dp</item>
         <item name="boxStrokeWidthFocused">1.5dp</item>
@@ -20,9 +20,12 @@
 
     <style name="OpenChat.PrimaryButton" parent="Widget.Material3.Button">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">58dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/oc_primary_btn_min_height</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">18sp</item>
+        <item name="android:textSize">@dimen/oc_text_primary_btn</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">?attr/ocOnAccent</item>
         <item name="backgroundTint">?attr/ocBrandAccent</item>

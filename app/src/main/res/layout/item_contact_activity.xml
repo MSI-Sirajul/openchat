@@ -16,8 +16,8 @@
 
     <FrameLayout
         android:id="@+id/avatarContainer"
-        android:layout_width="54dp"
-        android:layout_height="54dp">
+        android:layout_width="@dimen/oc_avatar_size"
+        android:layout_height="@dimen/oc_avatar_size">
 
         <TextView
             android:id="@+id/activityAvatarLetter"

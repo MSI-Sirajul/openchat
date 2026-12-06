@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Landscape orientation vertical & PiP overrides (used on phone landscape < 480dp height) -->
+    <dimen name="oc_auth_logo_size">52dp</dimen>
+    <dimen name="oc_auth_top_gap">10dp</dimen>
+    <dimen name="oc_signup_header_min_height">152dp</dimen>
+    <dimen name="oc_signup_header_pad_v">16dp</dimen>
+    <dimen name="oc_keypad_width">232dp</dimen>
+    <dimen name="oc_keypad_btn_size">48dp</dimen>
+    <dimen name="oc_keypad_row_gap">8dp</dimen>
+    <dimen name="oc_keypad_top_margin">10dp</dimen>
+    <dimen name="oc_call_avatar_ring_size">92dp</dimen>
+    <dimen name="oc_call_avatar_size">68dp</dimen>
+    <dimen name="oc_call_top_margin">10dp</dimen>
+    <dimen name="oc_call_bottom_margin">12dp</dimen>
+    <dimen name="oc_video_local_preview_width">124dp</dimen>
+    <dimen name="oc_video_local_preview_height">86dp</dimen>
+    <dimen name="oc_video_local_preview_margin_bottom">84dp</dimen>
+    <dimen name="oc_profile_wave_height">132dp</dimen>
+    <dimen name="oc_profile_avatar_size">84dp</dimen>
+    <dimen name="oc_theme_preview_stage_height">108dp</dimen>
+    <dimen name="oc_theme_tab_min_height">36dp</dimen>
+    <dimen name="oc_color_spectrum_height">88dp</dimen>
+    <dimen name="oc_dialog_list_max_height">144dp</dimen>
+    <dimen name="oc_empty_icon_size">48dp</dimen>
+    <dimen name="oc_empty_padding">14dp</dimen>
+</resources>

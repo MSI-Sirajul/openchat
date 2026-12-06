@@ -17,6 +17,7 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:overScrollMode="ifContentScrolls"
+            android:paddingHorizontal="@dimen/oc_list_padding_h"
             android:paddingTop="4dp"
             android:paddingBottom="96dp"
             android:scrollbars="vertical" />
@@ -29,21 +30,21 @@
         android:layout_gravity="center"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="32dp"
+        android:padding="@dimen/oc_empty_padding"
         android:visibility="gone">
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardEmptyFriends"
-            android:layout_width="68dp"
-            android:layout_height="68dp"
+            android:layout_width="@dimen/oc_empty_icon_size"
+            android:layout_height="@dimen/oc_empty_icon_size"
             app:cardBackgroundColor="@color/oc_friend_button"
             app:cardCornerRadius="34dp"
             app:cardElevation="0dp">
 
             <ImageView
                 android:id="@+id/imgEmptyFriends"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/home_empty_friends_cd"
                 android:src="@drawable/ic_group_24"
@@ -54,7 +55,7 @@
             android:id="@+id/textEmptyFriends"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:text="@string/home_empty_friends"

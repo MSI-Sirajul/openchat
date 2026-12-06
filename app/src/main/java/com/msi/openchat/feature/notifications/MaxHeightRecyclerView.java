@@ -26,8 +26,17 @@ public class MaxHeightRecyclerView extends RecyclerView {
 
     public MaxHeightRecyclerView(@NonNull Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
-        float density = context.getResources().getDisplayMetrics().density;
-        this.maxHeightPx = Math.round(DEFAULT_MAX_HEIGHT_DP * density);
+        int dimenPx = 0;
+        try {
+            dimenPx = context.getResources().getDimensionPixelSize(com.example.R.dimen.oc_dialog_list_max_height);
+        } catch (Exception ignored) {
+        }
+        if (dimenPx > 0) {
+            this.maxHeightPx = dimenPx;
+        } else {
+            float density = context.getResources().getDisplayMetrics().density;
+            this.maxHeightPx = Math.round(DEFAULT_MAX_HEIGHT_DP * density);
+        }
     }
 
     public void setMaxHeightPx(int maxHeightPx) {

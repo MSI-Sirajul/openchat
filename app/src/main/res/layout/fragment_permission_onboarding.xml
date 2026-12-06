@@ -15,104 +15,125 @@
         android:fillViewport="true"
         android:overScrollMode="never">
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingTop="36dp"
+            android:paddingHorizontal="@dimen/oc_page_padding_h"
+            android:paddingTop="@dimen/oc_auth_top_gap"
             android:paddingBottom="16dp">
 
-            <FrameLayout
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_avatar_circle"
-                android:backgroundTint="@color/color_avatar_bg">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_gravity="center"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_lock_24"
-                    app:tint="@color/color_primary" />
-            </FrameLayout>
-
-            <TextView
-                android:id="@+id/textOnboardingTitle"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:fontFamily="sans-serif-bold"
-                android:text="@string/permissions_onboarding_title"
-                android:textColor="@color/color_primary_text"
-                android:textSize="24sp" />
+                android:orientation="vertical"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintWidth_max="@dimen/oc_content_max_width">
 
-            <TextView
-                android:id="@+id/textOnboardingSubtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/permissions_onboarding_subtitle"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="14sp" />
+                <FrameLayout
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_avatar_circle"
+                    android:backgroundTint="@color/color_avatar_bg">
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                app:cardBackgroundColor="@color/color_surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/color_divider"
-                app:strokeWidth="1dp">
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lock_24"
+                        app:tint="@color/color_primary" />
+                </FrameLayout>
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/recyclerPermissions"
+                <TextView
+                    android:id="@+id/textOnboardingTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:fontFamily="sans-serif-bold"
+                    android:text="@string/permissions_onboarding_title"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="@dimen/oc_text_auth_headline" />
+
+                <TextView
+                    android:id="@+id/textOnboardingSubtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:nestedScrollingEnabled="false"
-                    android:overScrollMode="never"
-                    tools:itemCount="4"
-                    tools:listitem="@layout/item_permission_onboarding" />
-            </com.google.android.material.card.MaterialCardView>
-        </LinearLayout>
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="@string/permissions_onboarding_subtitle"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="@dimen/oc_text_auth_subtitle" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    app:cardBackgroundColor="@color/color_surface"
+                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/color_divider"
+                    app:strokeWidth="1dp">
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/recyclerPermissions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:nestedScrollingEnabled="false"
+                        android:overScrollMode="never"
+                        tools:itemCount="4"
+                        tools:listitem="@layout/item_permission_onboarding" />
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
 
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layoutPermissionActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="24dp"
+        android:paddingHorizontal="@dimen/oc_page_padding_h"
         android:paddingTop="12dp"
-        android:paddingBottom="20dp">
+        android:paddingBottom="16dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAllowPermissions"
-            style="@style/Widget.Material3.Button"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:backgroundTint="@color/color_primary"
-            android:fontFamily="sans-serif-medium"
-            android:text="@string/permissions_btn_allow"
-            android:textAllCaps="false"
-            android:textColor="@color/color_on_primary"
-            android:textSize="15sp"
-            app:cornerRadius="14dp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_max="@dimen/oc_content_max_width">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSkipPermissions"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="4dp"
-            android:text="@string/permissions_btn_skip"
-            android:textAllCaps="false"
-            android:textColor="@color/color_secondary_text"
-            android:textSize="14sp" />
-    </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAllowPermissions"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_primary_btn_min_height"
+                android:paddingVertical="12dp"
+                android:backgroundTint="@color/color_primary"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/permissions_btn_allow"
+                android:textAllCaps="false"
+                android:textColor="@color/color_on_primary"
+                android:textSize="15sp"
+                app:cornerRadius="14dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSkipPermissions"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="4dp"
+                android:text="@string/permissions_btn_skip"
+                android:textAllCaps="false"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
 </LinearLayout>

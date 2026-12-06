@@ -36,7 +36,7 @@
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:letterSpacing="-0.01"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:text="@string/sound_notif_quiet_hours_title"
                 android:textColor="@color/color_primary_text"
                 android:textSize="16.5sp" />

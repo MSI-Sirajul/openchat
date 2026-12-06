@@ -102,20 +102,21 @@
                 android:minHeight="48dp" />
         </LinearLayout>
 
-        <LinearLayout
+        <com.google.android.material.chip.ChipGroup
             android:id="@+id/layout_category_subtoggles"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="50dp"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            app:chipSpacingHorizontal="10dp"
+            app:chipSpacingVertical="4dp"
+            app:singleLine="false">
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip_category_sound"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
                 android:checkable="true"
                 android:text="@string/notif_cat_sound_chip"
                 app:checkedIconVisible="true"
@@ -142,6 +143,6 @@
                 app:chipMinHeight="34dp"
                 app:chipStrokeWidth="0.75dp"
                 app:ensureMinTouchTargetSize="true" />
-        </LinearLayout>
+        </com.google.android.material.chip.ChipGroup>
     </LinearLayout>
 </LinearLayout>

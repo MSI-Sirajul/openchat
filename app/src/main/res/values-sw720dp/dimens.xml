@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 10-inch tablets & large displays (720dp+ smallest width) -->
+    <dimen name="oc_toolbar_height">72dp</dimen>
+    <dimen name="oc_avatar_size">56dp</dimen>
+    <dimen name="oc_row_min_height">80dp</dimen>
+    <dimen name="oc_row_horizontal_padding">36dp</dimen>
+    <dimen name="oc_fab_margin">28dp</dimen>
+
+    <dimen name="oc_page_padding_h">48dp</dimen>
+    <dimen name="oc_form_padding_h">120dp</dimen>
+    <dimen name="oc_list_padding_h">72dp</dimen>
+    <dimen name="oc_content_max_width">640dp</dimen>
+    <dimen name="oc_auth_max_width">540dp</dimen>
+
+    <dimen name="oc_chat_media_width">340dp</dimen>
+    <dimen name="oc_chat_media_height">255dp</dimen>
+    <dimen name="oc_chat_attachment_width">320dp</dimen>
+    <dimen name="oc_ai_user_margin_start">180dp</dimen>
+    <dimen name="oc_ai_model_margin_end">160dp</dimen>
+
+    <dimen name="oc_audio_call_btn_size">72dp</dimen>
+    <dimen name="oc_audio_call_end_btn_size">80dp</dimen>
+    <dimen name="oc_audio_call_btn_gap">48dp</dimen>
+    <dimen name="oc_video_call_btn_size">64dp</dimen>
+    <dimen name="oc_video_call_end_btn_size">72dp</dimen>
+    <dimen name="oc_video_call_btn_gap">28dp</dimen>
+</resources>

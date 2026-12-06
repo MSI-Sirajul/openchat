@@ -1,8 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="oc_toolbar_height">68dp</dimen>
-    <dimen name="oc_avatar_size">52dp</dimen>
-    <dimen name="oc_row_min_height">74dp</dimen>
-    <dimen name="oc_row_horizontal_padding">16dp</dimen>
-    <dimen name="oc_fab_margin">18dp</dimen>
+    <!-- Baseline: compact small screens (sw320dp) & short-height fallback -->
+    <dimen name="oc_toolbar_height">56dp</dimen>
+    <dimen name="oc_avatar_size">44dp</dimen>
+    <dimen name="oc_row_min_height">64dp</dimen>
+    <dimen name="oc_row_horizontal_padding">12dp</dimen>
+    <dimen name="oc_fab_margin">14dp</dimen>
+
+    <!-- Width & horizontal layout scaling (overridden in values-sw*) -->
+    <dimen name="oc_page_padding_h">14dp</dimen>
+    <dimen name="oc_form_padding_h">16dp</dimen>
+    <dimen name="oc_list_padding_h">0dp</dimen>
+    <dimen name="oc_content_max_width">520dp</dimen>
+    <dimen name="oc_auth_max_width">460dp</dimen>
+    <dimen name="oc_card_padding">12dp</dimen>
+    <dimen name="oc_card_corner_radius">16dp</dimen>
+    <dimen name="oc_input_corner_radius">18dp</dimen>
+
+    <!-- Touch targets & action sizing (overridden in values-sw*) -->
+    <dimen name="oc_min_touch_target">48dp</dimen>
+    <dimen name="oc_primary_btn_min_height">52dp</dimen>
+    <dimen name="oc_secondary_btn_min_height">44dp</dimen>
+    <dimen name="oc_compact_btn_min_height">40dp</dimen>
+    <dimen name="oc_toolbar_action_size">42dp</dimen>
+    <dimen name="oc_chat_toolbar_avatar_size">36dp</dimen>
+    <dimen name="oc_home_toolbar_avatar_size">34dp</dimen>
+    <dimen name="oc_home_toolbar_icon_size">40dp</dimen>
+
+    <!-- Typography scaling (overridden in values-sw*) -->
+    <dimen name="oc_text_auth_brand">14sp</dimen>
+    <dimen name="oc_text_auth_headline">24sp</dimen>
+    <dimen name="oc_text_auth_subtitle">14sp</dimen>
+    <dimen name="oc_text_toolbar_title">18sp</dimen>
+    <dimen name="oc_text_home_brand">18sp</dimen>
+    <dimen name="oc_text_primary_btn">16sp</dimen>
+    <dimen name="oc_text_call_name">22sp</dimen>
+    <dimen name="oc_text_call_status">14sp</dimen>
+    <dimen name="oc_text_empty_title">17sp</dimen>
+
+    <!-- Chat & AI bubbles (overridden in values-sw*) -->
+    <dimen name="oc_chat_media_width">200dp</dimen>
+    <dimen name="oc_chat_media_height">150dp</dimen>
+    <dimen name="oc_chat_attachment_width">190dp</dimen>
+    <dimen name="oc_ai_user_margin_start">40dp</dimen>
+    <dimen name="oc_ai_model_margin_end">24dp</dimen>
+    <dimen name="oc_composer_bar_min_height">52dp</dimen>
+
+    <!-- Call control row horizontal sizing (overridden in values-sw*) -->
+    <dimen name="oc_audio_call_btn_size">52dp</dimen>
+    <dimen name="oc_audio_call_end_btn_size">60dp</dimen>
+    <dimen name="oc_audio_call_btn_gap">18dp</dimen>
+    <dimen name="oc_video_call_btn_size">44dp</dimen>
+    <dimen name="oc_video_call_end_btn_size">50dp</dimen>
+    <dimen name="oc_video_call_btn_gap">8dp</dimen>
+    <dimen name="oc_video_incoming_btn_size">58dp</dimen>
+    <dimen name="oc_video_incoming_gap">40dp</dimen>
+    <dimen name="oc_video_top_bar_pad_top">16dp</dimen>
+    <dimen name="oc_video_bottom_pad_bottom">16dp</dimen>
+
+    <!-- Vertical / height-adaptive sizing (overridden in values-land & values-h* ONLY) -->
+    <dimen name="oc_auth_logo_size">56dp</dimen>
+    <dimen name="oc_auth_top_gap">12dp</dimen>
+    <dimen name="oc_signup_header_min_height">168dp</dimen>
+    <dimen name="oc_signup_header_pad_v">18dp</dimen>
+    <dimen name="oc_keypad_width">236dp</dimen>
+    <dimen name="oc_keypad_btn_size">52dp</dimen>
+    <dimen name="oc_keypad_row_gap">8dp</dimen>
+    <dimen name="oc_keypad_top_margin">12dp</dimen>
+    <dimen name="oc_call_avatar_ring_size">100dp</dimen>
+    <dimen name="oc_call_avatar_size">76dp</dimen>
+    <dimen name="oc_call_top_margin">12dp</dimen>
+    <dimen name="oc_call_bottom_margin">14dp</dimen>
+    <dimen name="oc_video_local_preview_width">84dp</dimen>
+    <dimen name="oc_video_local_preview_height">122dp</dimen>
+    <dimen name="oc_video_local_preview_margin_bottom">86dp</dimen>
+    <dimen name="oc_profile_wave_height">140dp</dimen>
+    <dimen name="oc_profile_avatar_size">88dp</dimen>
+    <dimen name="oc_theme_preview_stage_height">160dp</dimen>
+    <dimen name="oc_theme_tab_min_height">36dp</dimen>
+    <dimen name="oc_color_spectrum_height">92dp</dimen>
+    <dimen name="oc_dialog_list_max_height">148dp</dimen>
+    <dimen name="oc_empty_icon_size">52dp</dimen>
+    <dimen name="oc_empty_padding">16dp</dimen>
 </resources>
