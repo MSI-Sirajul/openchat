@@ -120,16 +120,16 @@
         android:layout_height="1dp"
         android:background="@color/color_divider" />
 
-    <!-- Material 3 Pill-Shaped Category Tab Bar (Icon + Name Side-by-Side) -->
+    <!-- Material 3 Compact Minimal Pill Category Tab Bar (Icon + Name Side-by-Side) -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tab_layout_theme_categories"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="@dimen/oc_theme_tab_min_height"
+        android:minHeight="38dp"
         android:background="@color/color_surface"
         android:clipToPadding="false"
         android:paddingHorizontal="@dimen/oc_page_padding_h"
-        android:paddingVertical="8dp"
+        android:paddingVertical="5dp"
         app:tabGravity="start"
         app:tabIconTint="@color/color_secondary_text"
         app:tabIndicator="@null"

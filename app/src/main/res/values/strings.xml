@@ -385,6 +385,16 @@
     <string name="applock_enter_account_password">Enter your account password</string>
     <string name="applock_reset_passcode_title">Reset Passcode</string>
     <string name="applock_reset_passcode_message">Confirm your OpenChat account password to remove the current passcode lock.</string>
+    <string name="applock_reset_passcode_verify_message">Confirm your OpenChat account password to set a new 4-digit PIN.</string>
+    <string name="applock_reset_account_label">Account email or username</string>
+    <string name="applock_verify_password">Verify Password</string>
+    <string name="applock_verifying">Verifying…</string>
+    <string name="applock_reset_new_pin_title">Set New PIN</string>
+    <string name="applock_reset_new_pin_message">Password verified. Enter and confirm your new 4-digit PIN to unlock OpenChat.</string>
+    <string name="applock_new_pin_hint">New 4-digit PIN</string>
+    <string name="applock_confirm_pin_hint">Confirm new 4-digit PIN</string>
+    <string name="applock_save_pin_unlock">Save PIN &amp; Unlock</string>
+    <string name="applock_google_only_reset_hint">This account does not use a password login. Sign in again with Google or contact support if needed.</string>
     <string name="applock_verify_unlock">Verify &amp; Unlock</string>
     <string name="applock_enter_email_or_username">Please enter your email or username</string>
     <string name="applock_enter_password">Please enter your password</string>
@@ -836,6 +846,7 @@
     <string name="theme_section_chat_toolbar">Chat Toolbar Colors</string>
     <string name="theme_section_chat_composer">Message Composer &amp; Input</string>
 
+    <string name="theme_bubbles_live_preview_title">Live Bubble Preview</string>
     <string name="theme_section_bubble_shape">Bubble Shape &amp; Sizing</string>
     <string name="theme_section_bubble_colors">Bubble, Text &amp; Indicator Colors</string>
     <string name="theme_bubble_style_label">Corner Style</string>

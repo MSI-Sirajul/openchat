@@ -380,10 +380,12 @@ class CustomizeThemeActivity : ThemedActivity() {
         val density = resources.displayMetrics.density
         val pillRadius = 999f * density
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
-        val padH = (14f * density).toInt()
-        val padV = (8f * density).toInt()
-        val gapEnd = (8f * density).toInt()
-        val minPillHeight = (38f * density).toInt()
+        val padH = (11f * density).toInt()
+        val padV = (4f * density).toInt()
+        val gapEnd = (6f * density).toInt()
+        val minPillHeight = (30f * density).toInt()
+        val iconPx = (14.5f * density).toInt()
+        val iconGapPx = (5f * density).toInt()
 
         tabLayout.setBackgroundColor(g.surface)
         tabLayout.setSelectedTabIndicator(null as android.graphics.drawable.Drawable?)
@@ -401,6 +403,7 @@ class CustomizeThemeActivity : ThemedActivity() {
             tabView.minimumWidth = 0
             tabView.minimumHeight = minPillHeight
             tabView.setPadding(padH, padV, padH, padV)
+            compactTabViewChildren(tabView, iconPx, iconGapPx)
 
             val lp = tabView.layoutParams as? ViewGroup.MarginLayoutParams
             if (lp != null) {
@@ -417,8 +420,8 @@ class CustomizeThemeActivity : ThemedActivity() {
                 if (isSelected) {
                     setColor(g.primary)
                 } else {
-                    setColor(g.surfaceVariant)
-                    setStroke(strokePx, g.divider)
+                    setColor(ColorUtils.setAlphaComponent(g.surfaceVariant, 200))
+                    setStroke(strokePx, ColorUtils.setAlphaComponent(g.divider, 145))
                 }
             }
             val maskDrawable = GradientDrawable().apply {
@@ -427,9 +430,35 @@ class CustomizeThemeActivity : ThemedActivity() {
                 setColor(android.graphics.Color.WHITE)
             }
             val rippleColor = ColorStateList.valueOf(
-                ColorUtils.setAlphaComponent(if (isSelected) g.onPrimary else g.primary, 42)
+                ColorUtils.setAlphaComponent(if (isSelected) g.onPrimary else g.primary, 38)
             )
             tabView.background = RippleDrawable(rippleColor, pillDrawable, maskDrawable)
+        }
+    }
+
+    private fun compactTabViewChildren(tabView: ViewGroup, iconPx: Int, iconGapPx: Int) {
+        for (i in 0 until tabView.childCount) {
+            val child = tabView.getChildAt(i)
+            when (child) {
+                is android.widget.ImageView -> {
+                    val lp = child.layoutParams as? ViewGroup.MarginLayoutParams
+                    if (lp != null && (lp.width != iconPx || lp.height != iconPx || lp.marginEnd != iconGapPx)) {
+                        lp.width = iconPx
+                        lp.height = iconPx
+                        lp.topMargin = 0
+                        lp.bottomMargin = 0
+                        lp.marginEnd = iconGapPx
+                        child.layoutParams = lp
+                    }
+                    child.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                }
+                is TextView -> {
+                    child.includeFontPadding = false
+                    child.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    child.compoundDrawablePadding = iconGapPx
+                }
+                is ViewGroup -> compactTabViewChildren(child, iconPx, iconGapPx)
+            }
         }
     }
 

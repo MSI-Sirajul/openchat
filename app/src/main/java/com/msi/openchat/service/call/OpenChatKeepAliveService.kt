@@ -684,6 +684,7 @@ class OpenChatKeepAliveService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        com.msi.openchat.OpenChatApplication.lockAppImmediatelyIfEnabled()
         if (!shouldRunService(applicationContext)) {
             Log.i(tag, "App cleared from recents - keep-alive disabled by user preference")
             return

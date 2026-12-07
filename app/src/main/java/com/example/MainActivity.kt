@@ -359,8 +359,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private var lastBackgroundTimestamp: Long = 0L
-
     private fun setupInitialFragment() {
         val uid = ServiceLocator.sessionManager.getUserId()
         val initialFragment = when {
@@ -653,20 +651,16 @@ class MainActivity : AppCompatActivity() {
         if (ServiceLocator.sessionManager.isAuthenticated()) {
             com.msi.openchat.service.call.OpenChatKeepAliveService.start(applicationContext)
         }
-        if (lastBackgroundTimestamp > 0L &&
-            ServiceLocator.sessionManager.isAuthenticated() &&
-            ServiceLocator.sessionManager.secureStorage.isAppLockRequired() &&
-            System.currentTimeMillis() - lastBackgroundTimestamp > 60_000L) {
-            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(false)
+        if (com.msi.openchat.OpenChatApplication.shouldEnforceAppLock()) {
             val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
             if (currentFragment !is AppLockFragment && currentFragment !is AuthFragment) {
-                supportFragmentManager.commit {
+                supportFragmentManager.commit(allowStateLoss = true) {
                     setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
                     replace(R.id.fragment_container, AppLockFragment.newInstance())
                 }
             }
+            refreshActiveCallBanner()
         }
-        lastBackgroundTimestamp = 0L
 
         val activeAudioCallId = com.msi.openchat.service.call.CallSessionCoordinator.currentCallId.value
         if (com.msi.openchat.service.call.CallSessionCoordinator.isActive() &&
@@ -684,6 +678,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations) {
+            com.msi.openchat.OpenChatApplication.lockAppImmediatelyIfEnabled()
+        }
         supportFragmentManager.unregisterFragmentLifecycleCallbacks(fragmentLifecycleCallbacks)
         super.onDestroy()
     }
@@ -691,9 +688,8 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         ServiceLocator.presenceManager.onAppBackgrounded()
-        if (ServiceLocator.sessionManager.isAuthenticated() &&
-            ServiceLocator.sessionManager.secureStorage.isAppLockRequired()) {
-            lastBackgroundTimestamp = System.currentTimeMillis()
+        if (isFinishing && !isChangingConfigurations) {
+            com.msi.openchat.OpenChatApplication.lockAppImmediatelyIfEnabled()
         }
     }
 

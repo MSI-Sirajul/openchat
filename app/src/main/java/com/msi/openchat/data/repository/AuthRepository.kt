@@ -597,9 +597,121 @@ class AuthRepository(
     }
 
     suspend fun verifyCredentials(identifier: String, password: String): Resource<Boolean> = withContext(Dispatchers.IO) {
-        when (val res = signIn(identifier, password, rememberMe = false)) {
+        if (password.isBlank()) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.applock_enter_password))
+        }
+
+        val activeUser = try {
+            auth.currentUser
+        } catch (_: Exception) {
+            null
+        }
+        val trimmed = identifier.trim()
+        val cachedEmail = sessionManager.secureStorage.getCachedEmail()?.trim()
+        val cachedIdentifier = sessionManager.secureStorage.getCachedIdentifier()?.trim()
+        val cachedUsername = sessionManager.secureStorage.getCachedUsername()?.trim()
+        val cachedPassword = sessionManager.secureStorage.getCachedPassword()
+        val sessionEmail = sessionManager.getUserEmail()?.trim()
+
+        val resolvedEmail: String? = when {
+            isValidEmailFormat(trimmed) -> trimmed
+            trimmed.isNotBlank() -> {
+                val cleanInput = if (trimmed.startsWith("@")) trimmed.substring(1).trim() else trimmed
+                val lookedUp = kotlinx.coroutines.withTimeoutOrNull(4500L) {
+                    resolveEmailFromIdentifier(cleanInput)
+                }?.trim()?.takeIf { isValidEmailFormat(it) }
+                lookedUp ?: when {
+                    !activeUser?.email.isNullOrBlank() &&
+                        (cleanInput.equals(cachedIdentifier, ignoreCase = true) ||
+                            cleanInput.equals(cachedUsername, ignoreCase = true) ||
+                            cleanInput.equals(activeUser?.email, ignoreCase = true)) -> activeUser?.email
+                    !sessionEmail.isNullOrBlank() &&
+                        (cleanInput.equals(cachedIdentifier, ignoreCase = true) ||
+                            cleanInput.equals(cachedUsername, ignoreCase = true) ||
+                            cleanInput.equals(sessionEmail, ignoreCase = true)) -> sessionEmail
+                    !cachedEmail.isNullOrBlank() &&
+                        (cleanInput.equals(cachedIdentifier, ignoreCase = true) ||
+                            cleanInput.equals(cachedUsername, ignoreCase = true)) -> cachedEmail
+                    else -> null
+                }
+            }
+            else -> activeUser?.email?.takeIf { isValidEmailFormat(it) }
+                ?: sessionEmail?.takeIf { isValidEmailFormat(it) }
+                ?: cachedEmail?.takeIf { isValidEmailFormat(it) }
+        }
+
+        val matchesOfflineCache = !cachedPassword.isNullOrEmpty() &&
+            cachedPassword == password &&
+            (trimmed.isBlank() ||
+                trimmed.equals(cachedEmail, ignoreCase = true) ||
+                trimmed.equals(cachedIdentifier, ignoreCase = true) ||
+                trimmed.equals(cachedUsername, ignoreCase = true) ||
+                trimmed.equals(sessionEmail, ignoreCase = true) ||
+                (!resolvedEmail.isNullOrBlank() &&
+                    (resolvedEmail.equals(cachedEmail, ignoreCase = true) ||
+                        resolvedEmail.equals(sessionEmail, ignoreCase = true))))
+
+        if (activeUser != null) {
+            val providers = try {
+                activeUser.providerData.map { it.providerId }
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val hasPasswordProvider = providers.isEmpty() || providers.contains(EmailAuthProvider.PROVIDER_ID)
+            if (!hasPasswordProvider && cachedPassword.isNullOrEmpty()) {
+                return@withContext Resource.Error(ServiceLocator.getString(R.string.applock_google_only_reset_hint))
+            }
+
+            val emailToVerify = resolvedEmail ?: activeUser.email?.trim()
+            if (!emailToVerify.isNullOrBlank() && isValidEmailFormat(emailToVerify)) {
+                val reauthErr = try {
+                    reauthenticateSuspend(activeUser, EmailAuthProvider.getCredential(emailToVerify, password))
+                } catch (e: Exception) {
+                    e
+                }
+                if (reauthErr == null) {
+                    return@withContext Resource.Success(true)
+                }
+                if (reauthErr is FirebaseAuthInvalidCredentialsException) {
+                    return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_incorrect_credentials))
+                }
+                val isNetworkFailure = reauthErr is com.google.firebase.FirebaseNetworkException ||
+                    !ServiceLocator.networkMonitor.status.value.isConnected ||
+                    reauthErr.localizedMessage?.contains("network", ignoreCase = true) == true
+                if (isNetworkFailure && matchesOfflineCache) {
+                    return@withContext Resource.Success(true)
+                }
+                // Fall through to signIn only if reauth used a stale/mismatched email vs trimmed identifier
+                if (trimmed.isNotBlank() && !trimmed.equals(emailToVerify, ignoreCase = true)) {
+                    // Try standard signIn below
+                } else {
+                    return@withContext Resource.Error(mapSignInException(reauthErr))
+                }
+            }
+        }
+
+        val fallbackIdentifier = when {
+            !resolvedEmail.isNullOrBlank() -> resolvedEmail
+            trimmed.isNotBlank() -> trimmed
+            else -> sessionEmail ?: cachedEmail ?: cachedIdentifier.orEmpty()
+        }
+        if (fallbackIdentifier.isBlank()) {
+            return@withContext if (matchesOfflineCache) {
+                Resource.Success(true)
+            } else {
+                Resource.Error(ServiceLocator.getString(R.string.applock_enter_email_or_username))
+            }
+        }
+
+        when (val res = signIn(fallbackIdentifier, password, rememberMe = false)) {
             is Resource.Success -> Resource.Success(true)
-            is Resource.Error -> Resource.Error(res.message, res.cause)
+            is Resource.Error -> {
+                if (matchesOfflineCache && !ServiceLocator.networkMonitor.status.value.isConnected) {
+                    Resource.Success(true)
+                } else {
+                    Resource.Error(res.message, res.cause)
+                }
+            }
             else -> Resource.Error(ServiceLocator.getString(R.string.auth_verification_failed))
         }
     }

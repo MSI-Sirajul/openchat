@@ -1148,6 +1148,76 @@ class ThemeEngineAndCustomizationTest {
         }
     }
 
+    @Test
+    fun `CustomizeThemeActivity renders compact pill tabs and inline live bubble preview only in Bubbles tab`() {
+        val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = studioController.get()
+        try {
+            pumpMainLooper(5)
+            val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+            val density = studio.resources.displayMetrics.density
+
+            // 1. Pill category tabs must remain compact & minimal
+            val tabCount = tabs.tabCount
+            assertEquals(ThemeCategory.values().size, tabCount)
+            assertTrue("Expected compact TabLayout minHeight <= 42dp", tabs.minimumHeight <= (42f * density).toInt())
+            for (i in 0 until tabCount) {
+                val tabView = tabs.getTabAt(i)!!.view
+                assertEquals((30f * density).toInt(), tabView.minimumHeight)
+                assertEquals((11f * density).toInt(), tabView.paddingLeft)
+                assertEquals((4f * density).toInt(), tabView.paddingTop)
+                val labels = findViewsOfType(tabView, TextView::class.java)
+                assertTrue(labels.isNotEmpty())
+                labels.forEach { tv ->
+                    assertFalse("Tab label should disable font padding for compact pill alignment", tv.includeFontPadding)
+                    assertEquals(11f * studio.resources.displayMetrics.scaledDensity, tv.textSize, 1.5f)
+                }
+            }
+
+            // 2. Inline live preview must NOT appear in any non-Bubbles category
+            ThemeCategory.values().filter { it != ThemeCategory.BUBBLES }.forEach { category ->
+                tabs.getTabAt(category.ordinal)?.select()
+                pumpMainLooper(3)
+                assertNull(
+                    "Inline bubble preview must NOT appear in $category tab",
+                    sectionContent.findViewWithTag<View>("inline_bubbles_live_preview")
+                )
+            }
+
+            // 3. Inline live bubble preview MUST appear strictly inside Bubbles tab above sliders and update live
+            tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
+            pumpMainLooper(4)
+            val inlinePreview = sectionContent.findViewWithTag<View>("inline_bubbles_live_preview")
+            assertNotNull("Bubbles tab must display inline live bubble preview", inlinePreview)
+            assertEquals(View.VISIBLE, inlinePreview!!.visibility)
+
+            val chatStage = inlinePreview.findViewById<View>(R.id.layout_preview_chat)!!
+            assertEquals(View.VISIBLE, chatStage.visibility)
+
+            val outBubble = inlinePreview.findViewById<View>(R.id.preview_bubble_outgoing)!!
+            val sliders = findViewsOfType(sectionContent, Slider::class.java)
+            assertTrue("Expected bubble sliders below preview, got ${sliders.size}", sliders.size >= 7)
+            val previewIndex = sectionContent.indexOfChild(inlinePreview)
+            assertTrue("Inline bubble preview must appear near top of Bubbles tab", previewIndex in 0..2)
+
+            // Adjust transparency via ViewModel/slider and verify live preview updates without recreating preview view
+            vm.setBubbleTransparency(40f)
+            vm.setBubbleCornerRadius(24f)
+            pumpMainLooper(4)
+            val inlinePreviewAfter = sectionContent.findViewWithTag<View>("inline_bubbles_live_preview")
+            assertTrue("Inline preview view instance should stay intact on slider update", inlinePreview === inlinePreviewAfter)
+            val outDrawable = outBubble.background as GradientDrawable
+            val expectedAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBubbleBackgroundAlpha(40f)
+            assertEquals(expectedAlpha, Color.alpha(outDrawable.color!!.defaultColor))
+            assertEquals(24f * density, outDrawable.cornerRadii!![0], 0.5f)
+        } finally {
+            studioController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     private fun <T : View> findViewsOfType(root: View, clazz: Class<T>): List<T> {
         val results = mutableListOf<T>()
         if (clazz.isInstance(root)) {

@@ -1,12 +1,18 @@
 package com.msi.openchat
 
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.example.MainActivity
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.feature.calls.AudioCallActivity
+import com.msi.openchat.feature.videocall.VideoCallActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,9 +20,11 @@ import kotlinx.coroutines.launch
 /**
  * OpenChatApplication
  * Central Application class with optimized memory footprint, bounded Coil image caching,
- * and lightweight deferred dependency initialization for rapid cold startup.
+ * lightweight deferred dependency initialization, and immediate App Lock lifecycle enforcement.
  */
 class OpenChatApplication : Application(), ImageLoaderFactory {
+
+    private val startedActivityIds = LinkedHashSet<Int>()
 
     override fun onCreate() {
         super.onCreate()
@@ -42,6 +50,7 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         ServiceLocator.initialize(this)
         com.msi.openchat.core.backend.BackendManager.initialize(this)
         com.msi.openchat.core.notification.AppNotificationController.initialize(this)
+        registerAppLockLifecycleCallbacks()
 
         // Schedule reliable periodic background data sync via WorkManager & start keep-alive service
         try {
@@ -58,6 +67,88 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
                     this@OpenChatApplication,
                     ServiceLocator.messageDao
                 )
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun registerAppLockLifecycleCallbacks() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+
+            override fun onActivityStarted(activity: Activity) {
+                val wasInBackground: Boolean
+                synchronized(startedActivityIds) {
+                    wasInBackground = startedActivityIds.isEmpty()
+                    startedActivityIds.add(System.identityHashCode(activity))
+                }
+                if (wasInBackground &&
+                    activity !is MainActivity &&
+                    activity !is AudioCallActivity &&
+                    activity !is VideoCallActivity &&
+                    shouldEnforceAppLock()
+                ) {
+                    activity.startActivity(
+                        Intent(activity, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                    )
+                }
+            }
+
+            override fun onActivityResumed(activity: Activity) {}
+
+            override fun onActivityPaused(activity: Activity) {}
+
+            override fun onActivityStopped(activity: Activity) {
+                val nowBackground: Boolean
+                synchronized(startedActivityIds) {
+                    startedActivityIds.remove(System.identityHashCode(activity))
+                    nowBackground = startedActivityIds.isEmpty()
+                }
+                if (!activity.isChangingConfigurations &&
+                    (nowBackground || (activity is MainActivity && activity.isFinishing))
+                ) {
+                    lockAppImmediatelyIfEnabled()
+                }
+            }
+
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+
+            override fun onActivityDestroyed(activity: Activity) {
+                val emptyNow: Boolean
+                synchronized(startedActivityIds) {
+                    startedActivityIds.remove(System.identityHashCode(activity))
+                    emptyNow = startedActivityIds.isEmpty()
+                }
+                if (!activity.isChangingConfigurations &&
+                    (emptyNow || (activity is MainActivity && activity.isFinishing))
+                ) {
+                    lockAppImmediatelyIfEnabled()
+                }
+            }
+        })
+    }
+
+    companion object {
+        @JvmStatic
+        fun shouldEnforceAppLock(): Boolean {
+            return try {
+                ServiceLocator.sessionManager.isAuthenticated() &&
+                    ServiceLocator.sessionManager.secureStorage.isAppLockRequired() &&
+                    !ServiceLocator.sessionManager.secureStorage.isAppUnlocked()
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JvmStatic
+        fun lockAppImmediatelyIfEnabled() {
+            try {
+                if (ServiceLocator.sessionManager.isAuthenticated() &&
+                    ServiceLocator.sessionManager.secureStorage.isAppLockRequired()
+                ) {
+                    ServiceLocator.sessionManager.secureStorage.setAppUnlocked(false)
+                }
             } catch (_: Exception) {}
         }
     }

@@ -42,10 +42,24 @@ class AppLockViewModel(
             isLockedOut = sessionManager.secureStorage.isLockedOut(),
             isBiometricEnabled = sessionManager.secureStorage.isBiometricEnabled(),
             hasPinSet = !sessionManager.secureStorage.getAppPin().isNullOrBlank(),
-            resetEmail = sessionManager.getUserEmail() ?: sessionManager.secureStorage.getCachedEmail().orEmpty()
+            resetEmail = resolveAccountIdentifier()
         )
     )
     val uiState: StateFlow<AppLockUiState> = _uiState.asStateFlow()
+
+    private fun resolveAccountIdentifier(): String {
+        val fbEmail = try {
+            com.msi.openchat.data.remote.firebase.FirebaseManager.getAuth().currentUser?.email
+        } catch (_: Exception) {
+            null
+        }
+        return sessionManager.getUserEmail()?.takeIf { it.isNotBlank() }
+            ?: fbEmail?.takeIf { it.isNotBlank() }
+            ?: sessionManager.secureStorage.getCachedEmail()?.takeIf { it.isNotBlank() }
+            ?: sessionManager.secureStorage.getCachedIdentifier()?.takeIf { it.isNotBlank() }
+            ?: sessionManager.secureStorage.getCachedUsername()?.takeIf { it.isNotBlank() }
+            ?: ""
+    }
 
     fun hasPinSet(): Boolean = !sessionManager.secureStorage.getAppPin().isNullOrBlank()
 
@@ -135,7 +149,7 @@ class AppLockViewModel(
     }
 
     fun openResetPinModal() {
-        val email = sessionManager.getUserEmail() ?: sessionManager.secureStorage.getCachedEmail().orEmpty()
+        val email = resolveAccountIdentifier()
         _uiState.value = _uiState.value.copy(
             showResetModal = true,
             resetStep = 1,
@@ -143,12 +157,20 @@ class AppLockViewModel(
             resetPassword = "",
             newPin = "",
             confirmNewPin = "",
+            isResetting = false,
             resetError = null
         )
     }
 
     fun dismissResetPinModal() {
-        _uiState.value = _uiState.value.copy(showResetModal = false, resetError = null)
+        _uiState.value = _uiState.value.copy(
+            showResetModal = false,
+            isResetting = false,
+            resetPassword = "",
+            newPin = "",
+            confirmNewPin = "",
+            resetError = null
+        )
     }
 
     fun onResetEmailChanged(email: String) {
@@ -173,7 +195,8 @@ class AppLockViewModel(
 
     fun verifyCredentialsForReset() {
         val state = _uiState.value
-        if (state.resetEmail.isBlank()) {
+        val identifier = state.resetEmail.trim().ifBlank { resolveAccountIdentifier() }
+        if (identifier.isBlank()) {
             _uiState.value = state.copy(resetError = ServiceLocator.getString(R.string.applock_enter_email_or_username))
             return
         }
@@ -183,12 +206,18 @@ class AppLockViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isResetting = true, resetError = null)
-            when (val res = authRepository.verifyCredentials(state.resetEmail.trim(), state.resetPassword)) {
+            _uiState.value = _uiState.value.copy(
+                resetEmail = identifier,
+                isResetting = true,
+                resetError = null
+            )
+            when (val res = authRepository.verifyCredentials(identifier, state.resetPassword)) {
                 is Resource.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isResetting = false,
                         resetStep = 2,
+                        newPin = "",
+                        confirmNewPin = "",
                         resetError = null
                     )
                 }

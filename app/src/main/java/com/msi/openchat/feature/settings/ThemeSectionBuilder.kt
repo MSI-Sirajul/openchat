@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -26,6 +27,7 @@ import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.graphics.ColorUtils
 import com.example.R
+import com.example.databinding.LayoutThemePreviewStageBinding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -494,6 +496,35 @@ class ThemeSectionBuilder(
     }
 
     private fun buildBubblesSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
+        // Inline live bubble preview shown ONLY inside the Bubbles tab above the sliders
+        container.addView(sectionLabel(R.string.theme_bubbles_live_preview_title))
+        val previewBinding = LayoutThemePreviewStageBinding.inflate(
+            LayoutInflater.from(context),
+            container,
+            false
+        ).apply {
+            root.tag = "inline_bubbles_live_preview"
+            (cardPreviewStage.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.height = (128f * density).toInt()
+                lp.bottomMargin = dp(8)
+                cardPreviewStage.layoutParams = lp
+            }
+            cardPreviewStage.strokeWidth = dp(1).coerceAtLeast(1)
+        }
+        updaters.add { cfg, res ->
+            val comp = res.component(ThemeConfig.COMPONENT_CARD)
+            val hasCustomCardRadius = cfg.componentOverrides[ThemeConfig.COMPONENT_CARD]?.cornerRadiusDp != null
+            previewBinding.cardPreviewStage.radius = dpF(
+                if (hasCustomCardRadius) comp.cornerRadiusDp.coerceIn(8f, 28f) else 18f
+            )
+            ThemePreviewRenderer.render(
+                binding = previewBinding,
+                resolved = res,
+                previewMode = PreviewMode.CHAT_BUBBLES
+            )
+        }
+        container.addView(previewBinding.root)
+
         container.addView(sectionLabel(R.string.theme_section_bubble_shape))
         container.addView(styledCard().apply {
             val inner = verticalColumn()
