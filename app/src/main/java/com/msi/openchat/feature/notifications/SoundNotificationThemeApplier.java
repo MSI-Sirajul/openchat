@@ -21,6 +21,8 @@ import com.msi.openchat.core.theme.ResolvedGlobalTheme;
 import com.msi.openchat.core.theme.ResolvedTheme;
 import com.msi.openchat.core.theme.SystemBarsThemeAdapter;
 import com.msi.openchat.core.theme.ThemeConfig;
+import com.msi.openchat.core.ui.AppBackgroundConfig;
+import com.msi.openchat.core.ui.AppBackgroundManager;
 
 /**
  * Applies OpenChat's Dynamic Theme Engine tokens cleanly across the streamlined SoundNotificationActivity
@@ -42,17 +44,34 @@ public final class SoundNotificationThemeApplier {
         float density = binding.getRoot().getResources().getDisplayMetrics().density;
         float cardRadiusPx = cardTheme.getCornerRadiusDp() * density;
 
+        AppBackgroundConfig wpCfg = g.getWallpaper().toAppBackgroundConfig();
+        boolean hasWallpaper = wpCfg.isCustom();
+        int barBg = hasWallpaper
+                ? ColorUtils.setAlphaComponent(g.getSurface(), AppBackgroundManager.INSTANCE.computeBarAlpha(wpCfg))
+                : g.getSurface();
+
         SystemBarsThemeAdapter.INSTANCE.apply(
                 activity,
                 binding.soundNotifRoot,
-                g.getSurface(),
-                g.getBackground()
+                barBg,
+                hasWallpaper ? barBg : g.getBackground()
+        );
+        if (hasWallpaper) {
+            activity.getWindow().getDecorView().setBackgroundColor(g.getBackground());
+        }
+
+        AppBackgroundManager.INSTANCE.applyBackground(
+                binding.imgSoundNotifBackground,
+                binding.viewSoundNotifBackgroundScrim,
+                wpCfg,
+                resolved.isDark(),
+                false
         );
 
-        binding.scrollSoundNotification.setBackgroundColor(g.getBackground());
+        binding.scrollSoundNotification.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
         binding.layoutSoundNotifContent.setBackgroundColor(Color.TRANSPARENT);
 
-        binding.layoutSoundNotifHeader.setBackgroundColor(g.getSurface());
+        binding.layoutSoundNotifHeader.setBackgroundColor(barBg);
         binding.toolbarSoundNotification.setBackgroundColor(Color.TRANSPARENT);
         binding.toolbarSoundNotification.setTitleTextColor(g.getPrimaryText());
         Drawable navIcon = binding.toolbarSoundNotification.getNavigationIcon();

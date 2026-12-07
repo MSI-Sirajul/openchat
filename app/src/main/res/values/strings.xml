@@ -1297,4 +1297,22 @@
     <string name="notif_new_friend_added_body">%1$s is now in your OpenChat friends list</string>
     <string name="notif_group_summary_title">OpenChat Messages</string>
     <string name="notif_group_summary_body">New unread conversations</string>
+
+    <!-- Wallpaper Crop / Adjust / Rotate Editor -->
+    <string name="wallpaper_editor_title">Adjust Wallpaper</string>
+    <string name="wallpaper_editor_apply">Set Background</string>
+    <string name="wallpaper_editor_rotate_left">Rotate left</string>
+    <string name="wallpaper_editor_rotate_right">Rotate right</string>
+    <string name="wallpaper_editor_reset">Reset</string>
+    <string name="wallpaper_editor_zoom">Zoom</string>
+    <string name="wallpaper_editor_zoom_value">%1$s×</string>
+    <string name="wallpaper_editor_aspect_screen">Screen</string>
+    <string name="wallpaper_editor_aspect_9_16">9:16</string>
+    <string name="wallpaper_editor_aspect_3_4">3:4</string>
+    <string name="wallpaper_editor_aspect_1_1">1:1</string>
+    <string name="wallpaper_editor_aspect_free">Free</string>
+    <string name="wallpaper_editor_load_failed">Unable to load selected image</string>
+    <string name="wallpaper_editor_hint">Drag to reposition, pinch or slide to zoom, drag corners to crop</string>
+    <string name="theme_bg_image_preview_short">Photo</string>
+    <string name="theme_bg_image_preview_cd">Custom background photo preview</string>
 </resources>

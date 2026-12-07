@@ -1,8 +1,10 @@
 package com.msi.openchat.core.theme
 
 import android.content.res.ColorStateList
+import android.graphics.Color
 import androidx.core.graphics.ColorUtils
 import com.example.databinding.FragmentSettingsBinding
+import com.msi.openchat.core.ui.AppBackgroundManager
 
 object SettingsThemeAdapter {
 
@@ -12,10 +14,15 @@ object SettingsThemeAdapter {
         val tonalTheme = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
         val density = binding.root.resources.displayMetrics.density
         val cardRadiusPx = cardTheme.cornerRadiusDp * density
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val hasWallpaper = wpCfg.isCustom
+        val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
 
-        binding.scrollSettingsRoot.setBackgroundColor(g.background)
+        binding.scrollSettingsRoot.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
 
-        binding.toolbarSettings.setBackgroundColor(g.surface)
+        binding.toolbarSettings.setBackgroundColor(
+            if (hasWallpaper) ColorUtils.setAlphaComponent(g.surface, barAlpha) else g.surface
+        )
         binding.toolbarSettings.setTitleTextColor(g.primaryText)
         binding.toolbarSettings.navigationIcon?.let { icon ->
             val wrapped = icon.mutate()

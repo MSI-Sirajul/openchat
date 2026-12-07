@@ -1,6 +1,7 @@
 package com.msi.openchat.feature.permission
 
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -22,7 +23,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentPermissionOnboardingBinding
+import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.permission.PermissionManager
+import com.msi.openchat.core.theme.ResolvedTheme
 import kotlinx.coroutines.launch
 
 class PermissionOnboardingFragment : Fragment() {
@@ -225,21 +228,36 @@ class PermissionOnboardingFragment : Fragment() {
     private fun observeViewModel() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    adapter.submitList(state.items.toList())
-
-                    binding.btnAllowPermissions.text = if (state.allGranted) {
-                        getString(R.string.permissions_btn_continue)
-                    } else {
-                        getString(R.string.permissions_btn_allow)
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        if (_binding != null) applyTheme(resolved)
                     }
+                }
+                launch {
+                    viewModel.uiState.collect { state ->
+                        adapter.submitList(state.items.toList())
 
-                    if (state.isCompleted) {
-                        (activity as? MainActivity)?.navigateToHome()
+                        binding.btnAllowPermissions.text = if (state.allGranted) {
+                            getString(R.string.permissions_btn_continue)
+                        } else {
+                            getString(R.string.permissions_btn_allow)
+                        }
+
+                        if (state.isCompleted) {
+                            (activity as? MainActivity)?.navigateToHome()
+                        }
                     }
                 }
             }
         }
+    }
+
+    private fun applyTheme(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val hasWallpaper = g.wallpaper.toAppBackgroundConfig().isCustom
+        binding.rootPermissionOnboarding.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
+        binding.textOnboardingTitle.setTextColor(g.primaryText)
+        binding.textOnboardingSubtitle.setTextColor(g.secondaryText)
     }
 
     override fun onDestroyView() {

@@ -1,10 +1,12 @@
 package com.msi.openchat.feature.friends
 
+import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -15,6 +17,9 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentFriendRequestsBinding
 import com.google.android.material.tabs.TabLayout
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.core.ui.adapter.FriendRequestAdapter
 import kotlinx.coroutines.launch
 
@@ -62,6 +67,11 @@ class FriendRequestsFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        if (_binding != null) applyTheme(resolved)
+                    }
+                }
+                launch {
                     friendRequestsViewModel.uiState.collect { state ->
                         binding.progressFriendRequests.visibility = if (state.isLoading) View.VISIBLE else View.GONE
 
@@ -95,6 +105,26 @@ class FriendRequestsFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun applyTheme(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val hasWallpaper = wpCfg.isCustom
+        val barBg = if (hasWallpaper) {
+            ColorUtils.setAlphaComponent(g.surface, AppBackgroundManager.computeBarAlpha(wpCfg))
+        } else {
+            g.surface
+        }
+
+        binding.root.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
+        binding.toolbarFriendRequests.setBackgroundColor(barBg)
+        binding.toolbarFriendRequests.setTitleTextColor(g.primaryText)
+        binding.toolbarFriendRequests.setNavigationIconTint(g.primaryText)
+        binding.tabsFriendRequests.setBackgroundColor(barBg)
+        binding.tabsFriendRequests.setSelectedTabIndicatorColor(g.primary)
+        binding.tabsFriendRequests.setTabTextColors(g.secondaryText, g.primary)
+        binding.textEmptyRequests.setTextColor(g.secondaryText)
     }
 
     override fun onDestroyView() {

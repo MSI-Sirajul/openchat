@@ -482,7 +482,7 @@ class ThemeResolver {
         } else {
             c(R.color.openchat_profile_wave_mid)
         }
-        val profileScreenBg = p.screenBgColor ?: g.backgroundColor ?: defaultProfileScreenBg
+        val profileScreenBg = p.screenBgColor ?: defaultProfileScreenBg
         val profileWaveAccent = p.headerWaveColor ?: g.primaryColor?.let {
             if (isDark) ColorUtils.blendARGB(it, profileScreenBg, 0.70f)
             else ColorUtils.blendARGB(it, profileScreenBg, 0.74f)

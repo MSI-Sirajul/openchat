@@ -11,7 +11,6 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -26,8 +25,8 @@ import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.graphics.ColorUtils
+import coil.load
 import com.example.R
-import com.example.databinding.LayoutThemePreviewStageBinding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -496,35 +495,6 @@ class ThemeSectionBuilder(
     }
 
     private fun buildBubblesSection(container: LinearLayout, config: ThemeConfig, resolved: ResolvedTheme) {
-        // Inline live bubble preview shown ONLY inside the Bubbles tab above the sliders
-        container.addView(sectionLabel(R.string.theme_bubbles_live_preview_title))
-        val previewBinding = LayoutThemePreviewStageBinding.inflate(
-            LayoutInflater.from(context),
-            container,
-            false
-        ).apply {
-            root.tag = "inline_bubbles_live_preview"
-            (cardPreviewStage.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                lp.height = (128f * density).toInt()
-                lp.bottomMargin = dp(8)
-                cardPreviewStage.layoutParams = lp
-            }
-            cardPreviewStage.strokeWidth = dp(1).coerceAtLeast(1)
-        }
-        updaters.add { cfg, res ->
-            val comp = res.component(ThemeConfig.COMPONENT_CARD)
-            val hasCustomCardRadius = cfg.componentOverrides[ThemeConfig.COMPONENT_CARD]?.cornerRadiusDp != null
-            previewBinding.cardPreviewStage.radius = dpF(
-                if (hasCustomCardRadius) comp.cornerRadiusDp.coerceIn(8f, 28f) else 18f
-            )
-            ThemePreviewRenderer.render(
-                binding = previewBinding,
-                resolved = res,
-                previewMode = PreviewMode.CHAT_BUBBLES
-            )
-        }
-        container.addView(previewBinding.root)
-
         container.addView(sectionLabel(R.string.theme_section_bubble_shape))
         container.addView(styledCard().apply {
             val inner = verticalColumn()
@@ -1229,6 +1199,71 @@ class ThemeSectionBuilder(
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(2), 0, dp(4))
             }
+
+            var currentCustomImagePath: String? = null
+            val customPhotoCol = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(10) }
+                visibility = View.GONE
+                setOnClickListener {
+                    val path = currentCustomImagePath
+                    if (!path.isNullOrBlank()) {
+                        onSelectPreset(AppBackgroundConfig.TYPE_IMAGE, path)
+                    } else {
+                        onPickWallpaperImage(isGlobal)
+                    }
+                }
+            }
+            val customPhotoCard = MaterialCardView(context).apply {
+                tag = "swatch_custom_image"
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                radius = dpF(20f)
+                cardElevation = 0f
+            }
+            val customPhotoFrame = FrameLayout(context)
+            val customPhotoImg = ImageView(context).apply {
+                tag = "img_swatch_custom_image"
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = context.getString(R.string.theme_bg_image_preview_cd)
+            }
+            val customPhotoScrim = View(context).apply {
+                tag = "scrim_swatch_custom_image"
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(Color.parseColor("#66000000"))
+                visibility = View.GONE
+            }
+            val customPhotoCheck = ImageView(context).apply {
+                tag = "check_swatch_custom_image"
+                layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
+                setImageResource(R.drawable.ic_check_24)
+                setColorFilter(Color.WHITE)
+                visibility = View.GONE
+            }
+            customPhotoFrame.addView(customPhotoImg)
+            customPhotoFrame.addView(customPhotoScrim)
+            customPhotoFrame.addView(customPhotoCheck)
+            customPhotoCard.addView(customPhotoFrame)
+            val customPhotoLabel = TextView(context).apply {
+                text = context.getString(R.string.theme_bg_image_preview_short)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                setPadding(0, dp(3), 0, 0)
+                maxLines = 1
+            }
+            customPhotoCol.addView(customPhotoCard)
+            customPhotoCol.addView(customPhotoLabel)
+            solidsRow.addView(customPhotoCol)
+
             val solidHolders = mutableListOf<PresetHolder>()
             AppBackgroundManager.solidColorOptions.forEach { solid ->
                 val itemCol = LinearLayout(context).apply {
@@ -1416,6 +1451,32 @@ class ThemeSectionBuilder(
                 pickColorImporterBtn.setTextColor(g.primaryText)
                 pickColorImporterBtn.iconTint = ColorStateList.valueOf(g.primary)
                 pickColorImporterBtn.strokeColor = ColorStateList.valueOf(g.divider)
+
+                val filePrefix = if (isGlobal) "app_bg_" else "chat_bg_"
+                val resolvedPhotoPath = when {
+                    wp.type == AppBackgroundConfig.TYPE_IMAGE && wp.value.isNotBlank() -> wp.value
+                    else -> AppBackgroundManager.findSavedBackgroundImagePath(context, filePrefix)
+                }
+                currentCustomImagePath = resolvedPhotoPath
+                if (!resolvedPhotoPath.isNullOrBlank()) {
+                    customPhotoCol.visibility = View.VISIBLE
+                    val thumb = AppBackgroundManager.loadThumbnailBitmap(context, resolvedPhotoPath, dp(48))
+                    if (thumb != null) {
+                        customPhotoImg.setImageBitmap(thumb)
+                    } else {
+                        customPhotoImg.load(java.io.File(resolvedPhotoPath)) { crossfade(false) }
+                    }
+                    val isPhotoActive = wp.isCustom &&
+                        wp.type == AppBackgroundConfig.TYPE_IMAGE &&
+                        wp.value.isNotBlank()
+                    customPhotoCard.strokeWidth = if (isPhotoActive) dp(2.5f).coerceAtLeast(2) else dp(1)
+                    customPhotoCard.strokeColor = if (isPhotoActive) g.primary else g.divider
+                    customPhotoScrim.visibility = if (isPhotoActive) View.VISIBLE else View.GONE
+                    customPhotoCheck.visibility = if (isPhotoActive) View.VISIBLE else View.GONE
+                    customPhotoLabel.setTextColor(if (isPhotoActive) g.primary else g.secondaryText)
+                } else {
+                    customPhotoCol.visibility = View.GONE
+                }
 
                 solidHolders.forEach { h ->
                     val isSelected = wp.isCustom &&

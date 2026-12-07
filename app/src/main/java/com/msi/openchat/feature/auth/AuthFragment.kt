@@ -1,5 +1,6 @@
 package com.msi.openchat.feature.auth
 
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
@@ -25,6 +26,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentAuthBinding
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.ResolvedTheme
 import kotlinx.coroutines.launch
 
 class AuthFragment : Fragment() {
@@ -254,11 +257,17 @@ class AuthFragment : Fragment() {
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    if (state.isAuthenticated) {
-                        (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = true)
-                        return@collect
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        if (_binding != null) applyAuthTheme(resolved)
                     }
+                }
+                launch {
+                    viewModel.uiState.collect { state ->
+                        if (state.isAuthenticated) {
+                            (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = true)
+                            return@collect
+                        }
 
                     backToLoginCallback.isEnabled = !state.isLogin
 
@@ -316,8 +325,21 @@ class AuthFragment : Fragment() {
                         binding.viewSignup.textSignupSuccess.text = state.successMessage.orEmpty()
                     }
                 }
+                }
             }
         }
+    }
+
+    private fun applyAuthTheme(resolved: ResolvedTheme) {
+        val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+        val bgColor = if (wpCfg.isCustom) {
+            Color.TRANSPARENT
+        } else {
+            ContextCompat.getColor(requireContext(), R.color.openchat_screen_bg)
+        }
+        binding.root.setBackgroundColor(bgColor)
+        binding.viewLogin.scrollLogin.setBackgroundColor(bgColor)
+        binding.viewSignup.scrollSignup.setBackgroundColor(bgColor)
     }
 
     private fun showForgotPasswordDialog() {

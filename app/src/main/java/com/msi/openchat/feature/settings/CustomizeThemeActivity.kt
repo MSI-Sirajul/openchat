@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.util.TypedValue
+import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
@@ -54,32 +55,37 @@ class CustomizeThemeActivity : ThemedActivity() {
 
     override val themeDomains: Set<ThemeDomain> = ThemeDomain.values().toSet()
 
+    private val editWallpaperLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val data = result.data
+        val savedPath = data?.getStringExtra(WallpaperEditorActivity.EXTRA_SAVED_IMAGE_PATH)
+        val isGlobal = data?.getBooleanExtra(
+            WallpaperEditorActivity.EXTRA_IS_GLOBAL,
+            pendingWallpaperTargetIsGlobal
+        ) ?: pendingWallpaperTargetIsGlobal
+        if (!savedPath.isNullOrBlank()) {
+            if (isGlobal) {
+                viewModel.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_IMAGE, savedPath)
+            } else {
+                viewModel.setChatWallpaperOption(AppBackgroundConfig.TYPE_IMAGE, savedPath)
+            }
+            sectionBuilder.updateSection(viewModel.draftConfig.value, viewModel.draftResolved.value)
+        }
+    }
+
     private val pickWallpaperLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        val isGlobal = pendingWallpaperTargetIsGlobal
-        val prefix = if (isGlobal) "app_bg_" else "chat_bg_"
-        lifecycleScope.launch {
-            val savedPath = AppBackgroundManager.saveBackgroundImageFromUri(
-                context = this@CustomizeThemeActivity,
-                uri = uri,
-                filePrefix = prefix
+        editWallpaperLauncher.launch(
+            WallpaperEditorActivity.createIntent(
+                context = this,
+                imageUri = uri,
+                isGlobal = pendingWallpaperTargetIsGlobal
             )
-            if (!savedPath.isNullOrBlank()) {
-                if (isGlobal) {
-                    viewModel.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_IMAGE, savedPath)
-                } else {
-                    viewModel.setChatWallpaperOption(AppBackgroundConfig.TYPE_IMAGE, savedPath)
-                }
-            } else {
-                Toast.makeText(
-                    this@CustomizeThemeActivity,
-                    getString(R.string.settings_app_background_image_failed),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,6 +115,10 @@ class CustomizeThemeActivity : ThemedActivity() {
             }
         )
 
+        binding.includePinnedBubblesPreview.root.tag = "inline_bubbles_live_preview"
+        binding.includePinnedBubblesPreview.cardPreviewStage.strokeWidth =
+            (1f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+
         viewModel.refreshPreviewResolution(this)
         setupEdgeToEdgeInsets()
         setupToolbarAndActions()
@@ -128,6 +138,10 @@ class CustomizeThemeActivity : ThemedActivity() {
     }
 
     private fun setupEdgeToEdgeInsets() {
+        val basePagePadH = resources.getDimensionPixelSize(R.dimen.oc_page_padding_h)
+        val basePinnedTop = binding.layoutPinnedBubblesPreviewContainer.paddingTop
+        val basePinnedBottom = binding.layoutPinnedBubblesPreviewContainer.paddingBottom
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.customizeThemeRoot) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars()
@@ -135,6 +149,12 @@ class CustomizeThemeActivity : ThemedActivity() {
                     or WindowInsetsCompat.Type.ime()
             )
             binding.layoutCustomizeHeader.setPadding(bars.left, bars.top, bars.right, 0)
+            binding.layoutPinnedBubblesPreviewContainer.setPadding(
+                basePagePadH + bars.left,
+                basePinnedTop,
+                basePagePadH + bars.right,
+                basePinnedBottom
+            )
             binding.scrollThemeSections.setPadding(bars.left, 0, bars.right, bars.bottom)
             insets
         }
@@ -308,6 +328,7 @@ class CustomizeThemeActivity : ThemedActivity() {
                         applyStudioChrome(snap.resolved)
                         binding.textThemeSectionHeading.text = getString(snap.category.titleRes)
                         renderSectionIfNeeded(snap.category, snap.config, snap.resolved, snap.componentId)
+                        renderPinnedBubblesPreview(snap.category, snap.config, snap.resolved)
                         renderToolbarStatus(snap.config, snap.resolved, viewModel.hasUnsavedChanges.value)
                     }
                 }
@@ -326,18 +347,39 @@ class CustomizeThemeActivity : ThemedActivity() {
 
     private fun applyStudioChrome(resolved: ResolvedTheme) {
         val g = resolved.global
-        val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
         val density = resources.displayMetrics.density
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val hasWallpaper = wpCfg.isCustom
+        val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
+        val barBg = if (hasWallpaper) ColorUtils.setAlphaComponent(g.surface, barAlpha) else g.surface
 
         SystemBarsThemeAdapter.apply(
             activity = this,
             rootView = binding.customizeThemeRoot,
-            statusBarColor = g.surface,
-            navigationBarColor = g.background
+            statusBarColor = barBg,
+            navigationBarColor = if (hasWallpaper) barBg else g.background
         )
-        binding.customizeThemeRoot.setBackgroundColor(g.background)
-        binding.layoutCustomizeHeader.setBackgroundColor(g.surface)
+        if (hasWallpaper) {
+            window.decorView.setBackgroundColor(g.background)
+        } else {
+            binding.customizeThemeRoot.setBackgroundColor(g.background)
+        }
+        AppBackgroundManager.applyBackground(
+            imageView = binding.imgCustomizeThemeBackground,
+            scrimView = binding.viewCustomizeThemeBackgroundScrim,
+            config = wpCfg,
+            isDark = resolved.isDark,
+            forHome = false
+        )
+        binding.scrollThemeSections.setBackgroundColor(
+            if (hasWallpaper) android.graphics.Color.TRANSPARENT else g.background
+        )
+        binding.layoutPinnedBubblesPreviewContainer.setBackgroundColor(
+            if (hasWallpaper) android.graphics.Color.TRANSPARENT else g.background
+        )
+        binding.textPinnedBubblesPreviewTitle.setTextColor(g.secondaryText)
+        binding.layoutCustomizeHeader.setBackgroundColor(barBg)
         binding.toolbarCustomizeTheme.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
         binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
@@ -374,8 +416,36 @@ class CustomizeThemeActivity : ThemedActivity() {
         binding.btnResetSectionTheme.setTextColor(g.primary)
     }
 
+    private fun renderPinnedBubblesPreview(
+        category: ThemeCategory,
+        config: ThemeConfig,
+        resolved: ResolvedTheme
+    ) {
+        if (category != ThemeCategory.BUBBLES) {
+            binding.layoutPinnedBubblesPreviewContainer.visibility = View.GONE
+            return
+        }
+        binding.layoutPinnedBubblesPreviewContainer.visibility = View.VISIBLE
+        val density = resources.displayMetrics.density
+        val comp = resolved.component(ThemeConfig.COMPONENT_CARD)
+        val hasCustomCardRadius = config.componentOverrides[ThemeConfig.COMPONENT_CARD]?.cornerRadiusDp != null
+        binding.includePinnedBubblesPreview.cardPreviewStage.radius =
+            (if (hasCustomCardRadius) comp.cornerRadiusDp.coerceIn(8f, 28f) else 18f) * density
+        ThemePreviewRenderer.render(
+            binding = binding.includePinnedBubblesPreview,
+            resolved = resolved,
+            previewMode = PreviewMode.CHAT_BUBBLES
+        )
+    }
+
     private fun styleCategoryTabs(resolved: ResolvedTheme) {
         val g = resolved.global
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val barBg = if (wpCfg.isCustom) {
+            ColorUtils.setAlphaComponent(g.surface, AppBackgroundManager.computeBarAlpha(wpCfg))
+        } else {
+            g.surface
+        }
         val tabLayout = binding.tabLayoutThemeCategories
         val density = resources.displayMetrics.density
         val pillRadius = 999f * density
@@ -387,7 +457,7 @@ class CustomizeThemeActivity : ThemedActivity() {
         val iconPx = (14.5f * density).toInt()
         val iconGapPx = (5f * density).toInt()
 
-        tabLayout.setBackgroundColor(g.surface)
+        tabLayout.setBackgroundColor(barBg)
         tabLayout.setSelectedTabIndicator(null as android.graphics.drawable.Drawable?)
         tabLayout.setTabTextColors(g.secondaryText, g.onPrimary)
         tabLayout.tabIconTint = ColorStateList(

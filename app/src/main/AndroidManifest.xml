@@ -117,6 +117,12 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
 
+        <!-- Wallpaper Crop / Zoom / Rotate Image Editor -->
+        <activity
+            android:name="com.msi.openchat.feature.settings.WallpaperEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Full-Screen Edge-to-Edge Sound & Notification Management -->
         <activity
             android:name="com.msi.openchat.feature.notifications.SoundNotificationActivity"

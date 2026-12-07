@@ -1,11 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/customize_theme_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/color_background"
-    android:orientation="vertical">
+    android:background="@color/color_background">
+
+    <ImageView
+        android:id="@+id/img_customize_theme_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/view_customize_theme_background_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
     <!-- Top Edge-to-Edge Header Container -->
     <LinearLayout
@@ -150,6 +168,36 @@
         android:layout_height="1dp"
         android:background="@color/color_divider" />
 
+    <!-- Pinned Live Bubble Preview (fixed outside ScrollView, shown only in Bubbles tab) -->
+    <LinearLayout
+        android:id="@+id/layout_pinned_bubbles_preview_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/oc_page_padding_h"
+        android:paddingTop="10dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/text_pinned_bubbles_preview_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif-bold"
+            android:letterSpacing="0.03"
+            android:text="@string/theme_bubbles_live_preview_title"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="11.5sp" />
+
+        <include
+            android:id="@+id/include_pinned_bubbles_preview"
+            layout="@layout/layout_theme_preview_stage"
+            android:layout_width="match_parent"
+            android:layout_height="128dp" />
+    </LinearLayout>
+
     <!-- Active Category Controls (Responsive width & spacing, Edge-to-Edge Bottom) -->
     <ScrollView
         android:id="@+id/scroll_theme_sections"
@@ -216,4 +264,6 @@
         </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
 
-</LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

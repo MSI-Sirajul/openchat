@@ -1,5 +1,6 @@
 package com.msi.openchat.feature.friends
 
+import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -7,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -14,6 +16,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.databinding.FragmentAddFriendBinding
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.core.ui.adapter.UserSearchAdapter
 import kotlinx.coroutines.launch
 
@@ -76,6 +81,11 @@ class AddFriendFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        if (_binding != null) applyTheme(resolved)
+                    }
+                }
+                launch {
                     addFriendViewModel.uiState.collect { state ->
                         binding.progressUserSearch.visibility = if (state.isSearching) View.VISIBLE else View.GONE
 
@@ -96,6 +106,25 @@ class AddFriendFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun applyTheme(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val hasWallpaper = wpCfg.isCustom
+        val barBg = if (hasWallpaper) {
+            ColorUtils.setAlphaComponent(g.surface, AppBackgroundManager.computeBarAlpha(wpCfg))
+        } else {
+            g.surface
+        }
+
+        binding.root.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
+        binding.toolbarAddFriend.setBackgroundColor(barBg)
+        binding.toolbarAddFriend.setTitleTextColor(g.primaryText)
+        binding.toolbarAddFriend.setNavigationIconTint(g.primaryText)
+        binding.etSearchUsers.setTextColor(g.primaryText)
+        binding.etSearchUsers.setHintTextColor(g.secondaryText)
+        binding.textEmptySearch.setTextColor(g.secondaryText)
     }
 
     override fun onDestroyView() {

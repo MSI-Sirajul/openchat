@@ -1,5 +1,6 @@
 package com.msi.openchat.feature.sync
 
+import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -16,6 +17,7 @@ import com.example.R
 import com.example.databinding.FragmentPostLoginSyncBinding
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.sync.PostLoginSyncState
+import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import kotlinx.coroutines.launch
 
@@ -120,47 +122,64 @@ class PostLoginSyncFragment : Fragment() {
     private fun observeSyncState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                ServiceLocator.userEnvironmentSyncManager.syncState.collect { state ->
-                    when (state) {
-                        is PostLoginSyncState.Idle -> {
-                            binding.cardSyncProgress.visibility = View.VISIBLE
-                            binding.cardSyncError.visibility = View.GONE
-                            binding.textSyncStep.text = getString(R.string.sync_step_session)
-                            binding.textSyncPercent.text = getString(R.string.sync_progress_percent, 10)
-                            binding.progressSyncBar.setProgressCompat(10, true)
-                        }
-                        is PostLoginSyncState.Syncing -> {
-                            binding.cardSyncProgress.visibility = View.VISIBLE
-                            binding.cardSyncError.visibility = View.GONE
-                            binding.textSyncStep.text = getString(state.statusResId)
-                            val pct = state.progressPercent.coerceIn(0, 100)
-                            binding.textSyncPercent.text = getString(R.string.sync_progress_percent, pct)
-                            binding.progressSyncBar.setProgressCompat(pct, true)
-                        }
-                        is PostLoginSyncState.Completed -> {
-                            binding.cardSyncProgress.visibility = View.VISIBLE
-                            binding.cardSyncError.visibility = View.GONE
-                            binding.textSyncStep.text = getString(R.string.sync_step_done)
-                            binding.textSyncPercent.text = getString(R.string.sync_progress_percent, 100)
-                            binding.progressSyncBar.setProgressCompat(100, true)
-                            if (!hasNotifiedCompletion) {
-                                hasNotifiedCompletion = true
-                                (activity as? MainActivity)?.onUserEnvironmentSyncCompleted()
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        if (_binding != null) applyTheme(resolved)
+                    }
+                }
+                launch {
+                    ServiceLocator.userEnvironmentSyncManager.syncState.collect { state ->
+                        when (state) {
+                            is PostLoginSyncState.Idle -> {
+                                binding.cardSyncProgress.visibility = View.VISIBLE
+                                binding.cardSyncError.visibility = View.GONE
+                                binding.textSyncStep.text = getString(R.string.sync_step_session)
+                                binding.textSyncPercent.text = getString(R.string.sync_progress_percent, 10)
+                                binding.progressSyncBar.setProgressCompat(10, true)
                             }
-                        }
-                        is PostLoginSyncState.Failed -> {
-                            binding.cardSyncProgress.visibility = View.GONE
-                            binding.cardSyncError.visibility = View.VISIBLE
-                            binding.textSyncError.text = state.message.ifBlank {
-                                getString(R.string.sync_error_network)
+                            is PostLoginSyncState.Syncing -> {
+                                binding.cardSyncProgress.visibility = View.VISIBLE
+                                binding.cardSyncError.visibility = View.GONE
+                                binding.textSyncStep.text = getString(state.statusResId)
+                                val pct = state.progressPercent.coerceIn(0, 100)
+                                binding.textSyncPercent.text = getString(R.string.sync_progress_percent, pct)
+                                binding.progressSyncBar.setProgressCompat(pct, true)
                             }
-                            binding.btnSyncOffline.visibility =
-                                if (state.hasOfflineData) View.VISIBLE else View.GONE
+                            is PostLoginSyncState.Completed -> {
+                                binding.cardSyncProgress.visibility = View.VISIBLE
+                                binding.cardSyncError.visibility = View.GONE
+                                binding.textSyncStep.text = getString(R.string.sync_step_done)
+                                binding.textSyncPercent.text = getString(R.string.sync_progress_percent, 100)
+                                binding.progressSyncBar.setProgressCompat(100, true)
+                                if (!hasNotifiedCompletion) {
+                                    hasNotifiedCompletion = true
+                                    (activity as? MainActivity)?.onUserEnvironmentSyncCompleted()
+                                }
+                            }
+                            is PostLoginSyncState.Failed -> {
+                                binding.cardSyncProgress.visibility = View.GONE
+                                binding.cardSyncError.visibility = View.VISIBLE
+                                binding.textSyncError.text = state.message.ifBlank {
+                                    getString(R.string.sync_error_network)
+                                }
+                                binding.btnSyncOffline.visibility =
+                                    if (state.hasOfflineData) View.VISIBLE else View.GONE
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun applyTheme(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val hasWallpaper = g.wallpaper.toAppBackgroundConfig().isCustom
+        binding.rootPostLoginSync.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
+        binding.textSyncTitle.setTextColor(g.primaryText)
+        binding.textSyncSubtitle.setTextColor(g.secondaryText)
+        binding.textSyncStep.setTextColor(g.primaryText)
+        binding.textSyncPercent.setTextColor(g.primary)
     }
 
     override fun onDestroyView() {

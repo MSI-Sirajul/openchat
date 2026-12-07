@@ -323,14 +323,26 @@ class OpenChatAiFragment : Fragment() {
         val primaryBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
         val density = resources.displayMetrics.density
 
-        binding.layoutOpenchatAiRoot.setBackgroundColor(g.background)
-        binding.toolbarOpenchatAi.setBackgroundColor(g.surface)
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val hasWallpaper = wpCfg.isCustom
+        val barAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBarAlpha(wpCfg)
+        val barBg = if (hasWallpaper) {
+            androidx.core.graphics.ColorUtils.setAlphaComponent(g.surface, barAlpha)
+        } else {
+            g.surface
+        }
+
+        binding.layoutOpenchatAiRoot.setBackgroundColor(
+            if (hasWallpaper) android.graphics.Color.TRANSPARENT else g.background
+        )
+        binding.toolbarOpenchatAi.setBackgroundColor(barBg)
+        binding.toolbarOpenchatAi.setTitleTextColor(g.primaryText)
         binding.toolbarOpenchatAi.setNavigationIconTint(g.primaryText)
         binding.btnOpenchatAiReset.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.textOpenchatAiSubtitle.setTextColor(g.secondaryText)
         binding.textOpenchatAiEmptyBody.setTextColor(g.secondaryText)
 
-        binding.layoutOpenchatAiComposer.setBackgroundColor(g.surface)
+        binding.layoutOpenchatAiComposer.setBackgroundColor(barBg)
         binding.etOpenchatAiPrompt.setTextColor(g.primaryText)
         binding.etOpenchatAiPrompt.setHintTextColor(g.secondaryText)
 

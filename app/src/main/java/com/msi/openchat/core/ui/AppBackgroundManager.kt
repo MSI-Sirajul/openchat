@@ -293,6 +293,12 @@ object AppBackgroundManager {
         }
     }
 
+    fun computeBarAlpha(config: AppBackgroundConfig): Int {
+        if (!config.isCustom) return 255
+        val opacityFraction = computeBackgroundAlpha(config.opacityPercent)
+        return kotlin.math.round(255f - (140f * opacityFraction)).toInt().coerceIn(96, 255)
+    }
+
     internal fun isAllowedLocalBackgroundFile(context: Context, file: File): Boolean {
         return try {
             val canonicalTarget = file.canonicalPath
@@ -373,6 +379,7 @@ object AppBackgroundManager {
                     decodedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
                 }
                 decodedBitmap.recycle()
+                bitmapCache.evictAll()
                 cleanupOldBackgroundFiles(dir, keep = targetFile, filePrefix = normalizedPrefix)
                 return@withContext targetFile.absolutePath
             }
@@ -384,6 +391,7 @@ object AppBackgroundManager {
                 }
             }
             if (targetFile.exists() && targetFile.length() > 0L) {
+                bitmapCache.evictAll()
                 cleanupOldBackgroundFiles(dir, keep = targetFile, filePrefix = normalizedPrefix)
                 return@withContext targetFile.absolutePath
             }
@@ -393,6 +401,63 @@ object AppBackgroundManager {
             } catch (_: Exception) {}
         }
         null
+    }
+
+    suspend fun saveBackgroundBitmap(
+        context: Context,
+        bitmap: Bitmap,
+        filePrefix: String = "openchat_bg_",
+        recycleAfterSave: Boolean = false
+    ): String? = withContext(Dispatchers.IO) {
+        saveBackgroundBitmapSync(context, bitmap, filePrefix, recycleAfterSave)
+    }
+
+    fun saveBackgroundBitmapSync(
+        context: Context,
+        bitmap: Bitmap,
+        filePrefix: String = "openchat_bg_",
+        recycleAfterSave: Boolean = false
+    ): String? {
+        val dir = File(context.filesDir, BACKGROUNDS_DIR).apply { mkdirs() }
+        val normalizedPrefix = filePrefix.ifBlank { "openchat_bg_" }
+        val targetFile = File(dir, "${normalizedPrefix}${System.currentTimeMillis()}.jpg")
+        return try {
+            FileOutputStream(targetFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            if (recycleAfterSave && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+            bitmapCache.evictAll()
+            cleanupOldBackgroundFiles(dir, keep = targetFile, filePrefix = normalizedPrefix)
+            if (targetFile.exists() && targetFile.length() > 0L) targetFile.absolutePath else null
+        } catch (_: Exception) {
+            try {
+                if (targetFile.exists()) targetFile.delete()
+            } catch (_: Exception) {}
+            null
+        }
+    }
+
+    fun findSavedBackgroundImagePath(context: Context, filePrefix: String): String? {
+        return try {
+            val dir = File(context.filesDir, BACKGROUNDS_DIR)
+            if (!dir.exists()) return null
+            dir.listFiles()
+                ?.filter { it.isFile && it.length() > 0L && (filePrefix.isBlank() || it.name.startsWith(filePrefix)) }
+                ?.maxByOrNull { it.lastModified() }
+                ?.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun loadThumbnailBitmap(context: Context, rawValue: String, reqSizePx: Int = 160): Bitmap? {
+        if (!isAllowedBackgroundSource(rawValue)) return null
+        val file = File(rawValue.removePrefix("file://"))
+        if (!isAllowedLocalBackgroundFile(context, file)) return null
+        if (!file.exists() || file.length() <= 0L) return null
+        return decodeSampledBitmap(file.absolutePath, reqSizePx, reqSizePx)
     }
 
     fun clearSavedBackgroundFiles(context: Context, filePrefix: String? = null) {

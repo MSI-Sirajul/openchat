@@ -1,11 +1,14 @@
 package com.msi.openchat.feature.chat
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -16,6 +19,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentNewChatBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.core.ui.adapter.FriendAdapter
 import com.msi.openchat.data.model.Friendship
 import com.msi.openchat.feature.home.HomeViewModel
@@ -116,12 +121,40 @@ class NewChatFragment : Fragment() {
     private fun observeFriends() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                homeViewModel.uiState.collect { state ->
-                    allFriends = state.friends
-                    filterList()
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        if (_binding != null) applyTheme(resolved)
+                    }
+                }
+                launch {
+                    homeViewModel.uiState.collect { state ->
+                        allFriends = state.friends
+                        filterList()
+                    }
                 }
             }
         }
+    }
+
+    private fun applyTheme(resolved: ResolvedTheme) {
+        val g = resolved.global
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val hasWallpaper = wpCfg.isCustom
+        val barBg = if (hasWallpaper) {
+            ColorUtils.setAlphaComponent(g.surface, AppBackgroundManager.computeBarAlpha(wpCfg))
+        } else {
+            g.surface
+        }
+
+        binding.root.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
+        binding.toolbarNewChat.setBackgroundColor(barBg)
+        binding.toolbarNewChat.setNavigationIconTint(g.primaryText)
+        binding.textNewChatTitle.setTextColor(g.primaryText)
+        binding.textContactCount.setTextColor(g.secondaryText)
+        binding.btnSearchToggle.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.textSectionHeader.setTextColor(g.secondaryText)
+        binding.etSearchContacts.setTextColor(g.primaryText)
+        binding.etSearchContacts.setHintTextColor(g.secondaryText)
     }
 
     private fun filterList() {

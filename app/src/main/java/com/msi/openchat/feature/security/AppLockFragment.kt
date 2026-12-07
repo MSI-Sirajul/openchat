@@ -121,8 +121,9 @@ class AppLockFragment : Fragment() {
         val density = resources.displayMetrics.density
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
 
-        binding.scrollAppLock.setBackgroundColor(g.background)
-        binding.layoutAppLockContent.setBackgroundColor(g.background)
+        val hasWallpaper = g.wallpaper.toAppBackgroundConfig().isCustom
+        binding.scrollAppLock.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
+        binding.layoutAppLockContent.setBackgroundColor(Color.TRANSPARENT)
 
         // Tonal circular badge for top lock icon
         val badgeBg = when {

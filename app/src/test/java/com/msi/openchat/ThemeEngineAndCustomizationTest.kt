@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +15,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -21,6 +23,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.commit
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.example.MainActivity
@@ -61,17 +64,21 @@ import com.msi.openchat.core.theme.ThemeRepository
 import com.msi.openchat.core.theme.ThemeResolver
 import com.msi.openchat.core.theme.WallpaperConfig
 import com.msi.openchat.core.ui.AppBackgroundConfig
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.core.ui.adapter.ChatMessageAdapter
 import com.msi.openchat.data.model.Message
 import com.msi.openchat.feature.chat.ChatFragment
 import com.msi.openchat.feature.home.HomeFragment
+import com.msi.openchat.feature.notifications.SoundNotificationActivity
 import com.msi.openchat.feature.profile.ProfileFragment
+import com.msi.openchat.feature.security.AppLockFragment
 import com.msi.openchat.feature.settings.ColorPickerDialogHelper
 import com.msi.openchat.feature.settings.CustomizeThemeActivity
 import com.msi.openchat.feature.settings.CustomizeThemeViewModel
 import com.msi.openchat.feature.settings.PreviewMode
 import com.msi.openchat.feature.settings.SettingsFragment
 import com.msi.openchat.feature.settings.ThemeTokenIconResolver
+import com.msi.openchat.feature.settings.WallpaperCropView
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -1156,8 +1163,14 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(5)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            val scrollView = studio.findViewById<ScrollView>(R.id.scroll_theme_sections)
             val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+            val pinnedContainer = studio.findViewById<LinearLayout>(R.id.layout_pinned_bubbles_preview_container)
             val density = studio.resources.displayMetrics.density
+
+            // Pinned preview must live outside the ScrollView so it does not scroll away with sliders
+            assertNull(sectionContent.findViewById<View>(R.id.layout_pinned_bubbles_preview_container))
+            assertNull(scrollView.findViewById<View>(R.id.layout_pinned_bubbles_preview_container))
 
             // 1. Pill category tabs must remain compact & minimal
             val tabCount = tabs.tabCount
@@ -1176,21 +1189,29 @@ class ThemeEngineAndCustomizationTest {
                 }
             }
 
-            // 2. Inline live preview must NOT appear in any non-Bubbles category
+            // 2. Pinned live preview must NOT be visible in any non-Bubbles category
             ThemeCategory.values().filter { it != ThemeCategory.BUBBLES }.forEach { category ->
                 tabs.getTabAt(category.ordinal)?.select()
                 pumpMainLooper(3)
+                assertEquals(
+                    "Pinned bubble preview must stay GONE in $category tab",
+                    View.GONE,
+                    pinnedContainer.visibility
+                )
                 assertNull(
-                    "Inline bubble preview must NOT appear in $category tab",
+                    "Bubble preview must NOT be inside ScrollView content in $category tab",
                     sectionContent.findViewWithTag<View>("inline_bubbles_live_preview")
                 )
             }
 
-            // 3. Inline live bubble preview MUST appear strictly inside Bubbles tab above sliders and update live
+            // 3. Pinned live bubble preview MUST appear exclusively in Bubbles tab outside ScrollView and update live
             tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
             pumpMainLooper(4)
-            val inlinePreview = sectionContent.findViewWithTag<View>("inline_bubbles_live_preview")
-            assertNotNull("Bubbles tab must display inline live bubble preview", inlinePreview)
+            assertEquals(View.VISIBLE, pinnedContainer.visibility)
+            assertNull(sectionContent.findViewWithTag<View>("inline_bubbles_live_preview"))
+
+            val inlinePreview = pinnedContainer.findViewWithTag<View>("inline_bubbles_live_preview")
+            assertNotNull("Bubbles tab must display pinned live bubble preview", inlinePreview)
             assertEquals(View.VISIBLE, inlinePreview!!.visibility)
 
             val chatStage = inlinePreview.findViewById<View>(R.id.layout_preview_chat)!!
@@ -1198,23 +1219,201 @@ class ThemeEngineAndCustomizationTest {
 
             val outBubble = inlinePreview.findViewById<View>(R.id.preview_bubble_outgoing)!!
             val sliders = findViewsOfType(sectionContent, Slider::class.java)
-            assertTrue("Expected bubble sliders below preview, got ${sliders.size}", sliders.size >= 7)
-            val previewIndex = sectionContent.indexOfChild(inlinePreview)
-            assertTrue("Inline bubble preview must appear near top of Bubbles tab", previewIndex in 0..2)
+            assertTrue("Expected bubble sliders in ScrollView, got ${sliders.size}", sliders.size >= 7)
 
-            // Adjust transparency via ViewModel/slider and verify live preview updates without recreating preview view
+            // Adjust transparency & corner radius and verify live preview updates without recreating preview view
             vm.setBubbleTransparency(40f)
             vm.setBubbleCornerRadius(24f)
             pumpMainLooper(4)
-            val inlinePreviewAfter = sectionContent.findViewWithTag<View>("inline_bubbles_live_preview")
-            assertTrue("Inline preview view instance should stay intact on slider update", inlinePreview === inlinePreviewAfter)
+            val inlinePreviewAfter = pinnedContainer.findViewWithTag<View>("inline_bubbles_live_preview")
+            assertTrue("Pinned preview view instance should stay intact on slider update", inlinePreview === inlinePreviewAfter)
             val outDrawable = outBubble.background as GradientDrawable
-            val expectedAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBubbleBackgroundAlpha(40f)
+            val expectedAlpha = AppBackgroundManager.computeBubbleBackgroundAlpha(40f)
             assertEquals(expectedAlpha, Color.alpha(outDrawable.color!!.defaultColor))
             assertEquals(24f * density, outDrawable.cornerRadii!![0], 0.5f)
         } finally {
             studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `global custom background applies across non-Profile screens and excludes ProfileFragment`() {
+        val uid = "user_global_bg_test"
+        ServiceLocator.onUserLoggedIn(uid)
+        ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(uid)
+
+        val srcBitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.parseColor("#FF2563EB"))
+        }
+        val savedImagePath = AppBackgroundManager.saveBackgroundBitmapSync(
+            context = context,
+            bitmap = srcBitmap,
+            filePrefix = "app_bg_",
+            recycleAfterSave = true
+        )
+        assertNotNull(savedImagePath)
+
+        try {
+            ServiceLocator.themeRuntime.updateConfig { cfg ->
+                cfg.copy(
+                    global = cfg.global.copy(
+                        wallpaper = WallpaperConfig(
+                            type = AppBackgroundConfig.TYPE_IMAGE,
+                            value = savedImagePath!!,
+                            applyToHome = true,
+                            opacityPercent = 90f
+                        )
+                    )
+                )
+            }
+
+            val mainController = Robolectric.buildActivity(MainActivity::class.java).setup()
+            val mainActivity = mainController.get()
+            try {
+                pumpMainLooper(5)
+                val mainBg = mainActivity.findViewById<ImageView>(R.id.img_main_app_background)
+
+                // SettingsFragment -> shows global background
+                mainActivity.supportFragmentManager.commit(allowStateLoss = true) {
+                    replace(R.id.fragment_container, SettingsFragment())
+                }
+                pumpMainLooper(5)
+                assertEquals(View.VISIBLE, mainBg.visibility)
+                assertNotNull(mainBg.drawable)
+
+                // AppLockFragment -> shows global background & transparent root scroll
+                mainActivity.supportFragmentManager.commit(allowStateLoss = true) {
+                    replace(R.id.fragment_container, AppLockFragment())
+                }
+                pumpMainLooper(5)
+                assertEquals(View.VISIBLE, mainBg.visibility)
+                val lockScroll = mainActivity.findViewById<View>(R.id.scroll_app_lock)
+                assertEquals(Color.TRANSPARENT, (lockScroll.background as ColorDrawable).color)
+
+                // ProfileFragment -> MUST strictly exclude global custom background
+                mainActivity.supportFragmentManager.commit(allowStateLoss = true) {
+                    replace(R.id.fragment_container, ProfileFragment())
+                }
+                pumpMainLooper(5)
+                assertEquals(View.GONE, mainBg.visibility)
+                val profileRoot = mainActivity.supportFragmentManager
+                    .findFragmentById(R.id.fragment_container)!!
+                    .requireView()
+                val resolvedProfileBg = ServiceLocator.themeRuntime.resolvedTheme.value.profile.screenBg
+                assertEquals(resolvedProfileBg, (profileRoot.background as ColorDrawable).color)
+            } finally {
+                mainController.pause().stop().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+
+            // CustomizeThemeActivity -> displays custom global background
+            val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+            val studio = studioController.get()
+            try {
+                pumpMainLooper(4)
+                val studioBg = studio.findViewById<ImageView>(R.id.img_customize_theme_background)
+                assertEquals(View.VISIBLE, studioBg.visibility)
+                assertNotNull(studioBg.drawable)
+            } finally {
+                studioController.pause().stop().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+
+            // SoundNotificationActivity -> displays custom global background
+            val soundController = Robolectric.buildActivity(SoundNotificationActivity::class.java).setup()
+            val sound = soundController.get()
+            try {
+                pumpMainLooper(4)
+                val soundBg = sound.findViewById<ImageView>(R.id.img_sound_notif_background)
+                assertEquals(View.VISIBLE, soundBg.visibility)
+                assertNotNull(soundBg.drawable)
+            } finally {
+                soundController.pause().stop().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        } finally {
+            AppBackgroundManager.clearSavedBackgroundFiles(context)
+        }
+    }
+
+    @Test
+    fun `WallpaperCropView transforms crop output and active image preview tile appears in solids row`() {
+        val sample = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.parseColor("#FF0F766E"))
+        }
+        var cropped: Bitmap? = null
+        try {
+            val cropView = WallpaperCropView(context)
+            cropView.layout(0, 0, 1080, 1600)
+            cropView.setAspectRatio(1f)
+            cropView.setBitmap(sample)
+
+            cropView.rotateBy(90)
+            assertEquals(90, cropView.getRotationDegrees())
+            cropView.rotateBy(-180)
+            assertEquals(270, cropView.getRotationDegrees())
+
+            cropView.setZoom(10f, notifyListener = false)
+            assertEquals(WallpaperCropView.MAX_ZOOM, cropView.getZoom(), 0.001f)
+            cropView.setZoom(0.2f, notifyListener = false)
+            assertEquals(WallpaperCropView.MIN_ZOOM, cropView.getZoom(), 0.001f)
+            cropView.setZoom(2.0f, notifyListener = false)
+            assertEquals(2.0f, cropView.getZoom(), 0.001f)
+
+            cropped = cropView.renderCroppedBitmap(maxOutputPx = 512)
+            assertNotNull(cropped)
+            assertTrue(cropped!!.width in 1..512)
+            assertTrue(cropped.height in 1..512)
+
+            val savedPath = AppBackgroundManager.saveBackgroundBitmapSync(
+                context = context,
+                bitmap = cropped,
+                filePrefix = "app_bg_",
+                recycleAfterSave = false
+            )
+            assertNotNull(savedPath)
+
+            ServiceLocator.themeRuntime.updateConfig { cfg ->
+                cfg.copy(
+                    global = cfg.global.copy(
+                        wallpaper = WallpaperConfig(
+                            type = AppBackgroundConfig.TYPE_IMAGE,
+                            value = savedPath!!
+                        )
+                    )
+                )
+            }
+
+            val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+            val studio = studioController.get()
+            try {
+                pumpMainLooper(5)
+                val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+                val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+
+                val photoCard = sectionContent.findViewWithTag<MaterialCardView>("swatch_custom_image")
+                val photoCheck = sectionContent.findViewWithTag<ImageView>("check_swatch_custom_image")
+                assertNotNull("Custom photo swatch must exist in Solid Color row", photoCard)
+                assertEquals(View.VISIBLE, (photoCard!!.parent as View).visibility)
+                assertEquals(View.VISIBLE, photoCheck!!.visibility)
+                assertEquals(vm.draftResolved.value.global.primary, photoCard.strokeColor)
+
+                // Selecting a solid color deactivates photo checkmark while preserving the photo preview tile
+                vm.setGlobalWallpaperOption(AppBackgroundConfig.TYPE_SOLID, "#DCEBFB")
+                pumpMainLooper(3)
+                assertEquals(View.VISIBLE, (photoCard.parent as View).visibility)
+                assertEquals(View.GONE, photoCheck.visibility)
+                val solidCard = sectionContent.findViewWithTag<MaterialCardView>("swatch_solid:#DCEBFB")!!
+                assertEquals(vm.draftResolved.value.global.primary, solidCard.strokeColor)
+            } finally {
+                studioController.pause().stop().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        } finally {
+            cropped?.recycle()
+            sample.recycle()
+            AppBackgroundManager.clearSavedBackgroundFiles(context)
         }
     }
 

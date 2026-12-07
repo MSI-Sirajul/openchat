@@ -8,6 +8,30 @@
     android:background="#101820"
     android:keepScreenOn="true">
 
+    <!-- App-Wide Custom Background Layer with protective call contrast scrim -->
+    <ImageView
+        android:id="@+id/img_audio_call_background"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <View
+        android:id="@+id/view_audio_call_scrim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#A6101820"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <!-- Top Security Capsule -->
     <LinearLayout
         android:id="@+id/layout_top_capsule"

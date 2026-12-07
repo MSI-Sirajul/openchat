@@ -34,6 +34,7 @@ import com.example.databinding.ActivityAudioCallBinding
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.service.AppServiceManager
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import com.msi.openchat.feature.videocall.VideoCallManager
 import com.msi.openchat.service.call.AudioCallSessionState
@@ -761,6 +762,29 @@ class AudioCallActivity : AppCompatActivity() {
     private fun observeReactiveUi() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+                        if (wpCfg.isCustom) {
+                            binding.rootAudioCall.setBackgroundColor(resolved.global.background)
+                            AppBackgroundManager.applyBackground(
+                                imageView = binding.imgAudioCallBackground,
+                                scrimView = null,
+                                config = wpCfg,
+                                isDark = true,
+                                forHome = false
+                            )
+                            binding.viewAudioCallScrim.visibility =
+                                if (binding.imgAudioCallBackground.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+                        } else {
+                            binding.imgAudioCallBackground.setImageDrawable(null)
+                            binding.imgAudioCallBackground.visibility = View.GONE
+                            binding.viewAudioCallScrim.visibility = View.GONE
+                            binding.rootAudioCall.setBackgroundColor(0xFF101820.toInt())
+                        }
+                    }
+                }
+
                 // 1. Animate ONLY on CallPhase change (distinctUntilChanged)
                 launch {
                     uiState

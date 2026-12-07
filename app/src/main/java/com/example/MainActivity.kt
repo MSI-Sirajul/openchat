@@ -57,9 +57,21 @@ class MainActivity : AppCompatActivity() {
     private var pendingNavigateBackToChatList: Boolean = false
 
     private val fragmentLifecycleCallbacks = object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+        override fun onFragmentViewCreated(
+            fm: androidx.fragment.app.FragmentManager,
+            f: androidx.fragment.app.Fragment,
+            v: View,
+            savedInstanceState: Bundle?
+        ) {
+            refreshActiveCallBanner()
+            syncStatusBarColor()
+            syncAppBackground()
+        }
+
         override fun onFragmentResumed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
             refreshActiveCallBanner()
             syncStatusBarColor()
+            syncAppBackground()
         }
     }
 
@@ -102,10 +114,12 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.addOnBackStackChangedListener {
             refreshActiveCallBanner()
             syncStatusBarColor()
+            syncAppBackground()
         }
 
-        // Sync status bar color and icon appearance with title bar surface color
+        // Sync status bar color, icon appearance, and global background overlay
         syncStatusBarColor()
+        syncAppBackground()
 
         // Relaunch Credential Check: If user credentials exist in secure storage, validate and refresh token
         if (ServiceLocator.sessionManager.hasSecureCredentials()) {
@@ -156,6 +170,7 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ServiceLocator.themeRuntime.resolvedTheme.collect {
                     syncStatusBarColor()
+                    syncAppBackground()
                     refreshActiveCallBanner()
                 }
             }
@@ -462,6 +477,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             refreshActiveCallBanner()
             syncStatusBarColor()
+            syncAppBackground()
         }
     }
 
@@ -674,6 +690,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncStatusBarColor()
+        syncAppBackground()
         refreshActiveCallBanner()
     }
 
@@ -742,12 +759,26 @@ class MainActivity : AppCompatActivity() {
                 navBarBgColor = resolved.profile.screenBg
             }
             is AppLockFragment -> {
-                statusBarBgColor = resolved.global.background
-                navBarBgColor = resolved.global.background
+                val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+                if (wpCfg.isCustom) {
+                    val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
+                    statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(resolved.global.background, barAlpha)
+                    navBarBgColor = statusBarBgColor
+                } else {
+                    statusBarBgColor = resolved.global.background
+                    navBarBgColor = resolved.global.background
+                }
             }
             else -> {
-                statusBarBgColor = resolved.global.surface
-                navBarBgColor = resolved.global.surface
+                val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+                if (wpCfg.isCustom) {
+                    val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
+                    statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(resolved.global.surface, barAlpha)
+                    navBarBgColor = statusBarBgColor
+                } else {
+                    statusBarBgColor = resolved.global.surface
+                    navBarBgColor = resolved.global.surface
+                }
             }
         }
 
@@ -758,6 +789,44 @@ class MainActivity : AppCompatActivity() {
             statusBarColor = statusBarBgColor,
             navigationBarColor = navBarBgColor
         )
+    }
+
+    fun syncAppBackground() {
+        if (!::binding.isInitialized) return
+        val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
+        val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+
+        when (currentFragment) {
+            is ProfileFragment -> {
+                binding.imgMainAppBackground.setImageDrawable(null)
+                binding.imgMainAppBackground.visibility = View.GONE
+                binding.viewMainAppBackgroundScrim.visibility = View.GONE
+                window.decorView.setBackgroundColor(resolved.profile.screenBg)
+            }
+            is HomeFragment -> {
+                binding.imgMainAppBackground.setImageDrawable(null)
+                binding.imgMainAppBackground.visibility = View.GONE
+                binding.viewMainAppBackgroundScrim.visibility = View.GONE
+                window.decorView.setBackgroundColor(resolved.global.background)
+            }
+            is ChatFragment -> {
+                binding.imgMainAppBackground.setImageDrawable(null)
+                binding.imgMainAppBackground.visibility = View.GONE
+                binding.viewMainAppBackgroundScrim.visibility = View.GONE
+                window.decorView.setBackgroundColor(resolved.chat.chatBackground)
+            }
+            else -> {
+                window.decorView.setBackgroundColor(resolved.global.background)
+                AppBackgroundManager.applyBackground(
+                    imageView = binding.imgMainAppBackground,
+                    scrimView = binding.viewMainAppBackgroundScrim,
+                    config = wpCfg,
+                    isDark = resolved.isDark,
+                    forHome = false
+                )
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
