@@ -707,11 +707,14 @@ class ChatFragment : Fragment() {
             binding.videoPreviewPlayer.setMediaController(null)
             binding.videoPreviewPlayer.stopPlayback()
         } catch (_: Exception) {}
-        binding.layoutFullscreenPreview.visibility = View.GONE
-        binding.imgPreviewPhoto.visibility = View.GONE
-        binding.videoPreviewPlayer.visibility = View.GONE
-        binding.progressPreviewLoading.visibility = View.GONE
-        binding.textPreviewError.visibility = View.GONE
+        com.msi.openchat.core.motion.AppMotion.animateOverlayOut(binding.layoutFullscreenPreview) {
+            _binding?.let { b ->
+                b.imgPreviewPhoto.visibility = View.GONE
+                b.videoPreviewPlayer.visibility = View.GONE
+                b.progressPreviewLoading.visibility = View.GONE
+                b.textPreviewError.visibility = View.GONE
+            }
+        }
         activePreviewDownloadFile = null
         activePreviewSourceUri = null
         activePreviewMessage = null
@@ -787,7 +790,7 @@ class ChatFragment : Fragment() {
         activePreviewDownloadFile = null
         activePreviewSourceUri = null
 
-        binding.layoutFullscreenPreview.visibility = View.VISIBLE
+        com.msi.openchat.core.motion.AppMotion.animateOverlayIn(binding.layoutFullscreenPreview)
         com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
             activity,
             com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.PRIVATE_MEDIA_VIEWER

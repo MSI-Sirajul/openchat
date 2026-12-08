@@ -131,6 +131,7 @@ dependencies {
   implementation(libs.androidx.viewpager2)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil)
+  implementation(libs.lottie)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.moshi.kotlin)

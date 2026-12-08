@@ -27,25 +27,41 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintWidth_max="@dimen/oc_auth_max_width">
 
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardSyncLogo"
-                android:layout_width="@dimen/oc_auth_logo_size"
-                android:layout_height="@dimen/oc_auth_logo_size"
-                app:cardBackgroundColor="@color/color_surface"
-                app:cardCornerRadius="46dp"
-                app:cardElevation="3dp"
-                app:strokeColor="@color/color_divider"
-                app:strokeWidth="1.5dp">
+            <FrameLayout
+                android:layout_width="136dp"
+                android:layout_height="136dp"
+                android:layout_gravity="center_horizontal">
 
-                <ImageView
-                    android:id="@+id/imgSyncLogo"
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/lottieSyncOrb"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:padding="10dp"
                     android:layout_gravity="center"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_launcher_round_foreground_inset" />
-            </com.google.android.material.card.MaterialCardView>
+                    android:importantForAccessibility="no"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardSyncLogo"
+                    android:layout_width="@dimen/oc_auth_logo_size"
+                    android:layout_height="@dimen/oc_auth_logo_size"
+                    android:layout_gravity="center"
+                    app:cardBackgroundColor="@color/color_surface"
+                    app:cardCornerRadius="46dp"
+                    app:cardElevation="3dp"
+                    app:strokeColor="@color/color_divider"
+                    app:strokeWidth="1.5dp">
+
+                    <ImageView
+                        android:id="@+id/imgSyncLogo"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:padding="10dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/app_name"
+                        android:src="@drawable/ic_launcher_round_foreground_inset" />
+                </com.google.android.material.card.MaterialCardView>
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/textSyncTitle"

@@ -191,13 +191,33 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
+    private var lastObservedThemeDark: Boolean? = null
+    private var lastObservedThemeAmoled: Boolean? = null
+
     private fun observeTheme() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                ServiceLocator.themeRuntime.resolvedTheme.collect {
-                    syncStatusBarColor()
-                    syncAppBackground()
-                    refreshActiveCallBanner()
+                ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                    val prevDark = lastObservedThemeDark
+                    val prevAmoled = lastObservedThemeAmoled
+                    lastObservedThemeDark = resolved.isDark
+                    lastObservedThemeAmoled = resolved.isAmoled
+                    val polarityChanged = prevDark != null &&
+                        (prevDark != resolved.isDark || prevAmoled != resolved.isAmoled)
+                    if (polarityChanged) {
+                        com.msi.openchat.core.motion.ThemeTransitionAnimator.animateAmbientThemeChange(
+                            activity = this@MainActivity,
+                            ringColor = resolved.global.primary
+                        ) {
+                            syncStatusBarColor()
+                            syncAppBackground()
+                            refreshActiveCallBanner()
+                        }
+                    } else {
+                        syncStatusBarColor()
+                        syncAppBackground()
+                        refreshActiveCallBanner()
+                    }
                 }
             }
         }
@@ -239,13 +259,13 @@ class MainActivity : AppCompatActivity(),
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ServiceLocator.networkMonitor.status.collect { status ->
                     if (!status.isConnected) {
-                        binding.layoutNetworkBanner.visibility = View.VISIBLE
                         binding.textNetworkBanner.text = getString(R.string.home_offline_banner)
+                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
                     } else if (status.isUnstable) {
-                        binding.layoutNetworkBanner.visibility = View.VISIBLE
                         binding.textNetworkBanner.text = getString(R.string.common_connection_unstable)
+                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
                     } else {
-                        binding.layoutNetworkBanner.visibility = View.GONE
+                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, false)
                     }
                 }
             }
@@ -428,7 +448,7 @@ class MainActivity : AppCompatActivity(),
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         supportFragmentManager.commit(allowStateLoss = true) {
-            setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
             replace(R.id.fragment_container, PostLoginSyncFragment.newInstance(forceRefresh))
         }
         refreshActiveCallBanner()
@@ -451,7 +471,7 @@ class MainActivity : AppCompatActivity(),
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         supportFragmentManager.commit {
-            setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
             replace(R.id.fragment_container, PermissionOnboardingFragment.newInstance())
         }
     }
@@ -516,7 +536,7 @@ class MainActivity : AppCompatActivity(),
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         supportFragmentManager.commit(allowStateLoss = true) {
-            setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
             replace(R.id.fragment_container, HomeFragment.newInstance())
         }
         val uid = ServiceLocator.sessionManager.getUserId()
@@ -538,7 +558,7 @@ class MainActivity : AppCompatActivity(),
         val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
         if (currentFragment !is AuthFragment) {
             supportFragmentManager.commit(allowStateLoss = true) {
-                setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+                com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
                 replace(R.id.fragment_container, AuthFragment.newInstance())
             }
         }
@@ -560,6 +580,10 @@ class MainActivity : AppCompatActivity(),
                     conversationId
                 )
             )
+            com.msi.openchat.core.motion.AppMotion.applyActivityOpenTransition(
+                this,
+                com.msi.openchat.core.motion.AppMotion.ActivityStyle.MODAL
+            )
             return
         }
         openChatFragmentInternal(conversationId, contactName, contactId, autoSendHi)
@@ -572,12 +596,7 @@ class MainActivity : AppCompatActivity(),
         autoSendHi: Boolean
     ) {
         supportFragmentManager.commit(allowStateLoss = true) {
-            setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
-                R.anim.slide_in_left,
-                R.anim.slide_out_right
-            )
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity)
             replace(
                 R.id.fragment_container,
                 ChatFragment.newInstance(conversationId, contactName, contactId, autoSendHi)
@@ -621,20 +640,23 @@ class MainActivity : AppCompatActivity(),
                 contactName = contactName
             )
         }
+        com.msi.openchat.core.motion.AppMotion.applyActivityOpenTransition(
+            this,
+            com.msi.openchat.core.motion.AppMotion.ActivityStyle.CALL
+        )
     }
 
     fun navigateToVideoCall(peerId: String, peerName: String) {
         VideoCallActivity.startOutgoing(this, peerId, peerName)
+        com.msi.openchat.core.motion.AppMotion.applyActivityOpenTransition(
+            this,
+            com.msi.openchat.core.motion.AppMotion.ActivityStyle.CALL
+        )
     }
 
     fun navigateToAddFriends() {
         supportFragmentManager.commit {
-            setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
-                R.anim.slide_in_left,
-                R.anim.slide_out_right
-            )
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity)
             replace(R.id.fragment_container, AddFriendFragment.newInstance())
             addToBackStack("add_friends")
         }
@@ -642,12 +664,7 @@ class MainActivity : AppCompatActivity(),
 
     fun navigateToNewChat() {
         supportFragmentManager.commit {
-            setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
-                R.anim.slide_in_left,
-                R.anim.slide_out_right
-            )
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isModal = true)
             replace(R.id.fragment_container, com.msi.openchat.feature.chat.NewChatFragment.newInstance())
             addToBackStack("new_chat")
         }
@@ -655,12 +672,7 @@ class MainActivity : AppCompatActivity(),
 
     fun navigateToFriendRequests() {
         supportFragmentManager.commit {
-            setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
-                R.anim.slide_in_left,
-                R.anim.slide_out_right
-            )
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity)
             replace(R.id.fragment_container, FriendRequestsFragment.newInstance())
             addToBackStack("friend_requests")
         }
@@ -668,12 +680,7 @@ class MainActivity : AppCompatActivity(),
 
     fun navigateToProfile(userId: String) {
         supportFragmentManager.commit {
-            setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
-                R.anim.slide_in_left,
-                R.anim.slide_out_right
-            )
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity)
             replace(R.id.fragment_container, ProfileFragment.newInstance(userId))
             addToBackStack("profile")
         }
@@ -681,12 +688,7 @@ class MainActivity : AppCompatActivity(),
 
     fun navigateToSettings() {
         supportFragmentManager.commit {
-            setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
-                R.anim.slide_in_left,
-                R.anim.slide_out_right
-            )
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity)
             replace(R.id.fragment_container, SettingsFragment.newInstance())
             addToBackStack("settings")
         }
@@ -694,12 +696,7 @@ class MainActivity : AppCompatActivity(),
 
     fun navigateToOpenChatAi(initialPrompt: String? = null) {
         supportFragmentManager.commit {
-            setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
-                R.anim.slide_in_left,
-                R.anim.slide_out_right
-            )
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity)
             replace(
                 R.id.fragment_container,
                 com.msi.openchat.feature.ai.OpenChatAiFragment.newInstance(initialPrompt)
@@ -718,7 +715,7 @@ class MainActivity : AppCompatActivity(),
             val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
             if (currentFragment !is AppLockFragment && currentFragment !is AuthFragment) {
                 supportFragmentManager.commit(allowStateLoss = true) {
-                    setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+                    com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
                     replace(R.id.fragment_container, AppLockFragment.newInstance())
                 }
             }

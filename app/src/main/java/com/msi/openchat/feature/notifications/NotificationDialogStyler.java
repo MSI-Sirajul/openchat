@@ -55,6 +55,7 @@ public final class NotificationDialogStyler {
         }
 
         if (window != null) {
+            window.setWindowAnimations(com.example.R.style.Style_OpenChat_DialogAnimations);
             int maxWidthPx = Math.round(400f * density);
             int targetWidth = dm.widthPixels > maxWidthPx ? maxWidthPx : ViewGroup.LayoutParams.MATCH_PARENT;
             window.setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT);

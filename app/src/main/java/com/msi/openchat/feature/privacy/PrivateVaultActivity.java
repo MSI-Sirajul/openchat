@@ -112,6 +112,15 @@ public final class PrivateVaultActivity extends ThemedActivity
 
         currentResolved = ServiceLocator.INSTANCE.getThemeRuntime().getResolvedTheme().getValue();
         PrivacySecurityThemeApplier.applyVault(this, binding, currentResolved);
+        com.msi.openchat.core.motion.AppMotion.attachSpringPress(binding.fabVaultImport);
+        com.msi.openchat.core.motion.AppMotion.setupLottie(
+                binding.lottieVaultEmpty,
+                R.raw.lottie_security_shield,
+                true,
+                currentResolved.getGlobal().getPrimary(),
+                binding.imgVaultEmpty,
+                false
+        );
 
         refreshVaultList();
     }
@@ -141,6 +150,14 @@ public final class PrivateVaultActivity extends ThemedActivity
         currentResolved = resolved;
         if (binding != null) {
             PrivacySecurityThemeApplier.applyVault(this, binding, resolved);
+            com.msi.openchat.core.motion.AppMotion.setupLottie(
+                    binding.lottieVaultEmpty,
+                    R.raw.lottie_security_shield,
+                    true,
+                    resolved.getGlobal().getPrimary(),
+                    binding.imgVaultEmpty,
+                    false
+            );
             if (adapter != null) adapter.notifyDataSetChanged();
         }
     }
@@ -245,7 +262,7 @@ public final class PrivateVaultActivity extends ThemedActivity
                     activePreviewBitmap = bmp;
                     binding.textVaultPreviewTitle.setText(item.displayName);
                     binding.imgVaultPreviewFull.setImageBitmap(bmp);
-                    binding.layoutVaultPreviewOverlay.setVisibility(View.VISIBLE);
+                    com.msi.openchat.core.motion.AppMotion.animateOverlayIn(binding.layoutVaultPreviewOverlay);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {

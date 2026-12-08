@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.MyApplication" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Style.OpenChat.WindowAnimations</item>
         <item name="android:windowBackground">@color/color_background</item>
         <item name="android:statusBarColor">@color/color_surface</item>
         <item name="android:navigationBarColor">@color/color_surface</item>
@@ -149,6 +150,7 @@
     </style>
 
     <style name="Theme.OpenChat.CallScreen" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Style.OpenChat.CallWindowAnimations</item>
         <item name="android:windowBackground">@color/color_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

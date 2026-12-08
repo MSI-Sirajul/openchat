@@ -9,15 +9,22 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.motion.AppMotion
+import com.msi.openchat.core.motion.ThemeTransitionAnimator
 import kotlinx.coroutines.launch
 
 /**
- * Base Activity with automatic ThemeOverlay.OpenChat.Amoled support on cold start
- * and live reactive [ThemeRuntime] observation without needing Activity.recreate().
+ * Base Activity with automatic ThemeOverlay.OpenChat.Amoled support on cold start,
+ * live reactive [ThemeRuntime] observation with smooth reveal/crossfade transitions,
+ * and consistent activity open/close motion animations.
  */
 abstract class ThemedActivity : AppCompatActivity(), ThemeAware {
 
     private var lastAppliedResolved: ResolvedTheme? = null
+
+    /** Subclasses like modal dialogs/pickers can override to use [AppMotion.ActivityStyle.MODAL]. */
+    protected open fun activityMotionStyle(): AppMotion.ActivityStyle =
+        AppMotion.ActivityStyle.DEFAULT
 
     @CallSuper
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,19 +40,37 @@ abstract class ThemedActivity : AppCompatActivity(), ThemeAware {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
                     val currentConfig = ServiceLocator.themeRuntime.config.value
+                    val previous = lastAppliedResolved
                     val changed = ThemeDomainDiff.computeChangedDomains(
                         oldConfig = currentConfig,
                         newConfig = currentConfig,
-                        oldResolved = lastAppliedResolved,
+                        oldResolved = previous,
                         newResolved = resolved
                     )
                     lastAppliedResolved = resolved
                     if (changed.isNotEmpty()) {
-                        onThemeChanged(resolved, changed)
+                        val polarityChanged = previous != null &&
+                            (previous.isDark != resolved.isDark || previous.isAmoled != resolved.isAmoled)
+                        if (polarityChanged && !ThemeTransitionAnimator.isAnimating(this@ThemedActivity)) {
+                            ThemeTransitionAnimator.animateAmbientThemeChange(
+                                activity = this@ThemedActivity,
+                                ringColor = resolved.global.primary
+                            ) {
+                                onThemeChanged(resolved, changed)
+                            }
+                        } else {
+                            onThemeChanged(resolved, changed)
+                        }
                     }
                 }
             }
         }
+    }
+
+    @CallSuper
+    override fun finish() {
+        super.finish()
+        AppMotion.applyActivityCloseTransition(this, activityMotionStyle())
     }
 
     @CallSuper

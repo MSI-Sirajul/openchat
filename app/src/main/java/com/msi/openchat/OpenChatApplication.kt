@@ -51,6 +51,7 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         com.msi.openchat.core.backend.BackendManager.initialize(this)
         com.msi.openchat.core.notification.AppNotificationController.initialize(this)
         com.msi.openchat.core.privacy.SecurityAutomationController.initialize(this)
+        com.msi.openchat.core.motion.AppMotion.registerGlobalActivityTransitions(this)
         registerAppLockLifecycleCallbacks()
 
         // Schedule reliable periodic background data sync via WorkManager & start keep-alive service

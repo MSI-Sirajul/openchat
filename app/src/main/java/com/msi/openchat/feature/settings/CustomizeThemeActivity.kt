@@ -168,6 +168,11 @@ class CustomizeThemeActivity : ThemedActivity() {
 
         TooltipCompat.setTooltipText(binding.btnResetAllTheme, getString(R.string.theme_reset_all))
         TooltipCompat.setTooltipText(binding.btnApplyTheme, getString(R.string.theme_apply_button))
+        com.msi.openchat.core.motion.AppMotion.attachSpringPress(
+            binding.btnResetAllTheme,
+            binding.btnApplyTheme,
+            binding.btnResetSectionTheme
+        )
 
         binding.btnResetSectionTheme.setOnClickListener {
             val category = viewModel.selectedCategory.value
@@ -176,7 +181,10 @@ class CustomizeThemeActivity : ThemedActivity() {
                 message = getString(R.string.theme_reset_section_message),
                 positiveLabel = getString(R.string.settings_bubble_reset),
                 positiveIsDestructive = true,
-                onPositive = { viewModel.resetCurrentSection() }
+                onPositive = {
+                    com.msi.openchat.core.motion.AppMotion.animateLayoutChange(binding.layoutThemeSectionContent)
+                    viewModel.resetCurrentSection()
+                }
             )
         }
 
@@ -187,14 +195,27 @@ class CustomizeThemeActivity : ThemedActivity() {
                 positiveLabel = getString(R.string.theme_reset_all),
                 positiveIsDestructive = true,
                 onPositive = {
-                    viewModel.resetAll()
+                    com.msi.openchat.core.motion.ThemeTransitionAnimator.animateThemeChange(
+                        activity = this,
+                        anchorView = binding.btnResetAllTheme,
+                        ringColor = viewModel.draftResolved.value.global.primary
+                    ) {
+                        viewModel.resetAll()
+                    }
                     Toast.makeText(this, getString(R.string.settings_app_background_reset_toast), Toast.LENGTH_SHORT).show()
                 }
             )
         }
 
         binding.btnApplyTheme.setOnClickListener {
-            viewModel.applyTheme()
+            com.msi.openchat.core.motion.ThemeTransitionAnimator.animateThemeChange(
+                activity = this,
+                anchorView = binding.btnApplyTheme,
+                ringColor = viewModel.draftResolved.value.global.primary
+            ) {
+                viewModel.applyTheme()
+            }
+            com.msi.openchat.core.motion.AppMotion.playSuccessCheckBurst(this)
             Toast.makeText(this, getString(R.string.theme_applied_toast), Toast.LENGTH_SHORT).show()
         }
     }
@@ -283,6 +304,7 @@ class CustomizeThemeActivity : ThemedActivity() {
             builder.setNeutralButton(neutralLabel) { _, _ -> onNeutral() }
         }
         val dialog = builder.create()
+        dialog.window?.attributes?.windowAnimations = R.style.Style_OpenChat_DialogAnimations
         dialog.show()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -548,6 +570,7 @@ class CustomizeThemeActivity : ThemedActivity() {
             sectionBuilder.updateSection(config, resolved)
             return
         }
+        val hadPrevious = lastStructureKey != null
         lastStructureKey = key
         sectionBuilder.buildSection(
             container = binding.layoutThemeSectionContent,
@@ -556,6 +579,9 @@ class CustomizeThemeActivity : ThemedActivity() {
             resolved = resolved,
             selectedComponentId = componentId
         )
+        if (hadPrevious) {
+            com.msi.openchat.core.motion.AppMotion.animateSectionSwap(binding.layoutThemeSectionContent)
+        }
     }
 
     private fun renderToolbarStatus(config: ThemeConfig, resolved: ResolvedTheme, hasUnsaved: Boolean) {

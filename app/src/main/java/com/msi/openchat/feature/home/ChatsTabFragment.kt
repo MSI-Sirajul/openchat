@@ -105,7 +105,17 @@ class ChatsTabFragment : Fragment() {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = conversationAdapter
             setHasFixedSize(true)
+            if (com.msi.openchat.core.motion.MotionPreferences.getConfig(context).let { it.masterEnabled && it.listStaggerEnabled }) {
+                layoutAnimation = android.view.animation.AnimationUtils.loadLayoutAnimation(
+                    requireContext(),
+                    R.anim.layout_anim_fall_down
+                )
+            }
         }
+        com.msi.openchat.core.motion.AppMotion.attachSpringPress(
+            binding.fabNewMessage,
+            binding.rowHiddenChatsEntry
+        )
 
         binding.rowHiddenChatsEntry.setOnClickListener {
             val ctx = requireContext()
@@ -159,6 +169,13 @@ class ChatsTabFragment : Fragment() {
                         binding.imgHiddenChatsEntryIcon.imageTintList = ColorStateList.valueOf(g.primary)
                         binding.imgHiddenChatsEntryArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
                         binding.dividerHiddenChatsEntry.setBackgroundColor(g.divider)
+                        com.msi.openchat.core.motion.AppMotion.setupLottie(
+                            lottieView = binding.lottieEmptyChats,
+                            rawRes = R.raw.lottie_empty_chats,
+                            loop = true,
+                            accentColor = g.primary,
+                            fallbackView = binding.cardEmptyChats
+                        )
                         conversationAdapter.updateTheme(resolved)
                     }
                 }

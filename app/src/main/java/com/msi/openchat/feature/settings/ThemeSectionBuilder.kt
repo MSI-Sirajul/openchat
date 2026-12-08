@@ -149,7 +149,17 @@ class ThemeSectionBuilder(
                 isClickable = true
                 isFocusable = true
                 contentDescription = a11yLabel
-                setOnClickListener { viewModel.setThemeMode(mode) }
+                com.msi.openchat.core.motion.AppMotion.attachSpringPress(this)
+                setOnClickListener { clicked ->
+                    val ring = viewModel.draftResolved.value.global.primary
+                    com.msi.openchat.core.motion.ThemeTransitionAnimator.animateThemeChange(
+                        activity = context as? android.app.Activity,
+                        anchorView = clicked,
+                        ringColor = ring
+                    ) {
+                        viewModel.setThemeMode(mode)
+                    }
+                }
             }
             val tileBody = LinearLayout(context).apply {
                 layoutParams = ViewGroup.LayoutParams(
@@ -224,9 +234,16 @@ class ThemeSectionBuilder(
             scaleX = 0.9f
             scaleY = 0.9f
             contentDescription = context.getString(R.string.theme_amoled_title)
-            setOnCheckedChangeListener { _, isChecked ->
+            setOnCheckedChangeListener { buttonView, isChecked ->
                 if (!isSyncingAmoled) {
-                    viewModel.setAmoledPureBlack(isChecked)
+                    val ring = viewModel.draftResolved.value.global.primary
+                    com.msi.openchat.core.motion.ThemeTransitionAnimator.animateThemeChange(
+                        activity = context as? android.app.Activity,
+                        anchorView = buttonView,
+                        ringColor = ring
+                    ) {
+                        viewModel.setAmoledPureBlack(isChecked)
+                    }
                 }
             }
         }

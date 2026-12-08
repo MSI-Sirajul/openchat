@@ -95,10 +95,12 @@ class HomeFragment : Fragment() {
         val pagerAdapter = HomePagerAdapter(this)
         binding.homePager.adapter = pagerAdapter
         binding.homePager.offscreenPageLimit = 3
+        binding.homePager.setPageTransformer(com.msi.openchat.core.motion.AppMotion.createSmoothPageTransformer())
         binding.homePager.registerOnPageChangeCallback(pageChangeCallback)
 
         binding.homeBottomNavigation.setOnItemSelectedListener { item ->
             if (isSyncingTabSelection) return@setOnItemSelectedListener true
+            com.msi.openchat.core.motion.AppMotion.animateNavIconPop(binding.homeBottomNavigation, item.itemId)
             val targetTabIndex = tabIndexForMenu(item.itemId)
             if (binding.homePager.currentItem != targetTabIndex) {
                 isSyncingTabSelection = true
@@ -122,6 +124,14 @@ class HomeFragment : Fragment() {
     }
 
     private fun setupActions() {
+        com.msi.openchat.core.motion.AppMotion.attachSpringPress(
+            binding.btnHomeProfile,
+            binding.btnHomeOpenchatAi,
+            binding.btnHomeFriendRequests,
+            binding.btnHomeSettings,
+            binding.btnSelectionClose,
+            binding.btnSelectionDelete
+        )
         binding.btnHomeProfile.setOnClickListener {
             val currentUid = ServiceLocator.sessionManager.getUserId().orEmpty()
             (activity as? MainActivity)?.navigateToProfile(currentUid)
@@ -171,14 +181,16 @@ class HomeFragment : Fragment() {
             getString(R.string.home_delete_convs_confirm_message, selectedCount)
         }
 
-        MaterialAlertDialogBuilder(requireContext())
+        val dlg = MaterialAlertDialogBuilder(requireContext())
             .setTitle(title)
             .setMessage(message)
             .setNegativeButton(getString(R.string.common_cancel), null)
             .setPositiveButton(getString(R.string.common_delete)) { _, _ ->
                 viewModel.deleteSelectedConversations()
             }
-            .show()
+            .create()
+        dlg.window?.attributes?.windowAnimations = R.style.Style_OpenChat_DialogAnimations
+        dlg.show()
     }
 
     private fun observeState() {

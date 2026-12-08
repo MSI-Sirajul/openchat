@@ -39,6 +39,7 @@
             android:padding="@dimen/oc_page_padding_h">
 
             <LinearLayout
+                android:id="@+id/layout_settings_cards"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -216,6 +217,83 @@
 
                         <ImageView
                             android:id="@+id/img_customize_theme_arrow"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_chevron_right_24"
+                            app:tint="@color/color_secondary_text" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 2a. Animations & Motion Studio Entry -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_motion_studio"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
+                    app:cardElevation="0.5dp"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="@color/color_divider"
+                    app:cardBackgroundColor="@color/color_surface">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/oc_row_min_height"
+                        android:orientation="horizontal"
+                        android:padding="@dimen/oc_card_padding">
+
+                        <FrameLayout
+                            android:id="@+id/layout_motion_studio_icon_bg"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:layout_marginEnd="14dp"
+                            android:background="@drawable/bg_avatar_circle"
+                            android:backgroundTint="@color/color_avatar_bg">
+
+                            <ImageView
+                                android:id="@+id/img_motion_studio_icon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@string/settings_motion_studio_title"
+                                android:src="@drawable/ic_animation_24"
+                                app:tint="@color/color_primary" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="8dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/text_motion_studio_title"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_motion_studio_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="15.5sp"
+                                android:fontFamily="sans-serif-bold" />
+
+                            <TextView
+                                android:id="@+id/text_motion_studio_summary"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/settings_motion_studio_summary_default"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:id="@+id/img_motion_studio_arrow"
                             android:layout_width="24dp"
                             android:layout_height="24dp"
                             android:contentDescription="@null"

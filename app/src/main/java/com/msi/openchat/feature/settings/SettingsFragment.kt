@@ -59,16 +59,28 @@ class SettingsFragment : ThemedFragment() {
 
         setupProfileSection()
         setupCustomizeThemeSection()
+        setupMotionStudioSection()
         setupSoundsNotificationsSection()
         setupAiSection()
         setupSecuritySection()
         setupStorageSection()
         setupLogoutSection()
+        com.msi.openchat.core.motion.AppMotion.attachSpringPress(
+            binding.cardCustomizeTheme,
+            binding.cardMotionStudio,
+            binding.cardSoundsNotifications,
+            binding.cardPrivacySecurity,
+            binding.btnEditProfile,
+            binding.btnClearCache,
+            binding.btnSettingsLogout
+        )
+        com.msi.openchat.core.motion.AppMotion.runStaggeredEntrance(binding.layoutSettingsCards, maxAnimated = 12, stepDelayMs = 28L)
         observeViewModel()
     }
 
     override fun onResume() {
         super.onResume()
+        updateMotionStudioSummary()
         updateSoundsNotificationsSummary()
         updatePrivacySecuritySummary()
     }
@@ -103,13 +115,35 @@ class SettingsFragment : ThemedFragment() {
 
     private fun setupCustomizeThemeSection() {
         binding.cardCustomizeTheme.setOnClickListener {
-            startActivity(Intent(requireContext(), CustomizeThemeActivity::class.java))
+            com.msi.openchat.core.motion.AppMotion.startActivityAnimated(
+                requireContext(),
+                Intent(requireContext(), CustomizeThemeActivity::class.java)
+            )
         }
+    }
+
+    private fun setupMotionStudioSection() {
+        binding.cardMotionStudio.setOnClickListener {
+            com.msi.openchat.core.motion.AppMotion.startActivityAnimated(
+                requireContext(),
+                Intent(requireContext(), MotionStudioActivity::class.java)
+            )
+        }
+        updateMotionStudioSummary()
+    }
+
+    private fun updateMotionStudioSummary() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        b.textMotionStudioSummary.text = com.msi.openchat.core.motion.MotionPreferences.buildSettingsSummary(ctx)
     }
 
     private fun setupSoundsNotificationsSection() {
         binding.cardSoundsNotifications.setOnClickListener {
-            startActivity(Intent(requireContext(), com.msi.openchat.feature.notifications.SoundNotificationActivity::class.java))
+            com.msi.openchat.core.motion.AppMotion.startActivityAnimated(
+                requireContext(),
+                Intent(requireContext(), com.msi.openchat.feature.notifications.SoundNotificationActivity::class.java)
+            )
         }
         updateSoundsNotificationsSummary()
     }
@@ -139,7 +173,8 @@ class SettingsFragment : ThemedFragment() {
 
     private fun setupSecuritySection() {
         binding.cardPrivacySecurity.setOnClickListener {
-            startActivity(
+            com.msi.openchat.core.motion.AppMotion.startActivityAnimated(
+                requireContext(),
                 Intent(
                     requireContext(),
                     com.msi.openchat.feature.privacy.PrivacySecurityActivity::class.java
@@ -171,6 +206,8 @@ class SettingsFragment : ThemedFragment() {
                     mediaDir.listFiles()?.forEach { file -> file.delete() }
                 } catch (_: Exception) {}
                 withContext(Dispatchers.Main) {
+                    if (!isAdded) return@withContext
+                    com.msi.openchat.core.motion.AppMotion.playSuccessCheckBurst(activity)
                     Toast.makeText(requireContext(), getString(R.string.settings_cache_cleared), Toast.LENGTH_SHORT).show()
                     updateCacheSizeDisplay()
                 }

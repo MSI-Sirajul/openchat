@@ -113,6 +113,15 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toEndOf="parent">
 
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/lottieEmptyChats"
+                    android:layout_width="116dp"
+                    android:layout_height="116dp"
+                    android:contentDescription="@string/home_empty_chats_cd"
+                    android:visibility="gone"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true" />
+
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardEmptyChats"
                     android:layout_width="@dimen/oc_empty_icon_size"

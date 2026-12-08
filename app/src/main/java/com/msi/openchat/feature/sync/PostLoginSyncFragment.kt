@@ -43,6 +43,13 @@ class PostLoginSyncFragment : Fragment() {
         setupInsets()
         setupBackPressHandling()
         setupButtons()
+        com.msi.openchat.core.motion.AppMotion.setupLottie(
+            lottieView = binding.lottieSyncOrb,
+            rawRes = R.raw.lottie_sync_loading,
+            loop = true,
+            accentColor = ServiceLocator.themeRuntime.resolvedTheme.value.global.primary
+        )
+        com.msi.openchat.core.motion.AppMotion.runStaggeredEntrance(binding.layoutSyncCenter, maxAnimated = 5)
         observeSyncState()
 
         if (savedInstanceState == null) {

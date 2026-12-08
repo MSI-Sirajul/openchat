@@ -113,6 +113,15 @@
                 android:padding="32dp"
                 android:visibility="gone">
 
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/lottie_vault_empty"
+                    android:layout_width="110dp"
+                    android:layout_height="110dp"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true" />
+
                 <ImageView
                     android:id="@+id/img_vault_empty"
                     android:layout_width="48dp"

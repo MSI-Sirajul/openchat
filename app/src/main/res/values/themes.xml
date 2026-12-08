@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.MyApplication" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Style.OpenChat.WindowAnimations</item>
         <item name="android:windowBackground">@color/color_background</item>
         <item name="android:statusBarColor">@color/color_surface</item>
         <item name="android:navigationBarColor">@color/color_surface</item>
@@ -312,6 +313,7 @@
     </style>
 
     <style name="Theme.OpenChat.CallScreen" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Style.OpenChat.CallWindowAnimations</item>
         <item name="android:windowBackground">@color/color_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -321,5 +323,28 @@
         <item name="colorPrimary">@color/color_primary</item>
         <item name="colorSecondary">@color/color_primary_accent</item>
         <item name="colorSurface">@color/color_surface</item>
+    </style>
+
+    <style name="Style.OpenChat.WindowAnimations" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/m3_shared_axis_x_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/m3_shared_axis_x_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/m3_shared_axis_x_pop_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/m3_shared_axis_x_pop_exit</item>
+        <item name="android:taskOpenEnterAnimation">@anim/m3_shared_axis_x_enter</item>
+        <item name="android:taskOpenExitAnimation">@anim/m3_shared_axis_x_exit</item>
+        <item name="android:taskCloseEnterAnimation">@anim/m3_shared_axis_x_pop_enter</item>
+        <item name="android:taskCloseExitAnimation">@anim/m3_shared_axis_x_pop_exit</item>
+    </style>
+
+    <style name="Style.OpenChat.CallWindowAnimations" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/call_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/call_exit</item>
+    </style>
+
+    <style name="Style.OpenChat.DialogAnimations" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_exit</item>
     </style>
 </resources>
