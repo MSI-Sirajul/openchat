@@ -79,6 +79,15 @@ class AppLockFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         hasNavigatedAfterUnlock = false
+        com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+            activity,
+            com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.LOCKED_SECTION
+        )
+        context?.let { ctx ->
+            if (com.msi.openchat.core.privacy.PrivacyPinManager.handleBiometricInvalidationIfNeeded(ctx)) {
+                Toast.makeText(ctx, R.string.privacy_biometric_invalidated_banner, Toast.LENGTH_LONG).show()
+            }
+        }
         viewModel.reloadSecurityState()
         applyLockTheme(ServiceLocator.themeRuntime.resolvedTheme.value)
     }

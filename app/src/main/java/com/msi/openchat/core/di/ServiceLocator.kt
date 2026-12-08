@@ -245,6 +245,9 @@ object ServiceLocator {
                 imageLoader.memoryCache?.clear()
                 imageLoader.diskCache?.clear()
             } catch (_: Exception) {}
+            try {
+                com.msi.openchat.core.privacy.LocalDataCleanupManager.runLogoutCleanupIfEnabled(context)
+            } catch (_: Exception) {}
         }
     }
 

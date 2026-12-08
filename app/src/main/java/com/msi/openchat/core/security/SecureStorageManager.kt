@@ -27,6 +27,7 @@ class SecureStorageManager(context: Context) {
     private val gcmTagLength = 128
     private val ivLength = 12
 
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
         context.getSharedPreferences("openchat_vault_secure_prefs", Context.MODE_PRIVATE)
 
@@ -248,6 +249,11 @@ class SecureStorageManager(context: Context) {
         prefs.edit()
             .putString(KEY_ENCRYPTED_APP_PIN, encrypt(pin))
             .apply()
+        if (!pin.isNullOrBlank()) {
+            com.msi.openchat.core.privacy.PrivacyPinManager.storePinHashOnly(appContext, pin)
+        } else {
+            com.msi.openchat.core.privacy.PrivacyPinManager.clearPinHash(appContext)
+        }
         resetFailedAttempts()
     }
 

@@ -50,11 +50,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(),
+    com.msi.openchat.core.privacy.SecurityAutomationController.InactivityLockListener,
+    com.msi.openchat.core.privacy.SecurityAutomationController.SecureSurfaceProvider {
+
+    private data class PendingChatNav(
+        val conversationId: String,
+        val contactName: String,
+        val contactId: String,
+        val autoSendHi: Boolean
+    )
 
     private lateinit var binding: ActivityMainBinding
     private var pendingPostSyncIntent: Intent? = null
     private var pendingNavigateBackToChatList: Boolean = false
+    private var pendingLockedChatNav: PendingChatNav? = null
+
+    private val lockedChatAuthLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pending = pendingLockedChatNav
+        pendingLockedChatNav = null
+        if (result.resultCode == RESULT_OK && pending != null) {
+            com.msi.openchat.core.privacy.ChatPrivacyManager.markUnlocked(pending.conversationId)
+            openChatFragmentInternal(
+                conversationId = pending.conversationId,
+                contactName = pending.contactName,
+                contactId = pending.contactId,
+                autoSendHi = pending.autoSendHi
+            )
+        }
+    }
 
     private val fragmentLifecycleCallbacks = object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentViewCreated(
@@ -524,7 +550,28 @@ class MainActivity : AppCompatActivity() {
         contactId: String,
         autoSendHi: Boolean = false
     ) {
-        supportFragmentManager.commit {
+        if (com.msi.openchat.core.privacy.ChatPrivacyManager.requiresAuthToOpen(this, conversationId)) {
+            pendingLockedChatNav = PendingChatNav(conversationId, contactName, contactId, autoSendHi)
+            lockedChatAuthLauncher.launch(
+                com.msi.openchat.feature.privacy.PrivacyAuthActivity.createVerifyIntent(
+                    this,
+                    getString(R.string.privacy_auth_chat_subtitle),
+                    "open_chat",
+                    conversationId
+                )
+            )
+            return
+        }
+        openChatFragmentInternal(conversationId, contactName, contactId, autoSendHi)
+    }
+
+    private fun openChatFragmentInternal(
+        conversationId: String,
+        contactName: String,
+        contactId: String,
+        autoSendHi: Boolean
+    ) {
+        supportFragmentManager.commit(allowStateLoss = true) {
             setCustomAnimations(
                 R.anim.slide_in_right,
                 R.anim.slide_out_left,
@@ -692,6 +739,36 @@ class MainActivity : AppCompatActivity() {
         syncStatusBarColor()
         syncAppBackground()
         refreshActiveCallBanner()
+        com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(this, getPrivacyScreenSurface())
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        if (ev?.action == android.view.MotionEvent.ACTION_DOWN) {
+            com.msi.openchat.core.privacy.SecurityAutomationController.onUserInteraction(this)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun getPrivacyScreenSurface(): com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface {
+        return when (val current = supportFragmentManager.findFragmentById(R.id.fragment_container)) {
+            is AppLockFragment -> com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.LOCKED_SECTION
+            is ChatFragment -> current.getActivePrivacySurface()
+            else -> com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.STANDARD
+        }
+    }
+
+    override fun onInactivityLockTriggered() {
+        if (isFinishing || isDestroyed) return
+        if (com.msi.openchat.OpenChatApplication.shouldEnforceAppLock()) {
+            val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+            if (currentFragment !is AppLockFragment && currentFragment !is AuthFragment) {
+                supportFragmentManager.commit(allowStateLoss = true) {
+                    setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+                    replace(R.id.fragment_container, AppLockFragment.newInstance())
+                }
+            }
+            refreshActiveCallBanner()
+        }
     }
 
     override fun onDestroy() {
@@ -932,6 +1009,7 @@ class MainActivity : AppCompatActivity() {
         // Handle navigation intents (defer until PostLoginSync completes if app is still patching user data)
         val conversationId = intent.getStringExtra(OpenChatNotificationManager.EXTRA_CONVERSATION_ID)
             ?: intent.getStringExtra("navigate_conversation_id")
+            ?: intent.getStringExtra("open_chat_conversation_id")
         val navigateFriendRequests = intent.getBooleanExtra(OpenChatNotificationManager.EXTRA_NAVIGATE_FRIEND_REQUESTS, false)
             || intent.getBooleanExtra("navigate_friend_requests", false)
         val data: Uri? = intent.data
@@ -953,9 +1031,11 @@ class MainActivity : AppCompatActivity() {
 
         val contactName = intent.getStringExtra(OpenChatNotificationManager.EXTRA_CONTACT_NAME)
             ?: intent.getStringExtra("contact_name")
+            ?: intent.getStringExtra("open_chat_other_user_name")
             ?: getString(R.string.home_conversation_fallback)
         val contactId = intent.getStringExtra(OpenChatNotificationManager.EXTRA_CONTACT_ID)
             ?: intent.getStringExtra("contact_id")
+            ?: intent.getStringExtra("open_chat_other_user_id")
             ?: ""
 
         val autoSendHi = intent.getBooleanExtra(OpenChatNotificationManager.EXTRA_AUTO_SEND_HI, false)

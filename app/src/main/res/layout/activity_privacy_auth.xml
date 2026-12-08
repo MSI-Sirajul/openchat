@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/privacy_auth_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_background">
+
+    <ImageView
+        android:id="@+id/img_privacy_auth_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/view_privacy_auth_background_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/layout_privacy_auth_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:orientation="vertical">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_privacy_auth"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/oc_toolbar_height"
+                android:background="@android:color/transparent"
+                android:minHeight="@dimen/oc_toolbar_height"
+                app:contentInsetStartWithNavigation="0dp"
+                app:elevation="0dp"
+                app:navigationContentDescription="@string/common_back"
+                app:navigationIcon="@drawable/ic_close_24"
+                app:title="@string/privacy_auth_title_verify"
+                app:titleTextAppearance="@style/TextAppearance.Material3.TitleMedium" />
+        </LinearLayout>
+
+        <!-- Reuse the exact redesigned circular-keypad App Lock layout intact -->
+        <include
+            android:id="@+id/include_app_lock"
+            layout="@layout/fragment_app_lock"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+</FrameLayout>

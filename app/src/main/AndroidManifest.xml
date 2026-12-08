@@ -130,6 +130,29 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
 
+        <!-- Full-Screen Edge-to-Edge Local Privacy & Security Subsystem -->
+        <activity
+            android:name="com.msi.openchat.feature.privacy.PrivacySecurityActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
+            android:name="com.msi.openchat.feature.privacy.PrivacyAuthActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
+            android:name="com.msi.openchat.feature.privacy.ProtectedChatsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
+            android:name="com.msi.openchat.feature.privacy.PrivateVaultActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Video Call Actions BroadcastReceiver (Strictly Isolated from Audio) -->
         <receiver
             android:name="com.msi.openchat.feature.videocall.VideoCallActionReceiver"

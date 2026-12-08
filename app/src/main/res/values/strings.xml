@@ -1315,4 +1315,250 @@
     <string name="wallpaper_editor_hint">Drag to reposition, pinch or slide to zoom, drag corners to crop</string>
     <string name="theme_bg_image_preview_short">Photo</string>
     <string name="theme_bg_image_preview_cd">Custom background photo preview</string>
+
+    <!-- Privacy & Security System (Local Device Only) -->
+    <string name="settings_privacy_security_title">Privacy &amp; Security</string>
+    <string name="settings_privacy_security_summary_default">App lock, screen security, private vault &amp; cleanup</string>
+    <string name="settings_privacy_security_summary_active">%1$d local protections active</string>
+
+    <string name="privacy_screen_title">Privacy &amp; Security</string>
+    <string name="privacy_status_strong">Strong Local Protection</string>
+    <string name="privacy_status_moderate">Standard Local Protection</string>
+    <string name="privacy_status_basic">Basic Local Protection</string>
+    <string name="privacy_status_summary">%1$d of %2$d protections active • Stored on this device only</string>
+    <string name="privacy_local_only_badge">On-device only • No cloud sync</string>
+    <string name="privacy_biometric_invalidated_banner">Device biometrics changed. Fingerprint unlock was turned off for safety — verify with your PIN to re-enable.</string>
+
+    <!-- Section Headers -->
+    <string name="privacy_section_app_protection">App Protection</string>
+    <string name="privacy_section_screen_privacy">Screen Privacy</string>
+    <string name="privacy_section_chat_privacy">Chat Privacy</string>
+    <string name="privacy_section_local_data">Local Data Protection</string>
+    <string name="privacy_section_notif_privacy">Notification Privacy</string>
+    <string name="privacy_section_automation">Security Automation</string>
+    <string name="privacy_section_info">Security Information</string>
+
+    <!-- Section 1: App Protection -->
+    <string name="privacy_app_lock_title">App Lock</string>
+    <string name="privacy_app_lock_desc">Require your local PIN before opening OpenChat</string>
+    <string name="privacy_change_pin_title">PIN Code</string>
+    <string name="privacy_change_pin_set">Create 4-digit PIN</string>
+    <string name="privacy_change_pin_configured">Change 4-digit PIN (salted PBKDF2 hash)</string>
+    <string name="privacy_biometric_title">Fingerprint &amp; Biometric</string>
+    <string name="privacy_biometric_desc">Unlock using enrolled device biometrics with PIN fallback</string>
+    <string name="privacy_biometric_unavailable_desc">Biometric hardware is not available on this device</string>
+    <string name="privacy_biometric_not_enrolled_desc">No fingerprint or biometric enrolled in Android settings</string>
+    <string name="privacy_biometric_need_lock_desc">Enable App Lock first to use biometric unlock</string>
+    <string name="privacy_lock_bg_title">Lock on Background</string>
+    <string name="privacy_lock_bg_desc">Lock immediately when leaving OpenChat</string>
+    <string name="privacy_lock_screen_off_title">Lock on Screen Off</string>
+    <string name="privacy_lock_screen_off_desc">Lock automatically when the device display turns off</string>
+    <string name="privacy_lock_restart_title">Lock on App Restart</string>
+    <string name="privacy_lock_restart_desc">Require authentication after closing or restarting the app</string>
+    <string name="privacy_inactivity_timeout_title">Inactivity Lock Timeout</string>
+    <string name="privacy_timeout_off">Off (immediate background lock only)</string>
+    <string name="privacy_timeout_15s">15 seconds</string>
+    <string name="privacy_timeout_30s">30 seconds</string>
+    <string name="privacy_timeout_1m">1 minute</string>
+    <string name="privacy_timeout_5m">5 minutes</string>
+    <string name="privacy_timeout_15m">15 minutes</string>
+    <string name="privacy_auth_sections_title">Authenticate Protected Sections</string>
+    <string name="privacy_auth_sections_desc">Require PIN or biometric before opening vault, hidden chats, or disabling lock</string>
+
+    <!-- Section 2: Screen Privacy -->
+    <string name="privacy_global_screenshot_title">Screenshot Protection</string>
+    <string name="privacy_global_screenshot_desc">Apply Android FLAG_SECURE across all OpenChat screens</string>
+    <string name="privacy_screen_recording_title">Screen Recording Protection</string>
+    <string name="privacy_screen_recording_desc">Block software screen capture and non-secure casting</string>
+    <string name="privacy_protected_chat_screen_title">Protected Chat Screens</string>
+    <string name="privacy_protected_chat_screen_desc">Block screenshots inside locked and hidden conversations</string>
+    <string name="privacy_media_viewer_screen_title">Private Media Viewer</string>
+    <string name="privacy_media_viewer_screen_desc">Block screenshots inside the encrypted vault and media previews</string>
+    <string name="privacy_locked_section_screen_title">Locked Sections</string>
+    <string name="privacy_locked_section_screen_desc">Block screenshots on PIN entry and Privacy &amp; Security screens</string>
+    <string name="privacy_recent_apps_title">Recent Apps Protection</string>
+    <string name="privacy_recent_apps_desc">Hide OpenChat preview thumbnails in the system task switcher</string>
+    <string name="privacy_screen_limitation_note">Note: Android FLAG_SECURE blocks software screenshots and recordings, but cannot stop external cameras or rooted OS hooks.</string>
+
+    <!-- Section 3: Chat Privacy -->
+    <string name="privacy_locked_chats_title">Locked Chats</string>
+    <string name="privacy_locked_chats_count">%1$d locked on this device</string>
+    <string name="privacy_hidden_chats_title">Hidden Chats</string>
+    <string name="privacy_hidden_chats_count">%1$d hidden from chat list &amp; search</string>
+    <string name="privacy_chat_auth_title">Chat Access Authentication</string>
+    <string name="privacy_chat_auth_desc">Prompt for PIN or biometric before opening locked or hidden chats</string>
+    <string name="privacy_hide_chat_previews_title">Hide Locked Chat Previews</string>
+    <string name="privacy_hide_chat_previews_desc">Mask message snippets of locked chats in the conversation list</string>
+    <string name="privacy_auto_relock_chats_title">Auto Re-lock Chats</string>
+    <string name="privacy_auto_relock_chats_desc">Re-lock protected conversations after leaving the chat or backgrounding</string>
+    <string name="privacy_chat_local_notice">Chat locks and hidden lists apply only to this device UI and never modify or delete remote Firebase messages.</string>
+    <string name="privacy_chat_preview_redacted">Locked message • Tap to unlock</string>
+    <string name="privacy_hidden_chats_entry_title">Hidden Chats</string>
+    <string name="privacy_hidden_chats_entry_subtitle">%1$d hidden • Authenticate to view</string>
+    <string name="privacy_menu_lock_chat">Lock chat on this device</string>
+    <string name="privacy_menu_unlock_chat">Unlock chat</string>
+    <string name="privacy_menu_hide_chat">Hide chat on this device</string>
+    <string name="privacy_menu_unhide_chat">Unhide chat</string>
+    <string name="privacy_chat_locked_toast">Chat locked on this device</string>
+    <string name="privacy_chat_unlocked_toast">Chat unlocked</string>
+    <string name="privacy_chat_hidden_toast">Chat hidden from normal list &amp; search</string>
+    <string name="privacy_chat_unhidden_toast">Chat restored to chat list</string>
+    <string name="privacy_need_pin_for_chat_lock">Create an App Lock PIN first to protect chats.</string>
+
+    <!-- Section 4: Local Data Protection -->
+    <string name="privacy_local_encryption_title">Local Encryption</string>
+    <string name="privacy_local_encryption_summary">AES-256-GCM • Android Keystore</string>
+    <string name="privacy_local_encryption_dialog_title">Local Device Encryption</string>
+    <string name="privacy_local_encryption_dialog_body">OpenChat uses Android Keystore AES-256-GCM authenticated encryption for private vault files and sensitive local preferences, and salted PBKDF2-HMAC-SHA256 (120,000 iterations) for local PIN verification.\n\nNo plaintext PINs are stored. Backup exclusion rules prevent private vault blobs and PIN hashes from leaving this device via Android Auto Backup.\n\nNote: This protects local device storage only and is not cross-device end-to-end messaging encryption.</string>
+    <string name="privacy_vault_title">Private Media Vault</string>
+    <string name="privacy_vault_summary">%1$d encrypted items • %2$s</string>
+    <string name="privacy_vault_empty_summary">No encrypted media stored yet</string>
+    <string name="privacy_auto_cleanup_title">Automatic Cache Cleanup</string>
+    <string name="privacy_auto_cleanup_desc">Periodically remove aged temporary files in the background</string>
+    <string name="privacy_cleanup_retention_title">Cleanup Retention Period</string>
+    <string name="privacy_retention_days_format">Older than %1$d days</string>
+    <string name="privacy_retention_1_day">Older than 1 day</string>
+    <string name="privacy_cleanup_categories_title">Cleanup Categories</string>
+    <string name="privacy_cleanup_cat_temp">Temporary app files</string>
+    <string name="privacy_cleanup_cat_thumbs">Image thumbnail cache</string>
+    <string name="privacy_cleanup_cat_media">Cached offline chat media</string>
+    <string name="privacy_cleanup_cat_downloads">App temporary downloads</string>
+    <string name="privacy_cleanup_cat_security">Local session &amp; unlock caches</string>
+    <string name="privacy_cleanup_cat_summary">%1$d of 5 categories selected</string>
+    <string name="privacy_cleanup_logout_title">Clean Cache on Logout</string>
+    <string name="privacy_cleanup_logout_desc">Clear selected temporary caches automatically when signing out</string>
+    <string name="privacy_cleanup_now_title">Clean Cache Now</string>
+    <string name="privacy_cleanup_now_summary">Reclaimable: %1$s • Last run: %2$s</string>
+    <string name="privacy_cleanup_never">Never</string>
+    <string name="privacy_cleanup_done_toast">Cleaned %1$d files (%2$s freed)</string>
+    <string name="privacy_cleanup_session_only_toast">Cleared temporary security caches</string>
+    <string name="privacy_cleanup_confirm_title">Clean Local Caches?</string>
+    <string name="privacy_cleanup_confirm_body">Only selected app-owned cache files will be deleted. Your original gallery files, remote Firebase messages, and Private Media Vault will not be touched.</string>
+    <string name="privacy_cleanup_confirm_action">Clean Now</string>
+    <string name="privacy_vault_wipe_title">Wipe Private Media Vault</string>
+    <string name="privacy_vault_wipe_desc">Permanently erase all encrypted copies stored in the local vault</string>
+    <string name="privacy_vault_wipe_confirm_title">Wipe Private Vault?</string>
+    <string name="privacy_vault_wipe_confirm_body">This permanently deletes all %1$d encrypted copies inside OpenChat\'s local vault (%2$s). Original files outside OpenChat are unaffected. This cannot be undone.</string>
+    <string name="privacy_vault_wipe_action">Wipe Vault</string>
+    <string name="privacy_vault_wiped_toast">Private Media Vault wiped</string>
+
+    <!-- Section 5: Notification Privacy -->
+    <string name="privacy_notif_mode_title">Default Message Privacy</string>
+    <string name="privacy_notif_mode_full">Show full message</string>
+    <string name="privacy_notif_mode_sender_only">Sender name only</string>
+    <string name="privacy_notif_mode_hide_content">Hide sender &amp; message</string>
+    <string name="privacy_notif_mode_generic">Generic private alert</string>
+    <string name="privacy_notif_categories_title">Per-Category Privacy</string>
+    <string name="privacy_notif_categories_desc">Customize direct, group, friend &amp; missed call alerts</string>
+    <string name="privacy_notif_cat_direct">Direct Messages</string>
+    <string name="privacy_notif_cat_group">Group Messages</string>
+    <string name="privacy_notif_cat_social">Friend Activity</string>
+    <string name="privacy_notif_cat_missed_call">Missed Calls</string>
+    <string name="privacy_notif_hide_preview_title">Hide Message Preview</string>
+    <string name="privacy_notif_hide_preview_desc">Replace message text with a generic label and hide inline reply</string>
+    <string name="privacy_notif_hide_sender_title">Hide Sender Information</string>
+    <string name="privacy_notif_hide_sender_desc">Mask sender and group names on notifications</string>
+    <string name="privacy_notif_lockscreen_title">Private Lock Screen Notifications</string>
+    <string name="privacy_notif_lockscreen_desc">Show redacted public placeholder on a locked screen</string>
+    <string name="privacy_notif_sensitive_title">Disable Sensitive Previews</string>
+    <string name="privacy_notif_sensitive_desc">Suppress previews and quick-reply actions across non-call alerts</string>
+    <string name="privacy_notif_locked_chats_title">Redact Locked &amp; Hidden Chats</string>
+    <string name="privacy_notif_locked_chats_desc">Always mask content and suppress reply for protected chats</string>
+    <string name="privacy_notif_fcm_note_title">Background Notification Notice</string>
+    <string name="privacy_notif_fcm_note_desc">Tap to read Android FCM behavior &amp; mandatory call rules</string>
+    <string name="privacy_notif_fcm_dialog_body">• Notification sounds, ringtones, vibrations, channels, and mandatory incoming audio/video call alerts remain preserved.\n\n• When notifications arrive as FCM data-only payloads or local app alerts, OpenChat applies your redaction rules before displaying them.\n\n• Android limitation: If a remote sender sends an FCM \"notification\" display payload while OpenChat is backgrounded or killed, Android displays it directly without calling app code. Full background redaction requires data-only server payloads.</string>
+    <string name="privacy_notif_generic_title">OpenChat</string>
+    <string name="privacy_notif_generic_body">New notification</string>
+    <string name="privacy_notif_new_message_hidden">New message</string>
+    <string name="privacy_notif_locked_chat_body">New private message</string>
+    <string name="privacy_notif_group_hidden">New group message</string>
+    <string name="privacy_notif_social_hidden">New activity</string>
+    <string name="privacy_notif_missed_call_hidden">Missed call</string>
+    <string name="privacy_notif_incoming_call_private">Incoming call</string>
+
+    <!-- Section 6: Security Automation -->
+    <string name="privacy_auto_rules_title">Automatic Lock Rules</string>
+    <string name="privacy_auto_rules_desc">Run background, screen-off, restart, and timeout lock triggers</string>
+    <string name="privacy_bg_protection_title">Background Protection</string>
+    <string name="privacy_bg_protection_desc">Re-lock app and protected chats when OpenChat leaves foreground</string>
+    <string name="privacy_inactivity_protection_title">Inactivity Protection</string>
+    <string name="privacy_inactivity_protection_desc">Lock automatically after foreground idle timeout expires</string>
+    <string name="privacy_protected_transitions_title">Protected Screen Transitions</string>
+    <string name="privacy_protected_transitions_desc">Keep internal security navigation unlocked while protecting exits</string>
+
+    <!-- Section 7: Security Information -->
+    <string name="privacy_info_enabled_title">Enabled Protection Features</string>
+    <string name="privacy_info_biometric_title">Biometric Availability</string>
+    <string name="privacy_info_device_title">Device Security Compatibility</string>
+    <string name="privacy_info_status_title">Local Security Status</string>
+    <string name="privacy_info_bio_ready">Enrolled &amp; ready</string>
+    <string name="privacy_info_bio_ready_key_valid">Enrolled • Hardware guard key active</string>
+    <string name="privacy_info_bio_not_enrolled">Hardware present • Not enrolled</string>
+    <string name="privacy_info_bio_none">Unavailable on this device</string>
+    <string name="privacy_info_device_summary">Android %1$s • Keyguard: %2$s • Keystore: %3$s</string>
+    <string name="privacy_info_yes">Secured</string>
+    <string name="privacy_info_no">Not set</string>
+    <string name="privacy_info_ks_strongbox">StrongBox</string>
+    <string name="privacy_info_ks_hw">Hardware-backed</string>
+    <string name="privacy_info_ks_sw">Software</string>
+    <string name="privacy_info_ks_unavailable">Unavailable</string>
+    <string name="privacy_info_local_status_detail">Locked: %1$d • Hidden: %2$d • Vault: %3$d • PIN: %4$s</string>
+    <string name="privacy_pin_set_short">Set</string>
+    <string name="privacy_pin_not_set_short">Not set</string>
+    <string name="privacy_reset_defaults_btn">Reset Privacy Defaults</string>
+    <string name="privacy_reset_confirm_title">Reset Privacy Preferences?</string>
+    <string name="privacy_reset_confirm_body">Resets all local privacy toggles, chat lock lists, and notification redaction rules to default values. Your App Lock PIN, Private Media Vault files, and remote messages are preserved.</string>
+    <string name="privacy_reset_done_toast">Privacy preferences reset to defaults</string>
+
+    <!-- Privacy Auth Activity (Reusing fragment_app_lock circular keypad) -->
+    <string name="privacy_auth_title_verify">Verify Identity</string>
+    <string name="privacy_auth_subtitle_verify">Enter your 4-digit PIN to continue</string>
+    <string name="privacy_auth_title_create">Create PIN</string>
+    <string name="privacy_auth_subtitle_create">Choose a new 4-digit PIN for local protection</string>
+    <string name="privacy_auth_title_confirm">Confirm PIN</string>
+    <string name="privacy_auth_subtitle_confirm">Re-enter your 4-digit PIN to confirm</string>
+    <string name="privacy_auth_title_current">Current PIN</string>
+    <string name="privacy_auth_subtitle_current">Enter your current PIN to set a new one</string>
+    <string name="privacy_auth_mismatch">PINs do not match. Try again.</string>
+    <string name="privacy_auth_same_pin">New PIN saved securely</string>
+    <string name="privacy_auth_pin_created">App Lock PIN created</string>
+    <string name="privacy_auth_pin_changed">App Lock PIN updated</string>
+    <string name="privacy_auth_wrong_pin">Incorrect PIN (%1$d/%2$d)</string>
+    <string name="privacy_auth_locked_out_seconds">Too many attempts. Try again in %1$ds</string>
+    <string name="privacy_auth_use_pin_btn">Use PIN</string>
+    <string name="privacy_auth_chat_subtitle">Authenticate to open this protected chat</string>
+    <string name="privacy_auth_vault_subtitle">Authenticate to open Private Media Vault</string>
+    <string name="privacy_auth_hidden_subtitle">Authenticate to view Hidden Chats</string>
+    <string name="privacy_auth_disable_subtitle">Authenticate to disable App Lock</string>
+
+    <!-- Protected Chats Activity -->
+    <string name="privacy_protected_chats_title">Protected Chats</string>
+    <string name="privacy_tab_locked">Locked</string>
+    <string name="privacy_tab_hidden">Hidden</string>
+    <string name="privacy_tab_all_chats">All Chats</string>
+    <string name="privacy_protected_chats_empty">No conversations match this filter yet.\nSwitch to All Chats to lock or hide any chat locally.</string>
+    <string name="privacy_protected_open_chat">Open</string>
+    <string name="privacy_protected_badge_locked">Locked</string>
+    <string name="privacy_protected_badge_hidden">Hidden</string>
+    <string name="privacy_protected_lock_cd">Toggle chat lock</string>
+    <string name="privacy_protected_hide_cd">Toggle hide chat</string>
+
+    <!-- Private Media Vault Activity -->
+    <string name="privacy_vault_screen_title">Private Media Vault</string>
+    <string name="privacy_vault_import_btn">Add Media</string>
+    <string name="privacy_vault_notice">Copies are encrypted with AES-256-GCM inside app-private storage. Original files in your gallery are never deleted.</string>
+    <string name="privacy_vault_empty_title">Your Private Vault is Empty</string>
+    <string name="privacy_vault_empty_desc">Tap Add Media to copy photos into local encrypted storage protected by Android Keystore and FLAG_SECURE.</string>
+    <string name="privacy_vault_imported_toast">Encrypted copy saved to Private Vault</string>
+    <string name="privacy_vault_import_failed">Could not encrypt selected media: %1$s</string>
+    <string name="privacy_vault_delete_title">Delete Encrypted Copy?</string>
+    <string name="privacy_vault_delete_body">Remove \"%1$s\" permanently from the local vault? Your original file outside OpenChat is unchanged.</string>
+    <string name="privacy_vault_deleted_toast">Removed from Private Vault</string>
+    <string name="privacy_vault_preview_failed">Unable to decrypt or preview this media item</string>
+    <string name="privacy_vault_non_image_note">Encrypted file verified (%1$s). In-app preview supports images.</string>
+    <string name="privacy_vault_close_preview_cd">Close secure preview</string>
+    <string name="privacy_vault_delete_cd">Delete encrypted item</string>
+    <string name="privacy_close">Close</string>
+    <string name="privacy_ok">OK</string>
+    <string name="privacy_save">Save</string>
 </resources>

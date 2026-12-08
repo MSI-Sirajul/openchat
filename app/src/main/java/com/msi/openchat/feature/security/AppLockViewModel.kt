@@ -61,9 +61,21 @@ class AppLockViewModel(
             ?: ""
     }
 
-    fun hasPinSet(): Boolean = !sessionManager.secureStorage.getAppPin().isNullOrBlank()
+    fun hasPinSet(): Boolean {
+        val ctx = ServiceLocator.contextOrNull()
+        if (ctx != null && com.msi.openchat.core.privacy.PrivacyPinManager.hasPinConfigured(ctx)) {
+            return true
+        }
+        return !sessionManager.secureStorage.getAppPin().isNullOrBlank()
+    }
 
     fun reloadSecurityState() {
+        val ctx = ServiceLocator.contextOrNull()
+        if (ctx != null) {
+            // Re-check lockout expiration and biometric key invalidation
+            com.msi.openchat.core.privacy.PrivacyPinManager.getRemainingLockoutMs(ctx)
+            com.msi.openchat.core.privacy.PrivacyPinManager.handleBiometricInvalidationIfNeeded(ctx)
+        }
         _uiState.value = _uiState.value.copy(
             failedAttempts = sessionManager.secureStorage.getFailedAttempts(),
             isLockedOut = sessionManager.secureStorage.isLockedOut(),
@@ -99,8 +111,31 @@ class AppLockViewModel(
     }
 
     private fun verifyPin(pin: String) {
-        val storedPin = sessionManager.secureStorage.getAppPin()
-        if (storedPin == pin) {
+        val ctx = ServiceLocator.contextOrNull()
+        val matched: Boolean
+        val attempts: Int
+        val lockedOut: Boolean
+        if (ctx != null && com.msi.openchat.core.privacy.PrivacyPinManager.hasPinConfigured(ctx)) {
+            val res = com.msi.openchat.core.privacy.PrivacyPinManager.verifyPin(ctx, pin)
+            matched = res.matched
+            attempts = res.failedAttempts
+            lockedOut = res.lockedOut
+        } else {
+            val storedPin = sessionManager.secureStorage.getAppPin()
+            matched = storedPin != null && com.msi.openchat.core.privacy.LocalCryptoManager.constantTimeEquals(
+                storedPin.toByteArray(),
+                pin.toByteArray()
+            )
+            if (matched) {
+                sessionManager.secureStorage.resetFailedAttempts()
+                attempts = 0
+                lockedOut = false
+            } else {
+                attempts = sessionManager.secureStorage.incrementFailedAttempts()
+                lockedOut = attempts >= com.msi.openchat.core.security.SecureStorageManager.MAX_FAILED_ATTEMPTS
+            }
+        }
+        if (matched) {
             sessionManager.secureStorage.resetFailedAttempts()
             sessionManager.secureStorage.setAppUnlocked(true)
             _uiState.value = _uiState.value.copy(
@@ -109,8 +144,6 @@ class AppLockViewModel(
                 errorMessage = null
             )
         } else {
-            val attempts = sessionManager.secureStorage.incrementFailedAttempts()
-            val lockedOut = attempts >= com.msi.openchat.core.security.SecureStorageManager.MAX_FAILED_ATTEMPTS
             _uiState.value = _uiState.value.copy(
                 enteredPin = "",
                 failedAttempts = attempts,
@@ -125,6 +158,9 @@ class AppLockViewModel(
     }
 
     fun onBiometricSuccess() {
+        ServiceLocator.contextOrNull()?.let {
+            com.msi.openchat.core.privacy.PrivacyPinManager.resetRateLimit(it)
+        }
         sessionManager.secureStorage.resetFailedAttempts()
         sessionManager.secureStorage.setAppUnlocked(true)
         _uiState.value = _uiState.value.copy(

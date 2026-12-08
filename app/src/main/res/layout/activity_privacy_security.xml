@@ -1,0 +1,2506 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/privacy_security_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_background">
+
+    <ImageView
+        android:id="@+id/img_privacy_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/view_privacy_background_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Edge-to-edge Header -->
+        <LinearLayout
+            android:id="@+id/layout_privacy_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/color_surface"
+            android:orientation="vertical">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_privacy_security"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/oc_toolbar_height"
+                android:background="@android:color/transparent"
+                android:minHeight="@dimen/oc_toolbar_height"
+                app:contentInsetStartWithNavigation="0dp"
+                app:elevation="0dp"
+                app:navigationContentDescription="@string/common_back"
+                app:navigationIcon="@drawable/ic_arrow_back_24"
+                app:navigationIconTint="@color/color_primary_text"
+                app:title="@string/privacy_screen_title"
+                app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge"
+                app:titleTextColor="@color/color_primary_text" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/view_privacy_toolbar_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:alpha="0.55"
+            android:background="@color/color_divider" />
+
+        <ScrollView
+            android:id="@+id/scroll_privacy_security"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:id="@+id/layout_privacy_content"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingBottom="28dp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintWidth_max="@dimen/oc_content_max_width">
+
+                    <!-- Biometric Invalidation Alert Strip (hidden unless triggered) -->
+                    <LinearLayout
+                        android:id="@+id/banner_biometric_invalidated"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="14dp"
+                        android:background="@color/color_danger_container"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="12dp"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <ImageView
+                            android:id="@+id/img_bio_invalidated_icon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="10dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/baseline_fingerprint_24"
+                            app:tint="@color/color_on_danger" />
+
+                        <TextView
+                            android:id="@+id/text_bio_invalidated_msg"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/privacy_biometric_invalidated_banner"
+                            android:textColor="@color/color_on_danger"
+                            android:textSize="12.5sp" />
+                    </LinearLayout>
+
+                    <!-- Flat Live Security Status Strip -->
+                    <LinearLayout
+                        android:id="@+id/layout_status_banner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="20dp"
+                        android:paddingVertical="18dp">
+
+                        <ImageView
+                            android:id="@+id/img_status_shield"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="14dp"
+                            android:contentDescription="@null"
+                            android:padding="10dp"
+                            android:src="@drawable/ic_security_24"
+                            app:tint="@color/color_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/text_status_title"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/privacy_status_moderate"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:id="@+id/text_status_subtitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/privacy_local_only_badge"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_status_bottom"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:alpha="0.5"
+                        android:background="@color/color_divider" />
+
+                    <!-- ========================================================= -->
+                    <!-- SECTION 1: APP PROTECTION                                 -->
+                    <!-- ========================================================= -->
+                    <TextView
+                        android:id="@+id/header_app_protection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="20dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/privacy_section_app_protection"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/section_app_protection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <!-- App Lock toggle -->
+                        <LinearLayout
+                            android:id="@+id/row_app_lock"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="62dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_app_lock"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_lock_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_app_lock"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_app_lock_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_app_lock"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_app_lock_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_privacy_app_lock"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_app_lock_title" />
+                        </LinearLayout>
+
+                        <!-- PIN Code create/change -->
+                        <LinearLayout
+                            android:id="@+id/row_pin_code"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_pin_code"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_key_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_pin_code"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_change_pin_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_pin_code"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_change_pin_set"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_pin_code"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <!-- Biometric unlock -->
+                        <LinearLayout
+                            android:id="@+id/row_biometric"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="62dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_biometric"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/baseline_fingerprint_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_biometric"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_biometric_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_biometric"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_biometric_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_privacy_biometric"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_biometric_title" />
+                        </LinearLayout>
+
+                        <!-- Lock on background -->
+                        <LinearLayout
+                            android:id="@+id/row_lock_background"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_lock_background"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_auto_lock_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_lock_background"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_lock_bg_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_lock_background"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_lock_bg_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_lock_background"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_lock_bg_title" />
+                        </LinearLayout>
+
+                        <!-- Lock on screen off -->
+                        <LinearLayout
+                            android:id="@+id/row_lock_screen_off"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_lock_screen_off"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_lock_screen_off_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_lock_screen_off"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_lock_screen_off_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_lock_screen_off"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_lock_screen_off_title" />
+                        </LinearLayout>
+
+                        <!-- Lock on restart -->
+                        <LinearLayout
+                            android:id="@+id/row_lock_restart"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_lock_restart"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_lock_restart_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_lock_restart"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_lock_restart_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_lock_restart"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_lock_restart_title" />
+                        </LinearLayout>
+
+                        <!-- Inactivity Timeout -->
+                        <LinearLayout
+                            android:id="@+id/row_inactivity_timeout"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_inactivity_timeout"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_timer_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_inactivity_timeout"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_inactivity_timeout_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_inactivity_timeout"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_timeout_off"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_inactivity_timeout"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <!-- Authenticate Protected Sections -->
+                        <LinearLayout
+                            android:id="@+id/row_auth_sections"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="62dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_auth_sections"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_auth_sections_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_auth_sections"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_auth_sections_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_auth_sections"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_auth_sections_title" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_sec_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- ========================================================= -->
+                    <!-- SECTION 2: SCREEN PRIVACY                                 -->
+                    <!-- ========================================================= -->
+                    <TextView
+                        android:id="@+id/header_screen_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="20dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/privacy_section_screen_privacy"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/section_screen_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/row_global_screenshot"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="62dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_global_screenshot"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_screenshot_security_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_global_screenshot"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_global_screenshot_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_global_screenshot"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_global_screenshot_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_global_screenshot"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_global_screenshot_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_screen_recording"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_screen_recording"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_screen_recording_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_screen_recording"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_screen_recording_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_screen_recording"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_screen_recording_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_protected_chat_screen"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_protected_chat_screen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_protected_chat_screen_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_protected_chat_screen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_protected_chat_screen_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_protected_chat_screen"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_protected_chat_screen_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_media_viewer_screen"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_media_viewer_screen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_media_viewer_screen_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_media_viewer_screen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_media_viewer_screen_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_media_viewer_screen"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_media_viewer_screen_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_locked_section_screen"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_locked_section_screen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_locked_section_screen_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_locked_section_screen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_locked_section_screen_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_locked_section_screen"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_locked_section_screen_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_recent_apps"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_recent_apps"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_recent_apps_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_recent_apps"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_recent_apps_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_recent_apps"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_recent_apps_title" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/text_screen_limitation_note"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="58dp"
+                            android:paddingEnd="20dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="8dp"
+                            android:text="@string/privacy_screen_limitation_note"
+                            android:textColor="@color/color_secondary_text"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_sec_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- ========================================================= -->
+                    <!-- SECTION 3: CHAT PRIVACY                                   -->
+                    <!-- ========================================================= -->
+                    <TextView
+                        android:id="@+id/header_chat_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="20dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/privacy_section_chat_privacy"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/section_chat_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/row_locked_chats"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_locked_chats"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chat_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_locked_chats"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_locked_chats_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_locked_chats"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp"
+                                    tools:text="0 locked on this device" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_locked_chats"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_hidden_chats"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_hidden_chats"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_visibility_off_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_hidden_chats"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_hidden_chats_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_hidden_chats"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp"
+                                    tools:text="0 hidden from chat list &amp; search" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_hidden_chats"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_chat_auth"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_chat_auth"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_chat_auth_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_chat_auth"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_chat_auth_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_chat_auth"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_chat_auth_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_hide_chat_previews"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_hide_chat_previews"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_hide_chat_previews_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_hide_chat_previews"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_hide_chat_previews_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_hide_chat_previews"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_hide_chat_previews_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_auto_relock_chats"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_auto_relock_chats"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_auto_relock_chats_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_auto_relock_chats"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_auto_relock_chats_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_auto_relock_chats"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_auto_relock_chats_title" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/text_chat_local_notice"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="58dp"
+                            android:paddingEnd="20dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="8dp"
+                            android:text="@string/privacy_chat_local_notice"
+                            android:textColor="@color/color_secondary_text"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_sec_3"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- ========================================================= -->
+                    <!-- SECTION 4: LOCAL DATA PROTECTION                          -->
+                    <!-- ========================================================= -->
+                    <TextView
+                        android:id="@+id/header_local_data"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="20dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/privacy_section_local_data"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/section_local_data"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/row_local_encryption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_local_encryption"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_key_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_local_encryption"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_local_encryption_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_local_encryption"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_local_encryption_summary"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_local_encryption"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_info_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_private_vault"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_private_vault"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_folder_lock_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_private_vault"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_vault_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_private_vault"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_vault_empty_summary"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_private_vault"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_auto_cleanup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="62dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_auto_cleanup"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_cleaning_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_auto_cleanup"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_auto_cleanup_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_auto_cleanup"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_auto_cleanup_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_auto_cleanup"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_auto_cleanup_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_cleanup_retention"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="58dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_cleanup_retention"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_cleanup_retention_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_cleanup_retention"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp"
+                                    tools:text="Older than 7 days" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_cleanup_retention"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_cleanup_categories"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="58dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_cleanup_categories"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_cleanup_categories_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_cleanup_categories"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp"
+                                    tools:text="2 of 5 categories selected" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_cleanup_categories"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_cleanup_logout"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_cleanup_logout"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_cleanup_logout_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_cleanup_logout"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_cleanup_logout_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_cleanup_logout"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_cleanup_logout_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_cleanup_now"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="58dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_cleanup_now"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_cleanup_now_title"
+                                    android:textColor="@color/color_primary"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_cleanup_now"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp"
+                                    tools:text="Reclaimable: 0 B • Last run: Never" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_wipe_vault"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="58dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_wipe_vault"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_delete_24"
+                                app:tint="@color/color_error" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_wipe_vault"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_vault_wipe_title"
+                                    android:textColor="@color/color_error"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_wipe_vault"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_vault_wipe_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_sec_4"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- ========================================================= -->
+                    <!-- SECTION 5: NOTIFICATION PRIVACY                           -->
+                    <!-- ========================================================= -->
+                    <TextView
+                        android:id="@+id/header_notif_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="20dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/privacy_section_notif_privacy"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/section_notif_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/row_notif_mode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_notif_mode"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_notifications_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_notif_mode"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_mode_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_notif_mode"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_mode_full"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_notif_mode"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_notif_categories"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="58dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_notif_categories"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_categories_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_notif_categories"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_categories_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_notif_categories"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_hide_msg_preview"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_hide_msg_preview"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_hide_preview_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_hide_msg_preview"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_hide_preview_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_hide_msg_preview"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_notif_hide_preview_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_hide_sender"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_hide_sender"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_hide_sender_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_hide_sender"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_hide_sender_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_hide_sender"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_notif_hide_sender_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_hide_lockscreen"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_hide_lockscreen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_lockscreen_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_hide_lockscreen"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_lockscreen_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_hide_lockscreen"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_notif_lockscreen_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_disable_sensitive"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_disable_sensitive"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_sensitive_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_disable_sensitive"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_sensitive_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_disable_sensitive"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_notif_sensitive_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_redact_locked_notifs"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_redact_locked_notifs"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_locked_chats_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_redact_locked_notifs"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_locked_chats_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_redact_locked_notifs"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_notif_locked_chats_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_notif_fcm_note"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_notif_fcm_note"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="18dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_info_24"
+                                app:tint="@color/color_secondary_text" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_notif_fcm_note"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_notif_fcm_note_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="14sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_notif_fcm_note"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_notif_fcm_note_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:id="@+id/chev_notif_fcm_note"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/color_secondary_text" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_sec_5"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- ========================================================= -->
+                    <!-- SECTION 6: SECURITY AUTOMATION                            -->
+                    <!-- ========================================================= -->
+                    <TextView
+                        android:id="@+id/header_automation"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="20dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/privacy_section_automation"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/section_automation"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/row_auto_rules"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:id="@+id/icon_auto_rules"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_settings_24"
+                                app:tint="@color/color_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_auto_rules"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_auto_rules_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_auto_rules"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_auto_rules_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_auto_rules"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_auto_rules_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_bg_protection"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_bg_protection"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_bg_protection_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_bg_protection"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_bg_protection_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_bg_protection"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_bg_protection_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_inactivity_protection"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_inactivity_protection"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_inactivity_protection_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_inactivity_protection"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_inactivity_protection_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_inactivity_protection"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_inactivity_protection_title" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_protected_transitions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="10dp">
+
+                            <View
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="16dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/title_protected_transitions"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/privacy_protected_transitions_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/desc_protected_transitions"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/privacy_protected_transitions_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_protected_transitions"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/privacy_protected_transitions_title" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_sec_6"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- ========================================================= -->
+                    <!-- SECTION 7: SECURITY INFORMATION                           -->
+                    <!-- ========================================================= -->
+                    <TextView
+                        android:id="@+id/header_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="20dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/privacy_section_info"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/section_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="20dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingVertical="9dp">
+
+                            <TextView
+                                android:id="@+id/title_info_enabled"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/privacy_info_enabled_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14.5sp" />
+
+                            <TextView
+                                android:id="@+id/value_info_enabled"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp"
+                                tools:text="4 of 11 protections active" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingVertical="9dp">
+
+                            <TextView
+                                android:id="@+id/title_info_biometric"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/privacy_info_biometric_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14.5sp" />
+
+                            <TextView
+                                android:id="@+id/value_info_biometric"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp"
+                                tools:text="Enrolled &amp; ready" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingVertical="9dp">
+
+                            <TextView
+                                android:id="@+id/title_info_device"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/privacy_info_device_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14.5sp" />
+
+                            <TextView
+                                android:id="@+id/value_info_device"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp"
+                                tools:text="Android 15 • Keyguard: Secured • Keystore: Hardware-backed" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingVertical="9dp">
+
+                            <TextView
+                                android:id="@+id/title_info_status"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/privacy_info_status_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="14.5sp" />
+
+                            <TextView
+                                android:id="@+id/value_info_status"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp"
+                                tools:text="Locked: 0 • Hidden: 0 • Vault: 0 • PIN: Not set" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_reset_privacy_defaults"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:minHeight="48dp"
+                            android:text="@string/privacy_reset_defaults_btn"
+                            app:icon="@drawable/ic_refresh_24"
+                            app:iconGravity="textStart" />
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </ScrollView>
+    </LinearLayout>
+</FrameLayout>

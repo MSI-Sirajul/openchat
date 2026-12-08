@@ -11,30 +11,107 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <FrameLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
+            <LinearLayout
+                android:id="@+id/rowHiddenChatsEntry"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="10dp"
+                android:visibility="gone"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent">
+
+                <ImageView
+                    android:id="@+id/imgHiddenChatsEntryIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@string/privacy_hidden_chats_entry_title"
+                    android:src="@drawable/ic_visibility_off_24"
+                    app:tint="@color/oc_blue" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginEnd="8dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/textHiddenChatsEntryTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/privacy_hidden_chats_entry_title"
+                        android:textColor="@color/oc_text_primary"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/textHiddenChatsEntrySubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/oc_text_secondary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/imgHiddenChatsEntryArrow"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_right_24"
+                    app:tint="@color/oc_text_secondary" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/dividerHiddenChatsEntry"
+                android:layout_width="0dp"
+                android:layout_height="0.75dp"
+                android:background="@color/oc_divider"
+                android:visibility="gone"
+                app:layout_constraintTop_toBottomOf="@id/rowHiddenChatsEntry"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent" />
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/chatRecyclerView"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:clipToPadding="false"
                 android:overScrollMode="ifContentScrolls"
                 android:paddingHorizontal="@dimen/oc_list_padding_h"
                 android:paddingTop="4dp"
                 android:paddingBottom="96dp"
-                android:scrollbars="vertical" />
+                android:scrollbars="vertical"
+                app:layout_constraintTop_toBottomOf="@id/dividerHiddenChatsEntry"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent" />
 
             <LinearLayout
                 android:id="@+id/layoutEmptyChatsContainer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:padding="@dimen/oc_empty_padding"
-                android:visibility="gone">
+                android:visibility="gone"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardEmptyChats"
@@ -65,7 +142,7 @@
                     android:textColor="@color/oc_text_secondary"
                     android:textSize="14.5sp" />
             </LinearLayout>
-        </FrameLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton

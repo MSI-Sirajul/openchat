@@ -50,6 +50,7 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         ServiceLocator.initialize(this)
         com.msi.openchat.core.backend.BackendManager.initialize(this)
         com.msi.openchat.core.notification.AppNotificationController.initialize(this)
+        com.msi.openchat.core.privacy.SecurityAutomationController.initialize(this)
         registerAppLockLifecycleCallbacks()
 
         // Schedule reliable periodic background data sync via WorkManager & start keep-alive service
@@ -108,7 +109,13 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
                 if (!activity.isChangingConfigurations &&
                     (nowBackground || (activity is MainActivity && activity.isFinishing))
                 ) {
-                    lockAppImmediatelyIfEnabled()
+                    val cfg = com.msi.openchat.core.privacy.PrivacyRepository.getInstance(this@OpenChatApplication).config
+                    if (cfg.autoRelockChats) {
+                        com.msi.openchat.core.privacy.ChatPrivacyManager.relockAllConversations()
+                    }
+                    if (!cfg.autoLockRulesEnabled || (cfg.backgroundProtectionEnabled && cfg.lockOnBackground)) {
+                        lockAppImmediatelyIfEnabled()
+                    }
                 }
             }
 
@@ -144,6 +151,7 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         @JvmStatic
         fun lockAppImmediatelyIfEnabled() {
             try {
+                com.msi.openchat.core.privacy.ChatPrivacyManager.relockAllConversations()
                 if (ServiceLocator.sessionManager.isAuthenticated() &&
                     ServiceLocator.sessionManager.secureStorage.isAppLockRequired()
                 ) {

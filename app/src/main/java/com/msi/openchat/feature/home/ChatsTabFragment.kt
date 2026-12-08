@@ -1,10 +1,13 @@
 package com.msi.openchat.feature.home
 
-import android.content.res.Configuration
+import android.app.Activity
+import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -15,8 +18,13 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentChatsBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.privacy.ChatPrivacyManager
+import com.msi.openchat.core.privacy.PrivacyPinManager
+import com.msi.openchat.core.privacy.PrivacyRepository
 import com.msi.openchat.core.theme.HomeThemeAdapter
 import com.msi.openchat.core.ui.adapter.ConversationAdapter
+import com.msi.openchat.feature.privacy.PrivacyAuthActivity
+import com.msi.openchat.feature.privacy.ProtectedChatsActivity
 import kotlinx.coroutines.launch
 
 class ChatsTabFragment : Fragment() {
@@ -25,6 +33,35 @@ class ChatsTabFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: HomeViewModel by activityViewModels()
     private lateinit var conversationAdapter: ConversationAdapter
+    private var latestUiState: HomeUiState? = null
+
+    private val openHiddenChatLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data ?: return@registerForActivityResult
+            val convId = data.getStringExtra(ProtectedChatsActivity.RESULT_OPEN_CONVERSATION_ID)
+                ?.trim().orEmpty()
+            val otherId = data.getStringExtra(ProtectedChatsActivity.RESULT_OPEN_OTHER_USER_ID).orEmpty()
+            val otherName = data.getStringExtra(ProtectedChatsActivity.RESULT_OPEN_OTHER_USER_NAME)
+                ?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.home_conversation_fallback)
+            if (convId.isNotEmpty()) {
+                ChatPrivacyManager.markUnlocked(convId)
+                (activity as? MainActivity)?.navigateToChat(convId, otherName, otherId)
+            }
+        }
+    }
+
+    private val hiddenChatsAuthLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && isAdded) {
+            openHiddenChatLauncher.launch(
+                ProtectedChatsActivity.createIntent(requireContext(), ProtectedChatsActivity.TAB_HIDDEN)
+            )
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -70,6 +107,25 @@ class ChatsTabFragment : Fragment() {
             setHasFixedSize(true)
         }
 
+        binding.rowHiddenChatsEntry.setOnClickListener {
+            val ctx = requireContext()
+            val cfg = PrivacyRepository.getInstance(ctx).config
+            if (cfg.authenticateProtectedSections && PrivacyPinManager.hasPinConfigured(ctx)) {
+                hiddenChatsAuthLauncher.launch(
+                    PrivacyAuthActivity.createVerifyIntent(
+                        ctx,
+                        getString(R.string.privacy_auth_hidden_subtitle),
+                        "hidden_chats",
+                        null
+                    )
+                )
+            } else {
+                openHiddenChatLauncher.launch(
+                    ProtectedChatsActivity.createIntent(ctx, ProtectedChatsActivity.TAB_HIDDEN)
+                )
+            }
+        }
+
         binding.swipeRefreshChats.apply {
             setColorSchemeResources(R.color.oc_blue, R.color.oc_blue_dark)
             setProgressBackgroundColorSchemeResource(R.color.oc_surface)
@@ -97,49 +153,78 @@ class ChatsTabFragment : Fragment() {
                             emptyIcon = binding.imgEmptyChats,
                             emptyTitle = binding.textEmptyChats
                         )
+                        val g = resolved.global
+                        binding.textHiddenChatsEntryTitle.setTextColor(g.primaryText)
+                        binding.textHiddenChatsEntrySubtitle.setTextColor(g.secondaryText)
+                        binding.imgHiddenChatsEntryIcon.imageTintList = ColorStateList.valueOf(g.primary)
+                        binding.imgHiddenChatsEntryArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
+                        binding.dividerHiddenChatsEntry.setBackgroundColor(g.divider)
                         conversationAdapter.updateTheme(resolved)
                     }
                 }
                 launch {
                     viewModel.uiState.collect { state ->
-                        val query = state.searchQuery.trim().lowercase()
-                        val filteredChats = if (query.isBlank()) {
-                            state.conversations
-                        } else {
-                            state.conversations.filter { conv ->
-                                val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
-                                val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
-                                val name = conv.otherUser?.name.orEmpty().lowercase()
-                                val user = conv.otherUser?.username.orEmpty().lowercase()
-                                val text = conv.lastMessageText.orEmpty().lowercase()
-                                resolved.contains(query) ||
-                                    displayName.contains(query) ||
-                                    name.contains(query) ||
-                                    user.contains(query) ||
-                                    text.contains(query)
-                            }
-                        }
-
-                        conversationAdapter.submitList(filteredChats)
-                        conversationAdapter.submitSelection(state.selectedConversationIds)
-
-                        val isEmpty = filteredChats.isEmpty()
-                        binding.layoutEmptyChatsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                        binding.textEmptyChats.visibility = if (isEmpty) View.VISIBLE else View.GONE
-
-                        binding.swipeRefreshChats.isEnabled = state.selectedConversationIds.isEmpty()
-                        if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
-                            binding.swipeRefreshChats.isRefreshing = state.isRefreshingChats
-                        }
+                        latestUiState = state
+                        renderChatList(state)
                     }
                 }
             }
         }
     }
 
+    private fun renderChatList(state: HomeUiState) {
+        val ctx = context ?: return
+        val query = state.searchQuery.trim().lowercase()
+        val nonHiddenChats = state.conversations.filterNot { conv ->
+            ChatPrivacyManager.isHidden(ctx, conv.id)
+        }
+        val hiddenCount = state.conversations.count { conv ->
+            ChatPrivacyManager.isHidden(ctx, conv.id)
+        }.coerceAtLeast(ChatPrivacyManager.getHiddenCount(ctx))
+
+        val showHiddenRow = hiddenCount > 0 && query.isBlank()
+        binding.rowHiddenChatsEntry.visibility = if (showHiddenRow) View.VISIBLE else View.GONE
+        binding.dividerHiddenChatsEntry.visibility = if (showHiddenRow) View.VISIBLE else View.GONE
+        if (showHiddenRow) {
+            binding.textHiddenChatsEntrySubtitle.text =
+                getString(R.string.privacy_hidden_chats_entry_subtitle, hiddenCount)
+        }
+
+        val filteredChats = if (query.isBlank()) {
+            nonHiddenChats
+        } else {
+            nonHiddenChats.filter { conv ->
+                val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
+                val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
+                val name = conv.otherUser?.name.orEmpty().lowercase()
+                val user = conv.otherUser?.username.orEmpty().lowercase()
+                val redactSnippet = ChatPrivacyManager.shouldRedactPreview(ctx, conv.id)
+                val text = if (redactSnippet) "" else conv.lastMessageText.orEmpty().lowercase()
+                resolved.contains(query) ||
+                    displayName.contains(query) ||
+                    name.contains(query) ||
+                    user.contains(query) ||
+                    text.contains(query)
+            }
+        }
+
+        conversationAdapter.submitList(filteredChats)
+        conversationAdapter.submitSelection(state.selectedConversationIds)
+
+        val isEmpty = filteredChats.isEmpty()
+        binding.layoutEmptyChatsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        binding.textEmptyChats.visibility = if (isEmpty) View.VISIBLE else View.GONE
+
+        binding.swipeRefreshChats.isEnabled = state.selectedConversationIds.isEmpty()
+        if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
+            binding.swipeRefreshChats.isRefreshing = state.isRefreshingChats
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        if (::conversationAdapter.isInitialized) {
+        if (_binding != null && ::conversationAdapter.isInitialized) {
+            latestUiState?.let { renderChatList(it) }
             conversationAdapter.notifyDataSetChanged()
         }
     }

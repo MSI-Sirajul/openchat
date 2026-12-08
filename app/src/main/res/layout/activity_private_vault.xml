@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/private_vault_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_background">
+
+    <ImageView
+        android:id="@+id/img_private_vault_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/view_private_vault_background_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/layout_private_vault_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/color_surface"
+            android:orientation="vertical">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_private_vault"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/oc_toolbar_height"
+                android:background="@android:color/transparent"
+                android:minHeight="@dimen/oc_toolbar_height"
+                app:contentInsetStartWithNavigation="0dp"
+                app:elevation="0dp"
+                app:navigationContentDescription="@string/common_back"
+                app:navigationIcon="@drawable/ic_arrow_back_24"
+                app:navigationIconTint="@color/color_primary_text"
+                app:title="@string/privacy_vault_screen_title"
+                app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge"
+                app:titleTextColor="@color/color_primary_text" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/view_vault_toolbar_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:alpha="0.55"
+            android:background="@color/color_divider" />
+
+        <!-- Subtle vault info & actions bar -->
+        <LinearLayout
+            android:id="@+id/layout_vault_notice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+            <ImageView
+                android:id="@+id/img_vault_notice"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="10dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_key_24"
+                app:tint="@color/color_primary" />
+
+            <TextView
+                android:id="@+id/text_vault_notice"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/privacy_vault_notice"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/view_vault_notice_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:alpha="0.4"
+            android:background="@color/color_divider" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recycler_vault_items"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingBottom="88dp" />
+
+            <LinearLayout
+                android:id="@+id/layout_vault_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="32dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/img_vault_empty"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_folder_lock_24"
+                    app:tint="@color/color_secondary_text" />
+
+                <TextView
+                    android:id="@+id/text_vault_empty_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="@string/privacy_vault_empty_title"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/text_vault_empty_desc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="@string/privacy_vault_empty_desc"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+                android:id="@+id/fab_vault_import"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="16dp"
+                android:text="@string/privacy_vault_import_btn"
+                app:icon="@drawable/ic_image_24" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Secure in-memory fullscreen media preview overlay -->
+    <FrameLayout
+        android:id="@+id/layout_vault_preview_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#E6000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/img_vault_preview_full"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/privacy_vault_screen_title"
+            android:padding="16dp"
+            android:scaleType="fitCenter" />
+
+        <LinearLayout
+            android:id="@+id/layout_vault_preview_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="12dp">
+
+            <TextView
+                android:id="@+id/text_vault_preview_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp" />
+
+            <ImageButton
+                android:id="@+id/btn_vault_close_preview"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/privacy_vault_close_preview_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_close_24"
+                app:tint="#FFFFFFFF" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

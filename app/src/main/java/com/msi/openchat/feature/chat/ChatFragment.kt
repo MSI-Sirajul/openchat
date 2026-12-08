@@ -57,6 +57,17 @@ class ChatFragment : Fragment() {
     private var lastPlaybackKey: Pair<String?, Float>? = null
     private var lastSmartRepliesKey: Pair<Boolean, List<String>>? = null
     private var hasHandledConversationDeletion: Boolean = false
+    private var pendingChatPrivacyAction: (() -> Unit)? = null
+
+    private val createPinForChatLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val action = pendingChatPrivacyAction
+        pendingChatPrivacyAction = null
+        if (result.resultCode == android.app.Activity.RESULT_OK && action != null && isAdded) {
+            action.invoke()
+        }
+    }
 
     private val chatViewModel: ChatViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -169,6 +180,36 @@ class ChatFragment : Fragment() {
         super.onResume()
         (activity as? MainActivity)?.syncStatusBarColor()
         chatViewModel.setChatForeground(true)
+        com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+            activity,
+            getActivePrivacySurface()
+        )
+    }
+
+    fun getActivePrivacySurface(): com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface {
+        if (_binding?.layoutFullscreenPreview?.visibility == View.VISIBLE) {
+            return com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.PRIVATE_MEDIA_VIEWER
+        }
+        val ctx = context
+        if (ctx != null && ::conversationId.isInitialized &&
+            com.msi.openchat.core.privacy.ChatPrivacyManager.isProtected(ctx, conversationId)
+        ) {
+            return com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.PROTECTED_CHAT
+        }
+        return com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.STANDARD
+    }
+
+    private fun runAfterEnsuringLocalPin(action: () -> Unit) {
+        val ctx = requireContext()
+        if (com.msi.openchat.core.privacy.PrivacyPinManager.hasPinConfigured(ctx)) {
+            action()
+            return
+        }
+        Toast.makeText(ctx, getString(R.string.privacy_need_pin_for_chat_lock), Toast.LENGTH_SHORT).show()
+        pendingChatPrivacyAction = action
+        createPinForChatLauncher.launch(
+            com.msi.openchat.feature.privacy.PrivacyAuthActivity.createCreatePinIntent(ctx)
+        )
     }
 
     private fun setupToolbar() {
@@ -276,8 +317,36 @@ class ChatFragment : Fragment() {
                     getString(R.string.chat_menu_mute_notifications)
                 }
             )
-            popup.menu.add(0, 5, 7, getString(R.string.chat_menu_clear_chat))
-            popup.menu.add(0, MENU_DELETE_CONVERSATION, 8, getString(R.string.chat_menu_delete_conversation))
+            val isConvLocked = com.msi.openchat.core.privacy.ChatPrivacyManager.isLocked(
+                requireContext(),
+                conversationId
+            )
+            val isConvHidden = com.msi.openchat.core.privacy.ChatPrivacyManager.isHidden(
+                requireContext(),
+                conversationId
+            )
+            popup.menu.add(
+                0,
+                MENU_TOGGLE_LOCK_CHAT,
+                7,
+                if (isConvLocked) {
+                    getString(R.string.privacy_menu_unlock_chat)
+                } else {
+                    getString(R.string.privacy_menu_lock_chat)
+                }
+            )
+            popup.menu.add(
+                0,
+                MENU_TOGGLE_HIDE_CHAT,
+                8,
+                if (isConvHidden) {
+                    getString(R.string.privacy_menu_unhide_chat)
+                } else {
+                    getString(R.string.privacy_menu_hide_chat)
+                }
+            )
+            popup.menu.add(0, 5, 9, getString(R.string.chat_menu_clear_chat))
+            popup.menu.add(0, MENU_DELETE_CONVERSATION, 10, getString(R.string.chat_menu_delete_conversation))
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> {
@@ -342,6 +411,49 @@ class ChatFragment : Fragment() {
                                 chatViewModel.clearConversation()
                             }
                             .show()
+                        true
+                    }
+                    MENU_TOGGLE_LOCK_CHAT -> {
+                        val ctx = requireContext()
+                        if (isConvLocked) {
+                            com.msi.openchat.core.privacy.ChatPrivacyManager.setLocked(ctx, conversationId, false)
+                            com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+                                activity,
+                                getActivePrivacySurface()
+                            )
+                            Toast.makeText(ctx, getString(R.string.privacy_chat_unlocked_toast), Toast.LENGTH_SHORT).show()
+                        } else {
+                            runAfterEnsuringLocalPin {
+                                val c = context ?: return@runAfterEnsuringLocalPin
+                                com.msi.openchat.core.privacy.ChatPrivacyManager.setLocked(c, conversationId, true)
+                                // Keep active open view unlocked until user exits or backgrounds.
+                                com.msi.openchat.core.privacy.ChatPrivacyManager.markUnlocked(conversationId)
+                                com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+                                    activity,
+                                    getActivePrivacySurface()
+                                )
+                                Toast.makeText(c, getString(R.string.privacy_chat_locked_toast), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        true
+                    }
+                    MENU_TOGGLE_HIDE_CHAT -> {
+                        val ctx = requireContext()
+                        if (isConvHidden) {
+                            com.msi.openchat.core.privacy.ChatPrivacyManager.setHidden(ctx, conversationId, false)
+                            com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+                                activity,
+                                getActivePrivacySurface()
+                            )
+                            Toast.makeText(ctx, getString(R.string.privacy_chat_unhidden_toast), Toast.LENGTH_SHORT).show()
+                        } else {
+                            runAfterEnsuringLocalPin {
+                                val c = context ?: return@runAfterEnsuringLocalPin
+                                com.msi.openchat.core.privacy.ChatPrivacyManager.setHidden(c, conversationId, true)
+                                Toast.makeText(c, getString(R.string.privacy_chat_hidden_toast), Toast.LENGTH_SHORT).show()
+                                parentFragmentManager.popBackStack()
+                            }
+                        }
                         true
                     }
                     MENU_DELETE_CONVERSATION -> {
@@ -603,6 +715,10 @@ class ChatFragment : Fragment() {
         activePreviewDownloadFile = null
         activePreviewSourceUri = null
         activePreviewMessage = null
+        com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+            activity,
+            getActivePrivacySurface()
+        )
     }
 
     private fun handleDownloadAction() {
@@ -672,6 +788,10 @@ class ChatFragment : Fragment() {
         activePreviewSourceUri = null
 
         binding.layoutFullscreenPreview.visibility = View.VISIBLE
+        com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+            activity,
+            com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.PRIVATE_MEDIA_VIEWER
+        )
         val isVideo = message.type == "video"
         val titleText = message.content?.takeIf { it.isNotBlank() && !it.startsWith("📷") && !it.startsWith("📹") }
             ?: if (isVideo) getString(R.string.chat_video_preview) else getString(R.string.chat_photo_preview)
@@ -1187,6 +1307,15 @@ class ChatFragment : Fragment() {
             _binding?.videoPreviewPlayer?.setMediaController(null)
             _binding?.videoPreviewPlayer?.stopPlayback()
         } catch (_: Exception) {}
+        if (::conversationId.isInitialized) {
+            context?.let { ctx ->
+                com.msi.openchat.core.privacy.ChatPrivacyManager.onChatClosed(ctx, conversationId)
+            }
+        }
+        com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+            activity,
+            com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface.STANDARD
+        )
         super.onDestroyView()
         _binding = null
     }
@@ -1197,6 +1326,8 @@ class ChatFragment : Fragment() {
         private const val ARG_CONTACT_ID = "contact_id"
         private const val ARG_AUTO_SEND_HI = "auto_send_hi"
         private const val MENU_DELETE_CONVERSATION = 9
+        private const val MENU_TOGGLE_LOCK_CHAT = 10
+        private const val MENU_TOGGLE_HIDE_CHAT = 11
 
         fun newInstance(
             conversationId: String,

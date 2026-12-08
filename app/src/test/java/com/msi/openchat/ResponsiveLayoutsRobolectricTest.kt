@@ -215,23 +215,20 @@ class ResponsiveLayoutsRobolectricTest {
     @Test
     fun settingsFragment_preventsTextSwitchAndButtonOverlapAtLargeFontScale() {
         val ctx = createConfiguredContext(320, 533, smallestWidthDp = 320, fontScale = 1.5f)
-        val root = inflateMeasureAndLayout(ctx, R.layout.fragment_settings, 320, 533) { view ->
-            view.findViewById<View>(R.id.layout_biometric_toggle).visibility = View.VISIBLE
-            view.findViewById<View>(R.id.btn_change_pin).visibility = View.VISIBLE
-        }
+        val root = inflateMeasureAndLayout(ctx, R.layout.fragment_settings, 320, 533)
 
-        val passcodeTitle = root.findViewById<View>(R.id.text_settings_passcode_title)
-        val appLockSwitch = root.findViewById<View>(R.id.switch_app_lock)
+        val privacyCard = root.findViewById<View>(R.id.card_privacy_security)
+        val privacyTitle = root.findViewById<View>(R.id.text_privacy_security_title)
+        val privacySummary = root.findViewById<View>(R.id.text_privacy_security_summary)
+        val privacyArrow = root.findViewById<View>(R.id.img_privacy_security_arrow)
+        assertNotNull("Privacy & Security card must exist in Settings", privacyCard)
         assertTrue(
-            "Passcode title must not overlap App Lock switch",
-            boundsRelativeTo(root, passcodeTitle).right <= boundsRelativeTo(root, appLockSwitch).left
+            "Privacy & Security title must not overlap chevron arrow",
+            boundsRelativeTo(root, privacyTitle).right <= boundsRelativeTo(root, privacyArrow).left
         )
-
-        val bioTitle = root.findViewById<View>(R.id.text_settings_biometric_title)
-        val bioSwitch = root.findViewById<View>(R.id.switch_biometric)
         assertTrue(
-            "Biometric title must not overlap Biometric switch",
-            boundsRelativeTo(root, bioTitle).right <= boundsRelativeTo(root, bioSwitch).left
+            "Privacy & Security summary must not overlap chevron arrow",
+            boundsRelativeTo(root, privacySummary).right <= boundsRelativeTo(root, privacyArrow).left
         )
 
         val cacheTitle = root.findViewById<View>(R.id.text_settings_offline_cache_title)
@@ -239,6 +236,33 @@ class ResponsiveLayoutsRobolectricTest {
         assertTrue(
             "Cache title must not overlap Clear Cache button",
             boundsRelativeTo(root, cacheTitle).right <= boundsRelativeTo(root, clearBtn).left
+        )
+    }
+
+    @Test
+    fun privacySecurityActivity_preventsTextSwitchOverlapAtLargeFontScale() {
+        val ctx = createConfiguredContext(320, 533, smallestWidthDp = 320, fontScale = 1.5f)
+        val root = inflateMeasureAndLayout(ctx, R.layout.activity_privacy_security, 320, 1600)
+
+        val appLockTitle = root.findViewById<View>(R.id.title_app_lock)
+        val appLockSwitch = root.findViewById<View>(R.id.switch_privacy_app_lock)
+        assertTrue(
+            "App Lock title must not overlap switch at 320dp 1.5x font scale",
+            boundsRelativeTo(root, appLockTitle).right <= boundsRelativeTo(root, appLockSwitch).left
+        )
+
+        val bioTitle = root.findViewById<View>(R.id.title_biometric)
+        val bioSwitch = root.findViewById<View>(R.id.switch_privacy_biometric)
+        assertTrue(
+            "Biometric title must not overlap switch at 320dp 1.5x font scale",
+            boundsRelativeTo(root, bioTitle).right <= boundsRelativeTo(root, bioSwitch).left
+        )
+
+        val lockBgTitle = root.findViewById<View>(R.id.title_lock_background)
+        val lockBgSwitch = root.findViewById<View>(R.id.switch_lock_background)
+        assertTrue(
+            "Lock on Background title must not overlap switch at 320dp 1.5x font scale",
+            boundsRelativeTo(root, lockBgTitle).right <= boundsRelativeTo(root, lockBgSwitch).left
         )
     }
 

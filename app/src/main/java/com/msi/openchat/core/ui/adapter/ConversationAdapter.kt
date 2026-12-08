@@ -109,13 +109,28 @@ class ConversationAdapter(
                 displayName = displayName
             )
 
+            val isChatLocked = com.msi.openchat.core.privacy.ChatPrivacyManager.isLocked(context, conversation.id)
+            val shouldRedact = com.msi.openchat.core.privacy.ChatPrivacyManager.shouldRedactPreview(context, conversation.id)
+
             binding.chatTitle.text = displayName
-            binding.chatLastMessage.text =
+            binding.chatLastMessage.text = if (shouldRedact) {
+                context.getString(R.string.privacy_chat_preview_redacted)
+            } else {
                 conversation.lastMessageText ?: context.getString(R.string.home_started_conversation)
+            }
             binding.chatTimestamp.text = DateTimeUtils.formatConversationTime(
                 context,
                 conversation.lastMessageAt
             )
+
+            if (isChatLocked) {
+                binding.imgChatLockedIcon.visibility = View.VISIBLE
+                binding.imgChatLockedIcon.imageTintList = ColorStateList.valueOf(
+                    resolvedTheme?.global?.primary ?: subColor
+                )
+            } else {
+                binding.imgChatLockedIcon.visibility = View.GONE
+            }
 
             if (com.msi.openchat.core.notification.ConversationMuteManager.isMuted(context, conversation.id)) {
                 binding.imgChatMutedIcon.visibility = View.VISIBLE

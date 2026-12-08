@@ -37,7 +37,7 @@ object SettingsThemeAdapter {
             binding.cardCustomizeTheme,
             binding.cardSoundsNotifications,
             binding.cardSettingsAi,
-            binding.cardSettingsSecurity,
+            binding.cardPrivacySecurity,
             binding.cardSettingsStorage
         ).forEach { card ->
             card.setCardBackgroundColor(cardTheme.backgroundColor)
@@ -59,8 +59,7 @@ object SettingsThemeAdapter {
             binding.textCustomizeThemeTitle,
             binding.textSoundsNotificationsTitle,
             binding.textSettingsAiTitle,
-            binding.textSettingsPasscodeTitle,
-            binding.textSettingsBiometricTitle,
+            binding.textPrivacySecurityTitle,
             binding.textSettingsOfflineCacheTitle
         ).forEach { it.setTextColor(cardTheme.textColor) }
 
@@ -70,8 +69,7 @@ object SettingsThemeAdapter {
             binding.textCustomizeThemeSummary,
             binding.textSoundsNotificationsSummary,
             binding.textSettingsAiDesc,
-            binding.textSettingsPasscodeDesc,
-            binding.textSettingsBiometricDesc,
+            binding.textPrivacySecuritySummary,
             binding.textCacheSize
         ).forEach { it.setTextColor(cardTheme.secondaryTextColor) }
 
@@ -84,6 +82,9 @@ object SettingsThemeAdapter {
         binding.layoutSoundsNotificationsIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgSoundsNotificationsIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgSoundsNotificationsArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
+        binding.layoutPrivacySecurityIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
+        binding.imgPrivacySecurityIcon.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.imgPrivacySecurityArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
         binding.imgSettingsAiIcon.imageTintList = ColorStateList.valueOf(g.primary)
 
         // MaterialSwitches
@@ -104,9 +105,7 @@ object SettingsThemeAdapter {
             intArrayOf(g.primary, g.divider)
         )
         listOf(
-            binding.switchOpenchatAiEnabled,
-            binding.switchAppLock,
-            binding.switchBiometric
+            binding.switchOpenchatAiEnabled
         ).forEach { sw ->
             sw.thumbTintList = thumbTint
             sw.trackTintList = trackTint
@@ -118,8 +117,6 @@ object SettingsThemeAdapter {
             btn.backgroundTintList = ColorStateList.valueOf(tonalTheme.backgroundColor)
             btn.setTextColor(tonalTheme.textColor)
         }
-        binding.btnChangePin.strokeColor = ColorStateList.valueOf(g.divider)
-        binding.btnChangePin.setTextColor(g.primaryText)
         val onErrorColor = ThemeResolver.suggestReadableOnColor(g.error)
         binding.btnSettingsLogout.backgroundTintList = ColorStateList.valueOf(g.error)
         binding.btnSettingsLogout.setTextColor(onErrorColor)

@@ -16,6 +16,7 @@ import com.msi.openchat.core.common.Constants
 import com.msi.openchat.core.notification.AppNotificationController
 import com.msi.openchat.core.notification.NotificationCategory
 import com.msi.openchat.core.notification.NotificationChannelHelper
+import com.msi.openchat.core.privacy.NotificationPrivacyController
 import com.msi.openchat.core.service.AppServiceManager
 import com.msi.openchat.service.call.CallActionReceiver
 
@@ -242,16 +243,33 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val rawTitle = context.getString(R.string.notif_missed_call_title)
+        val rawBody = context.getString(R.string.notif_missed_call_body, callerName)
+        val redacted = NotificationPrivacyController.resolve(
+            context,
+            NotificationPrivacyController.Category.MISSED_CALL,
+            null,
+            rawTitle,
+            rawBody
+        )
+
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_MISSED_CALLS)
-            .setContentTitle(context.getString(R.string.notif_missed_call_title))
-            .setContentText(context.getString(R.string.notif_missed_call_body, callerName))
+            .setContentTitle(redacted.title)
+            .setContentText(redacted.body)
             .setSmallIcon(android.R.drawable.stat_notify_missed_call)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
-        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_MISSED_CALLS, android.R.drawable.stat_notify_missed_call, decision)
+        applyRedactedPrivacyAndBadge(
+            context,
+            builder,
+            Constants.CHANNEL_MISSED_CALLS,
+            android.R.drawable.stat_notify_missed_call,
+            decision,
+            redacted
+        )
 
         manager.notify(201, builder.build())
         AppNotificationController.playNotificationFeedbackIfAllowed(
@@ -282,16 +300,33 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val rawTitle = context.getString(R.string.notif_missed_video_call_title)
+        val rawBody = context.getString(R.string.notif_missed_video_call_body, callerName)
+        val redacted = NotificationPrivacyController.resolve(
+            context,
+            NotificationPrivacyController.Category.MISSED_CALL,
+            null,
+            rawTitle,
+            rawBody
+        )
+
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_MISSED_VIDEO_CALLS)
-            .setContentTitle(context.getString(R.string.notif_missed_video_call_title))
-            .setContentText(context.getString(R.string.notif_missed_video_call_body, callerName))
+            .setContentTitle(redacted.title)
+            .setContentText(redacted.body)
             .setSmallIcon(android.R.drawable.stat_notify_missed_call)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
-        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_MISSED_VIDEO_CALLS, android.R.drawable.stat_notify_missed_call, decision)
+        applyRedactedPrivacyAndBadge(
+            context,
+            builder,
+            Constants.CHANNEL_MISSED_VIDEO_CALLS,
+            android.R.drawable.stat_notify_missed_call,
+            decision,
+            redacted
+        )
 
         manager.notify(202, builder.build())
         AppNotificationController.playNotificationFeedbackIfAllowed(
@@ -476,15 +511,27 @@ object OpenChatNotificationManager {
             )
             else -> content
         }
-        val visibleTitle = if (decision.hideLockScreenContent) {
+        val privacyCategory = if (isGroupMessage) {
+            NotificationPrivacyController.Category.GROUP_MESSAGE
+        } else {
+            NotificationPrivacyController.Category.DIRECT_MESSAGE
+        }
+        val redacted = NotificationPrivacyController.resolve(
+            context,
+            privacyCategory,
+            conversationId,
+            senderName,
+            rawDisplayBody
+        )
+        val visibleTitle = if (decision.hideLockScreenContent && !redacted.redacted) {
             context.getString(R.string.app_name)
         } else {
-            senderName
+            redacted.title
         }
-        val visibleBody = if (decision.hideLockScreenContent) {
+        val visibleBody = if (decision.hideLockScreenContent && !redacted.redacted) {
             context.getString(R.string.notif_private_hidden_content)
         } else {
-            rawDisplayBody
+            redacted.body
         }
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -513,7 +560,7 @@ object OpenChatNotificationManager {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
-        if (!decision.hideLockScreenContent) {
+        if (!decision.hideLockScreenContent && redacted.allowDirectReply) {
             val replyInput = androidx.core.app.RemoteInput.Builder(NotificationReplyReceiver.KEY_TEXT_REPLY)
                 .setLabel(context.getString(R.string.notif_reply_hint, senderName))
                 .build()
@@ -542,7 +589,14 @@ object OpenChatNotificationManager {
             builder.addAction(replyAction)
         }
 
-        applyPrivacyAndBadge(context, builder, channelId, android.R.drawable.stat_notify_chat, decision)
+        applyRedactedPrivacyAndBadge(
+            context,
+            builder,
+            channelId,
+            android.R.drawable.stat_notify_chat,
+            decision,
+            redacted
+        )
 
         if (decision.useGrouping) {
             builder.setGroup(AppNotificationController.GROUP_KEY_MESSAGES)
@@ -633,29 +687,52 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val rawTitle = context.getString(R.string.notif_friend_request_title)
+        val rawBody = context.getString(R.string.notif_friend_request_body, senderName)
+        val redacted = NotificationPrivacyController.resolve(
+            context,
+            NotificationPrivacyController.Category.SOCIAL,
+            null,
+            rawTitle,
+            rawBody
+        )
+
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_FRIEND_REQUESTS)
-            .setContentTitle(context.getString(R.string.notif_friend_request_title))
+            .setContentTitle(redacted.title)
             .setContentText(
-                if (decision.hideLockScreenContent) context.getString(R.string.notif_private_hidden_content)
-                else context.getString(R.string.notif_friend_request_body, senderName)
+                if (decision.hideLockScreenContent && !redacted.redacted) {
+                    context.getString(R.string.notif_private_hidden_content)
+                } else {
+                    redacted.body
+                }
             )
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setContentIntent(contentPendingIntent)
             .setAutoCancel(true)
-            .addAction(
+
+        if (!decision.hideLockScreenContent && redacted.allowQuickActions) {
+            builder.addAction(
                 android.R.drawable.ic_input_add,
                 context.getString(R.string.friends_accept_button),
                 acceptPendingIntent
             )
-            .addAction(
+            builder.addAction(
                 android.R.drawable.ic_delete,
                 context.getString(R.string.common_cancel),
                 cancelPendingIntent
             )
+        }
 
-        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_FRIEND_REQUESTS, android.R.drawable.stat_notify_more, decision)
+        applyRedactedPrivacyAndBadge(
+            context,
+            builder,
+            Constants.CHANNEL_FRIEND_REQUESTS,
+            android.R.drawable.stat_notify_more,
+            decision,
+            redacted
+        )
 
         manager.notify(notifId, builder.build())
         AppNotificationController.playNotificationFeedbackIfAllowed(
@@ -724,24 +801,47 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val rawTitle = context.getString(R.string.notif_friend_accepted_title)
+        val rawBody = context.getString(R.string.notif_friend_accepted_body, friendName)
+        val redacted = NotificationPrivacyController.resolve(
+            context,
+            NotificationPrivacyController.Category.SOCIAL,
+            conversationId.ifBlank { null },
+            rawTitle,
+            rawBody
+        )
+
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_FRIEND_ACCEPTED)
-            .setContentTitle(context.getString(R.string.notif_friend_accepted_title))
+            .setContentTitle(redacted.title)
             .setContentText(
-                if (decision.hideLockScreenContent) context.getString(R.string.notif_private_hidden_content)
-                else context.getString(R.string.notif_friend_accepted_body, friendName)
+                if (decision.hideLockScreenContent && !redacted.redacted) {
+                    context.getString(R.string.notif_private_hidden_content)
+                } else {
+                    redacted.body
+                }
             )
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setContentIntent(contentPendingIntent)
             .setAutoCancel(true)
-            .addAction(
+
+        if (!decision.hideLockScreenContent && redacted.allowQuickActions) {
+            builder.addAction(
                 android.R.drawable.ic_menu_send,
                 context.getString(R.string.notif_say_hi),
                 sayHiPendingIntent
             )
+        }
 
-        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_FRIEND_ACCEPTED, android.R.drawable.stat_notify_more, decision)
+        applyRedactedPrivacyAndBadge(
+            context,
+            builder,
+            Constants.CHANNEL_FRIEND_ACCEPTED,
+            android.R.drawable.stat_notify_more,
+            decision,
+            redacted
+        )
 
         manager.notify(notifId, builder.build())
         AppNotificationController.playNotificationFeedbackIfAllowed(
@@ -784,16 +884,33 @@ object OpenChatNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val rawTitle = context.getString(R.string.notif_new_friend_added_title)
+        val rawBody = context.getString(R.string.notif_new_friend_added_body, friendName)
+        val redacted = NotificationPrivacyController.resolve(
+            context,
+            NotificationPrivacyController.Category.SOCIAL,
+            conversationId.ifBlank { null },
+            rawTitle,
+            rawBody
+        )
+
         val builder = NotificationCompat.Builder(context, Constants.CHANNEL_FRIENDS)
-            .setContentTitle(context.getString(R.string.notif_new_friend_added_title))
-            .setContentText(context.getString(R.string.notif_new_friend_added_body, friendName))
+            .setContentTitle(redacted.title)
+            .setContentText(redacted.body)
             .setSmallIcon(R.drawable.ic_notifications_24)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setContentIntent(pi)
             .setAutoCancel(true)
 
-        applyPrivacyAndBadge(context, builder, Constants.CHANNEL_FRIENDS, R.drawable.ic_notifications_24, decision)
+        applyRedactedPrivacyAndBadge(
+            context,
+            builder,
+            Constants.CHANNEL_FRIENDS,
+            R.drawable.ic_notifications_24,
+            decision,
+            redacted
+        )
         manager.notify(notifId, builder.build())
         AppNotificationController.playNotificationFeedbackIfAllowed(context, NotificationCategory.NEW_FRIEND_ADDED, decision)
     }
@@ -900,6 +1017,35 @@ object OpenChatNotificationManager {
                     .setSmallIcon(smallIcon)
                     .setContentTitle(context.getString(R.string.app_name))
                     .setContentText(context.getString(R.string.notif_private_hidden_content))
+                    .setAutoCancel(true)
+            ).build()
+            builder.setPublicVersion(publicNotification)
+        } else {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
+        if (!decision.showBadge) {
+            builder.setNumber(0)
+        }
+    }
+
+    private fun applyRedactedPrivacyAndBadge(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        channelId: String,
+        smallIcon: Int,
+        decision: AppNotificationController.NotificationDecision,
+        redacted: NotificationPrivacyController.RedactedNotification
+    ) {
+        silenceBuilderDefaults(builder)
+        val isPrivate = decision.hideLockScreenContent ||
+            redacted.visibility == NotificationCompat.VISIBILITY_PRIVATE
+        if (isPrivate) {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            val publicNotification = silenceBuilderDefaults(
+                NotificationCompat.Builder(context, channelId)
+                    .setSmallIcon(smallIcon)
+                    .setContentTitle(redacted.publicTitle)
+                    .setContentText(redacted.publicBody)
                     .setAutoCancel(true)
             ).build()
             builder.setPublicVersion(publicNotification)

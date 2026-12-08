@@ -374,7 +374,7 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 4. Security & Privacy Card -->
+                <!-- 4. Privacy & Security Entry Card (migrated inline lock controls into PrivacySecurityActivity) -->
                 <TextView
                     android:id="@+id/text_settings_header_security"
                     android:layout_width="wrap_content"
@@ -387,9 +387,12 @@
                     android:fontFamily="sans-serif-medium" />
 
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_settings_security"
+                    android:id="@+id/card_privacy_security"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     app:cardCornerRadius="@dimen/oc_card_corner_radius"
                     app:cardElevation="0.5dp"
                     app:strokeWidth="1dp"
@@ -399,105 +402,62 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/oc_row_min_height"
+                        android:orientation="horizontal"
                         android:padding="@dimen/oc_card_padding">
 
-                        <!-- App Lock Switch (LinearLayout prevents text/switch overlap at large font scales) -->
+                        <FrameLayout
+                            android:id="@+id/layout_privacy_security_icon_bg"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:layout_marginEnd="14dp"
+                            android:background="@drawable/bg_avatar_circle"
+                            android:backgroundTint="@color/color_avatar_bg">
+
+                            <ImageView
+                                android:id="@+id/img_privacy_security_icon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@string/settings_privacy_security_title"
+                                android:src="@drawable/ic_security_24"
+                                app:tint="@color/color_primary" />
+                        </FrameLayout>
+
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
+                            android:layout_weight="1"
+                            android:layout_marginEnd="8dp"
+                            android:orientation="vertical">
 
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/text_privacy_security_title"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:layout_marginEnd="12dp"
-                                android:orientation="vertical">
+                                android:text="@string/settings_privacy_security_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="15.5sp"
+                                android:fontFamily="sans-serif-bold" />
 
-                                <TextView
-                                    android:id="@+id/text_settings_passcode_title"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/settings_passcode_lock"
-                                    android:textColor="@color/color_primary_text"
-                                    android:textSize="15sp"
-                                    android:fontFamily="sans-serif-medium" />
-
-                                <TextView
-                                    android:id="@+id/text_settings_passcode_desc"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="@string/settings_passcode_lock_desc"
-                                    android:textColor="@color/color_secondary_text"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/switch_app_lock"
-                                android:layout_width="wrap_content"
+                            <TextView
+                                android:id="@+id/text_privacy_security_summary"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:minHeight="@dimen/oc_min_touch_target" />
+                                android:layout_marginTop="2dp"
+                                android:text="@string/settings_privacy_security_summary_default"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
                         </LinearLayout>
 
-                        <!-- Change PIN Button (visible if app lock enabled) -->
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_change_pin"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:minHeight="@dimen/oc_secondary_btn_min_height"
-                            android:layout_marginTop="12dp"
-                            android:paddingVertical="8dp"
-                            android:text="@string/settings_change_pin"
-                            android:textSize="13sp"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            app:cornerRadius="10dp"
-                            android:visibility="gone" />
-
-                        <!-- Fingerprint Unlock Switch -->
-                        <LinearLayout
-                            android:id="@+id/layout_biometric_toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:visibility="gone">
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:layout_marginEnd="12dp"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:id="@+id/text_settings_biometric_title"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/settings_fingerprint_unlock"
-                                    android:textColor="@color/color_primary_text"
-                                    android:textSize="15sp"
-                                    android:fontFamily="sans-serif-medium" />
-
-                                <TextView
-                                    android:id="@+id/text_settings_biometric_desc"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="@string/settings_fingerprint_unlock_desc"
-                                    android:textColor="@color/color_secondary_text"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/switch_biometric"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:minHeight="@dimen/oc_min_touch_target" />
-                        </LinearLayout>
+                        <ImageView
+                            android:id="@+id/img_privacy_security_arrow"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_chevron_right_24"
+                            app:tint="@color/color_secondary_text" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

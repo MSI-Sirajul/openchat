@@ -6,7 +6,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -14,11 +13,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.DialogEditProfileBinding
-import com.example.databinding.DialogSetPinBinding
 import com.example.databinding.FragmentSettingsBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.di.ServiceLocator
-import com.msi.openchat.core.security.BiometricAuthHelper
+import com.msi.openchat.core.privacy.PrivacyRepository
 import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.SettingsThemeAdapter
@@ -72,6 +70,7 @@ class SettingsFragment : ThemedFragment() {
     override fun onResume() {
         super.onResume()
         updateSoundsNotificationsSummary()
+        updatePrivacySecuritySummary()
     }
 
     override fun onThemeChanged(resolvedTheme: ResolvedTheme, changedDomains: Set<ThemeDomain>) {
@@ -139,109 +138,26 @@ class SettingsFragment : ThemedFragment() {
     }
 
     private fun setupSecuritySection() {
-        binding.switchAppLock.setOnClickListener {
-            val isChecked = binding.switchAppLock.isChecked
-            if (isChecked) {
-                showSetPinDialog()
-            } else {
-                settingsViewModel.onToggleAppLock(false)
-            }
+        binding.cardPrivacySecurity.setOnClickListener {
+            startActivity(
+                Intent(
+                    requireContext(),
+                    com.msi.openchat.feature.privacy.PrivacySecurityActivity::class.java
+                )
+            )
         }
-
-        binding.btnChangePin.setOnClickListener {
-            showSetPinDialog()
-        }
-
-        binding.switchBiometric.setOnClickListener {
-            val isChecked = binding.switchBiometric.isChecked
-            if (isChecked) {
-                val status = BiometricAuthHelper.getBiometricStatus(requireContext())
-                if (status != BiometricAuthHelper.BiometricStatus.AVAILABLE) {
-                    binding.switchBiometric.isChecked = false
-                    Toast.makeText(
-                        requireContext(),
-                        BiometricAuthHelper.getBiometricStatusMessage(status),
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@setOnClickListener
-                }
-
-                if (!settingsViewModel.uiState.value.isAppLockEnabled) {
-                    MaterialAlertDialogBuilder(requireContext())
-                        .setTitle(getString(R.string.settings_backup_pin_title))
-                        .setMessage(getString(R.string.settings_backup_pin_message))
-                        .setPositiveButton(getString(R.string.settings_set_pin_button)) { _, _ ->
-                            showSetPinDialog(onSuccess = {
-                                verifyAndEnableBiometric()
-                            })
-                        }
-                        .setNegativeButton(getString(R.string.common_cancel)) { _, _ ->
-                            binding.switchBiometric.isChecked = false
-                        }
-                        .show()
-                } else {
-                    verifyAndEnableBiometric()
-                }
-            } else {
-                settingsViewModel.onToggleBiometric(false)
-            }
-        }
+        updatePrivacySecuritySummary()
     }
 
-    private fun verifyAndEnableBiometric() {
-        BiometricAuthHelper.promptBiometricAuthentication(
-            activity = requireActivity(),
-            title = getString(R.string.settings_verify_fingerprint_title),
-            subtitle = getString(R.string.settings_verify_fingerprint_subtitle),
-            negativeButtonText = getString(R.string.common_cancel),
-            onSuccess = {
-                settingsViewModel.onToggleBiometric(true)
-                Toast.makeText(requireContext(), getString(R.string.settings_fingerprint_enabled_toast), Toast.LENGTH_SHORT).show()
-            },
-            onError = { _, errString ->
-                binding.switchBiometric.isChecked = false
-                Toast.makeText(requireContext(), getString(R.string.settings_biometric_verification_error, errString), Toast.LENGTH_SHORT).show()
-            },
-            onFailed = {
-                binding.switchBiometric.isChecked = false
-                Toast.makeText(requireContext(), getString(R.string.settings_fingerprint_not_recognized), Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
-
-    private fun showSetPinDialog(onSuccess: (() -> Unit)? = null) {
-        val dialogBinding = DialogSetPinBinding.inflate(layoutInflater)
-        val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setView(dialogBinding.root)
-            .setPositiveButton(getString(R.string.settings_set_pin_button), null)
-            .setNegativeButton(getString(R.string.common_cancel)) { _, _ ->
-                binding.switchAppLock.isChecked = settingsViewModel.uiState.value.isAppLockEnabled
-            }
-            .create()
-
-        dialog.setOnShowListener {
-            val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            button.setOnClickListener {
-                val pin = dialogBinding.etNewPin.text?.toString().orEmpty()
-                val confirmPin = dialogBinding.etConfirmPin.text?.toString().orEmpty()
-
-                if (pin.length != 4) {
-                    dialogBinding.tilNewPin.error = getString(R.string.settings_pin_length_short_error)
-                    return@setOnClickListener
-                }
-                if (pin != confirmPin) {
-                    dialogBinding.tilConfirmPin.error = getString(R.string.settings_pin_mismatch_error)
-                    return@setOnClickListener
-                }
-
-                settingsViewModel.onPinInputChanged(pin)
-                settingsViewModel.onConfirmPinInputChanged(confirmPin)
-                settingsViewModel.savePin()
-                dialog.dismiss()
-                onSuccess?.invoke()
-            }
+    private fun updatePrivacySecuritySummary() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val activeCount = PrivacyRepository.getInstance(ctx).config.countEnabledProtections()
+        b.textPrivacySecuritySummary.text = if (activeCount > 0) {
+            getString(R.string.settings_privacy_security_summary_active, activeCount)
+        } else {
+            getString(R.string.settings_privacy_security_summary_default)
         }
-        dialog.show()
     }
 
     private fun setupStorageSection() {
@@ -340,11 +256,8 @@ class SettingsFragment : ThemedFragment() {
         // OpenChat AI switch state
         binding.switchOpenchatAiEnabled.isChecked = state.isOpenChatAiEnabled
 
-        // App Lock switch state
-        binding.switchAppLock.isChecked = state.isAppLockEnabled
-        binding.btnChangePin.visibility = if (state.isAppLockEnabled) View.VISIBLE else View.GONE
-        binding.layoutBiometricToggle.visibility = View.VISIBLE
-        binding.switchBiometric.isChecked = state.isBiometricEnabled
+        // Refresh Privacy & Security entry summary
+        updatePrivacySecuritySummary()
 
         state.message?.let { msg ->
             Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
