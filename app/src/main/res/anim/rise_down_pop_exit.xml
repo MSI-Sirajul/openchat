@@ -1,21 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:interpolator/fast_out_slow_in"
-    android:shareInterpolator="true">
+    android:shareInterpolator="true"
+    android:zAdjustment="top">
     <translate
-        android:duration="260"
-        android:fromYDelta="0%p"
-        android:toYDelta="14%p" />
-    <scale
-        android:duration="260"
-        android:fromXScale="1.0"
-        android:fromYScale="1.0"
-        android:pivotX="50%"
-        android:pivotY="60%"
-        android:toXScale="0.965"
-        android:toYScale="0.965" />
+        android:duration="175"
+        android:fromYDelta="0%"
+        android:toYDelta="10%" />
     <alpha
-        android:duration="190"
+        android:duration="140"
         android:fromAlpha="1.0"
         android:toAlpha="0.0" />
 </set>

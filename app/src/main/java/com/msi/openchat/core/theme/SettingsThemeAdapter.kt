@@ -35,7 +35,6 @@ object SettingsThemeAdapter {
         listOf(
             binding.cardSettingsProfile,
             binding.cardCustomizeTheme,
-            binding.cardMotionStudio,
             binding.cardSoundsNotifications,
             binding.cardSettingsAi,
             binding.cardPrivacySecurity,
@@ -58,7 +57,6 @@ object SettingsThemeAdapter {
         listOf(
             binding.textSettingsName,
             binding.textCustomizeThemeTitle,
-            binding.textMotionStudioTitle,
             binding.textSoundsNotificationsTitle,
             binding.textSettingsAiTitle,
             binding.textPrivacySecurityTitle,
@@ -69,7 +67,6 @@ object SettingsThemeAdapter {
         listOf(
             binding.textSettingsUsername,
             binding.textCustomizeThemeSummary,
-            binding.textMotionStudioSummary,
             binding.textSoundsNotificationsSummary,
             binding.textSettingsAiDesc,
             binding.textPrivacySecuritySummary,
@@ -82,9 +79,6 @@ object SettingsThemeAdapter {
         binding.layoutCustomizeThemeIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgCustomizeThemeIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgCustomizeThemeArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
-        binding.layoutMotionStudioIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
-        binding.imgMotionStudioIcon.imageTintList = ColorStateList.valueOf(g.primary)
-        binding.imgMotionStudioArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
         binding.layoutSoundsNotificationsIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgSoundsNotificationsIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgSoundsNotificationsArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)

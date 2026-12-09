@@ -112,15 +112,7 @@ public final class PrivateVaultActivity extends ThemedActivity
 
         currentResolved = ServiceLocator.INSTANCE.getThemeRuntime().getResolvedTheme().getValue();
         PrivacySecurityThemeApplier.applyVault(this, binding, currentResolved);
-        com.msi.openchat.core.motion.AppMotion.attachSpringPress(binding.fabVaultImport);
-        com.msi.openchat.core.motion.AppMotion.setupLottie(
-                binding.lottieVaultEmpty,
-                R.raw.lottie_security_shield,
-                true,
-                currentResolved.getGlobal().getPrimary(),
-                binding.imgVaultEmpty,
-                false
-        );
+        com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(binding.recyclerVaultItems, false);
 
         refreshVaultList();
     }
@@ -129,17 +121,26 @@ public final class PrivateVaultActivity extends ThemedActivity
     protected void onResume() {
         super.onResume();
         ScreenSecurityManager.applyToActivity(this, ScreenSecurityManager.ScreenSurface.PRIVATE_MEDIA_VIEWER);
+        if (binding != null && binding.layoutVaultEmpty.getVisibility() == View.VISIBLE) {
+            syncEmptyStateLottie(true);
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        if (binding != null) {
+            com.msi.openchat.core.motion.AppMotion.pauseLottie(binding.lottieVaultEmpty);
+        }
         // Clear decrypted in-memory bitmap immediately when leaving foreground
         closePreview();
     }
 
     @Override
     protected void onDestroy() {
+        if (binding != null) {
+            com.msi.openchat.core.motion.AppMotion.releaseLottie(binding.lottieVaultEmpty);
+        }
         closePreview();
         ioExecutor.shutdownNow();
         super.onDestroy();
@@ -150,16 +151,21 @@ public final class PrivateVaultActivity extends ThemedActivity
         currentResolved = resolved;
         if (binding != null) {
             PrivacySecurityThemeApplier.applyVault(this, binding, resolved);
-            com.msi.openchat.core.motion.AppMotion.setupLottie(
-                    binding.lottieVaultEmpty,
-                    R.raw.lottie_security_shield,
-                    true,
-                    resolved.getGlobal().getPrimary(),
-                    binding.imgVaultEmpty,
-                    false
-            );
+            syncEmptyStateLottie(binding.layoutVaultEmpty.getVisibility() == View.VISIBLE);
             if (adapter != null) adapter.notifyDataSetChanged();
         }
+    }
+
+    private void syncEmptyStateLottie(boolean visible) {
+        if (binding == null) return;
+        Integer accent = currentResolved != null ? currentResolved.getGlobal().getPrimary() : null;
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+                binding.lottieVaultEmpty,
+                binding.imgVaultEmpty,
+                R.raw.lottie_security_shield,
+                visible,
+                accent
+        );
     }
 
     private void setupInsets() {
@@ -227,6 +233,7 @@ public final class PrivateVaultActivity extends ThemedActivity
                 boolean empty = items.isEmpty();
                 binding.layoutVaultEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
                 binding.recyclerVaultItems.setVisibility(empty ? View.GONE : View.VISIBLE);
+                syncEmptyStateLottie(empty);
                 adapter.notifyDataSetChanged();
             });
         });

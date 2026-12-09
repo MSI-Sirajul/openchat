@@ -101,7 +101,7 @@ object PermissionManager {
      */
     fun markOnboardingCompletedOrSkipped(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_FIRST_LAUNCH_ONBOARDING_DONE, true).commit()
+        prefs.edit().putBoolean(KEY_FIRST_LAUNCH_ONBOARDING_DONE, true).apply()
         ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
     }
 

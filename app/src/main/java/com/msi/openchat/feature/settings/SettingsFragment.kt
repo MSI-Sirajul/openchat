@@ -59,28 +59,16 @@ class SettingsFragment : ThemedFragment() {
 
         setupProfileSection()
         setupCustomizeThemeSection()
-        setupMotionStudioSection()
         setupSoundsNotificationsSection()
         setupAiSection()
         setupSecuritySection()
         setupStorageSection()
         setupLogoutSection()
-        com.msi.openchat.core.motion.AppMotion.attachSpringPress(
-            binding.cardCustomizeTheme,
-            binding.cardMotionStudio,
-            binding.cardSoundsNotifications,
-            binding.cardPrivacySecurity,
-            binding.btnEditProfile,
-            binding.btnClearCache,
-            binding.btnSettingsLogout
-        )
-        com.msi.openchat.core.motion.AppMotion.runStaggeredEntrance(binding.layoutSettingsCards, maxAnimated = 12, stepDelayMs = 28L)
         observeViewModel()
     }
 
     override fun onResume() {
         super.onResume()
-        updateMotionStudioSummary()
         updateSoundsNotificationsSummary()
         updatePrivacySecuritySummary()
     }
@@ -120,22 +108,6 @@ class SettingsFragment : ThemedFragment() {
                 Intent(requireContext(), CustomizeThemeActivity::class.java)
             )
         }
-    }
-
-    private fun setupMotionStudioSection() {
-        binding.cardMotionStudio.setOnClickListener {
-            com.msi.openchat.core.motion.AppMotion.startActivityAnimated(
-                requireContext(),
-                Intent(requireContext(), MotionStudioActivity::class.java)
-            )
-        }
-        updateMotionStudioSummary()
-    }
-
-    private fun updateMotionStudioSummary() {
-        val b = _binding ?: return
-        val ctx = context ?: return
-        b.textMotionStudioSummary.text = com.msi.openchat.core.motion.MotionPreferences.buildSettingsSummary(ctx)
     }
 
     private fun setupSoundsNotificationsSection() {
@@ -207,7 +179,6 @@ class SettingsFragment : ThemedFragment() {
                 } catch (_: Exception) {}
                 withContext(Dispatchers.Main) {
                     if (!isAdded) return@withContext
-                    com.msi.openchat.core.motion.AppMotion.playSuccessCheckBurst(activity)
                     Toast.makeText(requireContext(), getString(R.string.settings_cache_cleared), Toast.LENGTH_SHORT).show()
                     updateCacheSizeDisplay()
                 }

@@ -51,19 +51,22 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         com.msi.openchat.core.backend.BackendManager.initialize(this)
         com.msi.openchat.core.notification.AppNotificationController.initialize(this)
         com.msi.openchat.core.privacy.SecurityAutomationController.initialize(this)
+        com.msi.openchat.core.performance.DevicePerformanceTier.getTier(this)
         com.msi.openchat.core.motion.AppMotion.registerGlobalActivityTransitions(this)
         registerAppLockLifecycleCallbacks()
 
-        // Schedule reliable periodic background data sync via WorkManager & start keep-alive service
+        // Start keep-alive service immediately if authenticated; schedule periodic WorkManager off UI thread
         try {
-            com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(this)
             if (ServiceLocator.sessionManager.isAuthenticated()) {
                 com.msi.openchat.service.call.OpenChatKeepAliveService.start(this)
             }
         } catch (_: Exception) {}
 
-        // Migrate legacy local media files to URIs and delete internal storage copies
+        // Migrate legacy local media files and register periodic sync off the main thread
         CoroutineScope(Dispatchers.IO).launch {
+            try {
+                com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(this@OpenChatApplication)
+            } catch (_: Exception) {}
             try {
                 com.msi.openchat.core.media.PersistableUriManager.migrateLegacyMediaToUris(
                     this@OpenChatApplication,
@@ -183,22 +186,26 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
+        val isLowEnd = com.msi.openchat.core.performance.DevicePerformanceTier.isLowEnd(this)
+        val memPercent = com.msi.openchat.core.performance.DevicePerformanceTier.coilMemoryPercent(this)
+        val diskBytes = com.msi.openchat.core.performance.DevicePerformanceTier.coilDiskCacheBytes(this)
+        val useRgb565 = com.msi.openchat.core.performance.DevicePerformanceTier.useRgb565(this)
         return ImageLoader.Builder(this)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.15) // Safe 15% RAM ceiling to prevent OOM on budget devices
+                    .maxSizePercent(memPercent)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("openchat_image_cache"))
-                    .maxSizeBytes(50L * 1024 * 1024) // 50MB disk cache for media and avatars
+                    .maxSizeBytes(diskBytes)
                     .build()
             }
             .respectCacheHeaders(false)
             .allowHardware(!isEmulatorDevice())
-            .allowRgb565(Build.VERSION.SDK_INT < Build.VERSION_CODES.O) // 50% RAM reduction on older/low-end devices
-            .crossfade(true)
+            .allowRgb565(useRgb565)
+            .crossfade(if (isLowEnd) 0 else 140)
             .build()
     }
 }

@@ -74,28 +74,47 @@
 
         <!-- Empty State Container -->
         <LinearLayout
+            android:id="@+id/layout_empty_search"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="@dimen/oc_empty_padding">
+            android:padding="@dimen/oc_empty_padding"
+            android:visibility="gone">
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="@dimen/oc_empty_icon_size"
-                android:layout_height="@dimen/oc_empty_icon_size"
-                app:cardCornerRadius="36dp"
-                app:cardElevation="0dp"
-                app:cardBackgroundColor="@color/color_surface_variant">
+            <FrameLayout
+                android:layout_width="112dp"
+                android:layout_height="112dp">
 
-                <ImageView
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/lottie_empty_search"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
                     android:layout_gravity="center"
-                    android:src="@drawable/ic_person_add_24"
-                    app:tint="@color/color_primary"
-                    android:contentDescription="@string/friends_search_users_cd" />
-            </com.google.android.material.card.MaterialCardView>
+                    android:importantForAccessibility="no"
+                    android:visibility="gone"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_empty_search"
+                    android:layout_width="@dimen/oc_empty_icon_size"
+                    android:layout_height="@dimen/oc_empty_icon_size"
+                    android:layout_gravity="center"
+                    app:cardCornerRadius="36dp"
+                    app:cardElevation="0dp"
+                    app:cardBackgroundColor="@color/color_surface_variant">
+
+                    <ImageView
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_person_add_24"
+                        app:tint="@color/color_primary"
+                        android:contentDescription="@string/friends_search_users_cd" />
+                </com.google.android.material.card.MaterialCardView>
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/text_empty_search"

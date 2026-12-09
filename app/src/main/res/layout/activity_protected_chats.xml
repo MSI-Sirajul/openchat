@@ -161,17 +161,36 @@
                 android:clipToPadding="false"
                 android:paddingVertical="4dp" />
 
-            <TextView
-                android:id="@+id/text_protected_chats_empty"
+            <LinearLayout
+                android:id="@+id/layout_protected_chats_empty"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 android:gravity="center"
+                android:orientation="vertical"
                 android:padding="32dp"
-                android:text="@string/privacy_protected_chats_empty"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="14sp"
-                android:visibility="gone" />
+                android:visibility="gone">
+
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/lottie_protected_chats_empty"
+                    android:layout_width="104dp"
+                    android:layout_height="104dp"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true" />
+
+                <TextView
+                    android:id="@+id/text_protected_chats_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:text="@string/privacy_protected_chats_empty"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </LinearLayout>
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>

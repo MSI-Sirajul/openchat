@@ -3,19 +3,11 @@
     android:interpolator="@android:interpolator/fast_out_slow_in"
     android:shareInterpolator="true">
     <translate
-        android:duration="280"
-        android:fromXDelta="-16%p"
-        android:toXDelta="0%p" />
-    <scale
-        android:duration="280"
-        android:fromXScale="0.97"
-        android:fromYScale="0.97"
-        android:pivotX="50%"
-        android:pivotY="50%"
-        android:toXScale="1.0"
-        android:toYScale="1.0" />
+        android:duration="190"
+        android:fromXDelta="-8%"
+        android:toXDelta="0%" />
     <alpha
-        android:duration="210"
-        android:fromAlpha="0.55"
+        android:duration="170"
+        android:fromAlpha="0.72"
         android:toAlpha="1.0" />
 </set>

@@ -169,18 +169,35 @@
                         android:paddingVertical="@dimen/oc_card_padding">
 
                         <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_avatar_circle"
-                            android:backgroundTint="@color/color_primary">
+                            android:layout_width="84dp"
+                            android:layout_height="84dp">
 
-                            <ImageView
-                                android:layout_width="26dp"
-                                android:layout_height="26dp"
+                            <com.airbnb.lottie.LottieAnimationView
+                                android:id="@+id/lottie_openchat_ai_empty"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
                                 android:layout_gravity="center"
-                                android:src="@drawable/ic_sparkles_24"
-                                android:contentDescription="@null"
-                                app:tint="@color/color_on_primary" />
+                                android:importantForAccessibility="no"
+                                android:visibility="gone"
+                                app:lottie_autoPlay="false"
+                                app:lottie_loop="true" />
+
+                            <FrameLayout
+                                android:id="@+id/layout_openchat_ai_empty_icon_fallback"
+                                android:layout_width="52dp"
+                                android:layout_height="52dp"
+                                android:layout_gravity="center"
+                                android:background="@drawable/bg_avatar_circle"
+                                android:backgroundTint="@color/color_primary">
+
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_sparkles_24"
+                                    android:contentDescription="@null"
+                                    app:tint="@color/color_on_primary" />
+                            </FrameLayout>
                         </FrameLayout>
 
                         <TextView

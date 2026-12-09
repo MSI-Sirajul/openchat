@@ -60,7 +60,7 @@ class ThemeRepository(private val context: Context) {
         enginePrefs.edit()
             .putString(KEY_THEME_CONFIG_JSON, json)
             .putInt(KEY_THEME_SCHEMA_VERSION, ThemeConfig.CURRENT_SCHEMA_VERSION)
-            .commit()
+            .apply()
 
         mirrorLegacyPrefs(normalized)
         return normalized
@@ -160,7 +160,7 @@ class ThemeRepository(private val context: Context) {
     private fun mirrorLegacyPrefs(config: ThemeConfig) {
         legacyThemePrefs.edit()
             .putString(KEY_LEGACY_THEME_MODE, config.mode.storageKey)
-            .commit()
+            .apply()
 
         appPrefs.edit()
             .putBoolean(KEY_SHOW_NAV_LABELS, config.home.showNavLabels)
@@ -171,7 +171,7 @@ class ThemeRepository(private val context: Context) {
             .putString(KEY_APP_BG_VALUE, config.global.wallpaper.value)
             .putBoolean(KEY_APP_BG_APPLY_HOME, config.global.wallpaper.applyToHome)
             .putFloat(KEY_APP_BG_OPACITY_PERCENT, config.global.wallpaper.opacityPercent)
-            .commit()
+            .apply()
     }
 
     companion object {

@@ -29,6 +29,8 @@ class CallsTabFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: HomeViewModel by activityViewModels()
     private lateinit var callHistoryAdapter: CallHistoryAdapter
+    private var latestAccentColor: Int? = null
+    private var isEmptyVisible: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -68,7 +70,7 @@ class CallsTabFragment : Fragment() {
         binding.callRecyclerView.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = callHistoryAdapter
-            setHasFixedSize(true)
+            com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = true)
         }
 
         binding.swipeRefreshCalls.setOnRefreshListener {
@@ -103,6 +105,8 @@ class CallsTabFragment : Fragment() {
                             emptyIcon = binding.imgEmptyCalls,
                             emptyTitle = binding.textEmptyCalls
                         )
+                        latestAccentColor = resolved.global.primary
+                        syncEmptyStateLottie()
                         callHistoryAdapter.updateTheme(resolved)
                     }
                 }
@@ -126,9 +130,11 @@ class CallsTabFragment : Fragment() {
                         callHistoryAdapter.submitList(filteredCalls)
 
                         val isEmpty = filteredCalls.isEmpty()
+                        isEmptyVisible = isEmpty
                         binding.layoutEmptyCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
                         binding.textEmptyCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
                         binding.fabClearCalls.visibility = if (voiceCalls.isEmpty()) View.GONE else View.VISIBLE
+                        syncEmptyStateLottie()
                     }
                 }
             }
@@ -160,7 +166,29 @@ class CallsTabFragment : Fragment() {
             .show()
     }
 
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieEmptyCalls,
+            fallbackView = b.cardEmptyCalls,
+            rawRes = R.raw.lottie_call_wave,
+            visible = isEmptyVisible,
+            accentColor = latestAccentColor
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isEmptyVisible) syncEmptyStateLottie()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.msi.openchat.core.motion.AppMotion.pauseLottie(_binding?.lottieEmptyCalls)
+    }
+
     override fun onDestroyView() {
+        com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyCalls)
         super.onDestroyView()
         _binding = null
     }

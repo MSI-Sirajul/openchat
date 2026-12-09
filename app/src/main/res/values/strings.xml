@@ -1561,39 +1561,4 @@
     <string name="privacy_close">Close</string>
     <string name="privacy_ok">OK</string>
     <string name="privacy_save">Save</string>
-
-    <!-- Animations, Transitions & Motion Studio -->
-    <string name="settings_motion_studio_title">Animations &amp; Motion</string>
-    <string name="settings_motion_studio_summary_default">Smooth Slide • Circular Reveal</string>
-    <string name="motion_studio_title">Animations &amp; Motion</string>
-    <string name="motion_studio_reset">Reset</string>
-    <string name="motion_reset_toast">Motion settings reset to defaults</string>
-    <string name="motion_section_lottie_gallery">Lottie Animation Previews</string>
-    <string name="motion_hero_preview_cd">Active Lottie animation preview</string>
-    <string name="motion_play">Play</string>
-    <string name="motion_pause">Pause</string>
-    <string name="motion_replay">Replay</string>
-    <string name="motion_tint_theme">Theme</string>
-    <string name="motion_tint_original">Original</string>
-    <string name="motion_section_theme_switch">Animated Theme Switching</string>
-    <string name="motion_theme_switch_hint">Tap System, Light, or Dark below to watch the live reveal animation across the screen.</string>
-    <string name="motion_section_screen_transitions">Screen &amp; Activity Transitions</string>
-    <string name="motion_preview_chats_label">Chats</string>
-    <string name="motion_preview_detail_label">Conversation</string>
-    <string name="motion_test_open_close">Preview Open &amp; Close</string>
-    <string name="motion_section_controls">Speed &amp; Motion Controls</string>
-    <string name="motion_speed_title">Animation Speed</string>
-    <string name="motion_speed_fast">0.75× Fast</string>
-    <string name="motion_speed_normal">1.0× Normal</string>
-    <string name="motion_speed_relaxed">1.25× Relaxed</string>
-    <string name="motion_toggle_master_title">App Animations</string>
-    <string name="motion_toggle_master_desc">Smooth transitions when opening or closing screens and dialogs</string>
-    <string name="motion_toggle_layout_title">Layout &amp; Overlay Transitions</string>
-    <string name="motion_toggle_layout_desc">Animate banners, theme tabs, and fullscreen media viewers</string>
-    <string name="motion_toggle_press_title">Spring Press Feedback</string>
-    <string name="motion_toggle_press_desc">Subtle tactile bounce when tapping cards, tabs, and buttons</string>
-    <string name="motion_toggle_lottie_title">Lottie Vector Animations</string>
-    <string name="motion_toggle_lottie_desc">Play fluid vector animations on empty states, sync, and confirmations</string>
-    <string name="motion_toggle_stagger_title">Staggered List &amp; Message Entrance</string>
-    <string name="motion_toggle_stagger_desc">Smooth glide-in for settings cards, chat list, and newly arrived messages</string>
 </resources>

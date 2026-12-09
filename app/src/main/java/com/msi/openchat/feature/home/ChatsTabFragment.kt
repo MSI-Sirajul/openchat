@@ -34,6 +34,8 @@ class ChatsTabFragment : Fragment() {
     private val viewModel: HomeViewModel by activityViewModels()
     private lateinit var conversationAdapter: ConversationAdapter
     private var latestUiState: HomeUiState? = null
+    private var latestAccentColor: Int? = null
+    private var isEmptyVisible: Boolean = false
 
     private val openHiddenChatLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -104,18 +106,8 @@ class ChatsTabFragment : Fragment() {
         binding.chatRecyclerView.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = conversationAdapter
-            setHasFixedSize(true)
-            if (com.msi.openchat.core.motion.MotionPreferences.getConfig(context).let { it.masterEnabled && it.listStaggerEnabled }) {
-                layoutAnimation = android.view.animation.AnimationUtils.loadLayoutAnimation(
-                    requireContext(),
-                    R.anim.layout_anim_fall_down
-                )
-            }
+            com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = true)
         }
-        com.msi.openchat.core.motion.AppMotion.attachSpringPress(
-            binding.fabNewMessage,
-            binding.rowHiddenChatsEntry
-        )
 
         binding.rowHiddenChatsEntry.setOnClickListener {
             val ctx = requireContext()
@@ -169,13 +161,8 @@ class ChatsTabFragment : Fragment() {
                         binding.imgHiddenChatsEntryIcon.imageTintList = ColorStateList.valueOf(g.primary)
                         binding.imgHiddenChatsEntryArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
                         binding.dividerHiddenChatsEntry.setBackgroundColor(g.divider)
-                        com.msi.openchat.core.motion.AppMotion.setupLottie(
-                            lottieView = binding.lottieEmptyChats,
-                            rawRes = R.raw.lottie_empty_chats,
-                            loop = true,
-                            accentColor = g.primary,
-                            fallbackView = binding.cardEmptyChats
-                        )
+                        latestAccentColor = g.primary
+                        syncEmptyStateLottie()
                         conversationAdapter.updateTheme(resolved)
                     }
                 }
@@ -229,8 +216,10 @@ class ChatsTabFragment : Fragment() {
         conversationAdapter.submitSelection(state.selectedConversationIds)
 
         val isEmpty = filteredChats.isEmpty()
+        isEmptyVisible = isEmpty
         binding.layoutEmptyChatsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
         binding.textEmptyChats.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        syncEmptyStateLottie()
 
         binding.swipeRefreshChats.isEnabled = state.selectedConversationIds.isEmpty()
         if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
@@ -238,15 +227,32 @@ class ChatsTabFragment : Fragment() {
         }
     }
 
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieEmptyChats,
+            fallbackView = b.cardEmptyChats,
+            rawRes = R.raw.lottie_empty_chats,
+            visible = isEmptyVisible,
+            accentColor = latestAccentColor
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         if (_binding != null && ::conversationAdapter.isInitialized) {
             latestUiState?.let { renderChatList(it) }
-            conversationAdapter.notifyDataSetChanged()
+            context?.let { conversationAdapter.refreshMetadataIfChanged(it) }
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        com.msi.openchat.core.motion.AppMotion.pauseLottie(_binding?.lottieEmptyChats)
+    }
+
     override fun onDestroyView() {
+        com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyChats)
         _binding?.swipeRefreshChats?.setOnRefreshListener(null)
         _binding?.swipeRefreshChats?.setOnChildScrollUpCallback(null)
         super.onDestroyView()

@@ -33,6 +33,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentChatBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.motion.AppMotion
+import com.msi.openchat.core.performance.DevicePerformanceTier
 import com.msi.openchat.core.presence.PresenceHelper
 import com.msi.openchat.core.theme.BubbleThemeAdapter
 import com.msi.openchat.core.theme.ChatThemeAdapter
@@ -58,6 +60,8 @@ class ChatFragment : Fragment() {
     private var lastSmartRepliesKey: Pair<Boolean, List<String>>? = null
     private var hasHandledConversationDeletion: Boolean = false
     private var pendingChatPrivacyAction: (() -> Unit)? = null
+    private var latestAccentColor: Int? = null
+    private var isChatEmptyVisible: Boolean = false
 
     private val createPinForChatLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -184,6 +188,9 @@ class ChatFragment : Fragment() {
             activity,
             getActivePrivacySurface()
         )
+        if (isChatEmptyVisible) {
+            syncEmptyStateLottie()
+        }
     }
 
     fun getActivePrivacySurface(): com.msi.openchat.core.privacy.ScreenSecurityManager.ScreenSurface {
@@ -503,7 +510,7 @@ class ChatFragment : Fragment() {
                 reverseLayout = false
             }
             adapter = chatMessageAdapter
-            (itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
+            DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = false)
             addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
                 if (bottom != oldBottom && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 2)) {
                     post {
@@ -519,6 +526,7 @@ class ChatFragment : Fragment() {
         val initialResolved = ServiceLocator.themeRuntime.resolvedTheme.value
         chatMessageAdapter.updateResolvedBubbleTheme(initialResolved.bubbles)
         ChatThemeAdapter.apply(binding, initialResolved)
+        latestAccentColor = initialResolved.global.primary
     }
 
     private fun isMessagesNearBottom(threshold: Int = 2): Boolean {
@@ -1019,6 +1027,8 @@ class ChatFragment : Fragment() {
                             }
                         )
                         (activity as? MainActivity)?.syncStatusBarColor()
+                        latestAccentColor = resolved.global.primary
+                        syncEmptyStateLottie()
                     }
                 }
                 launch {
@@ -1090,6 +1100,7 @@ class ChatFragment : Fragment() {
         }
 
         val showEmptyState = !isContactDeleted && state.messages.isEmpty() && !state.isClearing
+        isChatEmptyVisible = showEmptyState
         if (showEmptyState) {
             val resolvedName = state.contactName.ifBlank { getString(R.string.common_friend) }
             val titleText = getString(R.string.chat_empty_title, resolvedName)
@@ -1104,6 +1115,7 @@ class ChatFragment : Fragment() {
                 binding.layoutChatEmptyState.visibility = View.GONE
             }
         }
+        syncEmptyStateLottie()
 
         // Playback progress update in adapter
         val playbackKey = state.currentlyPlayingMessageId to state.playbackProgress
@@ -1289,9 +1301,21 @@ class ChatFragment : Fragment() {
         _binding?.dotTyping3?.translationY = 0f
     }
 
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieChatEmpty,
+            fallbackView = b.layoutChatEmptyIconBg,
+            rawRes = R.raw.lottie_empty_chats,
+            visible = isChatEmptyVisible,
+            accentColor = latestAccentColor
+        )
+    }
+
     override fun onPause() {
         super.onPause()
         chatViewModel.setChatForeground(false)
+        AppMotion.pauseLottie(_binding?.lottieChatEmpty)
         try {
             if (_binding?.videoPreviewPlayer?.isPlaying == true) {
                 _binding?.videoPreviewPlayer?.pause()
@@ -1301,6 +1325,7 @@ class ChatFragment : Fragment() {
 
     override fun onDestroyView() {
         stopTypingAnimation()
+        AppMotion.releaseLottie(_binding?.lottieChatEmpty)
         lastTailMessageId = null
         lastSubmittedMessages = null
         lastRenderedHeaderKey = null

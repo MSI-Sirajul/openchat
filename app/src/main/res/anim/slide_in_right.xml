@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:interpolator/fast_out_slow_in"
-    android:shareInterpolator="true">
+    android:shareInterpolator="true"
+    android:zAdjustment="top">
     <translate
-        android:duration="300"
-        android:fromXDelta="24%p"
-        android:toXDelta="0%p" />
+        android:duration="200"
+        android:fromXDelta="18%"
+        android:toXDelta="0%" />
     <alpha
-        android:duration="210"
+        android:duration="160"
         android:fromAlpha="0.0"
         android:toAlpha="1.0" />
 </set>

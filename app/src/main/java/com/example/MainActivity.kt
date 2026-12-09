@@ -204,19 +204,11 @@ class MainActivity : AppCompatActivity(),
                     lastObservedThemeAmoled = resolved.isAmoled
                     val polarityChanged = prevDark != null &&
                         (prevDark != resolved.isDark || prevAmoled != resolved.isAmoled)
+                    syncStatusBarColor()
+                    syncAppBackground()
+                    refreshActiveCallBanner()
                     if (polarityChanged) {
-                        com.msi.openchat.core.motion.ThemeTransitionAnimator.animateAmbientThemeChange(
-                            activity = this@MainActivity,
-                            ringColor = resolved.global.primary
-                        ) {
-                            syncStatusBarColor()
-                            syncAppBackground()
-                            refreshActiveCallBanner()
-                        }
-                    } else {
-                        syncStatusBarColor()
-                        syncAppBackground()
-                        refreshActiveCallBanner()
+                        com.msi.openchat.core.motion.AppMotion.animateThemeCrossfade(this@MainActivity)
                     }
                 }
             }
@@ -448,7 +440,11 @@ class MainActivity : AppCompatActivity(),
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         supportFragmentManager.commit(allowStateLoss = true) {
-            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
+                this,
+                this@MainActivity,
+                com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
+            )
             replace(R.id.fragment_container, PostLoginSyncFragment.newInstance(forceRefresh))
         }
         refreshActiveCallBanner()
@@ -471,7 +467,11 @@ class MainActivity : AppCompatActivity(),
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         supportFragmentManager.commit {
-            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
+                this,
+                this@MainActivity,
+                com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
+            )
             replace(R.id.fragment_container, PermissionOnboardingFragment.newInstance())
         }
     }
@@ -536,7 +536,11 @@ class MainActivity : AppCompatActivity(),
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         supportFragmentManager.commit(allowStateLoss = true) {
-            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
+                this,
+                this@MainActivity,
+                com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
+            )
             replace(R.id.fragment_container, HomeFragment.newInstance())
         }
         val uid = ServiceLocator.sessionManager.getUserId()
@@ -558,7 +562,11 @@ class MainActivity : AppCompatActivity(),
         val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
         if (currentFragment !is AuthFragment) {
             supportFragmentManager.commit(allowStateLoss = true) {
-                com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
+                com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
+                    this,
+                    this@MainActivity,
+                    com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
+                )
                 replace(R.id.fragment_container, AuthFragment.newInstance())
             }
         }
@@ -596,7 +604,11 @@ class MainActivity : AppCompatActivity(),
         autoSendHi: Boolean
     ) {
         supportFragmentManager.commit(allowStateLoss = true) {
-            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
+                this,
+                this@MainActivity,
+                com.msi.openchat.core.motion.AppMotion.FragmentStyle.CHAT_ZOOM_FADE
+            )
             replace(
                 R.id.fragment_container,
                 ChatFragment.newInstance(conversationId, contactName, contactId, autoSendHi)
@@ -664,7 +676,11 @@ class MainActivity : AppCompatActivity(),
 
     fun navigateToNewChat() {
         supportFragmentManager.commit {
-            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isModal = true)
+            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
+                this,
+                this@MainActivity,
+                com.msi.openchat.core.motion.AppMotion.FragmentStyle.MODAL_RISE
+            )
             replace(R.id.fragment_container, com.msi.openchat.feature.chat.NewChatFragment.newInstance())
             addToBackStack("new_chat")
         }
@@ -715,7 +731,11 @@ class MainActivity : AppCompatActivity(),
             val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
             if (currentFragment !is AppLockFragment && currentFragment !is AuthFragment) {
                 supportFragmentManager.commit(allowStateLoss = true) {
-                    com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(this, this@MainActivity, isRootFade = true)
+                    com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
+                        this,
+                        this@MainActivity,
+                        com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
+                    )
                     replace(R.id.fragment_container, AppLockFragment.newInstance())
                 }
             }

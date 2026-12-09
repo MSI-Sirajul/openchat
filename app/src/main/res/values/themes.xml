@@ -326,14 +326,14 @@
     </style>
 
     <style name="Style.OpenChat.WindowAnimations" parent="@android:style/Animation.Activity">
-        <item name="android:activityOpenEnterAnimation">@anim/m3_shared_axis_x_enter</item>
-        <item name="android:activityOpenExitAnimation">@anim/m3_shared_axis_x_exit</item>
-        <item name="android:activityCloseEnterAnimation">@anim/m3_shared_axis_x_pop_enter</item>
-        <item name="android:activityCloseExitAnimation">@anim/m3_shared_axis_x_pop_exit</item>
-        <item name="android:taskOpenEnterAnimation">@anim/m3_shared_axis_x_enter</item>
-        <item name="android:taskOpenExitAnimation">@anim/m3_shared_axis_x_exit</item>
-        <item name="android:taskCloseEnterAnimation">@anim/m3_shared_axis_x_pop_enter</item>
-        <item name="android:taskCloseExitAnimation">@anim/m3_shared_axis_x_pop_exit</item>
+        <item name="android:activityOpenEnterAnimation">@anim/slide_in_right</item>
+        <item name="android:activityOpenExitAnimation">@anim/slide_out_left</item>
+        <item name="android:activityCloseEnterAnimation">@anim/slide_in_left</item>
+        <item name="android:activityCloseExitAnimation">@anim/slide_out_right</item>
+        <item name="android:taskOpenEnterAnimation">@anim/slide_in_right</item>
+        <item name="android:taskOpenExitAnimation">@anim/slide_out_left</item>
+        <item name="android:taskCloseEnterAnimation">@anim/slide_in_left</item>
+        <item name="android:taskCloseExitAnimation">@anim/slide_out_right</item>
     </style>
 
     <style name="Style.OpenChat.CallWindowAnimations" parent="@android:style/Animation.Activity">

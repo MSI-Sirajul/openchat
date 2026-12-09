@@ -15,6 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.R
 import com.example.databinding.FragmentAddFriendBinding
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.theme.ResolvedTheme
@@ -29,6 +30,8 @@ class AddFriendFragment : Fragment() {
 
     private val addFriendViewModel: AddFriendViewModel by viewModels()
     private lateinit var searchAdapter: UserSearchAdapter
+    private var latestAccentColor: Int? = null
+    private var isEmptyVisible: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -53,7 +56,7 @@ class AddFriendFragment : Fragment() {
         binding.recyclerUserSearch.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = searchAdapter
-            setHasFixedSize(true)
+            com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = true)
         }
 
         binding.etSearchUsers.addTextChangedListener(object : TextWatcher {
@@ -75,6 +78,12 @@ class AddFriendFragment : Fragment() {
             addFriendViewModel.refreshSearch()
         }
         hasResumedOnce = true
+        if (isEmptyVisible) syncEmptyStateLottie()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.msi.openchat.core.motion.AppMotion.pauseLottie(_binding?.lottieEmptySearch)
     }
 
     private fun observeViewModel() {
@@ -91,8 +100,11 @@ class AddFriendFragment : Fragment() {
 
                         searchAdapter.submitList(state.searchResults)
 
-                        binding.textEmptySearch.visibility =
-                            if (!state.isSearching && state.searchResults.isEmpty()) View.VISIBLE else View.GONE
+                        val isEmpty = !state.isSearching && state.searchResults.isEmpty()
+                        isEmptyVisible = isEmpty
+                        binding.layoutEmptySearch.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.textEmptySearch.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        syncEmptyStateLottie()
 
                         state.errorMessage?.let { error ->
                             Toast.makeText(requireContext(), error, Toast.LENGTH_SHORT).show()
@@ -125,9 +137,23 @@ class AddFriendFragment : Fragment() {
         binding.etSearchUsers.setTextColor(g.primaryText)
         binding.etSearchUsers.setHintTextColor(g.secondaryText)
         binding.textEmptySearch.setTextColor(g.secondaryText)
+        latestAccentColor = g.primary
+        syncEmptyStateLottie()
+    }
+
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieEmptySearch,
+            fallbackView = b.cardEmptySearch,
+            rawRes = R.raw.lottie_empty_friends,
+            visible = isEmptyVisible,
+            accentColor = latestAccentColor
+        )
     }
 
     override fun onDestroyView() {
+        com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptySearch)
         super.onDestroyView()
         hasResumedOnce = false
         _binding = null

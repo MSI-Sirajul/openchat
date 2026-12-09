@@ -35,6 +35,8 @@ class NewChatFragment : Fragment() {
     private lateinit var friendAdapter: FriendAdapter
     private var allFriends: List<Friendship> = emptyList()
     private var searchQuery: String = ""
+    private var latestAccentColor: Int? = null
+    private var isEmptyVisible: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -100,7 +102,7 @@ class NewChatFragment : Fragment() {
         binding.recyclerNewChatContacts.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = friendAdapter
-            setHasFixedSize(true)
+            com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = true)
         }
     }
 
@@ -155,6 +157,8 @@ class NewChatFragment : Fragment() {
         binding.textSectionHeader.setTextColor(g.secondaryText)
         binding.etSearchContacts.setTextColor(g.primaryText)
         binding.etSearchContacts.setHintTextColor(g.secondaryText)
+        latestAccentColor = g.primary
+        syncEmptyStateLottie()
     }
 
     private fun filterList() {
@@ -178,11 +182,35 @@ class NewChatFragment : Fragment() {
         }
 
         val isEmpty = filtered.isEmpty()
+        isEmptyVisible = isEmpty
         binding.layoutEmptyContacts.visibility = if (isEmpty) View.VISIBLE else View.GONE
         binding.recyclerNewChatContacts.visibility = if (isEmpty) View.GONE else View.VISIBLE
+        syncEmptyStateLottie()
+    }
+
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieEmptyContacts,
+            fallbackView = b.cardEmptyContacts,
+            rawRes = R.raw.lottie_empty_chats,
+            visible = isEmptyVisible,
+            accentColor = latestAccentColor
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isEmptyVisible) syncEmptyStateLottie()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.msi.openchat.core.motion.AppMotion.pauseLottie(_binding?.lottieEmptyContacts)
     }
 
     override fun onDestroyView() {
+        com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyContacts)
         super.onDestroyView()
         _binding = null
     }

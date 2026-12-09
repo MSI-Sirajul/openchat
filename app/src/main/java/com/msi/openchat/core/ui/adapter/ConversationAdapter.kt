@@ -1,5 +1,6 @@
 package com.msi.openchat.core.ui.adapter
 
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.util.TypedValue
@@ -13,6 +14,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.databinding.ItemChatConversationBinding
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.notification.ConversationMuteManager
+import com.msi.openchat.core.privacy.ChatPrivacyManager
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AvatarHelper
@@ -26,6 +29,62 @@ class ConversationAdapter(
 
     private var selectedIds: Set<String> = emptySet()
     private var resolvedTheme: ResolvedTheme? = null
+    private var paintCache: ThemePaintCache? = null
+    private var cachedSelectableBgResId: Int = UNRESOLVED_BG
+    private var lastMetadataSignature: Long = Long.MIN_VALUE
+
+    internal class ThemePaintCache(
+        val configKey: Int,
+        val nameColor: Int,
+        val subColor: Int,
+        val subColorTint: ColorStateList,
+        val avatarTextColor: Int,
+        val avatarBgTint: ColorStateList?,
+        val lockTint: ColorStateList,
+        val badgeBgTint: ColorStateList?,
+        val badgeFgColor: Int?,
+        val selectedBgColor: Int,
+        val customListBgColor: Int,
+        val primaryTint: ColorStateList?,
+        val onlineTint: ColorStateList?
+    )
+
+    private fun obtainPaintCache(context: Context): ThemePaintCache {
+        val theme = resolvedTheme
+        val key = if (theme == null) 0 else {
+            var h = theme.configHash
+            h = 31 * h + if (theme.isDark) 1 else 0
+            h = 31 * h + if (theme.isAmoled) 1 else 0
+            h
+        }
+        val existing = paintCache
+        if (existing != null && existing.configKey == key) {
+            return existing
+        }
+        val built = buildPaintCache(context, theme, key)
+        paintCache = built
+        return built
+    }
+
+    private fun buildPaintCache(context: Context, theme: ResolvedTheme?, key: Int): ThemePaintCache {
+        return createPaintCache(context, theme, key)
+    }
+
+    private fun obtainSelectableBgResId(context: Context): Int {
+        if (cachedSelectableBgResId != UNRESOLVED_BG) return cachedSelectableBgResId
+        val outValue = TypedValue()
+        cachedSelectableBgResId = if (context.theme.resolveAttribute(
+                android.R.attr.selectableItemBackground,
+                outValue,
+                true
+            )
+        ) {
+            outValue.resourceId
+        } else {
+            0
+        }
+        return cachedSelectableBgResId
+    }
 
     fun updateTheme(theme: ResolvedTheme) {
         val current = resolvedTheme
@@ -37,7 +96,33 @@ class ConversationAdapter(
             return
         }
         resolvedTheme = theme
+        paintCache = null
         notifyDataSetChanged()
+    }
+
+    /**
+     * Rebinds only when lock, redaction, or mute flags for any currently displayed conversation
+     * actually changed (avoids unconditional full-list rebinds on every `onResume()`).
+     */
+    fun refreshMetadataIfChanged(context: Context) {
+        val list = currentList
+        if (list.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        var sig = 17L
+        for (i in 0 until list.size) {
+            val id = list[i].id
+            val flags = (if (ChatPrivacyManager.isLocked(context, id)) 1 else 0) or
+                (if (ChatPrivacyManager.shouldRedactPreview(context, id)) 2 else 0) or
+                (if (ConversationMuteManager.isMutedAt(context, id, nowMs)) 4 else 0)
+            sig = sig * 31L + id.hashCode() * 7L + flags
+        }
+        if (sig != lastMetadataSignature) {
+            val hadPrevious = lastMetadataSignature != Long.MIN_VALUE
+            lastMetadataSignature = sig
+            if (hadPrevious) {
+                notifyItemRangeChanged(0, list.size)
+            }
+        }
     }
 
     fun submitSelection(ids: Set<String>) {
@@ -58,48 +143,76 @@ class ConversationAdapter(
             parent,
             false
         )
-        return ConversationViewHolder(binding, onConversationLongClick, onConversationClick)
+        val selectableBgRes = obtainSelectableBgResId(parent.context)
+        return ConversationViewHolder(binding, selectableBgRes, onConversationLongClick, onConversationClick)
     }
 
     override fun onBindViewHolder(holder: ConversationViewHolder, position: Int) {
         val item = getItem(position)
-        holder.bind(item, selectedIds.contains(item.id), resolvedTheme)
+        val paints = obtainPaintCache(holder.itemView.context)
+        holder.bind(item, selectedIds.contains(item.id), paints)
     }
 
     class ConversationViewHolder(
         private val binding: ItemChatConversationBinding,
-        private val onConversationLongClick: (Conversation) -> Unit,
-        private val onConversationClick: (Conversation) -> Unit
+        private val selectableBgResId: Int,
+        onConversationLongClick: (Conversation) -> Unit,
+        onConversationClick: (Conversation) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
+
+        private var boundConversation: Conversation? = null
+        private var lastAppliedThemeKey: Int = Int.MIN_VALUE
+        private var lastBgMode: Int = BG_MODE_NONE
+
+        init {
+            binding.rootConversationItem.setOnClickListener {
+                boundConversation?.let(onConversationClick)
+            }
+            binding.rootConversationItem.setOnLongClickListener {
+                val conv = boundConversation
+                if (conv != null) {
+                    onConversationLongClick(conv)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
 
         fun bind(
             conversation: Conversation,
-            isSelected: Boolean,
-            resolvedTheme: ResolvedTheme? = null
+            isSelected: Boolean = false
         ) {
+            bind(conversation, isSelected, createPaintCache(binding.root.context, null, 0))
+        }
+
+        internal fun bind(
+            conversation: Conversation,
+            isSelected: Boolean,
+            paints: ThemePaintCache
+        ) {
+            boundConversation = conversation
             val context = binding.root.context
             val other = conversation.otherUser
             val displayName = other?.getResolvedName() ?: context.getString(R.string.common_user)
 
-            val listComp = resolvedTheme?.component(ThemeConfig.COMPONENT_LIST_ITEM)
-            val badgeComp = resolvedTheme?.component(ThemeConfig.COMPONENT_BADGE)
-
-            val nameColor = listComp?.textColor
-                ?: resolvedTheme?.global?.primaryText
-                ?: ContextCompat.getColor(context, R.color.oc_text_primary)
-            val subColor = listComp?.secondaryTextColor
-                ?: resolvedTheme?.global?.secondaryText
-                ?: ContextCompat.getColor(context, R.color.oc_text_secondary)
-            val avatarTextColor = resolvedTheme?.global?.avatarText
-                ?: ContextCompat.getColor(context, R.color.oc_blue_dark)
-
-            binding.chatTitle.setTextColor(nameColor)
-            binding.chatLastMessage.setTextColor(subColor)
-            binding.chatTimestamp.setTextColor(subColor)
-            binding.chatAvatarLetter.setTextColor(avatarTextColor)
-            resolvedTheme?.global?.avatarBg?.let { avatarBg ->
-                binding.chatAvatarLetter.backgroundTintList = ColorStateList.valueOf(avatarBg)
-                binding.chatAvatar.backgroundTintList = ColorStateList.valueOf(avatarBg)
+            if (lastAppliedThemeKey != paints.configKey) {
+                lastAppliedThemeKey = paints.configKey
+                binding.chatTitle.setTextColor(paints.nameColor)
+                binding.chatLastMessage.setTextColor(paints.subColor)
+                binding.chatTimestamp.setTextColor(paints.subColor)
+                binding.chatAvatarLetter.setTextColor(paints.avatarTextColor)
+                paints.avatarBgTint?.let { tint ->
+                    binding.chatAvatarLetter.backgroundTintList = tint
+                    binding.chatAvatar.backgroundTintList = tint
+                }
+                binding.imgChatLockedIcon.imageTintList = paints.lockTint
+                binding.imgChatMutedIcon.imageTintList = paints.subColorTint
+                paints.badgeBgTint?.let { binding.chatUnreadBadge.backgroundTintList = it }
+                paints.badgeFgColor?.let { binding.chatUnreadBadge.setTextColor(it) }
+                paints.primaryTint?.let { binding.imgSelectedCheck.backgroundTintList = it }
+                paints.onlineTint?.let { binding.chatOnlineIndicator.backgroundTintList = it }
+                lastBgMode = BG_MODE_NONE
             }
 
             AvatarHelper.loadAvatar(
@@ -109,8 +222,9 @@ class ConversationAdapter(
                 displayName = displayName
             )
 
-            val isChatLocked = com.msi.openchat.core.privacy.ChatPrivacyManager.isLocked(context, conversation.id)
-            val shouldRedact = com.msi.openchat.core.privacy.ChatPrivacyManager.shouldRedactPreview(context, conversation.id)
+            val isChatLocked = ChatPrivacyManager.isLocked(context, conversation.id)
+            val shouldRedact = ChatPrivacyManager.shouldRedactPreview(context, conversation.id)
+            val isMuted = ConversationMuteManager.isMuted(context, conversation.id)
 
             binding.chatTitle.text = displayName
             binding.chatLastMessage.text = if (shouldRedact) {
@@ -123,21 +237,8 @@ class ConversationAdapter(
                 conversation.lastMessageAt
             )
 
-            if (isChatLocked) {
-                binding.imgChatLockedIcon.visibility = View.VISIBLE
-                binding.imgChatLockedIcon.imageTintList = ColorStateList.valueOf(
-                    resolvedTheme?.global?.primary ?: subColor
-                )
-            } else {
-                binding.imgChatLockedIcon.visibility = View.GONE
-            }
-
-            if (com.msi.openchat.core.notification.ConversationMuteManager.isMuted(context, conversation.id)) {
-                binding.imgChatMutedIcon.visibility = View.VISIBLE
-                binding.imgChatMutedIcon.imageTintList = ColorStateList.valueOf(subColor)
-            } else {
-                binding.imgChatMutedIcon.visibility = View.GONE
-            }
+            binding.imgChatLockedIcon.visibility = if (isChatLocked) View.VISIBLE else View.GONE
+            binding.imgChatMutedIcon.visibility = if (isMuted) View.VISIBLE else View.GONE
 
             if (conversation.unreadCount > 0 && !isSelected) {
                 binding.chatUnreadBadge.visibility = View.VISIBLE
@@ -146,38 +247,22 @@ class ConversationAdapter(
                 } else {
                     conversation.unreadCount.toString()
                 }
-                val badgeBg = badgeComp?.backgroundColor ?: resolvedTheme?.home?.badgeBg
-                val badgeFg = badgeComp?.textColor ?: resolvedTheme?.home?.badgeText
-                if (badgeBg != null) {
-                    binding.chatUnreadBadge.backgroundTintList = ColorStateList.valueOf(badgeBg)
-                }
-                if (badgeFg != null) {
-                    binding.chatUnreadBadge.setTextColor(badgeFg)
-                }
             } else {
                 binding.chatUnreadBadge.visibility = View.GONE
             }
 
-            if (isSelected) {
-                val selBg = resolvedTheme?.home?.listSelectedBg
-                    ?: ContextCompat.getColor(context, R.color.color_item_selected_bg)
-                binding.rootConversationItem.setBackgroundColor(selBg)
-            } else if (listComp != null && listComp.backgroundColor != Color.TRANSPARENT) {
-                binding.rootConversationItem.setBackgroundColor(listComp.backgroundColor)
-            } else {
-                val outValue = TypedValue()
-                if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
-                    binding.rootConversationItem.setBackgroundResource(outValue.resourceId)
-                } else {
-                    binding.rootConversationItem.setBackgroundResource(0)
+            val desiredBgMode = when {
+                isSelected -> BG_MODE_SELECTED
+                paints.customListBgColor != Color.TRANSPARENT -> BG_MODE_CUSTOM
+                else -> BG_MODE_RIPPLE
+            }
+            if (lastBgMode != desiredBgMode) {
+                lastBgMode = desiredBgMode
+                when (desiredBgMode) {
+                    BG_MODE_SELECTED -> binding.rootConversationItem.setBackgroundColor(paints.selectedBgColor)
+                    BG_MODE_CUSTOM -> binding.rootConversationItem.setBackgroundColor(paints.customListBgColor)
+                    else -> binding.rootConversationItem.setBackgroundResource(selectableBgResId)
                 }
-            }
-
-            resolvedTheme?.global?.primary?.let { primaryColor ->
-                binding.imgSelectedCheck.backgroundTintList = ColorStateList.valueOf(primaryColor)
-            }
-            resolvedTheme?.global?.online?.let { onlineColor ->
-                binding.chatOnlineIndicator.backgroundTintList = ColorStateList.valueOf(onlineColor)
             }
 
             val isOnline = other?.isDeleted != true && other?.onlineStatus == "online"
@@ -188,18 +273,58 @@ class ConversationAdapter(
                 binding.imgSelectedCheck.visibility = View.GONE
                 binding.chatOnlineIndicator.visibility = if (isOnline) View.VISIBLE else View.GONE
             }
-
-            binding.rootConversationItem.setOnClickListener {
-                onConversationClick(conversation)
-            }
-            binding.rootConversationItem.setOnLongClickListener {
-                onConversationLongClick(conversation)
-                true
-            }
         }
     }
 
     companion object DiffCallback : DiffUtil.ItemCallback<Conversation>() {
+        private const val UNRESOLVED_BG = -1
+        private const val BG_MODE_NONE = 0
+        private const val BG_MODE_SELECTED = 1
+        private const val BG_MODE_CUSTOM = 2
+        private const val BG_MODE_RIPPLE = 3
+
+        private fun createPaintCache(
+            context: Context,
+            theme: ResolvedTheme?,
+            key: Int
+        ): ThemePaintCache {
+            val listComp = theme?.component(ThemeConfig.COMPONENT_LIST_ITEM)
+            val badgeComp = theme?.component(ThemeConfig.COMPONENT_BADGE)
+            val nameColor = listComp?.textColor
+                ?: theme?.global?.primaryText
+                ?: ContextCompat.getColor(context, R.color.oc_text_primary)
+            val subColor = listComp?.secondaryTextColor
+                ?: theme?.global?.secondaryText
+                ?: ContextCompat.getColor(context, R.color.oc_text_secondary)
+            val avatarTextColor = theme?.global?.avatarText
+                ?: ContextCompat.getColor(context, R.color.oc_blue_dark)
+            val badgeBg = badgeComp?.backgroundColor ?: theme?.home?.badgeBg
+            val badgeFg = badgeComp?.textColor ?: theme?.home?.badgeText
+            val selBg = theme?.home?.listSelectedBg
+                ?: ContextCompat.getColor(context, R.color.color_item_selected_bg)
+            val customListBg = if (listComp != null && listComp.backgroundColor != Color.TRANSPARENT) {
+                listComp.backgroundColor
+            } else {
+                Color.TRANSPARENT
+            }
+            val primaryColor = theme?.global?.primary
+            return ThemePaintCache(
+                configKey = key,
+                nameColor = nameColor,
+                subColor = subColor,
+                subColorTint = ColorStateList.valueOf(subColor),
+                avatarTextColor = avatarTextColor,
+                avatarBgTint = theme?.global?.avatarBg?.let { ColorStateList.valueOf(it) },
+                lockTint = ColorStateList.valueOf(primaryColor ?: subColor),
+                badgeBgTint = badgeBg?.let { ColorStateList.valueOf(it) },
+                badgeFgColor = badgeFg,
+                selectedBgColor = selBg,
+                customListBgColor = customListBg,
+                primaryTint = primaryColor?.let { ColorStateList.valueOf(it) },
+                onlineTint = theme?.global?.online?.let { ColorStateList.valueOf(it) }
+            )
+        }
+
         override fun areItemsTheSame(oldItem: Conversation, newItem: Conversation): Boolean {
             return oldItem.id == newItem.id
         }

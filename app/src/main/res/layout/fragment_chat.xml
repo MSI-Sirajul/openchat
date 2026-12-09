@@ -261,20 +261,36 @@
                             android:padding="@dimen/oc_card_padding">
 
                             <FrameLayout
-                                android:id="@+id/layout_chat_empty_icon_bg"
-                                android:layout_width="@dimen/oc_empty_icon_size"
-                                android:layout_height="@dimen/oc_empty_icon_size"
-                                android:background="@drawable/bg_avatar_circle"
-                                android:backgroundTint="@color/color_avatar_bg">
+                                android:layout_width="104dp"
+                                android:layout_height="104dp">
 
-                                <ImageView
-                                    android:id="@+id/img_chat_empty_icon"
-                                    android:layout_width="26dp"
-                                    android:layout_height="26dp"
+                                <com.airbnb.lottie.LottieAnimationView
+                                    android:id="@+id/lottie_chat_empty"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
                                     android:layout_gravity="center"
-                                    android:contentDescription="@string/chat_empty_icon_cd"
-                                    android:src="@drawable/ic_chat_24"
-                                    app:tint="@color/color_primary" />
+                                    android:importantForAccessibility="no"
+                                    android:visibility="gone"
+                                    app:lottie_autoPlay="false"
+                                    app:lottie_loop="true" />
+
+                                <FrameLayout
+                                    android:id="@+id/layout_chat_empty_icon_bg"
+                                    android:layout_width="@dimen/oc_empty_icon_size"
+                                    android:layout_height="@dimen/oc_empty_icon_size"
+                                    android:layout_gravity="center"
+                                    android:background="@drawable/bg_avatar_circle"
+                                    android:backgroundTint="@color/color_avatar_bg">
+
+                                    <ImageView
+                                        android:id="@+id/img_chat_empty_icon"
+                                        android:layout_width="26dp"
+                                        android:layout_height="26dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@string/chat_empty_icon_cd"
+                                        android:src="@drawable/ic_chat_24"
+                                        app:tint="@color/color_primary" />
+                                </FrameLayout>
                             </FrameLayout>
 
                             <TextView

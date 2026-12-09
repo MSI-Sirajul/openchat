@@ -25,6 +25,8 @@ class FriendsTabFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: HomeViewModel by activityViewModels()
     private lateinit var friendAdapter: FriendAdapter
+    private var latestAccentColor: Int? = null
+    private var isEmptyVisible: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -64,7 +66,7 @@ class FriendsTabFragment : Fragment() {
         binding.friendRecyclerView.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = friendAdapter
-            setHasFixedSize(true)
+            com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = true)
         }
 
         binding.swipeRefreshFriends.setOnRefreshListener {
@@ -88,6 +90,8 @@ class FriendsTabFragment : Fragment() {
                             emptyIcon = binding.imgEmptyFriends,
                             emptyTitle = binding.textEmptyFriends
                         )
+                        latestAccentColor = resolved.global.primary
+                        syncEmptyStateLottie()
                         friendAdapter.updateTheme(resolved)
                     }
                 }
@@ -109,15 +113,39 @@ class FriendsTabFragment : Fragment() {
                         friendAdapter.submitList(filteredFriends)
 
                         val isEmpty = filteredFriends.isEmpty()
+                        isEmptyVisible = isEmpty
                         binding.layoutEmptyFriendsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
                         binding.textEmptyFriends.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        syncEmptyStateLottie()
                     }
                 }
             }
         }
     }
 
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieEmptyFriends,
+            fallbackView = b.cardEmptyFriends,
+            rawRes = R.raw.lottie_empty_friends,
+            visible = isEmptyVisible,
+            accentColor = latestAccentColor
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isEmptyVisible) syncEmptyStateLottie()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.msi.openchat.core.motion.AppMotion.pauseLottie(_binding?.lottieEmptyFriends)
+    }
+
     override fun onDestroyView() {
+        com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyFriends)
         super.onDestroyView()
         _binding = null
     }

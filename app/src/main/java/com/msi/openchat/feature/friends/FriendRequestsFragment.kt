@@ -29,6 +29,10 @@ class FriendRequestsFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val friendRequestsViewModel: FriendRequestsViewModel by viewModels()
+    private var activeAdapter: FriendRequestAdapter? = null
+    private var activeAdapterIsReceived: Boolean? = null
+    private var latestAccentColor: Int? = null
+    private var isEmptyVisible: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -47,7 +51,7 @@ class FriendRequestsFragment : Fragment() {
         }
 
         binding.recyclerFriendRequests.layoutManager = LinearLayoutManager(requireContext())
-        binding.recyclerFriendRequests.setHasFixedSize(true)
+        com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(binding.recyclerFriendRequests, hasFixedSize = true)
 
         binding.tabsFriendRequests.addTab(binding.tabsFriendRequests.newTab().setText(getString(R.string.friends_tab_received)))
         binding.tabsFriendRequests.addTab(binding.tabsFriendRequests.newTab().setText(getString(R.string.friends_tab_sent)))
@@ -78,25 +82,35 @@ class FriendRequestsFragment : Fragment() {
                         val isReceived = state.selectedTab == 0
                         val currentList = if (isReceived) state.receivedRequests else state.sentRequests
 
-                        val adapter = FriendRequestAdapter(
-                            isReceivedTab = isReceived,
-                            onAccept = { req ->
-                                friendRequestsViewModel.acceptRequest(req) { convId, name ->
-                                    (activity as? MainActivity)?.navigateToChat(
-                                        conversationId = convId,
-                                        contactName = name,
-                                        contactId = req.senderId
-                                    )
-                                }
-                            },
-                            onDecline = { req -> friendRequestsViewModel.declineRequest(req.id) },
-                            onCancel = { req -> friendRequestsViewModel.cancelRequest(req.id) }
-                        )
-                        binding.recyclerFriendRequests.adapter = adapter
+                        val adapter = if (activeAdapter != null && activeAdapterIsReceived == isReceived) {
+                            activeAdapter!!
+                        } else {
+                            FriendRequestAdapter(
+                                isReceivedTab = isReceived,
+                                onAccept = { req ->
+                                    friendRequestsViewModel.acceptRequest(req) { convId, name ->
+                                        (activity as? MainActivity)?.navigateToChat(
+                                            conversationId = convId,
+                                            contactName = name,
+                                            contactId = req.senderId
+                                        )
+                                    }
+                                },
+                                onDecline = { req -> friendRequestsViewModel.declineRequest(req.id) },
+                                onCancel = { req -> friendRequestsViewModel.cancelRequest(req.id) }
+                            ).also {
+                                activeAdapter = it
+                                activeAdapterIsReceived = isReceived
+                                binding.recyclerFriendRequests.adapter = it
+                            }
+                        }
                         adapter.submitList(currentList)
 
-                        binding.textEmptyRequests.visibility =
-                            if (!state.isLoading && currentList.isEmpty()) View.VISIBLE else View.GONE
+                        val isEmpty = !state.isLoading && currentList.isEmpty()
+                        isEmptyVisible = isEmpty
+                        binding.layoutEmptyRequests.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        binding.textEmptyRequests.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        syncEmptyStateLottie()
 
                         state.message?.let { msg ->
                             Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
@@ -125,9 +139,35 @@ class FriendRequestsFragment : Fragment() {
         binding.tabsFriendRequests.setSelectedTabIndicatorColor(g.primary)
         binding.tabsFriendRequests.setTabTextColors(g.secondaryText, g.primary)
         binding.textEmptyRequests.setTextColor(g.secondaryText)
+        latestAccentColor = g.primary
+        syncEmptyStateLottie()
+    }
+
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieEmptyRequests,
+            fallbackView = b.cardEmptyRequests,
+            rawRes = R.raw.lottie_empty_friends,
+            visible = isEmptyVisible,
+            accentColor = latestAccentColor
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isEmptyVisible) syncEmptyStateLottie()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.msi.openchat.core.motion.AppMotion.pauseLottie(_binding?.lottieEmptyRequests)
     }
 
     override fun onDestroyView() {
+        com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyRequests)
+        activeAdapter = null
+        activeAdapterIsReceived = null
         super.onDestroyView()
         _binding = null
     }

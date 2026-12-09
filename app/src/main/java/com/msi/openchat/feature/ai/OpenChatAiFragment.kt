@@ -24,6 +24,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentOpenchatAiBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.motion.AppMotion
+import com.msi.openchat.core.performance.DevicePerformanceTier
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
 import kotlinx.coroutines.launch
@@ -38,6 +40,8 @@ class OpenChatAiFragment : Fragment() {
 
     private var isImeVisible = false
     private var wasNearBottomOnImePrepare = true
+    private var latestAccentColor: Int? = null
+    private var isEmptyVisible: Boolean = true
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -68,6 +72,14 @@ class OpenChatAiFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         (activity as? MainActivity)?.syncStatusBarColor()
+        if (isEmptyVisible) {
+            syncEmptyStateLottie()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        AppMotion.pauseLottie(_binding?.lottieOpenchatAiEmpty)
     }
 
     private fun setupKeyboardTracking() {
@@ -215,6 +227,7 @@ class OpenChatAiFragment : Fragment() {
                 stackFromEnd = true
             }
             adapter = this@OpenChatAiFragment.adapter
+            DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = false)
         }
     }
 
@@ -282,8 +295,10 @@ class OpenChatAiFragment : Fragment() {
                 launch {
                     viewModel.screenState.collect { state ->
                         val hasMessages = state.messages.isNotEmpty()
+                        isEmptyVisible = !hasMessages
                         binding.layoutOpenchatAiEmpty.visibility = if (hasMessages) View.GONE else View.VISIBLE
                         binding.recyclerOpenchatAiMessages.visibility = if (hasMessages) View.VISIBLE else View.GONE
+                        syncEmptyStateLottie()
 
                         val isReasoner = state.selectedModel == DeepSeekModelOption.REASONER
                         binding.btnOpenchatAiModelToggle.text = getString(
@@ -366,9 +381,23 @@ class OpenChatAiFragment : Fragment() {
         }
         binding.textOpenchatAiError.setTextColor(g.error)
         binding.btnOpenchatAiRetry.setTextColor(g.primary)
+        latestAccentColor = g.primary
+        syncEmptyStateLottie()
+    }
+
+    private fun syncEmptyStateLottie() {
+        val b = _binding ?: return
+        AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieOpenchatAiEmpty,
+            fallbackView = b.layoutOpenchatAiEmptyIconFallback,
+            rawRes = R.raw.lottie_ai_sparkle,
+            visible = isEmptyVisible,
+            accentColor = latestAccentColor
+        )
     }
 
     override fun onDestroyView() {
+        AppMotion.releaseLottie(_binding?.lottieOpenchatAiEmpty)
         ViewCompat.setWindowInsetsAnimationCallback(binding.layoutOpenchatAiRoot, null)
         super.onDestroyView()
         _binding = null

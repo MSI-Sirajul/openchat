@@ -94,13 +94,11 @@ class HomeFragment : Fragment() {
     private fun setupPagerAndBottomNav() {
         val pagerAdapter = HomePagerAdapter(this)
         binding.homePager.adapter = pagerAdapter
-        binding.homePager.offscreenPageLimit = 3
-        binding.homePager.setPageTransformer(com.msi.openchat.core.motion.AppMotion.createSmoothPageTransformer())
+        binding.homePager.offscreenPageLimit = 1
         binding.homePager.registerOnPageChangeCallback(pageChangeCallback)
 
         binding.homeBottomNavigation.setOnItemSelectedListener { item ->
             if (isSyncingTabSelection) return@setOnItemSelectedListener true
-            com.msi.openchat.core.motion.AppMotion.animateNavIconPop(binding.homeBottomNavigation, item.itemId)
             val targetTabIndex = tabIndexForMenu(item.itemId)
             if (binding.homePager.currentItem != targetTabIndex) {
                 isSyncingTabSelection = true
@@ -124,14 +122,6 @@ class HomeFragment : Fragment() {
     }
 
     private fun setupActions() {
-        com.msi.openchat.core.motion.AppMotion.attachSpringPress(
-            binding.btnHomeProfile,
-            binding.btnHomeOpenchatAi,
-            binding.btnHomeFriendRequests,
-            binding.btnHomeSettings,
-            binding.btnSelectionClose,
-            binding.btnSelectionDelete
-        )
         binding.btnHomeProfile.setOnClickListener {
             val currentUid = ServiceLocator.sessionManager.getUserId().orEmpty()
             (activity as? MainActivity)?.navigateToProfile(currentUid)

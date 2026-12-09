@@ -102,25 +102,6 @@ class ChatMessageAdapter(
         return ChatMessageViewHolder(binding, currentUserId, isDark, onPlayVoice, onResolveUrl, onMediaClick, onAttachmentClick)
     }
 
-    private var highestAnimatedPosition: Int = -1
-    private var hasSeededInitialList: Boolean = false
-
-    override fun submitList(list: List<Message>?) {
-        if (!hasSeededInitialList && !list.isNullOrEmpty()) {
-            highestAnimatedPosition = list.lastIndex
-            hasSeededInitialList = true
-        }
-        super.submitList(list)
-    }
-
-    override fun submitList(list: List<Message>?, commitCallback: Runnable?) {
-        if (!hasSeededInitialList && !list.isNullOrEmpty()) {
-            highestAnimatedPosition = list.lastIndex
-            hasSeededInitialList = true
-        }
-        super.submitList(list, commitCallback)
-    }
-
     override fun onBindViewHolder(holder: ChatMessageViewHolder, position: Int) {
         val message = getItem(position)
         val showDateSeparator = position == 0 ||
@@ -136,11 +117,6 @@ class ChatMessageAdapter(
             transparencyPercent = bubbleTransparencyPercent,
             resolvedBubbleTheme = resolvedBubbleTheme
         )
-        if (hasSeededInitialList && position > highestAnimatedPosition) {
-            highestAnimatedPosition = position
-            val isOutgoing = message.senderId == currentUserId
-            com.msi.openchat.core.motion.AppMotion.animateMessageItemIn(holder.itemView, isOutgoing)
-        }
     }
 
     class ChatMessageViewHolder(

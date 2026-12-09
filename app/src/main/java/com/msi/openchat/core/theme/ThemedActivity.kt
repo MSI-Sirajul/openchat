@@ -10,21 +10,20 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.motion.AppMotion
-import com.msi.openchat.core.motion.ThemeTransitionAnimator
 import kotlinx.coroutines.launch
 
 /**
  * Base Activity with automatic ThemeOverlay.OpenChat.Amoled support on cold start,
- * live reactive [ThemeRuntime] observation with smooth reveal/crossfade transitions,
- * and consistent activity open/close motion animations.
+ * live reactive [ThemeRuntime] observation with zero-allocation alpha crossfade on polarity change,
+ * and consistent GPU activity open/close slide transitions.
  */
 abstract class ThemedActivity : AppCompatActivity(), ThemeAware {
 
     private var lastAppliedResolved: ResolvedTheme? = null
 
-    /** Subclasses like modal dialogs/pickers can override to use [AppMotion.ActivityStyle.MODAL]. */
+    /** Subclasses like modal pickers/auth screens can override to use [AppMotion.ActivityStyle.MODAL]. */
     protected open fun activityMotionStyle(): AppMotion.ActivityStyle =
-        AppMotion.ActivityStyle.DEFAULT
+        AppMotion.ActivityStyle.SLIDE
 
     @CallSuper
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,15 +50,9 @@ abstract class ThemedActivity : AppCompatActivity(), ThemeAware {
                     if (changed.isNotEmpty()) {
                         val polarityChanged = previous != null &&
                             (previous.isDark != resolved.isDark || previous.isAmoled != resolved.isAmoled)
-                        if (polarityChanged && !ThemeTransitionAnimator.isAnimating(this@ThemedActivity)) {
-                            ThemeTransitionAnimator.animateAmbientThemeChange(
-                                activity = this@ThemedActivity,
-                                ringColor = resolved.global.primary
-                            ) {
-                                onThemeChanged(resolved, changed)
-                            }
-                        } else {
-                            onThemeChanged(resolved, changed)
+                        onThemeChanged(resolved, changed)
+                        if (polarityChanged) {
+                            AppMotion.animateThemeCrossfade(this@ThemedActivity)
                         }
                     }
                 }

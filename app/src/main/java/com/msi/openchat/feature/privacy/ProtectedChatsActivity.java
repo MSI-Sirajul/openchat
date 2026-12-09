@@ -115,6 +115,7 @@ public final class ProtectedChatsActivity extends ThemedActivity
 
         currentResolved = ServiceLocator.INSTANCE.getThemeRuntime().getResolvedTheme().getValue();
         PrivacySecurityThemeApplier.applyProtectedChats(this, binding, currentResolved);
+        com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(binding.recyclerProtectedChats, false);
 
         loadConversations();
         selectTab(activeTab);
@@ -129,13 +130,42 @@ public final class ProtectedChatsActivity extends ThemedActivity
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        if (binding != null) {
+            com.msi.openchat.core.motion.AppMotion.pauseLottie(binding.lottieProtectedChatsEmpty);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (binding != null) {
+            com.msi.openchat.core.motion.AppMotion.releaseLottie(binding.lottieProtectedChatsEmpty);
+        }
+        super.onDestroy();
+    }
+
+    @Override
     public void onThemeChanged(@NonNull ResolvedTheme resolved, @NonNull Set<? extends ThemeDomain> changed) {
         currentResolved = resolved;
         if (binding != null) {
             PrivacySecurityThemeApplier.applyProtectedChats(this, binding, resolved);
             updateTabStyles();
+            syncEmptyStateLottie(visibleConversations.isEmpty());
             if (adapter != null) adapter.notifyDataSetChanged();
         }
+    }
+
+    private void syncEmptyStateLottie(boolean empty) {
+        if (binding == null) return;
+        Integer accent = currentResolved != null ? currentResolved.getGlobal().getPrimary() : null;
+        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+                binding.lottieProtectedChatsEmpty,
+                null,
+                R.raw.lottie_security_shield,
+                empty,
+                accent
+        );
     }
 
     private void setupInsets() {
@@ -187,8 +217,11 @@ public final class ProtectedChatsActivity extends ThemedActivity
                 visibleConversations.add(c);
             }
         }
-        binding.textProtectedChatsEmpty.setVisibility(visibleConversations.isEmpty() ? View.VISIBLE : View.GONE);
-        binding.recyclerProtectedChats.setVisibility(visibleConversations.isEmpty() ? View.GONE : View.VISIBLE);
+        boolean empty = visibleConversations.isEmpty();
+        binding.layoutProtectedChatsEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+        binding.textProtectedChatsEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+        binding.recyclerProtectedChats.setVisibility(empty ? View.GONE : View.VISIBLE);
+        syncEmptyStateLottie(empty);
         adapter.notifyDataSetChanged();
     }
 
