@@ -40,9 +40,13 @@ object SettingsThemeAdapter {
             binding.cardPrivacySecurity,
             binding.cardSettingsStorage
         ).forEach { card ->
-            card.setCardBackgroundColor(cardTheme.backgroundColor)
-            card.strokeColor = cardTheme.borderColor
-            card.radius = cardRadiusPx
+            GlassEffectStyler.styleCard(
+                card = card,
+                resolved = resolved,
+                customBg = cardTheme.backgroundColor,
+                customBorder = cardTheme.borderColor,
+                cornerRadiusDp = cardTheme.cornerRadiusDp
+            )
         }
 
         // Section headers

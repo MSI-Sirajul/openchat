@@ -72,6 +72,15 @@ object ThemeDomainDiff {
             changed.add(ThemeDomain.COMPONENTS)
         }
 
+        if (oldResolved.glass != newResolved.glass) {
+            changed.add(ThemeDomain.GLOBAL)
+            changed.add(ThemeDomain.COMPONENTS)
+            changed.add(ThemeDomain.WALLPAPER)
+            changed.add(ThemeDomain.HOME)
+            changed.add(ThemeDomain.CHAT)
+            changed.add(ThemeDomain.PROFILE)
+        }
+
         return if (changed.isEmpty() && oldResolved.configHash != newResolved.configHash) {
             ThemeDomain.values().toSet()
         } else {

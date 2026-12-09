@@ -122,12 +122,22 @@ class OpenChatAiFragment : Fragment() {
             }
         }
 
+        val tbBaseLeft = binding.toolbarOpenchatAi.paddingLeft
+        val tbBaseTop = binding.toolbarOpenchatAi.paddingTop
+        val tbBaseRight = binding.toolbarOpenchatAi.paddingRight
+        val tbBaseBottom = binding.toolbarOpenchatAi.paddingBottom
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.layoutOpenchatAiRoot) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            binding.toolbarOpenchatAi.setPadding(tbBaseLeft, tbBaseTop + topBars.top, tbBaseRight, tbBaseBottom)
             binding.layoutOpenchatAiRoot.post {
                 if (_binding != null) updateComposerBottomInset()
             }
             insets
         }
+        ViewCompat.requestApplyInsets(binding.layoutOpenchatAiRoot)
 
         // Smooth frame-by-frame IME animation tracking so messages & composer stay locked together.
         ViewCompat.setWindowInsetsAnimationCallback(
@@ -371,13 +381,13 @@ class OpenChatAiFragment : Fragment() {
             binding.cardSuggestBrainstorm,
             binding.cardOpenchatAiError
         ).forEach { card ->
-            card.setCardBackgroundColor(cardTheme.backgroundColor)
-            card.radius = cardTheme.cornerRadiusDp * density
-            if (card !== binding.cardOpenchatAiError) {
-                card.strokeColor = cardTheme.borderColor
-            } else {
-                card.strokeColor = g.error
-            }
+            com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+                card = card,
+                resolved = resolved,
+                customBg = cardTheme.backgroundColor,
+                customBorder = if (card === binding.cardOpenchatAiError) g.error else cardTheme.borderColor,
+                cornerRadiusDp = cardTheme.cornerRadiusDp
+            )
         }
         binding.textOpenchatAiError.setTextColor(g.error)
         binding.btnOpenchatAiRetry.setTextColor(g.primary)

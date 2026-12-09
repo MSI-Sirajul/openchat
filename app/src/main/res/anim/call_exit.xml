@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/fast_out_slow_in"
+    android:interpolator="@interpolator/m3_emphasized_accelerate"
     android:shareInterpolator="true"
     android:zAdjustment="top">
     <scale
-        android:duration="170"
+        android:duration="230"
         android:fromXScale="1.0"
         android:fromYScale="1.0"
         android:pivotX="50%"
@@ -12,7 +12,8 @@
         android:toXScale="0.94"
         android:toYScale="0.94" />
     <alpha
-        android:duration="145"
+        android:duration="185"
+        android:startOffset="25"
         android:fromAlpha="1.0"
         android:toAlpha="0.0" />
 </set>

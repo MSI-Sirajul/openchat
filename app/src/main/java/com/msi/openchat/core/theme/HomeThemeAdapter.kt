@@ -30,7 +30,8 @@ object HomeThemeAdapter {
             scrimView = binding.viewHomeBackgroundScrim,
             config = wallpaperCfg,
             isDark = resolved.isDark,
-            forHome = true
+            forHome = true,
+            blurRadiusDp = resolved.glass.wallpaperBlurDp
         )
 
         val hasHomeWallpaper = wallpaperCfg.isCustom && wallpaperCfg.applyToHome
@@ -83,8 +84,18 @@ object HomeThemeAdapter {
         binding.badgeRequestCount.setTextColor(h.badgeText)
 
         // 3. Search Capsule (never touch layoutSearchBox.background or elevation)
-        binding.layoutSearchBox.boxBackgroundColor = ColorUtils.setAlphaComponent(h.searchBg, searchAlpha)
-        binding.layoutSearchBox.boxStrokeColor = h.searchStroke
+        val effectiveSearchBg = if (hasHomeWallpaper && resolved.glass.enabled) {
+            GlassEffectStyler.computeGlassPanelColor(h.searchBg, resolved)
+        } else {
+            ColorUtils.setAlphaComponent(h.searchBg, searchAlpha)
+        }
+        val effectiveSearchStroke = if (hasHomeWallpaper && resolved.glass.enabled) {
+            GlassEffectStyler.computeGlassBorderColor(h.searchStroke, resolved)
+        } else {
+            h.searchStroke
+        }
+        binding.layoutSearchBox.boxBackgroundColor = effectiveSearchBg
+        binding.layoutSearchBox.boxStrokeColor = effectiveSearchStroke
         binding.layoutSearchBox.setStartIconTintList(ColorStateList.valueOf(h.searchIcon))
         binding.layoutSearchBox.setEndIconTintList(ColorStateList.valueOf(h.searchIcon))
         binding.etSearchFilter.setTextColor(h.searchText)
@@ -145,9 +156,13 @@ object HomeThemeAdapter {
         }
 
         emptyCard?.let {
-            it.setCardBackgroundColor(cardTheme.backgroundColor)
-            it.strokeColor = cardTheme.borderColor
-            it.radius = cardTheme.cornerRadiusDp * it.resources.displayMetrics.density
+            GlassEffectStyler.styleCard(
+                card = it,
+                resolved = resolved,
+                customBg = cardTheme.backgroundColor,
+                customBorder = cardTheme.borderColor,
+                cornerRadiusDp = cardTheme.cornerRadiusDp
+            )
         }
         emptyIconBg?.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         emptyIcon?.imageTintList = ColorStateList.valueOf(g.primary)

@@ -757,6 +757,12 @@
     <string name="theme_bg_solid_colors">Solid Color</string>
     <string name="theme_bg_color_importer">Color Importer</string>
     <string name="theme_bg_image_importer">Image Importer</string>
+    <string name="theme_section_glass_effect">Glass Effect</string>
+    <string name="theme_glass_enable_title">Glassmorphism Surfaces</string>
+    <string name="theme_glass_enable_desc">Translucent frosted blur on cards, panels &amp; dialogs</string>
+    <string name="theme_glass_strength_label">Glass &amp; Blur Intensity</string>
+    <string name="theme_glass_value_format" translatable="false">%1$d%%</string>
+    <string name="theme_glass_off_label">Off</string>
 
     <string name="theme_section_home_behavior">Home Layout &amp; Labels</string>
     <string name="theme_home_subtitle_label">Toolbar Subtitle (Optional)</string>

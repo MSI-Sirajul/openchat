@@ -18,6 +18,8 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -56,6 +58,7 @@ class AuthFragment : Fragment() {
 
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backToLoginCallback)
 
+        setupInsets()
         setupSwitchLinks()
         setupListeners()
         if (savedInstanceState == null && !viewModel.uiState.value.isAuthenticated && viewModel.uiState.value.email.isEmpty()) {
@@ -63,6 +66,36 @@ class AuthFragment : Fragment() {
             binding.viewLogin.checkRememberMe.isChecked = viewModel.uiState.value.rememberMe
         }
         observeState()
+    }
+
+    private fun setupInsets() {
+        val loginScroll = binding.viewLogin.scrollLogin
+        val loginBaseLeft = loginScroll.paddingLeft
+        val loginBaseTop = loginScroll.paddingTop
+        val loginBaseRight = loginScroll.paddingRight
+        val loginBaseBottom = loginScroll.paddingBottom
+        loginScroll.clipToPadding = false
+
+        val signupScroll = binding.viewSignup.scrollSignup
+        val signupBaseLeft = signupScroll.paddingLeft
+        val signupBaseTop = signupScroll.paddingTop
+        val signupBaseRight = signupScroll.paddingRight
+        val signupBaseBottom = signupScroll.paddingBottom
+        signupScroll.clipToPadding = false
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.authRoot) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomInset = maxOf(navBars.bottom, ime.bottom)
+
+            loginScroll.setPadding(loginBaseLeft, loginBaseTop + topBars.top, loginBaseRight, loginBaseBottom + bottomInset)
+            signupScroll.setPadding(signupBaseLeft, signupBaseTop + topBars.top, signupBaseRight, signupBaseBottom + bottomInset)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.authRoot)
     }
 
     private fun setupSwitchLinks() {
@@ -353,7 +386,7 @@ class AuthFragment : Fragment() {
             }
             setPadding(48, 32, 48, 32)
         }
-        AlertDialog.Builder(requireContext())
+        val dlg = AlertDialog.Builder(requireContext())
             .setTitle(R.string.auth_forgot_password)
             .setMessage(R.string.auth_reset_password_dialog_message)
             .setView(input)
@@ -363,6 +396,7 @@ class AuthFragment : Fragment() {
             }
             .setNegativeButton(R.string.common_cancel, null)
             .show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     override fun onDestroyView() {

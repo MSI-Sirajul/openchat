@@ -83,9 +83,14 @@ object ProfileThemeAdapter {
             binding.cardProfileEditForm,
             binding.cardProfileUnavailable
         ).forEach { card ->
-            card.setCardBackgroundColor(p.cardBg)
-            card.strokeColor = p.cardStroke
-            card.radius = cardRadiusPx
+            GlassEffectStyler.styleCard(
+                card = card,
+                resolved = resolved,
+                customBg = p.cardBg,
+                customBorder = p.cardStroke,
+                cornerRadiusDp = p.cardCornerRadiusDp,
+                preserveExactBg = p.hasExplicitCardBg
+            )
         }
 
         // Style detail rows & internal hairline dividers

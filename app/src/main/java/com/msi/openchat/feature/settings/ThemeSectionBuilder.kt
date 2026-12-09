@@ -42,6 +42,8 @@ import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.theme.BubbleCornerStyle
 import com.msi.openchat.core.theme.BubbleThemeTokens
 import com.msi.openchat.core.theme.ComponentThemeOverride
+import com.msi.openchat.core.theme.GlassEffectStyler
+import com.msi.openchat.core.theme.GlobalThemeTokens
 import com.msi.openchat.core.theme.ProfileThemeTokens
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeCategory
@@ -346,6 +348,9 @@ class ThemeSectionBuilder(
                 onReset = { viewModel.resetGlobalWallpaper() }
             )
         )
+
+        container.addView(sectionLabel(R.string.theme_section_glass_effect))
+        container.addView(glassEffectCard())
 
         container.addView(sectionLabel(R.string.theme_section_global_colors))
         container.addView(
@@ -1496,10 +1501,50 @@ class ThemeSectionBuilder(
         }
     }
 
+    private fun glassEffectCard(): MaterialCardView {
+        return styledCard().apply {
+            val inner = verticalColumn()
+            inner.addView(
+                switchRow(
+                    title = { context.getString(R.string.theme_glass_enable_title) },
+                    subtitle = { context.getString(R.string.theme_glass_enable_desc) },
+                    iconRes = R.drawable.ic_sparkles_24,
+                    switchTag = "switch_glass_effect_enabled",
+                    readChecked = { cfg -> cfg.global.glassEffectEnabled },
+                    readEnabled = { true },
+                    onToggle = { enabled ->
+                        viewModel.setGlassEffectEnabled(enabled)
+                    }
+                )
+            )
+            inner.addView(divider())
+            inner.addView(
+                sliderRow(
+                    title = context.getString(R.string.theme_glass_strength_label),
+                    from = GlobalThemeTokens.MIN_GLASS_EFFECT_PERCENT,
+                    to = GlobalThemeTokens.MAX_GLASS_EFFECT_PERCENT,
+                    sliderTag = "slider_glass_effect_strength",
+                    valueTag = "text_glass_strength_value",
+                    readEnabled = { cfg, _ -> cfg.global.glassEffectEnabled },
+                    disabledLabel = context.getString(R.string.theme_glass_off_label),
+                    readValue = { cfg, _ -> cfg.global.glassEffectStrengthPercent },
+                    formatValue = { v ->
+                        context.getString(R.string.theme_glass_value_format, round(v).toInt())
+                    },
+                    onChange = { value ->
+                        viewModel.setGlassEffectStrength(value)
+                    }
+                )
+            )
+            addView(inner)
+        }
+    }
+
     private fun switchRow(
         title: (ThemeConfig) -> String,
         subtitle: (ThemeConfig) -> String,
         @DrawableRes iconRes: Int? = null,
+        switchTag: String? = null,
         readChecked: (ThemeConfig) -> Boolean,
         readEnabled: (ThemeConfig) -> Boolean,
         onToggle: (Boolean) -> Unit
@@ -1542,6 +1587,9 @@ class ThemeSectionBuilder(
         textCol.addView(subTv)
 
         val toggle = MaterialSwitch(context).apply {
+            if (switchTag != null) {
+                tag = switchTag
+            }
             scaleX = 0.82f
             scaleY = 0.82f
             minHeight = 0
@@ -1604,6 +1652,10 @@ class ThemeSectionBuilder(
         from: Float,
         to: Float,
         step: Float = 0f,
+        sliderTag: String? = null,
+        valueTag: String? = null,
+        readEnabled: (ThemeConfig, ResolvedTheme) -> Boolean = { _, _ -> true },
+        disabledLabel: String? = null,
         readValue: (ThemeConfig, ResolvedTheme) -> Float,
         formatValue: (Float) -> String,
         onChange: (Float) -> Unit
@@ -1622,6 +1674,9 @@ class ThemeSectionBuilder(
             typeface = Typeface.DEFAULT_BOLD
         }
         val valTv = TextView(context).apply {
+            if (valueTag != null) {
+                tag = valueTag
+            }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.MONOSPACE
             setPadding(dp(9), dp(3), dp(9), dp(3))
@@ -1631,6 +1686,9 @@ class ThemeSectionBuilder(
         col.addView(top)
 
         val slider = Slider(context).apply {
+            if (sliderTag != null) {
+                tag = sliderTag
+            }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(36)
@@ -1671,19 +1729,27 @@ class ThemeSectionBuilder(
 
         updaters.add { cfg, res ->
             val g = res.global
+            val enabled = readEnabled(cfg, res)
             val target = snapToStep(readValue(cfg, res), from, to, step)
+            col.alpha = if (enabled) 1.0f else 0.46f
+            slider.isEnabled = enabled
             titleTv.setTextColor(g.primaryText)
-            valTv.setTextColor(g.primary)
+            valTv.setTextColor(if (enabled) g.primary else g.secondaryText)
             valTv.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dpF(999f)
-                setColor(ColorUtils.setAlphaComponent(g.primary, 24))
+                setColor(
+                    if (enabled) ColorUtils.setAlphaComponent(g.primary, 24)
+                    else g.surfaceVariant
+                )
             }
             if (!isUserDragging) {
                 if (abs(slider.value - target) > 0.001f) {
                     slider.value = target
                 }
-                valTv.text = formatValue(target)
+                valTv.text = if (!enabled && disabledLabel != null) disabledLabel else formatValue(target)
+            } else if (!enabled && disabledLabel != null) {
+                valTv.text = disabledLabel
             }
             slider.thumbTintList = ColorStateList.valueOf(g.primary)
             slider.trackActiveTintList = ColorStateList.valueOf(g.primary)
@@ -1760,10 +1826,13 @@ class ThemeSectionBuilder(
             val comp = res.component(ThemeConfig.COMPONENT_CARD)
             val hasCustomCardRadius = cfg.componentOverrides[ThemeConfig.COMPONENT_CARD]?.cornerRadiusDp != null
             val radiusDp = if (hasCustomCardRadius) comp.cornerRadiusDp.coerceIn(0f, 32f) else 22f
-            card.setCardBackgroundColor(comp.backgroundColor)
-            card.strokeColor = comp.borderColor
-            card.strokeWidth = dp(1).coerceAtLeast(1)
-            card.radius = dpF(radiusDp)
+            GlassEffectStyler.styleCard(
+                card = card,
+                resolved = res,
+                customBg = comp.backgroundColor,
+                customBorder = comp.borderColor,
+                cornerRadiusDp = radiusDp
+            )
         }
         return card
     }

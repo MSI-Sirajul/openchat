@@ -82,8 +82,16 @@ data class GlobalThemeTokens(
     @ColorInt val cardStrokeColor: Int? = null,
     @ColorInt val errorColor: Int? = null,
     @ColorInt val onlineColor: Int? = null,
-    val wallpaper: WallpaperConfig = WallpaperConfig()
-)
+    val wallpaper: WallpaperConfig = WallpaperConfig(),
+    val glassEffectEnabled: Boolean = true,
+    val glassEffectStrengthPercent: Float = DEFAULT_GLASS_EFFECT_PERCENT
+) {
+    companion object {
+        const val DEFAULT_GLASS_EFFECT_PERCENT = 42f
+        const val MIN_GLASS_EFFECT_PERCENT = 0f
+        const val MAX_GLASS_EFFECT_PERCENT = 100f
+    }
+}
 
 data class HomeThemeTokens(
     val showNavLabels: Boolean = false,
@@ -258,7 +266,9 @@ data class ThemeConfig(
         return copy(
             global = GlobalThemeTokens(
                 amoledPureBlack = if (mode != AppThemeMode.LIGHT) global.amoledPureBlack else false,
-                wallpaper = cleanGlobalWallpaper
+                wallpaper = cleanGlobalWallpaper,
+                glassEffectEnabled = global.glassEffectEnabled,
+                glassEffectStrengthPercent = global.glassEffectStrengthPercent
             ),
             home = HomeThemeTokens(
                 showNavLabels = home.showNavLabels,
@@ -332,6 +342,10 @@ data class ThemeConfig(
                     AppBackgroundConfig.MIN_OPACITY_PERCENT,
                     AppBackgroundConfig.MAX_OPACITY_PERCENT
                 )
+            ),
+            glassEffectStrengthPercent = global.glassEffectStrengthPercent.coerceIn(
+                GlobalThemeTokens.MIN_GLASS_EFFECT_PERCENT,
+                GlobalThemeTokens.MAX_GLASS_EFFECT_PERCENT
             )
         ),
         chat = chat.copy(
@@ -362,6 +376,11 @@ data class ThemeConfig(
             global.cardStrokeColor, global.errorColor, global.onlineColor
         ).forEach { if (it != null) count++ }
         if (global.wallpaper.isCustom) count++
+        if (!global.glassEffectEnabled ||
+            kotlin.math.abs(global.glassEffectStrengthPercent - GlobalThemeTokens.DEFAULT_GLASS_EFFECT_PERCENT) > 0.5f
+        ) {
+            count++
+        }
 
         if (home.showNavLabels) count++
         if (!home.toolbarSubtitleText.isNullOrBlank()) count++

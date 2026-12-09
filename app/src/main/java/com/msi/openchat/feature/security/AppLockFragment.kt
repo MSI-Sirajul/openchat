@@ -184,14 +184,20 @@ class AppLockFragment : Fragment() {
             }
         }
 
-        // Strict 1:1 circular Material 3 keypad digit keys with press/hover contrast states
-        val restKeyBg = when {
+        // Strict 1:1 circular Material 3 keypad digit keys with frosted glass + press/hover states
+        val hasCustomWallpaper = g.wallpaper.isCustom
+        val baseRestKeyBg = when {
             resolved.isAmoled -> g.surfaceVariant
             resolved.isDark -> ColorUtils.blendARGB(g.surfaceVariant, g.surface, 0.25f)
             else -> ColorUtils.blendARGB(g.surface, g.surfaceVariant, 0.45f)
         }
+        val restKeyBg = if (hasCustomWallpaper && resolved.glass.enabled) {
+            com.msi.openchat.core.theme.GlassEffectStyler.computeGlassPanelColor(baseRestKeyBg, resolved)
+        } else {
+            baseRestKeyBg
+        }
         val activeKeyBg = ColorUtils.blendARGB(
-            restKeyBg,
+            ColorUtils.setAlphaComponent(baseRestKeyBg, 255),
             g.primary,
             when {
                 resolved.isAmoled -> 0.20f
@@ -199,11 +205,16 @@ class AppLockFragment : Fragment() {
                 else -> 0.12f
             }
         )
-        val hoverKeyBg = ColorUtils.blendARGB(restKeyBg, g.primary, 0.08f)
-        val keyStrokeColor = when {
+        val hoverKeyBg = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(baseRestKeyBg, 255), g.primary, 0.08f)
+        val baseKeyStrokeColor = when {
             resolved.isAmoled -> ColorUtils.setAlphaComponent(g.primaryText, 52)
             resolved.isDark -> ColorUtils.setAlphaComponent(g.divider, 210)
             else -> ColorUtils.setAlphaComponent(g.divider, 195)
+        }
+        val keyStrokeColor = if (hasCustomWallpaper && resolved.glass.enabled) {
+            com.msi.openchat.core.theme.GlassEffectStyler.computeGlassBorderColor(baseKeyStrokeColor, resolved)
+        } else {
+            baseKeyStrokeColor
         }
         val keyRippleColor = ColorStateList.valueOf(
             ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 52 else 36)
@@ -709,12 +720,7 @@ class AppLockFragment : Fragment() {
         }
         dialog.show()
 
-        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dialogTheme.cornerRadiusDp.coerceIn(18f, 28f) * density
-            setColor(dialogTheme.backgroundColor)
-            setStroke((1f * density).toInt().coerceAtLeast(1), dialogTheme.borderColor)
-        })
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(ctx, dialog)
 
         val positiveBtn = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
         val negativeBtn = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)

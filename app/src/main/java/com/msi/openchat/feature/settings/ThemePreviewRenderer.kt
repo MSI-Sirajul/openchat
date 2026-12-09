@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import com.example.databinding.LayoutThemePreviewStageBinding
 import com.msi.openchat.core.theme.BubbleThemeAdapter
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ProfileThemeAdapter
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
@@ -77,7 +78,8 @@ object ThemePreviewRenderer {
             scrimView = binding.viewPreviewHomeScrim,
             config = wpCfg,
             isDark = resolved.isDark,
-            forHome = true
+            forHome = true,
+            blurRadiusDp = resolved.glass.wallpaperBlurDp
         )
 
         val hasHomeWp = wpCfg.isCustom && wpCfg.applyToHome
@@ -110,11 +112,21 @@ object ThemePreviewRenderer {
             binding.previewHomeTitlebarIconRequests.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
             binding.previewHomeTitlebarIconSettings.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
 
+            val searchBg = if (hasHomeWp && resolved.glass.enabled) {
+                GlassEffectStyler.computeGlassPanelColor(h.searchBg, resolved)
+            } else {
+                h.searchBg
+            }
+            val searchStroke = if (hasHomeWp && resolved.glass.enabled) {
+                GlassEffectStyler.computeGlassBorderColor(h.searchStroke, resolved)
+            } else {
+                h.searchStroke
+            }
             binding.previewHomeTitlebarSearchPill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 15f * density
-                setColor(h.searchBg)
-                setStroke((1f * density).toInt().coerceAtLeast(1), h.searchStroke)
+                setColor(searchBg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), searchStroke)
             }
             binding.previewHomeTitlebarSearchIcon.imageTintList = ColorStateList.valueOf(h.searchIcon)
             binding.previewHomeTitlebarSearchHint.setTextColor(h.searchHint)
@@ -173,11 +185,21 @@ object ThemePreviewRenderer {
             binding.previewHomeIconRequests.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
             binding.previewHomeIconSettings.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
 
+            val searchBg = if (hasHomeWp && resolved.glass.enabled) {
+                GlassEffectStyler.computeGlassPanelColor(h.searchBg, resolved)
+            } else {
+                h.searchBg
+            }
+            val searchStroke = if (hasHomeWp && resolved.glass.enabled) {
+                GlassEffectStyler.computeGlassBorderColor(h.searchStroke, resolved)
+            } else {
+                h.searchStroke
+            }
             binding.previewHomeSearchPill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 12f * density
-                setColor(h.searchBg)
-                setStroke((1f * density).toInt().coerceAtLeast(1), h.searchStroke)
+                setColor(searchBg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), searchStroke)
             }
             binding.previewHomeSearchIcon.imageTintList = ColorStateList.valueOf(h.searchIcon)
             binding.previewHomeSearchHint.setTextColor(h.searchHint)
@@ -231,7 +253,8 @@ object ThemePreviewRenderer {
             scrimView = binding.viewPreviewChatScrim,
             config = ch.effectiveWallpaper.toAppBackgroundConfig(),
             isDark = resolved.isDark,
-            forHome = false
+            forHome = false,
+            blurRadiusDp = resolved.glass.wallpaperBlurDp
         )
 
         if (previewMode == PreviewMode.CHAT_TITLE_BAR) {
@@ -350,9 +373,14 @@ object ThemePreviewRenderer {
         binding.previewProfileName.setTextColor(p.nameText)
         binding.previewProfileUsername.setTextColor(p.usernameText)
 
-        binding.previewProfileCard.setCardBackgroundColor(p.cardBg)
-        binding.previewProfileCard.strokeColor = p.cardStroke
-        binding.previewProfileCard.radius = (p.cardCornerRadiusDp * 0.6f).coerceIn(5f, 18f) * density
+        GlassEffectStyler.styleCard(
+            card = binding.previewProfileCard,
+            resolved = resolved,
+            customBg = p.cardBg,
+            customBorder = p.cardStroke,
+            cornerRadiusDp = (p.cardCornerRadiusDp * 0.6f).coerceIn(5f, 18f),
+            preserveExactBg = p.hasExplicitCardBg
+        )
         binding.previewProfileDetailIcon.imageTintList = ColorStateList.valueOf(p.detailIcon)
         binding.previewProfileDetailLabel.setTextColor(p.detailLabel)
         binding.previewProfileDetailValue.setTextColor(p.detailValue)
@@ -398,9 +426,13 @@ object ThemePreviewRenderer {
 
         binding.layoutPreviewComponent.setBackgroundColor(resolved.global.background)
 
-        binding.previewCompCard.setCardBackgroundColor(containerTheme.backgroundColor)
-        binding.previewCompCard.strokeColor = containerTheme.borderColor
-        binding.previewCompCard.radius = containerTheme.cornerRadiusDp.coerceIn(4f, 20f) * density
+        GlassEffectStyler.styleCard(
+            card = binding.previewCompCard,
+            resolved = resolved,
+            customBg = containerTheme.backgroundColor,
+            customBorder = containerTheme.borderColor,
+            cornerRadiusDp = containerTheme.cornerRadiusDp.coerceIn(4f, 20f)
+        )
         binding.previewCompIcon.imageTintList = ColorStateList.valueOf(containerTheme.iconColor)
         binding.previewCompTitle.setTextColor(containerTheme.textColor)
         binding.previewCompSubtitle.setTextColor(containerTheme.secondaryTextColor)

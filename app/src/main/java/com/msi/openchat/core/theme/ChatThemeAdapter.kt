@@ -18,8 +18,17 @@ object ChatThemeAdapter {
         val ch = resolved.chat
         val density = binding.root.resources.displayMetrics.density
 
-        // 1. Toolbar & Action Icons
-        binding.toolbarChat.setBackgroundColor(ch.toolbarBackground)
+        val wallpaper = ch.effectiveWallpaper.toAppBackgroundConfig()
+        val hasWallpaper = wallpaper.isCustom
+        val chatBarAlpha = if (hasWallpaper) {
+            val opacityFrac = AppBackgroundManager.computeBackgroundAlpha(wallpaper.opacityPercent)
+            kotlin.math.round(255f - (115f * opacityFrac)).toInt().coerceIn(120, 255)
+        } else {
+            255
+        }
+
+        // 1. Toolbar & Action Icons (keep exact ColorDrawable when !hasWallpaper)
+        binding.toolbarChat.setBackgroundColor(ColorUtils.setAlphaComponent(ch.toolbarBackground, chatBarAlpha))
         binding.toolbarChat.navigationIcon?.let { icon ->
             val wrapped = icon.mutate()
             wrapped.setTint(ch.toolbarBackIcon)
@@ -39,27 +48,31 @@ object ChatThemeAdapter {
         binding.viewChatComposerDivider.setBackgroundColor(ch.divider)
 
         // 2. Chat Background (solid color base + optional independent or global wallpaper)
-        val wallpaper = ch.effectiveWallpaper.toAppBackgroundConfig()
         binding.coordinatorChat.setBackgroundColor(ch.chatBackground)
         AppBackgroundManager.applyBackground(
             imageView = binding.imgChatBackground,
             scrimView = binding.viewChatBackgroundScrim,
             config = wallpaper,
             isDark = resolved.isDark,
-            forHome = false
+            forHome = false,
+            blurRadiusDp = resolved.glass.wallpaperBlurDp
         )
 
         // 3. Composer Bar, Input Pill, Cursor & Buttons
-        binding.layoutInputBar.setBackgroundColor(ch.composerBg)
-        binding.layoutRecordingBar.setBackgroundColor(ch.composerBg)
-        binding.layoutDeletedUserNotice.setBackgroundColor(ch.composerBg)
+        val effectiveComposerBg = ColorUtils.setAlphaComponent(ch.composerBg, chatBarAlpha)
+        binding.layoutInputBar.setBackgroundColor(effectiveComposerBg)
+        binding.layoutRecordingBar.setBackgroundColor(effectiveComposerBg)
+        binding.layoutDeletedUserNotice.setBackgroundColor(effectiveComposerBg)
         binding.textDeletedUserNotice.setTextColor(g.secondaryText)
 
         val inputDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(ch.composerInputBg)
+            setColor(GlassEffectStyler.computeGlassSurfaceColor(ch.composerInputBg, resolved))
             cornerRadius = 24f * density
-            setStroke((1f * density).toInt().coerceAtLeast(1), ch.composerInputBorder)
+            setStroke(
+                (1f * density).toInt().coerceAtLeast(1),
+                GlassEffectStyler.computeGlassBorderColor(ch.composerInputBorder, resolved)
+            )
         }
         binding.etMessageInput.background = inputDrawable
         binding.etMessageInput.setTextColor(ch.composerText)
@@ -83,13 +96,19 @@ object ChatThemeAdapter {
         // 4. Smart Replies Strip & Empty State Card
         val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
         val tonalTheme = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
-        binding.layoutAiSmartReplies.setBackgroundColor(g.surface)
+        binding.layoutAiSmartReplies.setBackgroundColor(
+            GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
+        )
         binding.textAiSmartRepliesStatus.setTextColor(g.secondaryText)
         binding.btnDismissSmartReplies.imageTintList = ColorStateList.valueOf(g.secondaryText)
 
-        binding.cardChatEmptyState.setCardBackgroundColor(cardTheme.backgroundColor)
-        binding.cardChatEmptyState.strokeColor = cardTheme.borderColor
-        binding.cardChatEmptyState.radius = cardTheme.cornerRadiusDp * density
+        GlassEffectStyler.styleCard(
+            card = binding.cardChatEmptyState,
+            resolved = resolved,
+            customBg = cardTheme.backgroundColor,
+            customBorder = cardTheme.borderColor,
+            cornerRadiusDp = cardTheme.cornerRadiusDp
+        )
         binding.layoutChatEmptyIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgChatEmptyIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.textChatEmptyTitle.setTextColor(g.primaryText)

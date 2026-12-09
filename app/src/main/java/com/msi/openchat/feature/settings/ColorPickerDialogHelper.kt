@@ -16,9 +16,11 @@ import com.example.R
 import com.example.databinding.DialogColorPickerBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.theme.ThemeResolver
+import com.msi.openchat.core.ui.AppBlurHelper
 
 object ColorPickerDialogHelper {
 
@@ -293,13 +295,20 @@ object ColorPickerDialogHelper {
         }
 
         val dialog = builder.create()
+        dialog.window?.attributes?.windowAnimations = R.style.Style_OpenChat_DialogAnimations
         dialog.show()
-        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dialogTheme.cornerRadiusDp.coerceIn(18f, 28f) * density
-            setColor(surfaceBg)
-            setStroke((1 * density).toInt().coerceAtLeast(1), dividerColor)
-        })
+        val glassBg = GlassEffectStyler.computeGlassSurfaceColor(surfaceBg, resolvedTheme, isDialog = true)
+        val glassBorder = GlassEffectStyler.computeGlassBorderColor(dividerColor, resolvedTheme)
+        dialog.window?.let { w ->
+            w.setBackgroundDrawable(GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dialogTheme.cornerRadiusDp.coerceIn(18f, 28f) * density
+                setColor(glassBg)
+                setStroke((1 * density).toInt().coerceAtLeast(1), glassBorder)
+            })
+            AppBlurHelper.applyDialogWindowBlur(w, resolvedTheme.glass.dialogBlurPx)
+            w.setDimAmount(if (resolvedTheme.isDark) 0.56f else 0.36f)
+        }
         dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.apply {
             setTextColor(primaryColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)

@@ -42,7 +42,14 @@ class UserSearchAdapter(
 
         fun bind(item: UserSearchItem) {
             val context = binding.root.context
+            val resolved = com.msi.openchat.core.theme.ThemeRuntime.current(context)
+            com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+                card = binding.root,
+                resolved = resolved
+            )
             val profile = item.profile
+            binding.textUserName.setTextColor(resolved.global.primaryText)
+            binding.textUserHandle.setTextColor(resolved.global.secondaryText)
             binding.textUserName.text = profile.displayName.ifBlank {
                 profile.username ?: context.getString(R.string.common_user)
             }

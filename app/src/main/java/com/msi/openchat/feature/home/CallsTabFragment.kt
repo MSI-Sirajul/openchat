@@ -83,7 +83,7 @@ class CallsTabFragment : Fragment() {
         }
 
         binding.fabClearCalls.setOnClickListener {
-            MaterialAlertDialogBuilder(requireContext())
+            val dlg = MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.calls_clear_confirm_title))
                 .setMessage(getString(R.string.calls_clear_confirm_message))
                 .setNegativeButton(getString(R.string.common_cancel), null)
@@ -91,6 +91,7 @@ class CallsTabFragment : Fragment() {
                     viewModel.clearAudioCallHistory()
                 }
                 .show()
+            com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -152,7 +153,7 @@ class CallsTabFragment : Fragment() {
         }
 
         val labels = friends.map { it.getResolvedName() }.toTypedArray()
-        MaterialAlertDialogBuilder(requireContext())
+        val dlg = MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.home_pick_contact_voice_call))
             .setItems(labels) { _, index ->
                 val selected = friends.getOrNull(index) ?: return@setItems
@@ -164,6 +165,7 @@ class CallsTabFragment : Fragment() {
             }
             .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun syncEmptyStateLottie() {

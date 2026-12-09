@@ -138,7 +138,8 @@ data class ResolvedProfileTheme(
     @ColorInt val actionButtonBg: Int,
     @ColorInt val actionButtonText: Int,
     val showHeaderWave: Boolean,
-    val cardCornerRadiusDp: Float
+    val cardCornerRadiusDp: Float,
+    val hasExplicitCardBg: Boolean = false
 )
 
 data class ResolvedComponentTheme(
@@ -151,6 +152,18 @@ data class ResolvedComponentTheme(
     val cornerRadiusDp: Float
 )
 
+data class ResolvedGlassTheme(
+    val enabled: Boolean,
+    val strengthPercent: Float,
+    val strengthFraction: Float,
+    val cardFillAlpha: Int,
+    val panelFillAlpha: Int,
+    val dialogFillAlpha: Int,
+    val rimStrokeAlpha: Int,
+    val wallpaperBlurDp: Float,
+    val dialogBlurPx: Int
+)
+
 data class ResolvedTheme(
     val mode: AppThemeMode,
     val isDark: Boolean,
@@ -161,7 +174,18 @@ data class ResolvedTheme(
     val chat: ResolvedChatTheme,
     val bubbles: ResolvedBubbleTheme,
     val profile: ResolvedProfileTheme,
-    val components: Map<String, ResolvedComponentTheme>
+    val components: Map<String, ResolvedComponentTheme>,
+    val glass: ResolvedGlassTheme = ResolvedGlassTheme(
+        enabled = true,
+        strengthPercent = GlobalThemeTokens.DEFAULT_GLASS_EFFECT_PERCENT,
+        strengthFraction = GlobalThemeTokens.DEFAULT_GLASS_EFFECT_PERCENT / 100f,
+        cardFillAlpha = 230,
+        panelFillAlpha = 224,
+        dialogFillAlpha = 226,
+        rimStrokeAlpha = 113,
+        wallpaperBlurDp = 3.94f,
+        dialogBlurPx = 16
+    )
 ) {
     fun component(componentId: String): ResolvedComponentTheme {
         return components[componentId] ?: ResolvedComponentTheme(
@@ -521,7 +545,8 @@ class ThemeResolver {
             cardCornerRadiusDp = p.cardCornerRadiusDp.coerceIn(
                 ProfileThemeTokens.MIN_CARD_CORNER_RADIUS_DP,
                 ProfileThemeTokens.MAX_CARD_CORNER_RADIUS_DP
-            )
+            ),
+            hasExplicitCardBg = p.cardBgColor != null
         )
 
         // 5. Component-level overrides inheriting from resolvedGlobal
@@ -610,6 +635,25 @@ class ThemeResolver {
             }
         }
 
+        val glassStrengthPercent = g.glassEffectStrengthPercent.coerceIn(
+            GlobalThemeTokens.MIN_GLASS_EFFECT_PERCENT,
+            GlobalThemeTokens.MAX_GLASS_EFFECT_PERCENT
+        )
+        val glassEnabled = g.glassEffectEnabled
+        val s = (glassStrengthPercent / 100f).coerceIn(0f, 1f)
+        val hasWp = g.wallpaper.isCustom || (!ch.inheritGlobalBackground && ch.chatWallpaper?.isCustom == true)
+        val resolvedGlass = ResolvedGlassTheme(
+            enabled = glassEnabled,
+            strengthPercent = glassStrengthPercent,
+            strengthFraction = s,
+            cardFillAlpha = if (!glassEnabled) 255 else if (hasWp) kotlin.math.round(235f - 85f * s).toInt().coerceIn(145, 255) else kotlin.math.round(246f - 38f * s).toInt().coerceIn(205, 255),
+            panelFillAlpha = if (!glassEnabled) 255 else if (hasWp) kotlin.math.round(220f - 85f * s).toInt().coerceIn(130, 255) else kotlin.math.round(242f - 42f * s).toInt().coerceIn(196, 255),
+            dialogFillAlpha = if (!glassEnabled) 255 else kotlin.math.round(244f - 44f * s).toInt().coerceIn(198, 255),
+            rimStrokeAlpha = if (!glassEnabled) 180 else kotlin.math.round(72f + 98f * s).toInt().coerceIn(72, 175),
+            wallpaperBlurDp = if (!glassEnabled) 0f else (1.0f + 7.0f * s),
+            dialogBlurPx = if (!glassEnabled) 0 else kotlin.math.round(8f + 20f * s).toInt()
+        )
+
         return ResolvedTheme(
             mode = config.mode,
             isDark = isDark,
@@ -620,7 +664,8 @@ class ThemeResolver {
             chat = resolvedChat,
             bubbles = resolvedBubbles,
             profile = resolvedProfile,
-            components = resolvedComponents
+            components = resolvedComponents,
+            glass = resolvedGlass
         )
     }
 

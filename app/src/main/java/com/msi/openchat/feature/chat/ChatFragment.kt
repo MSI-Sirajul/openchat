@@ -16,6 +16,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -167,6 +169,7 @@ class ChatFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         (activity as? MainActivity)?.syncStatusBarColor()
+        setupInsets()
         setupToolbar()
         setupRecyclerView()
         setupInputBar()
@@ -178,6 +181,51 @@ class ChatFragment : Fragment() {
             autoSendHi = false
             chatViewModel.sendDirectMessage(getString(R.string.common_hi))
         }
+    }
+
+    private fun setupInsets() {
+        val tbLeft = binding.toolbarChat.paddingLeft
+        val tbTop = binding.toolbarChat.paddingTop
+        val tbRight = binding.toolbarChat.paddingRight
+        val tbBottom = binding.toolbarChat.paddingBottom
+
+        val inputLeft = binding.layoutInputBar.paddingLeft
+        val inputTop = binding.layoutInputBar.paddingTop
+        val inputRight = binding.layoutInputBar.paddingRight
+        val inputBottom = binding.layoutInputBar.paddingBottom
+
+        val recLeft = binding.layoutRecordingBar.paddingLeft
+        val recTop = binding.layoutRecordingBar.paddingTop
+        val recRight = binding.layoutRecordingBar.paddingRight
+        val recBottom = binding.layoutRecordingBar.paddingBottom
+
+        val delLeft = binding.layoutDeletedUserNotice.paddingLeft
+        val delTop = binding.layoutDeletedUserNotice.paddingTop
+        val delRight = binding.layoutDeletedUserNotice.paddingRight
+        val delBottom = binding.layoutDeletedUserNotice.paddingBottom
+
+        val previewHeader = (binding.layoutFullscreenPreview.getChildAt(0))
+        val prevTop = previewHeader?.paddingTop ?: 0
+        val prevLeft = previewHeader?.paddingLeft ?: 0
+        val prevRight = previewHeader?.paddingRight ?: 0
+        val prevBottom = previewHeader?.paddingBottom ?: 0
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.coordinatorChat) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomInset = maxOf(navBars.bottom, ime.bottom)
+
+            binding.toolbarChat.setPadding(tbLeft, tbTop + topBars.top, tbRight, tbBottom)
+            binding.layoutInputBar.setPadding(inputLeft, inputTop, inputRight, inputBottom + bottomInset)
+            binding.layoutRecordingBar.setPadding(recLeft, recTop, recRight, recBottom + bottomInset)
+            binding.layoutDeletedUserNotice.setPadding(delLeft, delTop, delRight, delBottom + bottomInset)
+            previewHeader?.setPadding(prevLeft, prevTop + topBars.top, prevRight, prevBottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.coordinatorChat)
     }
 
     override fun onResume() {
@@ -410,7 +458,7 @@ class ChatFragment : Fragment() {
                         true
                     }
                     5 -> {
-                        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
                             .setTitle(getString(R.string.chat_clear_confirm_title))
                             .setMessage(getString(R.string.chat_clear_confirm_message))
                             .setNegativeButton(getString(R.string.common_cancel), null)
@@ -418,6 +466,7 @@ class ChatFragment : Fragment() {
                                 chatViewModel.clearConversation()
                             }
                             .show()
+                        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
                         true
                     }
                     MENU_TOGGLE_LOCK_CHAT -> {
@@ -464,7 +513,7 @@ class ChatFragment : Fragment() {
                         true
                     }
                     MENU_DELETE_CONVERSATION -> {
-                        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
                             .setTitle(getString(R.string.home_delete_conv_confirm_title))
                             .setMessage(getString(R.string.home_delete_conv_confirm_message))
                             .setNegativeButton(getString(R.string.common_cancel), null)
@@ -472,6 +521,7 @@ class ChatFragment : Fragment() {
                                 chatViewModel.deleteConversation()
                             }
                             .show()
+                        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
                         true
                     }
                     else -> false
@@ -1233,7 +1283,7 @@ class ChatFragment : Fragment() {
         // Conversation summary dialog
         state.chatSummary?.let { summary ->
             chatViewModel.clearChatSummary()
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            val summaryDlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.chat_ai_summary_title))
                 .setMessage(summary)
                 .setPositiveButton(getString(R.string.chat_ai_close), null)
@@ -1243,6 +1293,7 @@ class ChatFragment : Fragment() {
                     Toast.makeText(requireContext(), getString(R.string.chat_ai_copied), Toast.LENGTH_SHORT).show()
                 }
                 .show()
+            com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), summaryDlg)
         }
 
         // Success message

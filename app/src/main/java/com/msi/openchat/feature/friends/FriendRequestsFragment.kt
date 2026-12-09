@@ -7,6 +7,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -46,6 +48,7 @@ class FriendRequestsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        setupInsets()
         binding.toolbarFriendRequests.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
@@ -65,6 +68,29 @@ class FriendRequestsFragment : Fragment() {
         })
 
         observeViewModel()
+    }
+
+    private fun setupInsets() {
+        val tbLeft = binding.toolbarFriendRequests.paddingLeft
+        val tbTop = binding.toolbarFriendRequests.paddingTop
+        val tbRight = binding.toolbarFriendRequests.paddingRight
+        val tbBottom = binding.toolbarFriendRequests.paddingBottom
+
+        val listLeft = binding.recyclerFriendRequests.paddingLeft
+        val listTop = binding.recyclerFriendRequests.paddingTop
+        val listRight = binding.recyclerFriendRequests.paddingRight
+        val listBottom = binding.recyclerFriendRequests.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            binding.toolbarFriendRequests.setPadding(tbLeft, tbTop + topBars.top, tbRight, tbBottom)
+            binding.recyclerFriendRequests.setPadding(listLeft, listTop, listRight, listBottom + navBars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     private fun observeViewModel() {
@@ -139,6 +165,12 @@ class FriendRequestsFragment : Fragment() {
         binding.tabsFriendRequests.setSelectedTabIndicatorColor(g.primary)
         binding.tabsFriendRequests.setTabTextColors(g.secondaryText, g.primary)
         binding.textEmptyRequests.setTextColor(g.secondaryText)
+        com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+            card = binding.cardEmptyRequests,
+            resolved = resolved,
+            customBg = g.surfaceVariant,
+            cornerRadiusDp = 36f
+        )
         latestAccentColor = g.primary
         syncEmptyStateLottie()
     }

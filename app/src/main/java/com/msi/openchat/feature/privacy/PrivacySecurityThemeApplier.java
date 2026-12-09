@@ -54,7 +54,8 @@ public final class PrivacySecurityThemeApplier {
                 activity,
                 b.privacySecurityRoot,
                 barBg,
-                hasWallpaper ? barBg : g.getBackground()
+                hasWallpaper ? barBg : g.getBackground(),
+                hasWallpaper
         );
         if (hasWallpaper) {
             activity.getWindow().getDecorView().setBackgroundColor(g.getBackground());
@@ -65,11 +66,12 @@ public final class PrivacySecurityThemeApplier {
                 b.viewPrivacyBackgroundScrim,
                 wpCfg,
                 resolved.isDark(),
-                false
+                false,
+                resolved.getGlass().getWallpaperBlurDp()
         );
 
         int pageBg = hasWallpaper
-                ? ColorUtils.setAlphaComponent(g.getBackground(), resolved.isDark() ? 190 : 215)
+                ? ColorUtils.setAlphaComponent(g.getBackground(), resolved.getGlass().getEnabled() ? 168 : (resolved.isDark() ? 190 : 215))
                 : g.getBackground();
         b.scrollPrivacySecurity.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
         b.layoutPrivacyContent.setBackgroundColor(hasWallpaper ? pageBg : Color.TRANSPARENT);
@@ -79,7 +81,7 @@ public final class PrivacySecurityThemeApplier {
         // Status header strip
         float density = b.getRoot().getResources().getDisplayMetrics().density;
         b.layoutStatusBanner.setBackgroundColor(
-                ColorUtils.setAlphaComponent(g.getSurfaceVariant(), resolved.isDark() ? 110 : 120)
+                com.msi.openchat.core.theme.GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false)
         );
         GradientDrawable shieldBg = new GradientDrawable();
         shieldBg.setShape(GradientDrawable.OVAL);
@@ -233,13 +235,14 @@ public final class PrivacySecurityThemeApplier {
         boolean hasWallpaper = wpCfg.isCustom();
         int bgColor = g.getBackground();
 
-        SystemBarsThemeAdapter.INSTANCE.apply(activity, b.privacyAuthRoot, bgColor, bgColor);
+        SystemBarsThemeAdapter.INSTANCE.apply(activity, b.privacyAuthRoot, bgColor, bgColor, hasWallpaper);
         AppBackgroundManager.INSTANCE.applyBackground(
                 b.imgPrivacyAuthBackground,
                 b.viewPrivacyAuthBackgroundScrim,
                 wpCfg,
                 resolved.isDark(),
-                false
+                false,
+                resolved.getGlass().getWallpaperBlurDp()
         );
 
         b.privacyAuthRoot.setBackgroundColor(bgColor);
@@ -287,11 +290,13 @@ public final class PrivacySecurityThemeApplier {
                 .setAllCornerSizes(new RelativeCornerSize(0.5f))
                 .build();
 
-        int keyBg = resolved.isAmoled()
+        int baseKeyBg = resolved.isAmoled()
                 ? ColorUtils.blendARGB(g.getSurface(), Color.WHITE, 0.08f)
                 : g.getSurfaceVariant();
+        int keyBg = com.msi.openchat.core.theme.GlassEffectStyler.computeGlassSurfaceColor(baseKeyBg, resolved, false, false);
         int keyText = g.getPrimaryText();
-        int keyStroke = ColorUtils.setAlphaComponent(g.getDivider(), resolved.isDark() ? 110 : 140);
+        int baseKeyStroke = ColorUtils.setAlphaComponent(g.getDivider(), resolved.isDark() ? 110 : 140);
+        int keyStroke = com.msi.openchat.core.theme.GlassEffectStyler.computeGlassBorderColor(baseKeyStroke, resolved);
         int ripple = ColorUtils.setAlphaComponent(g.getPrimary(), 55);
 
         MaterialButton[] digitButtons = new MaterialButton[]{
@@ -332,19 +337,22 @@ public final class PrivacySecurityThemeApplier {
                 : g.getSurface();
 
         SystemBarsThemeAdapter.INSTANCE.apply(
-                activity, b.protectedChatsRoot, barBg, hasWallpaper ? barBg : g.getBackground()
+                activity, b.protectedChatsRoot, barBg, hasWallpaper ? barBg : g.getBackground(), hasWallpaper
         );
         AppBackgroundManager.INSTANCE.applyBackground(
                 b.imgProtectedChatsBackground,
                 b.viewProtectedChatsBackgroundScrim,
                 wpCfg,
                 resolved.isDark(),
-                false
+                false,
+                resolved.getGlass().getWallpaperBlurDp()
         );
 
         b.protectedChatsRoot.setBackgroundColor(g.getBackground());
         styleToolbar(b.layoutProtectedChatsHeader, b.toolbarProtectedChats, b.viewProtectedToolbarDivider, barBg, g);
-        b.layoutProtectedNotice.setBackgroundColor(ColorUtils.setAlphaComponent(g.getSurfaceVariant(), 90));
+        b.layoutProtectedNotice.setBackgroundColor(
+                com.msi.openchat.core.theme.GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false)
+        );
         b.imgProtectedNotice.setImageTintList(ColorStateList.valueOf(g.getSecondaryText()));
         b.textProtectedNotice.setTextColor(g.getSecondaryText());
         b.viewProtectedNoticeDivider.setBackgroundColor(g.getDivider());
@@ -380,19 +388,22 @@ public final class PrivacySecurityThemeApplier {
                 : g.getSurface();
 
         SystemBarsThemeAdapter.INSTANCE.apply(
-                activity, b.privateVaultRoot, barBg, hasWallpaper ? barBg : g.getBackground()
+                activity, b.privateVaultRoot, barBg, hasWallpaper ? barBg : g.getBackground(), hasWallpaper
         );
         AppBackgroundManager.INSTANCE.applyBackground(
                 b.imgPrivateVaultBackground,
                 b.viewPrivateVaultBackgroundScrim,
                 wpCfg,
                 resolved.isDark(),
-                false
+                false,
+                resolved.getGlass().getWallpaperBlurDp()
         );
 
         b.privateVaultRoot.setBackgroundColor(g.getBackground());
         styleToolbar(b.layoutPrivateVaultHeader, b.toolbarPrivateVault, b.viewVaultToolbarDivider, barBg, g);
-        b.layoutVaultNotice.setBackgroundColor(ColorUtils.setAlphaComponent(g.getSurfaceVariant(), 90));
+        b.layoutVaultNotice.setBackgroundColor(
+                com.msi.openchat.core.theme.GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false)
+        );
         b.imgVaultNotice.setImageTintList(ColorStateList.valueOf(g.getPrimary()));
         b.textVaultNotice.setTextColor(g.getSecondaryText());
         b.viewVaultNoticeDivider.setBackgroundColor(g.getDivider());

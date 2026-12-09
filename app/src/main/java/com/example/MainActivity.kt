@@ -12,6 +12,9 @@ import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commit
 import androidx.lifecycle.Lifecycle
@@ -90,6 +93,9 @@ class MainActivity : AppCompatActivity(),
             refreshActiveCallBanner()
             syncStatusBarColor()
             syncAppBackground()
+            if (::binding.isInitialized) {
+                ViewCompat.requestApplyInsets(binding.rootCoordinator)
+            }
         }
 
         override fun onFragmentResumed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
@@ -128,8 +134,10 @@ class MainActivity : AppCompatActivity(),
             theme.applyStyle(R.style.ThemeOverlay_OpenChat_Amoled, true)
         }
 
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setupEdgeToEdgeInsets()
 
         binding.layoutActiveCallBanner.setOnClickListener {
             openActiveCallScreen()
@@ -189,23 +197,72 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
-    private var lastObservedThemeDark: Boolean? = null
-    private var lastObservedThemeAmoled: Boolean? = null
+    private var lastObservedThemeConfigHash: Int? = null
+
+    private fun setupEdgeToEdgeInsets() {
+        val netLeft = binding.layoutNetworkBanner.paddingLeft
+        val netTop = binding.layoutNetworkBanner.paddingTop
+        val netRight = binding.layoutNetworkBanner.paddingRight
+        val netBottom = binding.layoutNetworkBanner.paddingBottom
+
+        val callLeft = binding.layoutActiveCallBanner.paddingLeft
+        val callTop = binding.layoutActiveCallBanner.paddingTop
+        val callRight = binding.layoutActiveCallBanner.paddingRight
+        val callBottom = binding.layoutActiveCallBanner.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootCoordinator) { _, insets ->
+            val topInset = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            ).top
+            val networkVisible = binding.layoutNetworkBanner.visibility == View.VISIBLE
+            val callVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
+            binding.layoutNetworkBanner.setPadding(
+                netLeft,
+                netTop + if (networkVisible) topInset else 0,
+                netRight,
+                netBottom
+            )
+            binding.layoutActiveCallBanner.setPadding(
+                callLeft,
+                callTop + if (!networkVisible && callVisible) topInset else 0,
+                callRight,
+                callBottom
+            )
+            val childInsets = if (networkVisible || callVisible) {
+                val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                WindowInsetsCompat.Builder(insets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars(),
+                        androidx.core.graphics.Insets.of(sys.left, 0, sys.right, sys.bottom)
+                    )
+                    .setInsets(
+                        WindowInsetsCompat.Type.displayCutout(),
+                        androidx.core.graphics.Insets.of(cutout.left, 0, cutout.right, cutout.bottom)
+                    )
+                    .build()
+            } else {
+                insets
+            }
+            for (i in 0 until binding.fragmentContainer.childCount) {
+                ViewCompat.dispatchApplyWindowInsets(binding.fragmentContainer.getChildAt(i), childInsets)
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.rootCoordinator)
+    }
 
     private fun observeTheme() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
-                    val prevDark = lastObservedThemeDark
-                    val prevAmoled = lastObservedThemeAmoled
-                    lastObservedThemeDark = resolved.isDark
-                    lastObservedThemeAmoled = resolved.isAmoled
-                    val polarityChanged = prevDark != null &&
-                        (prevDark != resolved.isDark || prevAmoled != resolved.isAmoled)
+                    val prevHash = lastObservedThemeConfigHash
+                    lastObservedThemeConfigHash = resolved.configHash
+                    val configChanged = prevHash != null && prevHash != resolved.configHash
                     syncStatusBarColor()
                     syncAppBackground()
                     refreshActiveCallBanner()
-                    if (polarityChanged) {
+                    if (configChanged) {
                         com.msi.openchat.core.motion.AppMotion.animateThemeCrossfade(this@MainActivity)
                     }
                 }
@@ -248,6 +305,8 @@ class MainActivity : AppCompatActivity(),
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ServiceLocator.networkMonitor.status.collect { status ->
+                    val wasVisible = binding.layoutNetworkBanner.visibility == View.VISIBLE
+                    val nowVisible = !status.isConnected || status.isUnstable
                     if (!status.isConnected) {
                         binding.textNetworkBanner.text = getString(R.string.home_offline_banner)
                         com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
@@ -256,6 +315,9 @@ class MainActivity : AppCompatActivity(),
                         com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
                     } else {
                         com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, false)
+                    }
+                    if (wasVisible != nowVisible) {
+                        ViewCompat.requestApplyInsets(binding.rootCoordinator)
                     }
                 }
             }
@@ -291,7 +353,9 @@ class MainActivity : AppCompatActivity(),
             currentFragment is AuthFragment ||
             currentFragment is AppLockFragment
         ) {
+            val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
             binding.layoutActiveCallBanner.visibility = View.GONE
+            if (wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
             return
         }
 
@@ -315,6 +379,7 @@ class MainActivity : AppCompatActivity(),
                 audioState.callStatus.ifBlank { getString(R.string.common_connecting) }
             }
 
+            val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
             binding.layoutActiveCallBanner.visibility = View.VISIBLE
             binding.layoutActiveCallBanner.setBackgroundColor(
                 ContextCompat.getColor(
@@ -327,6 +392,7 @@ class MainActivity : AppCompatActivity(),
             binding.textActiveCallTitle.text = getString(R.string.active_call_voice_label, peerName)
             binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
             binding.textActiveCallDuration.text = durationText
+            if (!wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
             return
         }
 
@@ -343,6 +409,7 @@ class MainActivity : AppCompatActivity(),
                 else -> getString(R.string.common_connecting)
             }
 
+            val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
             binding.layoutActiveCallBanner.visibility = View.VISIBLE
             binding.layoutActiveCallBanner.setBackgroundColor(
                 ContextCompat.getColor(
@@ -355,10 +422,13 @@ class MainActivity : AppCompatActivity(),
             binding.textActiveCallTitle.text = getString(R.string.active_call_video_label, peerName)
             binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
             binding.textActiveCallDuration.text = durationText
+            if (!wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
             return
         }
 
+        val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
         binding.layoutActiveCallBanner.visibility = View.GONE
+        if (wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
     }
 
     internal fun openActiveCallScreen(
@@ -808,11 +878,14 @@ class MainActivity : AppCompatActivity(),
 
         val statusBarBgColor: Int
         val navBarBgColor: Int
+        val useTransparentSystemBars: Boolean
 
         when (currentFragment) {
             is HomeFragment -> {
                 val wallpaperCfg = resolved.global.wallpaper.toAppBackgroundConfig()
-                if (wallpaperCfg.isCustom && wallpaperCfg.applyToHome) {
+                val hasWallpaper = wallpaperCfg.isCustom && wallpaperCfg.applyToHome
+                useTransparentSystemBars = hasWallpaper
+                if (hasWallpaper) {
                     val alphaFrac = AppBackgroundManager.computeBackgroundAlpha(wallpaperCfg.opacityPercent)
                     val barAlpha = kotlin.math.round(255f - (140f * alphaFrac)).toInt().coerceIn(96, 255)
                     statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
@@ -830,7 +903,9 @@ class MainActivity : AppCompatActivity(),
             }
             is ChatFragment -> {
                 val wallpaperCfg = resolved.chat.effectiveWallpaper.toAppBackgroundConfig()
-                if (wallpaperCfg.isCustom) {
+                val hasWallpaper = wallpaperCfg.isCustom
+                useTransparentSystemBars = hasWallpaper
+                if (hasWallpaper) {
                     val alphaFrac = AppBackgroundManager.computeBackgroundAlpha(wallpaperCfg.opacityPercent)
                     val barAlpha = kotlin.math.round(255f - (115f * alphaFrac)).toInt().coerceIn(120, 255)
                     statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
@@ -847,11 +922,13 @@ class MainActivity : AppCompatActivity(),
                 }
             }
             is ProfileFragment -> {
+                useTransparentSystemBars = false
                 statusBarBgColor = resolved.profile.statusBarColor
                 navBarBgColor = resolved.profile.screenBg
             }
             is AppLockFragment -> {
                 val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+                useTransparentSystemBars = wpCfg.isCustom
                 if (wpCfg.isCustom) {
                     val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
                     statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(resolved.global.background, barAlpha)
@@ -863,6 +940,7 @@ class MainActivity : AppCompatActivity(),
             }
             else -> {
                 val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+                useTransparentSystemBars = wpCfg.isCustom
                 if (wpCfg.isCustom) {
                     val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
                     statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(resolved.global.surface, barAlpha)
@@ -879,7 +957,8 @@ class MainActivity : AppCompatActivity(),
             activity = this,
             rootView = rootView,
             statusBarColor = statusBarBgColor,
-            navigationBarColor = navBarBgColor
+            navigationBarColor = navBarBgColor,
+            transparentSystemBars = useTransparentSystemBars
         )
     }
 
@@ -915,7 +994,8 @@ class MainActivity : AppCompatActivity(),
                     scrimView = binding.viewMainAppBackgroundScrim,
                     config = wpCfg,
                     isDark = resolved.isDark,
-                    forHome = false
+                    forHome = false,
+                    blurRadiusDp = resolved.glass.wallpaperBlurDp
                 )
             }
         }

@@ -176,6 +176,15 @@ class ThemeRuntime(
     }
 
     companion object {
+        @JvmStatic
+        fun current(context: Context): ResolvedTheme {
+            return try {
+                com.msi.openchat.core.di.ServiceLocator.themeRuntime.resolvedTheme.value
+            } catch (_: Throwable) {
+                ThemeResolver().resolve(context, ThemeConfig())
+            }
+        }
+
         fun resetCategoryTokens(config: ThemeConfig, category: ThemeCategory): ThemeConfig {
             return when (category) {
                 ThemeCategory.HOME -> config.copy(

@@ -37,6 +37,13 @@ class FriendRequestAdapter(
 
         fun bind(request: FriendRequest) {
             val context = binding.root.context
+            val resolved = com.msi.openchat.core.theme.ThemeRuntime.current(context)
+            com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+                card = binding.root,
+                resolved = resolved
+            )
+            binding.textRequestName.setTextColor(resolved.global.primaryText)
+            binding.textRequestTime.setTextColor(resolved.global.secondaryText)
             val user = if (isReceivedTab) request.sender else request.receiver
             val defaultUser = context.getString(R.string.common_user)
             val displayName = user?.displayName?.ifBlank { user.username ?: defaultUser } ?: defaultUser

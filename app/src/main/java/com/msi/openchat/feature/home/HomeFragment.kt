@@ -84,17 +84,43 @@ class HomeFragment : Fragment() {
     }
 
     private fun setupInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.homeBottomNavigation) { navView, insets ->
+        val appBarBaseTop = binding.appBarHome.paddingTop
+        val appBarBaseLeft = binding.appBarHome.paddingLeft
+        val appBarBaseRight = binding.appBarHome.paddingRight
+        val appBarBaseBottom = binding.appBarHome.paddingBottom
+
+        val navBaseTop = binding.homeBottomNavigation.paddingTop
+        val navBaseLeft = binding.homeBottomNavigation.paddingLeft
+        val navBaseRight = binding.homeBottomNavigation.paddingRight
+        val navBaseBottom = binding.homeBottomNavigation.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.homeRoot) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            navView.setPadding(navView.paddingLeft, navView.paddingTop, navView.paddingRight, navBars.bottom)
+            binding.appBarHome.setPadding(
+                appBarBaseLeft,
+                appBarBaseTop + topBars.top,
+                appBarBaseRight,
+                appBarBaseBottom
+            )
+            binding.homeBottomNavigation.setPadding(
+                navBaseLeft,
+                navBaseTop,
+                navBaseRight,
+                navBaseBottom + navBars.bottom
+            )
             insets
         }
+        ViewCompat.requestApplyInsets(binding.homeRoot)
     }
 
     private fun setupPagerAndBottomNav() {
         val pagerAdapter = HomePagerAdapter(this)
         binding.homePager.adapter = pagerAdapter
         binding.homePager.offscreenPageLimit = 1
+        com.msi.openchat.core.motion.AppMotion.attachSmoothPagerTransformer(binding.homePager)
         binding.homePager.registerOnPageChangeCallback(pageChangeCallback)
 
         binding.homeBottomNavigation.setOnItemSelectedListener { item ->
@@ -181,6 +207,7 @@ class HomeFragment : Fragment() {
             .create()
         dlg.window?.attributes?.windowAnimations = R.style.Style_OpenChat_DialogAnimations
         dlg.show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun observeState() {

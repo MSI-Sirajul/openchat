@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="tag_empty_lottie_state" type="id" />
+    <item name="tag_theme_wave_overlay" type="id" />
+    <item name="tag_theme_wave_animator" type="id" />
+    <item name="tag_blur_job" type="id" />
 </resources>

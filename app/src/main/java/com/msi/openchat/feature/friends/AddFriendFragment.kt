@@ -9,6 +9,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -45,6 +47,7 @@ class AddFriendFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        setupInsets()
         binding.toolbarAddFriend.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
@@ -68,6 +71,29 @@ class AddFriendFragment : Fragment() {
         })
 
         observeViewModel()
+    }
+
+    private fun setupInsets() {
+        val tbLeft = binding.toolbarAddFriend.paddingLeft
+        val tbTop = binding.toolbarAddFriend.paddingTop
+        val tbRight = binding.toolbarAddFriend.paddingRight
+        val tbBottom = binding.toolbarAddFriend.paddingBottom
+
+        val listLeft = binding.recyclerUserSearch.paddingLeft
+        val listTop = binding.recyclerUserSearch.paddingTop
+        val listRight = binding.recyclerUserSearch.paddingRight
+        val listBottom = binding.recyclerUserSearch.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            binding.toolbarAddFriend.setPadding(tbLeft, tbTop + topBars.top, tbRight, tbBottom)
+            binding.recyclerUserSearch.setPadding(listLeft, listTop, listRight, listBottom + navBars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     private var hasResumedOnce = false
@@ -137,6 +163,12 @@ class AddFriendFragment : Fragment() {
         binding.etSearchUsers.setTextColor(g.primaryText)
         binding.etSearchUsers.setHintTextColor(g.secondaryText)
         binding.textEmptySearch.setTextColor(g.secondaryText)
+        com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+            card = binding.cardEmptySearch,
+            resolved = resolved,
+            customBg = g.surfaceVariant,
+            cornerRadiusDp = 36f
+        )
         latestAccentColor = g.primary
         syncEmptyStateLottie()
     }

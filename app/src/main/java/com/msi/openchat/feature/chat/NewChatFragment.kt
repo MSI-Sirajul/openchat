@@ -9,6 +9,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -50,10 +52,34 @@ class NewChatFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        setupInsets()
         setupToolbar()
         setupRecyclerView()
         setupActions()
         observeFriends()
+    }
+
+    private fun setupInsets() {
+        val tbLeft = binding.toolbarNewChat.paddingLeft
+        val tbTop = binding.toolbarNewChat.paddingTop
+        val tbRight = binding.toolbarNewChat.paddingRight
+        val tbBottom = binding.toolbarNewChat.paddingBottom
+
+        val listLeft = binding.recyclerNewChatContacts.paddingLeft
+        val listTop = binding.recyclerNewChatContacts.paddingTop
+        val listRight = binding.recyclerNewChatContacts.paddingRight
+        val listBottom = binding.recyclerNewChatContacts.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            binding.toolbarNewChat.setPadding(tbLeft, tbTop + topBars.top, tbRight, tbBottom)
+            binding.recyclerNewChatContacts.setPadding(listLeft, listTop, listRight, listBottom + navBars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     private fun setupToolbar() {
@@ -157,6 +183,12 @@ class NewChatFragment : Fragment() {
         binding.textSectionHeader.setTextColor(g.secondaryText)
         binding.etSearchContacts.setTextColor(g.primaryText)
         binding.etSearchContacts.setHintTextColor(g.secondaryText)
+        com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+            card = binding.cardEmptyContacts,
+            resolved = resolved,
+            customBg = g.surfaceVariant,
+            cornerRadiusDp = 36f
+        )
         latestAccentColor = g.primary
         syncEmptyStateLottie()
     }

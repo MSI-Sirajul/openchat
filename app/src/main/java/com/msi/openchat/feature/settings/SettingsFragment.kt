@@ -6,6 +6,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -57,6 +59,7 @@ class SettingsFragment : ThemedFragment() {
             parentFragmentManager.popBackStack()
         }
 
+        setupInsets()
         setupProfileSection()
         setupCustomizeThemeSection()
         setupSoundsNotificationsSection()
@@ -65,6 +68,29 @@ class SettingsFragment : ThemedFragment() {
         setupStorageSection()
         setupLogoutSection()
         observeViewModel()
+    }
+
+    private fun setupInsets() {
+        val tbLeft = binding.toolbarSettings.paddingLeft
+        val tbTop = binding.toolbarSettings.paddingTop
+        val tbRight = binding.toolbarSettings.paddingRight
+        val tbBottom = binding.toolbarSettings.paddingBottom
+
+        val cardsLeft = binding.layoutSettingsCards.paddingLeft
+        val cardsTop = binding.layoutSettingsCards.paddingTop
+        val cardsRight = binding.layoutSettingsCards.paddingRight
+        val cardsBottom = binding.layoutSettingsCards.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollSettingsRoot) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            binding.toolbarSettings.setPadding(tbLeft, tbTop + topBars.top, tbRight, tbBottom)
+            binding.layoutSettingsCards.setPadding(cardsLeft, cardsTop, cardsRight, cardsBottom + navBars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.scrollSettingsRoot)
     }
 
     override fun onResume() {
@@ -85,7 +111,7 @@ class SettingsFragment : ThemedFragment() {
             dialogBinding.etEditDisplayName.setText(state.displayName)
             dialogBinding.etEditBio.setText(state.bio)
 
-            MaterialAlertDialogBuilder(requireContext())
+            val dlg = MaterialAlertDialogBuilder(requireContext())
                 .setView(dialogBinding.root)
                 .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                     val newName = dialogBinding.etEditDisplayName.text?.toString().orEmpty().trim()
@@ -98,6 +124,7 @@ class SettingsFragment : ThemedFragment() {
                 }
                 .setNegativeButton(getString(R.string.common_cancel), null)
                 .show()
+            com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
         }
     }
 
@@ -211,7 +238,7 @@ class SettingsFragment : ThemedFragment() {
 
     private fun setupLogoutSection() {
         binding.btnSettingsLogout.setOnClickListener {
-            MaterialAlertDialogBuilder(requireContext())
+            val dlg = MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.settings_logout))
                 .setMessage(getString(R.string.settings_logout_confirm))
                 .setPositiveButton(getString(R.string.settings_logout)) { _, _ ->
@@ -219,6 +246,7 @@ class SettingsFragment : ThemedFragment() {
                 }
                 .setNegativeButton(getString(R.string.common_cancel), null)
                 .show()
+            com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
         }
     }
 

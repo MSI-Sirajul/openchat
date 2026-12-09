@@ -10,6 +10,7 @@ import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.theme.BubbleCornerStyle
 import com.msi.openchat.core.theme.BubbleThemeTokens
 import com.msi.openchat.core.theme.ComponentThemeOverride
+import com.msi.openchat.core.theme.GlobalThemeTokens
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeCategory
 import com.msi.openchat.core.theme.ThemeConfig
@@ -198,6 +199,28 @@ class CustomizeThemeViewModel(
                 global = cfg.global.copy(
                     wallpaper = WallpaperConfig(applyToHome = cfg.global.wallpaper.applyToHome)
                 )
+            )
+        }
+    }
+
+    fun setGlassEffectEnabled(enabled: Boolean) {
+        if (_draftConfig.value.global.glassEffectEnabled == enabled) return
+        updateDraft { cfg ->
+            cfg.copy(
+                global = cfg.global.copy(glassEffectEnabled = enabled)
+            )
+        }
+    }
+
+    fun setGlassEffectStrength(strengthPercent: Float) {
+        val clean = kotlin.math.round(strengthPercent).coerceIn(
+            GlobalThemeTokens.MIN_GLASS_EFFECT_PERCENT,
+            GlobalThemeTokens.MAX_GLASS_EFFECT_PERCENT
+        )
+        if (_draftConfig.value.global.glassEffectStrengthPercent == clean) return
+        updateDraft { cfg ->
+            cfg.copy(
+                global = cfg.global.copy(glassEffectStrengthPercent = clean)
             )
         }
     }

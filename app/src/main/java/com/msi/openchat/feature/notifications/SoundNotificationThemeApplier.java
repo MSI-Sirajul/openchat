@@ -54,7 +54,8 @@ public final class SoundNotificationThemeApplier {
                 activity,
                 binding.soundNotifRoot,
                 barBg,
-                hasWallpaper ? barBg : g.getBackground()
+                hasWallpaper ? barBg : g.getBackground(),
+                hasWallpaper
         );
         if (hasWallpaper) {
             activity.getWindow().getDecorView().setBackgroundColor(g.getBackground());
@@ -65,7 +66,8 @@ public final class SoundNotificationThemeApplier {
                 binding.viewSoundNotifBackgroundScrim,
                 wpCfg,
                 resolved.isDark(),
-                false
+                false,
+                resolved.getGlass().getWallpaperBlurDp()
         );
 
         binding.scrollSoundNotification.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
@@ -90,9 +92,14 @@ public final class SoundNotificationThemeApplier {
                 binding.cardBackgroundSync
         };
         for (MaterialCardView card : cards) {
-            card.setCardBackgroundColor(cardTheme.getBackgroundColor());
-            card.setStrokeColor(cardTheme.getBorderColor());
-            card.setRadius(cardRadiusPx);
+            com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+                    card,
+                    resolved,
+                    cardTheme.getBackgroundColor(),
+                    cardTheme.getBorderColor(),
+                    cardTheme.getCornerRadiusDp(),
+                    false
+            );
         }
 
         // Section Headers

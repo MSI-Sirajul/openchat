@@ -43,15 +43,26 @@ public final class NotificationDialogStyler {
             ResolvedGlobalTheme g = resolvedTheme.getGlobal();
             ResolvedComponentTheme dlg = resolvedTheme.component(ThemeConfig.COMPONENT_DIALOG);
 
+            int glassBg = com.msi.openchat.core.theme.GlassEffectStyler.computeGlassSurfaceColor(
+                    dlg.getBackgroundColor(), resolvedTheme, true, false
+            );
+            int glassBorder = com.msi.openchat.core.theme.GlassEffectStyler.computeGlassBorderColor(
+                    g.getDivider(), resolvedTheme
+            );
+
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.RECTANGLE);
             bg.setCornerRadius(24f * density);
-            bg.setColor(dlg.getBackgroundColor());
-            bg.setStroke(Math.max(1, Math.round(0.75f * density)), ColorUtils.setAlphaComponent(g.getDivider(), 130));
+            bg.setColor(glassBg);
+            bg.setStroke(Math.max(1, Math.round(0.9f * density)), glassBorder);
 
             int hInset = Math.round(18f * density);
             int vInset = Math.round(14f * density);
             window.setBackgroundDrawable(new InsetDrawable(bg, hInset, vInset, hInset, vInset));
+            com.msi.openchat.core.ui.AppBlurHelper.applyDialogWindowBlur(
+                    window, resolvedTheme.getGlass().getDialogBlurPx()
+            );
+            window.setDimAmount(resolvedTheme.isDark() ? 0.56f : 0.36f);
         }
 
         if (window != null) {

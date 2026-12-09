@@ -13,6 +13,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -88,8 +90,26 @@ class ProfileFragment : Fragment() {
 
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, cancelEditBackCallback)
 
+        setupInsets()
         setupButtons()
         observeViewModel()
+    }
+
+    private fun setupInsets() {
+        val content = binding.profileScrollView.getChildAt(0) ?: return
+        val baseLeft = content.paddingLeft
+        val baseTop = content.paddingTop
+        val baseRight = content.paddingRight
+        val baseBottom = content.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val topBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            content.setPadding(baseLeft, baseTop + topBars.top, baseRight, baseBottom + navBars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     private fun setupButtons() {
@@ -167,7 +187,7 @@ class ProfileFragment : Fragment() {
     }
 
     private fun showLogoutConfirmationDialog() {
-        MaterialAlertDialogBuilder(requireContext())
+        val dlg = MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.settings_logout))
             .setMessage(getString(R.string.settings_logout_confirm))
             .setNegativeButton(getString(R.string.common_cancel), null)
@@ -175,10 +195,11 @@ class ProfileFragment : Fragment() {
                 profileViewModel.logout()
             }
             .show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun showDeleteAccountConfirmationDialog() {
-        MaterialAlertDialogBuilder(requireContext())
+        val dlg = MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.profile_delete_account_confirm_title))
             .setMessage(getString(R.string.profile_delete_account_confirm_message))
             .setNegativeButton(getString(R.string.common_cancel), null)
@@ -186,10 +207,11 @@ class ProfileFragment : Fragment() {
                 profileViewModel.deleteAccount()
             }
             .show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun showUnfriendConfirmationDialog(displayName: String) {
-        MaterialAlertDialogBuilder(requireContext())
+        val dlg = MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.profile_unfriend_confirm_title, displayName))
             .setMessage(getString(R.string.profile_unfriend_confirm_message, displayName))
             .setNegativeButton(getString(R.string.common_cancel), null)
@@ -197,6 +219,7 @@ class ProfileFragment : Fragment() {
                 profileViewModel.unfriendUser()
             }
             .show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun showDeleteAccountReauthDialog() {
@@ -244,6 +267,7 @@ class ProfileFragment : Fragment() {
             }
         }
         dialog.show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(ctx, dialog)
     }
 
     private fun observeViewModel() {

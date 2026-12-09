@@ -27,6 +27,7 @@ import com.example.R
 import com.example.databinding.ActivityCustomizeThemeBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.SystemBarsThemeAdapter
 import com.msi.openchat.core.theme.ThemeCategory
@@ -35,6 +36,7 @@ import com.msi.openchat.core.theme.ThemeDomain
 import com.msi.openchat.core.theme.ThemedActivity
 import com.msi.openchat.core.ui.AppBackgroundConfig
 import com.msi.openchat.core.ui.AppBackgroundManager
+import com.msi.openchat.core.ui.AppBlurHelper
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -289,12 +291,18 @@ class CustomizeThemeActivity : ThemedActivity() {
         val dialog = builder.create()
         dialog.window?.attributes?.windowAnimations = R.style.Style_OpenChat_DialogAnimations
         dialog.show()
-        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dialogTheme.cornerRadiusDp.coerceIn(18f, 28f) * density
-            setColor(dialogTheme.backgroundColor)
-            setStroke((1f * density).toInt().coerceAtLeast(1), dialogTheme.borderColor)
-        })
+        val glassDialogFill = GlassEffectStyler.computeGlassSurfaceColor(dialogTheme.backgroundColor, resolved, isDialog = true)
+        val glassDialogBorder = GlassEffectStyler.computeGlassBorderColor(dialogTheme.borderColor, resolved)
+        dialog.window?.let { w ->
+            w.setBackgroundDrawable(GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dialogTheme.cornerRadiusDp.coerceIn(18f, 28f) * density
+                setColor(glassDialogFill)
+                setStroke((1f * density).toInt().coerceAtLeast(1), glassDialogBorder)
+            })
+            AppBlurHelper.applyDialogWindowBlur(w, resolved.glass.dialogBlurPx)
+            w.setDimAmount(if (resolved.isDark) 0.56f else 0.36f)
+        }
         dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(dialogTheme.textColor)
@@ -357,13 +365,21 @@ class CustomizeThemeActivity : ThemedActivity() {
         val wpCfg = g.wallpaper.toAppBackgroundConfig()
         val hasWallpaper = wpCfg.isCustom
         val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
-        val barBg = if (hasWallpaper) ColorUtils.setAlphaComponent(g.surface, barAlpha) else g.surface
+        val barBg = when {
+            hasWallpaper && resolved.glass.enabled -> GlassEffectStyler.computeGlassPanelColor(
+                ColorUtils.setAlphaComponent(g.surface, barAlpha),
+                resolved
+            )
+            hasWallpaper -> ColorUtils.setAlphaComponent(g.surface, barAlpha)
+            else -> g.surface
+        }
 
         SystemBarsThemeAdapter.apply(
             activity = this,
             rootView = binding.customizeThemeRoot,
             statusBarColor = barBg,
-            navigationBarColor = if (hasWallpaper) barBg else g.background
+            navigationBarColor = if (hasWallpaper) barBg else g.background,
+            transparentSystemBars = hasWallpaper
         )
         if (hasWallpaper) {
             window.decorView.setBackgroundColor(g.background)
@@ -375,7 +391,8 @@ class CustomizeThemeActivity : ThemedActivity() {
             scrimView = binding.viewCustomizeThemeBackgroundScrim,
             config = wpCfg,
             isDark = resolved.isDark,
-            forHome = false
+            forHome = false,
+            blurRadiusDp = resolved.glass.wallpaperBlurDp
         )
         binding.scrollThemeSections.setBackgroundColor(
             if (hasWallpaper) android.graphics.Color.TRANSPARENT else g.background

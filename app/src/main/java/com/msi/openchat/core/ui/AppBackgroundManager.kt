@@ -191,15 +191,18 @@ object AppBackgroundManager {
         }
     }
 
+    @JvmOverloads
     fun applyBackground(
         imageView: ImageView,
         scrimView: View?,
         config: AppBackgroundConfig,
         isDark: Boolean,
-        forHome: Boolean
+        forHome: Boolean,
+        blurRadiusDp: Float = 0f
     ) {
         val context = imageView.context
         if (!config.isCustom || (forHome && !config.applyToHome)) {
+            AppBlurHelper.applyWallpaperBlur(imageView, 0f)
             imageView.setImageDrawable(null)
             imageView.alpha = 1f
             imageView.visibility = View.GONE
@@ -214,6 +217,7 @@ object AppBackgroundManager {
             AppBackgroundConfig.TYPE_PRESET, AppBackgroundConfig.TYPE_SOLID -> {
                 val drawable = createDrawableForConfig(context, config)
                 if (drawable == null) {
+                    AppBlurHelper.applyWallpaperBlur(imageView, 0f)
                     imageView.setImageDrawable(null)
                     imageView.alpha = 1f
                     imageView.visibility = View.GONE
@@ -221,20 +225,24 @@ object AppBackgroundManager {
                     return
                 }
                 imageView.setImageDrawable(drawable)
+                AppBlurHelper.applyWallpaperBlur(imageView, blurRadiusDp)
                 applyScrim(scrimView, context, isDark, forHome, isImage = false, opacityFraction = alphaFraction)
             }
             AppBackgroundConfig.TYPE_IMAGE -> {
                 val loaded = loadImageIntoView(imageView, config.value)
                 if (!loaded) {
+                    AppBlurHelper.applyWallpaperBlur(imageView, 0f)
                     imageView.setImageDrawable(null)
                     imageView.alpha = 1f
                     imageView.visibility = View.GONE
                     scrimView?.visibility = View.GONE
                     return
                 }
+                AppBlurHelper.applyWallpaperBlur(imageView, blurRadiusDp)
                 applyScrim(scrimView, context, isDark, forHome, isImage = true, opacityFraction = alphaFraction)
             }
             else -> {
+                AppBlurHelper.applyWallpaperBlur(imageView, 0f)
                 imageView.setImageDrawable(null)
                 imageView.alpha = 1f
                 imageView.visibility = View.GONE

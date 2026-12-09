@@ -74,7 +74,7 @@ class VideoCallsTabFragment : Fragment() {
         }
 
         binding.fabClearVideoCalls.setOnClickListener {
-            MaterialAlertDialogBuilder(requireContext())
+            val dlg = MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.video_calls_clear_confirm_title))
                 .setMessage(getString(R.string.video_calls_clear_confirm_message))
                 .setNegativeButton(getString(R.string.common_cancel), null)
@@ -82,6 +82,7 @@ class VideoCallsTabFragment : Fragment() {
                     viewModel.clearVideoCallHistory()
                 }
                 .show()
+            com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -143,7 +144,7 @@ class VideoCallsTabFragment : Fragment() {
         }
 
         val labels = friends.map { it.getResolvedName() }.toTypedArray()
-        MaterialAlertDialogBuilder(requireContext())
+        val dlg = MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.home_pick_contact_video_call))
             .setItems(labels) { _, index ->
                 val selected = friends.getOrNull(index) ?: return@setItems
@@ -155,6 +156,7 @@ class VideoCallsTabFragment : Fragment() {
             }
             .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun syncEmptyStateLottie() {
