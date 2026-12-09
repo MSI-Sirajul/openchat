@@ -10,7 +10,6 @@
     <color name="color_secondary_text">#64748B</color>
     <color name="color_divider">#E2E8F0</color>
     <color name="color_status_online">#16834A</color>
-    <color name="color_online">#16834A</color>
     <color name="color_error">#BA1A1A</color>
     <color name="color_avatar_bg">#E5EEFF</color>
     <color name="color_avatar_text">#0866F5</color>
@@ -121,11 +120,8 @@
     <color name="oc_bottom_nav_unselected">#637394</color>
     <color name="oc_toolbar_start">#FFFFFF</color>
     <color name="oc_toolbar_end">#FFFFFF</color>
-    <color name="oc_toolbar_fg">#17213B</color>
     <color name="oc_toolbar_avatar_ring">#DCE3F0</color>
-    <color name="oc_screen">#F1F5FF</color>
     <color name="oc_surface">#FFFFFF</color>
-    <color name="oc_tabs">#F7F9FF</color>
     <color name="oc_text_primary">#17213B</color>
     <color name="oc_text_secondary">#637394</color>
     <color name="oc_online">#0AB86A</color>
@@ -161,12 +157,8 @@
     <color name="amoled_ripple">#26FFFFFF</color>
     <color name="amoled_avatar_ring">#4DFFFFFF</color>
     <color name="amoled_error">#FFFF6B6B</color>
-    <color name="amoled_danger_bg">#FF1A1A1A</color>
-    <color name="amoled_danger_stroke">#FF3D3D3D</color>
-    <color name="amoled_wallpaper_tint">#08FFFFFF</color>
 
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
     <color name="openchat_tittle_bar">#637394</color>
-    <color name="tittle_bar_bg">#D0D4DBFF</color>
 </resources>

@@ -53,16 +53,6 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
 /**
- * Future plug-in interface for bucket-only Nhost Storage.
- * Kept here as a clean placeholder for future bucket-only storage without auth/GraphQL.
- */
-interface NhostStorageClient {
-    suspend fun uploadFile(file: File, mimeType: String, bucket: String): Resource<String>
-    suspend fun uploadBytes(bytes: ByteArray, fileName: String, mimeType: String, bucket: String): Resource<String>
-    fun getFileUrl(fileIdOrPath: String, bucket: String? = null): String
-}
-
-/**
  * BackendManager
  *
  * WhatsApp/Telegram-Grade Unified Backend Layer for OpenChat:

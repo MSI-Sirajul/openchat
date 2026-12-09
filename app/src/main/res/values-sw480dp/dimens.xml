@@ -6,7 +6,6 @@
     <dimen name="oc_fab_margin">22dp</dimen>
 
     <dimen name="oc_page_padding_h">24dp</dimen>
-    <dimen name="oc_form_padding_h">36dp</dimen>
     <dimen name="oc_list_padding_h">12dp</dimen>
     <dimen name="oc_content_max_width">560dp</dimen>
 

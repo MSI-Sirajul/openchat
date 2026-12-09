@@ -3,7 +3,7 @@ package com.msi.openchat.service.call
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +14,7 @@ import org.webrtc.PeerConnection
  * calculates RTT, jitter, and packet loss, and publishes them to a StateFlow.
  */
 class WebRtcStatsCollector(
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + Job())
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
     private val tag = "OpenChatWebRtc_Stats"
 

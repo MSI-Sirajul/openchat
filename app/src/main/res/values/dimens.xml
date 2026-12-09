@@ -9,7 +9,6 @@
 
     <!-- Width & horizontal layout scaling (overridden in values-sw*) -->
     <dimen name="oc_page_padding_h">14dp</dimen>
-    <dimen name="oc_form_padding_h">16dp</dimen>
     <dimen name="oc_list_padding_h">0dp</dimen>
     <dimen name="oc_content_max_width">520dp</dimen>
     <dimen name="oc_auth_max_width">460dp</dimen>
@@ -28,7 +27,6 @@
     <dimen name="oc_home_toolbar_icon_size">40dp</dimen>
 
     <!-- Typography scaling (overridden in values-sw*) -->
-    <dimen name="oc_text_auth_brand">14sp</dimen>
     <dimen name="oc_text_auth_headline">24sp</dimen>
     <dimen name="oc_text_auth_subtitle">14sp</dimen>
     <dimen name="oc_text_toolbar_title">18sp</dimen>
@@ -63,7 +61,6 @@
     <dimen name="oc_auth_top_gap">12dp</dimen>
     <dimen name="oc_signup_header_min_height">168dp</dimen>
     <dimen name="oc_signup_header_pad_v">18dp</dimen>
-    <dimen name="oc_keypad_width">236dp</dimen>
     <dimen name="oc_keypad_btn_size">52dp</dimen>
     <dimen name="oc_keypad_row_gap">8dp</dimen>
     <dimen name="oc_keypad_top_margin">12dp</dimen>
@@ -78,7 +75,6 @@
     <dimen name="oc_profile_avatar_size">88dp</dimen>
     <dimen name="oc_theme_preview_stage_height">140dp</dimen>
     <dimen name="oc_dialog_preview_height">132dp</dimen>
-    <dimen name="oc_theme_tab_min_height">48dp</dimen>
     <dimen name="oc_color_spectrum_height">92dp</dimen>
     <dimen name="oc_dialog_list_max_height">148dp</dimen>
     <dimen name="oc_empty_icon_size">52dp</dimen>

@@ -45,8 +45,6 @@ import com.msi.openchat.service.call.AudioCallSessionState
 import com.msi.openchat.service.call.CallSessionCoordinator
 import com.msi.openchat.service.call.WebRtcCallState
 import com.msi.openchat.service.notification.OpenChatNotificationManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -149,7 +147,7 @@ class MainActivity : AppCompatActivity(),
 
         // Relaunch Credential Check: If user credentials exist in secure storage, validate and refresh token
         if (ServiceLocator.sessionManager.hasSecureCredentials()) {
-            CoroutineScope(Dispatchers.IO).launch {
+            ServiceLocator.applicationScope.launch {
                 try {
                     ServiceLocator.authManager.getValidAccessToken()
                     val uid = ServiceLocator.sessionManager.getUserId()
@@ -170,7 +168,7 @@ class MainActivity : AppCompatActivity(),
                     val token = task.result
                     val uid = ServiceLocator.sessionManager.getUserId()
                     if (!token.isNullOrBlank() && !uid.isNullOrBlank()) {
-                        CoroutineScope(Dispatchers.IO).launch {
+                        ServiceLocator.applicationScope.launch {
                             try {
                                 ServiceLocator.userRepository.updateFcmToken(uid, token)
                             } catch (_: Exception) {}
@@ -967,7 +965,7 @@ class MainActivity : AppCompatActivity(),
         // Handle decline call action directly from notification
         if (action == OpenChatNotificationManager.ACTION_DECLINE_CALL && !incomingCallId.isNullOrBlank()) {
             OpenChatNotificationManager.cancelIncomingCallNotification(this)
-            CoroutineScope(Dispatchers.IO).launch {
+            ServiceLocator.applicationScope.launch {
                 val uid = com.msi.openchat.data.remote.firebase.FirebaseManager.auth.currentUser?.uid
                     ?: ServiceLocator.sessionManager.getUserId()
                 if (!uid.isNullOrBlank()) {

@@ -16,14 +16,6 @@ sealed class AuthState {
     data class NetworkError(val message: String) : AuthState()
 }
 
-data class AuthUserSession(
-    val accessToken: String,
-    val refreshToken: String? = null,
-    val userId: String,
-    val email: String,
-    val displayName: String? = null
-)
-
 class FirebaseAuthManager(
     private val context: Context,
     private val sessionManager: SessionManager

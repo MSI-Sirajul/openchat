@@ -1,7 +1,6 @@
 <resources>
     <!-- App & Common -->
     <string name="app_name">OpenChat</string>
-    <string name="app_tagline">Online Messaging &amp; Calling app</string>
     <string name="common_user">User</string>
     <string name="common_contact">Contact</string>
     <string name="common_friend">Friend</string>
@@ -27,7 +26,6 @@
     <string name="common_hours_ago">%1$dh ago</string>
     <string name="common_days_ago">%1$dd ago</string>
     <string name="common_seconds_short">%1$ds</string>
-    <string name="common_no_internet">No internet connection</string>
     <string name="common_something_went_wrong">Something went wrong</string>
     <string name="common_unknown_error">Unknown error</string>
     <string name="common_not_authenticated">Not authenticated</string>
@@ -39,9 +37,6 @@
     <string name="common_reconnecting">Reconnecting…</string>
     <string name="common_reconnecting_ellipsis">Reconnecting...</string>
     <string name="common_media_uploads_unavailable">Media uploads are temporarily unavailable</string>
-    <string name="common_rate_limit_error">Too many sign-in attempts. Please wait 1 minute before trying again to allow the rate limit to reset.</string>
-    <string name="common_db_initializing_error">Database table permissions initializing. Please retry in a few moments.</string>
-    <string name="common_email_confirm_notice">Please check your email (including Spam/Junk folder) to confirm your account.</string>
     <string name="common_storage_used_mb">%1$.1f MB used</string>
     <string name="common_duration_mm_ss" translatable="false">%1$02d:%2$02d</string>
 
@@ -81,7 +76,6 @@
     <string name="auth_account_created_verify">Account created! Please check your Inbox and Spam folder for the verification link.</string>
     <string name="auth_verification_resent">Verification email resent! Please check your Inbox and Spam/Junk folder.</string>
     <string name="auth_reset_instructions_sent">Password reset instructions sent to %1$s</string>
-    <string name="auth_signup_failed">Sign up failed</string>
     <string name="auth_signup_failed_detail">Sign up failed. Please try a different email or password.</string>
     <string name="auth_signin_failed">Sign in failed</string>
     <string name="auth_google_signin_failed">Google Sign In failed</string>
@@ -115,9 +109,6 @@
     <string name="home_empty_calls">No call history yet. Tap + to call a friend!</string>
     <string name="home_empty_friends_cd">Empty friends</string>
     <string name="home_empty_friends">No friends added yet. Tap Find Friends to connect!</string>
-    <string name="home_new_action_cd">New Action</string>
-    <string name="home_fab_new_chat">New Chat</string>
-    <string name="home_fab_new_call">New Call</string>
     <string name="home_openchat_contact">OpenChat Contact</string>
     <string name="home_openchat_user">OpenChat User</string>
     <string name="home_openchat_caller">OpenChat Caller</string>
@@ -130,8 +121,6 @@
     <string name="oc_contact_avatar">Contact profile photo</string>
     <string name="oc_row_action">Contact action</string>
     <string name="oc_chat">Chat</string>
-    <string name="oc_search">Search</string>
-    <string name="oc_more">More options</string>
     <string name="oc_chats">Chats</string>
     <string name="oc_calls">Calls</string>
     <string name="oc_friends">Friends</string>
@@ -185,7 +174,6 @@
     <string name="chat_user_typing">%1$s is typing...</string>
     <string name="chat_mic_required_record">Microphone permission is required to record voice notes</string>
     <string name="chat_mic_required_call">Microphone permission is required to start a call</string>
-    <string name="chat_media_permission_needed">Storage and media permission is needed to select attachments</string>
     <string name="chat_contact_info_unavailable">Contact information unavailable</string>
     <string name="chat_menu_view_profile">View Profile</string>
     <string name="chat_menu_search">Search in Chat</string>
@@ -285,8 +273,6 @@
     <string name="friends_load_sent_failed">Failed to load sent requests</string>
 
     <!-- Profile -->
-    <string name="profile_title">Profile</string>
-    <string name="profile_change_avatar_cd">Change avatar</string>
     <string name="profile_default_name">User Name</string>
     <string name="profile_full_name_hint">Full Name</string>
     <string name="profile_cancel_editing_cd">Cancel editing</string>
@@ -297,7 +283,6 @@
     <string name="profile_bio_dialog_hint">Bio</string>
     <string name="profile_phone_input_hint">Phone Number</string>
     <string name="profile_not_provided">Not provided</string>
-    <string name="profile_email_readonly_cd">Read only</string>
     <string name="profile_edit_dialog_title">Edit Profile</string>
     <string name="profile_user_not_identified">User not identified</string>
     <string name="profile_name_empty_error">Name cannot be empty</string>
@@ -326,18 +311,11 @@
     <string name="settings_theme_light_desc">Optimized crisp palette with high-contrast text and clean bubbles</string>
     <string name="settings_theme_dark">Dark Theme</string>
     <string name="settings_theme_dark_desc">Deep dark palette optimized for low-light comfort</string>
-    <string name="settings_theme_amoled">Pure Black (AMOLED)</string>
-    <string name="settings_theme_amoled_desc">Convert Dark Theme to pure #000000 black and crisp white</string>
     <string name="settings_show_nav_labels_title">Show Navigation Text</string>
     <string name="settings_show_nav_labels_desc">Show or hide text labels under bottom navigation bar icons</string>
     <string name="settings_nav_labels_shown_toast">Navigation text labels shown</string>
     <string name="settings_nav_labels_hidden_toast">Navigation text labels hidden</string>
     <string name="settings_security_header">Security &amp; App Lock</string>
-    <string name="settings_passcode_lock">Passcode Lock</string>
-    <string name="settings_passcode_lock_desc">Require 4-digit PIN to open OpenChat</string>
-    <string name="settings_change_pin">Change Passcode PIN</string>
-    <string name="settings_fingerprint_unlock">Fingerprint Unlock</string>
-    <string name="settings_fingerprint_unlock_desc">Use biometric sensor to unlock</string>
     <string name="settings_storage_header">Storage &amp; Data</string>
     <string name="settings_offline_cache">Offline Cache</string>
     <string name="settings_calculating">Calculating...</string>
@@ -345,19 +323,10 @@
     <string name="settings_cache_cleared">Cache cleared successfully</string>
     <string name="settings_logout">Log Out</string>
     <string name="settings_logout_confirm">Are you sure you want to log out of OpenChat?</string>
-    <string name="settings_backup_pin_title">Set Backup PIN</string>
-    <string name="settings_backup_pin_message">Please set a 4-digit backup PIN first, so you can always unlock OpenChat if your fingerprint cannot be recognized.</string>
-    <string name="settings_set_pin_button">Set PIN</string>
-    <string name="settings_verify_fingerprint_title">Verify Fingerprint</string>
-    <string name="settings_verify_fingerprint_subtitle">Scan your fingerprint to enable biometric startup unlock</string>
-    <string name="settings_fingerprint_enabled_toast">Fingerprint startup unlock enabled!</string>
-    <string name="settings_biometric_verification_error">Biometric verification: %1$s</string>
-    <string name="settings_fingerprint_not_recognized">Fingerprint not recognized</string>
     <string name="settings_set_pin_dialog_title">Set 4-Digit Passcode</string>
     <string name="settings_set_pin_dialog_desc">Choose a secure 4-digit PIN to lock your OpenChat app.</string>
     <string name="settings_enter_pin_hint">Enter 4-Digit PIN</string>
     <string name="settings_confirm_pin_hint">Confirm 4-Digit PIN</string>
-    <string name="settings_pin_length_short_error">PIN must be 4 digits</string>
     <string name="settings_pin_length_exact_error">PIN must be exactly 4 digits</string>
     <string name="settings_pin_mismatch_error">PINs do not match</string>
     <string name="settings_app_lock_disabled">App lock disabled</string>
@@ -384,7 +353,6 @@
     <string name="applock_fingerprint_attempt">Fingerprint not recognized. Attempt %1$d of 5</string>
     <string name="applock_enter_account_password">Enter your account password</string>
     <string name="applock_reset_passcode_title">Reset Passcode</string>
-    <string name="applock_reset_passcode_message">Confirm your OpenChat account password to remove the current passcode lock.</string>
     <string name="applock_reset_passcode_verify_message">Confirm your OpenChat account password to set a new 4-digit PIN.</string>
     <string name="applock_reset_account_label">Account email or username</string>
     <string name="applock_verify_password">Verify Password</string>
@@ -395,7 +363,6 @@
     <string name="applock_confirm_pin_hint">Confirm new 4-digit PIN</string>
     <string name="applock_save_pin_unlock">Save PIN &amp; Unlock</string>
     <string name="applock_google_only_reset_hint">This account does not use a password login. Sign in again with Google or contact support if needed.</string>
-    <string name="applock_verify_unlock">Verify &amp; Unlock</string>
     <string name="applock_enter_email_or_username">Please enter your email or username</string>
     <string name="applock_enter_password">Please enter your password</string>
     <string name="applock_invalid_credentials">Invalid email or password</string>
@@ -425,7 +392,6 @@
     <string name="call_incoming_title">Incoming Voice Call</string>
     <string name="call_incoming_caller_fallback">Incoming Call</string>
     <string name="call_caller_fallback">Caller</string>
-    <string name="call_calling_title">Calling…</string>
     <string name="call_calling_ellipsis">Calling...</string>
     <string name="call_active_title">Connected</string>
     <string name="call_ended_title">Call Ended</string>
@@ -434,9 +400,6 @@
     <string name="call_speaker">Speaker</string>
     <string name="call_encrypted_cd">Encrypted</string>
     <string name="call_encrypted_banner">End-to-End Encrypted</string>
-    <string name="call_caller_avatar_cd">Caller Avatar</string>
-    <string name="call_outgoing_avatar_cd">Outgoing Avatar</string>
-    <string name="call_incoming_caller_avatar_cd">Incoming Caller Avatar</string>
     <string name="call_mute_audio_cd">Mute Audio</string>
     <string name="call_unmute">Unmute</string>
     <string name="call_unmute_mic_cd">Unmute microphone</string>
@@ -444,17 +407,12 @@
     <string name="call_toggle_speaker_cd">Toggle Speaker</string>
     <string name="call_earpiece">Earpiece</string>
     <string name="call_speakerphone_cd">Speakerphone</string>
-    <string name="call_decline_cd">Decline Call</string>
-    <string name="call_accept_cd">Accept Call</string>
-    <string name="call_cancel_cd">Cancel Call</string>
-    <string name="call_contact_name_placeholder">Contact Name</string>
     <string name="call_voice_label">Voice Call</string>
     <string name="call_audio_label">Audio</string>
     <string name="call_video_label">Video</string>
     <string name="call_start_audio_cd">Start Voice Call</string>
     <string name="call_start_video_cd">Start Video Call</string>
     <string name="call_history_status_cd">Call status</string>
-    <string name="call_history_callback_cd">Call contact</string>
     <string name="call_history_details_format" translatable="false">%1$s • %2$s%3$s%4$s</string>
     <string name="call_history_duration_suffix"> • %1$ds</string>
     <string name="call_history_time_suffix"> • %1$s</string>
@@ -464,7 +422,6 @@
     <string name="call_end_voice_cd">End Voice Call</string>
     <string name="call_decline_voice_cd">Decline Voice Call</string>
     <string name="call_accept_voice_cd">Accept Voice Call</string>
-    <string name="call_cancel_voice_cd">Cancel Voice Call</string>
     <string name="call_incoming_generic">Incoming call...</string>
     <string name="call_ringing_ellipsis">Ringing...</string>
     <string name="call_declined_title">Call Declined</string>
@@ -474,28 +431,21 @@
     <string name="call_declined_by_peer">Declined by %1$s</string>
     <string name="call_declined_from_notif">Declined from notification</string>
     <string name="call_user_busy">User Busy</string>
-    <string name="call_busy_status">Busy</string>
-    <string name="call_contact_busy">Contact is on another call</string>
     <string name="call_peer_busy">%1$s is on another call</string>
     <string name="call_busy_on_another">Busy on another call</string>
     <string name="call_receiver_busy">Receiver is busy on another call</string>
     <string name="call_no_answer_title">No Answer</string>
     <string name="call_no_answer_sentence">No answer</string>
     <string name="call_failed_title">Call Failed</string>
-    <string name="call_failed_sentence">Call failed</string>
     <string name="call_connection_failed_title">Connection Failed</string>
     <string name="call_connection_failed_sentence">Connection failed</string>
     <string name="call_closed">Call closed</string>
-    <string name="call_cancelled">Call cancelled</string>
     <string name="call_cancelled_by_caller">Cancelled by caller</string>
     <string name="call_ended_sentence">Call ended</string>
     <string name="call_ended_by_user">Call ended by user</string>
     <string name="call_ended_by_peer">Call ended by peer</string>
     <string name="call_ended_from_notif">Ended from notification</string>
     <string name="call_normal_hangup">Normal hangup</string>
-    <string name="call_blocked">Call Blocked</string>
-    <string name="call_another_type_active">Another call type is active</string>
-    <string name="call_video_is_active">Video call is active</string>
     <string name="call_voice_blocked_by_video">Cannot start voice call: a video call is active</string>
     <string name="call_voice_blocked_by_video_alt">Cannot start voice call while video call is active</string>
     <string name="call_voice_already_active">A voice call is already in progress</string>
@@ -503,33 +453,24 @@
     <string name="call_voice_start_failed">Failed to start voice call</string>
     <string name="call_voice_initiate_failed">Failed to initiate audio call</string>
     <string name="call_mic_permission_required">Microphone permission is required for voice calls</string>
-    <string name="call_quick_reply_default">Can\'t talk right now. What\'s up?</string>
     <string name="call_service_notification_title">OpenChat Call</string>
     <string name="call_connected_duration">Connected • %1$s</string>
     <string name="call_notif_voice_title">Voice Call • %1$s</string>
     <string name="call_end_short">End</string>
     <string name="call_answer_action">Answer</string>
     <string name="call_video_camera_off">Camera Off</string>
-    <string name="call_video_minimize_pip_cd">Minimize to PiP</string>
-    <string name="call_video_minimize_cd">Minimize</string>
-    <string name="call_video_reconnecting">Reconnecting video call...</string>
     <string name="call_reconnecting_ellipsis">Reconnecting call...</string>
     <string name="call_video_toggle_camera_cd">Toggle Camera</string>
     <string name="call_video_switch_camera_cd">Switch Camera</string>
     <string name="call_video_end_cd">End Video Call</string>
     <string name="call_video_incoming_title">Incoming Video Call</string>
     <string name="call_video_incoming_ellipsis">Incoming Video Call...</string>
-    <string name="call_video_incoming_e2e_banner">Incoming Video Call • Encrypted</string>
-    <string name="call_video_outgoing_e2e_banner">Outgoing Video Call • Encrypted</string>
     <string name="call_video_calling_ellipsis">Calling video...</string>
     <string name="call_video_decline_cd">Decline Video Call</string>
     <string name="call_video_accept_cd">Accept Video Call</string>
-    <string name="call_video_cancel_cd">Cancel Video Call</string>
     <string name="call_video_waiting_remote">Waiting for remote video...</string>
     <string name="call_video_connecting">Connecting video...</string>
-    <string name="call_video_permissions_required">Camera and microphone permissions are required for video calls</string>
     <string name="call_video_permissions_required_caps">Camera and Microphone permissions are required for video calls</string>
-    <string name="call_permissions_denied">Permissions denied</string>
     <string name="call_video_blocked_by_voice">Cannot start video call while voice call is active</string>
     <string name="call_video_blocked_by_voice_colon">Cannot start video call: a voice call is active</string>
     <string name="call_video_already_active">A video call is already in progress</string>
@@ -559,7 +500,6 @@
     <string name="notif_channel_incoming_video_desc">Full-screen alerts and ringtones for incoming video calls</string>
     <string name="notif_channel_active_call">Active Call Status</string>
     <string name="notif_channel_active_call_desc">Ongoing active call notification and duration status</string>
-    <string name="notif_channel_active_voice_desc">Ongoing active voice call duration and audio controls</string>
     <string name="notif_channel_missed_calls">Missed Calls</string>
     <string name="notif_channel_missed_calls_desc">Alerts for missed audio calls</string>
     <string name="notif_channel_messages">Chat Messages</string>
@@ -602,7 +542,6 @@
     <string name="permissions_onboarding_title">App Permissions</string>
     <string name="permissions_onboarding_subtitle">Allow access for voice &amp; video calls, media sharing, and notifications.</string>
     <string name="permissions_btn_allow">Allow</string>
-    <string name="permissions_btn_done">Done</string>
     <string name="permissions_btn_continue">Continue</string>
     <string name="permissions_btn_skip">Skip</string>
     <string name="permissions_notifications_title">Notifications</string>
@@ -703,7 +642,6 @@
     <string name="profile_delete_account_password_hint">Current password</string>
     <string name="profile_delete_account_success">Your account has been deleted</string>
     <string name="profile_delete_account_failed">Failed to delete account: %1$s</string>
-    <string name="profile_deleting_account">Deleting account...</string>
     <string name="chat_menu_delete_conversation">Delete Conversation</string>
     <string name="chat_deleted_user_notice">You can no longer message this OpenChat User.</string>
     <string name="chat_deleted_user_unavailable">Messaging is unavailable for deleted accounts</string>
@@ -712,23 +650,13 @@
     <string name="call_deleted_user_unavailable">This user account is unavailable</string>
 
     <!-- Chat Bubble Customization Settings -->
-    <string name="settings_chat_bubbles_header">Chat Bubbles</string>
     <string name="settings_bubble_corner_radius_title">Bubble Corner Radius</string>
     <string name="settings_bubble_size_title">Bubble Size</string>
-    <string name="settings_bubble_radius_value" translatable="false">%1$ddp</string>
-    <string name="settings_bubble_size_value" translatable="false">%1$d%%</string>
-    <string name="settings_bubble_preview_incoming">Hey! Look how clean these bubbles look.</string>
-    <string name="settings_bubble_preview_outgoing">Smooth corners and custom size!</string>
     <string name="settings_bubble_reset">Reset</string>
     <string name="settings_bubble_transparency_title">Bubble Transparency</string>
-    <string name="settings_bubble_transparency_value" translatable="false">%1$d%%</string>
 
     <!-- OpenChat Background Customization Settings -->
-    <string name="settings_app_background_header">OpenChat Background</string>
-    <string name="settings_app_background_title">Chat &amp; App Wallpaper</string>
     <string name="settings_app_background_current">Current: %1$s</string>
-    <string name="settings_app_background_pick_image">Choose Image</string>
-    <string name="settings_app_background_pick_color">Solid Colors</string>
     <string name="settings_app_background_apply_home_title">Show on Home Screen</string>
     <string name="settings_app_background_apply_home_desc">Also apply custom background across the full Home screen</string>
     <string name="settings_app_background_opacity_title">Background Opacity</string>
@@ -790,9 +718,6 @@
     <string name="settings_customize_theme_amoled_tag">%1$s (AMOLED)</string>
     <string name="customize_theme_title">Customize Theme</string>
 
-    <string name="theme_preview_home">Home Preview</string>
-    <string name="theme_preview_chat">Chat Preview</string>
-    <string name="theme_preview_badge_live">LIVE PREVIEW</string>
     <string name="theme_preview_search_placeholder">Search chats...</string>
     <string name="theme_preview_home_sample_name">Alex Rivera</string>
     <string name="theme_preview_home_sample_msg">Hey! Check out the new theme</string>
@@ -827,7 +752,6 @@
     <string name="theme_mode_system_light">System • Light</string>
     <string name="theme_amoled_title">Pure Black (AMOLED)</string>
     <string name="theme_amoled_desc">True #000000 black surfaces for dark OLED screens</string>
-    <string name="theme_amoled_disabled_desc">Available when Dark Theme or dark System Default is active</string>
     <string name="theme_section_global_colors">Global Palette Tokens</string>
     <string name="theme_section_global_wallpaper">App &amp; Home Wallpaper</string>
     <string name="theme_bg_solid_colors">Solid Color</string>
@@ -858,7 +782,6 @@
     <string name="theme_bubble_v_padding_title">Vertical Padding</string>
     <string name="theme_bubble_spacing_title">Message Spacing</string>
     <string name="theme_bubble_max_width_title">Max Bubble Width</string>
-    <string name="theme_dp_value" translatable="false">%1$ddp</string>
     <string name="theme_pct_value" translatable="false">%1$d%%</string>
 
     <string name="theme_token_state_custom">Custom</string>
@@ -922,25 +845,15 @@
     <string name="theme_token_bubble_date_bg">Date Capsule Background</string>
     <string name="theme_token_bubble_date_text">Date Capsule Text</string>
 
-    <string name="theme_tab_global">Theme &amp; Global</string>
     <string name="theme_tab_home">Home</string>
     <string name="theme_tab_title_bar">Title Bar</string>
     <string name="theme_tab_bottom_nav">Bottom Nav</string>
     <string name="theme_tab_chat_bar">Chat bar</string>
-    <string name="theme_tab_chat">Chat Screen</string>
     <string name="theme_tab_bubbles">Bubbles</string>
     <string name="theme_tab_composer">Composer</string>
     <string name="theme_tab_profile">Profile</string>
     <string name="theme_tab_components">Component</string>
 
-    <string name="theme_preview_home_title_bar">Home Title Bar</string>
-    <string name="theme_preview_home_bottom_nav">Bottom Nav</string>
-    <string name="theme_preview_home_full">Home</string>
-    <string name="theme_preview_chat_title_bar">Chat Bar</string>
-    <string name="theme_preview_chat_bubbles">Bubbles</string>
-    <string name="theme_preview_chat_composer">Composer</string>
-    <string name="theme_preview_profile">Profile</string>
-    <string name="theme_preview_component">Component</string>
     <string name="theme_preview_component_sample_title">Sample Card Title</string>
     <string name="theme_preview_component_sample_subtitle">Clean adaptive component preview</string>
     <string name="theme_preview_component_primary_btn">Primary</string>
@@ -999,12 +912,10 @@
     <string name="color_picker_green">Green</string>
     <string name="color_picker_blue">Blue</string>
     <string name="color_picker_alpha">Opacity</string>
-    <string name="color_picker_presets">Material &amp; AOSP Swatches</string>
     <string name="color_picker_tab_spectrum">Spectrum</string>
     <string name="color_picker_tab_rgb">RGB Sliders</string>
     <string name="color_picker_spectrum_cd">Color saturation and brightness pad</string>
     <string name="color_picker_hue_cd">Color hue spectrum bar</string>
-    <string name="color_picker_contrast_ok">Contrast %1$.1f:1 (WCAG Readable)</string>
     <string name="color_picker_contrast_warn">Low contrast %1$.1f:1 — text or icons may be hard to read</string>
     <string name="color_picker_apply">Save</string>
     <string name="color_picker_reset">Reset</string>
@@ -1018,8 +929,6 @@
     <string name="settings_sounds_notifications_desc_silent">General notification sounds muted</string>
 
     <string name="sound_notif_screen_title">Sounds &amp; Notifications</string>
-    <string name="sound_notif_os_banner_title">System Notification Settings</string>
-    <string name="sound_notif_os_banner_desc">Device-level channel rules can also be adjusted in Android System Settings.</string>
     <string name="sound_notif_open_os_settings">Notification Settings</string>
 
     <!-- Section 1: Call Sound & Vibration -->
@@ -1033,9 +942,6 @@
     <string name="sound_notif_call_vibration_pattern">Call Vibration Pattern</string>
     <string name="sound_notif_ascending_ring">Ascending Call Ringtone</string>
     <string name="sound_notif_ascending_ring_desc">Smoothly fade call volume up over 4 seconds</string>
-    <string name="sound_notif_mandatory_calls_title">Mandatory Incoming Call Alerts</string>
-    <string name="sound_notif_mandatory_calls_desc">Always enabled so incoming audio and video calls are never silently dropped</string>
-    <string name="sound_notif_mandatory_badge">Protected</string>
 
     <!-- Section 2: General Sound & Vibration -->
     <string name="sound_notif_section_general">Notification Sound &amp; Vibration</string>
@@ -1046,10 +952,6 @@
     <string name="sound_notif_general_sound_select">Alert Tone</string>
     <string name="sound_notif_general_volume">Notification Volume</string>
     <string name="sound_notif_general_vib_pattern">Notification Vibration Pattern</string>
-    <string name="sound_notif_respect_device_ringer">Respect Phone Silent / Vibrate</string>
-    <string name="sound_notif_respect_device_ringer_desc">Match your device\'s physical Silent &amp; Vibrate mode</string>
-    <string name="sound_notif_sound_cooldown">Smart Sound Cooldown</string>
-    <string name="sound_notif_sound_cooldown_desc">Prevent repeated chimes during rapid message bursts</string>
     <string name="sound_notif_in_app_volume_note">In-app playback level • Preserves phone volume</string>
     <string name="sound_notif_volume_value" translatable="false">%1$d%%</string>
     <string name="sound_notif_preview_play">Preview</string>
@@ -1078,49 +980,8 @@
     <string name="sound_notif_dialog_vib_title_call">Call Vibration</string>
     <string name="sound_notif_dialog_vib_title_general">Notification Vibration</string>
 
-    <!-- Live real-time toggle status strings -->
-    <string name="sound_notif_ringer_mode_normal">Normal</string>
-    <string name="sound_notif_ringer_mode_vibrate">Vibrate</string>
-    <string name="sound_notif_ringer_mode_silent">Silent</string>
-    <string name="sound_notif_live_ringer_on">On • Phone is %1$s</string>
-    <string name="sound_notif_live_ringer_off">Off • Ignoring phone mode (%1$s)</string>
     <string name="sound_notif_live_ascending_on">On • Fades ringtone up over 4s</string>
     <string name="sound_notif_live_ascending_off">Off • Plays immediately at set level</string>
-    <string name="sound_notif_live_cooldown_on">On • 2s pause between rapid chimes</string>
-    <string name="sound_notif_live_cooldown_off">Off • Every incoming alert chimes</string>
-    <string name="sound_notif_live_bg_sync_visible_on">Visible • Live sync &amp; status alerts active</string>
-    <string name="sound_notif_live_bg_sync_visible_off">Hidden • Status banners cleared</string>
-    <string name="sound_notif_live_bg_keep_active_running">Active • Syncing silently in background</string>
-    <string name="sound_notif_live_bg_keep_active_standby">Ready • Will stay active if hidden</string>
-    <string name="sound_notif_live_bg_keep_active_paused">Paused • Background keep-alive stopped</string>
-    <string name="sound_notif_live_bg_sub_hidden">Paused while sync notifications are hidden</string>
-    <string name="sound_notif_live_reconn_on">On • Alerts while reconnecting</string>
-    <string name="sound_notif_live_reconn_off">Off • Silent during reconnects</string>
-    <string name="sound_notif_live_reconn_sound_on">On • Subtle chime on network change</string>
-    <string name="sound_notif_live_reconn_sound_off">Off • No sound on network change</string>
-    <string name="sound_notif_live_reconn_sound_blocked">Muted by Notification Sound setting</string>
-    <string name="sound_notif_live_reconn_alerts_off">Enable a connection alert above first</string>
-    <string name="sound_notif_live_reconn_vib_on">On • Brief haptic on network change</string>
-    <string name="sound_notif_live_reconn_vib_off">Off • No vibration on network change</string>
-    <string name="sound_notif_live_reconn_vib_blocked">Muted by Notification Vibration setting</string>
-    <string name="sound_notif_live_restored_on">On • Confirms when connection recovers</string>
-    <string name="sound_notif_live_restored_off">Off • No recovery banner</string>
-    <string name="sound_notif_live_lost_on">On • Notifies when offline</string>
-    <string name="sound_notif_live_lost_off">Off • No offline banner</string>
-    <string name="sound_notif_live_suppress_on">On • 15s cooldown active</string>
-    <string name="sound_notif_live_suppress_off">Off • Every disconnect alerts immediately</string>
-    <string name="sound_notif_live_dnd_on_active">On • Android DND is active (silencing alerts)</string>
-    <string name="sound_notif_live_dnd_on_idle">On • Android DND is off right now</string>
-    <string name="sound_notif_live_dnd_off">Off • Alerts ignore Android DND</string>
-    <string name="sound_notif_live_lockscreen_on">On • Previews hidden on lock screen</string>
-    <string name="sound_notif_live_lockscreen_off">Off • Full message previews visible</string>
-    <string name="sound_notif_live_badges_on">On • Unread dot badges enabled</string>
-    <string name="sound_notif_live_badges_off">Off • Badges suppressed for new alerts</string>
-    <string name="sound_notif_live_grouping_on">On • Messages bundled under summary</string>
-    <string name="sound_notif_live_grouping_off">Off • Each chat alerts separately</string>
-    <string name="sound_notif_quiet_status_active">Active</string>
-    <string name="sound_notif_quiet_status_scheduled">Scheduled</string>
-    <string name="sound_notif_quiet_status_off">Off</string>
 
     <!-- Built-in Ringtones & Notification Chimes -->
     <string name="sound_ring_classic">OpenChat Classic</string>
@@ -1165,12 +1026,6 @@
     <string name="vib_pattern_notif_triple_desc">Three quick alert taps</string>
 
     <!-- Section 3: Notification Categories -->
-    <string name="sound_notif_section_categories">Notification Categories</string>
-    <string name="sound_notif_section_categories_desc">Manage alerts, sound, and vibration independently per category</string>
-    <string name="notif_cat_sound_chip">Sound</string>
-    <string name="notif_cat_vibrate_chip">Vibrate</string>
-    <string name="notif_cat_critical_badge">Critical</string>
-
     <string name="notif_cat_incoming_audio_call">Incoming Audio Calls</string>
     <string name="notif_cat_incoming_audio_call_desc">Full-screen alerts and ringing for voice calls</string>
     <string name="notif_cat_incoming_video_call">Incoming Video Calls</string>
@@ -1199,61 +1054,14 @@
     <string name="notif_cat_important_account_desc">Essential account status and verification notices (always prioritized)</string>
 
     <!-- Section 4: Background Services & Connection Notifications -->
-    <string name="sound_notif_section_sync">Sync &amp; Reconnecting</string>
     <string name="sound_notif_sync_reconn_title">Sync &amp; Reconnecting notification</string>
     <string name="sound_notif_sync_reconn_desc">Show sync &amp; reconnecting alerts (background sync &amp; auto-reconnect always stay active)</string>
-    <string name="sound_notif_bg_sync_visible">Background Sync Notification Visibility</string>
-    <string name="sound_notif_bg_sync_visible_desc">Show status details for live connection syncing; turning off never stops message or call delivery</string>
-    <string name="sound_notif_bg_sync_keep_active">Keep Background Sync Active When Hidden</string>
-    <string name="sound_notif_bg_sync_keep_active_desc">Keep realtime Firebase &amp; calling listeners running reliably even when visual sync alerts are hidden</string>
-    <string name="sound_notif_reconnecting">Reconnecting Notification</string>
-    <string name="sound_notif_reconnecting_desc">Show transient status when OpenChat reconnects</string>
-    <string name="sound_notif_reconnection_sound">Reconnection Sound</string>
-    <string name="sound_notif_reconnection_sound_desc">Play a subtle sound on connection state alerts</string>
-    <string name="sound_notif_reconnection_vibration">Reconnection Vibration</string>
-    <string name="sound_notif_reconnection_vibration_desc">Vibrate briefly on connection state alerts</string>
-    <string name="sound_notif_connection_restored">Connection Restored Notification</string>
-    <string name="sound_notif_connection_restored_desc">Briefly confirm when realtime messaging recovers</string>
-    <string name="sound_notif_connection_lost">Connection Lost Notification</string>
-    <string name="sound_notif_connection_lost_desc">Notify when offline and unable to sync</string>
-    <string name="sound_notif_suppress_reconnect">Suppress Repeated Reconnection Alerts</string>
-    <string name="sound_notif_suppress_reconnect_desc">Apply 15s cooldown to prevent spam during unstable networks</string>
-
-    <!-- Section 5: Advanced Controls -->
-    <string name="sound_notif_section_advanced">Advanced Controls</string>
-    <string name="sound_notif_quiet_hours_title">Quiet Hours / Scheduled Silent Mode</string>
-    <string name="sound_notif_quiet_hours_off">Off • All enabled sounds play normally</string>
-    <string name="sound_notif_quiet_hours_on">%1$s – %2$s (Active now: %3$s)</string>
-    <string name="sound_notif_quiet_hours_yes">Yes</string>
-    <string name="sound_notif_quiet_hours_no">No</string>
-    <string name="sound_notif_quiet_enable">Enable Quiet Hours Schedule</string>
-    <string name="sound_notif_quiet_start">Start Time</string>
-    <string name="sound_notif_quiet_end">End Time</string>
-    <string name="sound_notif_quiet_overnight_hint">Supports overnight schedules (e.g., 10:00 PM to 7:00 AM). Incoming calls &amp; critical security alerts still break through.</string>
-    <string name="sound_notif_respect_dnd">Respect System Do Not Disturb</string>
-    <string name="sound_notif_respect_dnd_desc">Silence general notification sound and vibration when Android DND is active</string>
-    <string name="sound_notif_lockscreen_privacy">Hide Content on Lock Screen</string>
-    <string name="sound_notif_lockscreen_privacy_desc">Hide sender text and message previews on locked devices</string>
-    <string name="sound_notif_badges">App Icon &amp; Notification Badges</string>
-    <string name="sound_notif_badges_desc">Display unread badge counts on channels and launcher icon</string>
-    <string name="sound_notif_grouping">Group Conversation Notifications</string>
-    <string name="sound_notif_grouping_desc">Bundle multiple message alerts under a clean summary</string>
-    <string name="sound_notif_muted_chats_row">Muted Conversations</string>
-    <string name="sound_notif_muted_chats_none">No muted conversations</string>
-    <string name="sound_notif_muted_chats_count">%1$d conversation(s) currently muted</string>
-    <string name="sound_notif_unmute_all_title">Unmute All Conversations?</string>
-    <string name="sound_notif_unmute_all_msg">Restore message notifications for all %1$d currently muted conversations?</string>
-    <string name="sound_notif_unmute_all_action">Unmute All</string>
-    <string name="sound_notif_unmute_all_done">All conversations unmuted</string>
 
     <!-- Test & Restore Actions -->
-    <string name="sound_notif_test_button">Send Test Notification</string>
     <string name="sound_notif_restore_button">Reset all</string>
     <string name="sound_notif_restore_title">Reset Sound &amp; Notification Defaults?</string>
     <string name="sound_notif_restore_message">Reset ringtones, notification sounds, volumes, and sync alert settings back to OpenChat defaults? Your chats and account data will not be affected.</string>
     <string name="sound_notif_restore_done">Sound &amp; notification defaults restored</string>
-    <string name="sound_notif_test_sent_full">Test notification sent with sound &amp; vibration</string>
-    <string name="sound_notif_test_sent_silent">Test notification sent silently (Quiet Hours, DND, or Mute active)</string>
 
     <!-- Per-Conversation Mute Dialog -->
     <string name="notif_mute_dialog_title">Mute Notifications</string>
@@ -1281,7 +1089,6 @@
     <string name="notif_channel_important_account">Important Account</string>
     <string name="notif_channel_important_account_desc">Critical account verification and status updates</string>
 
-    <string name="notif_connection_restored_title">Connection Restored</string>
     <string name="notif_connection_restored_body">OpenChat is connected and synced</string>
     <string name="notif_connection_lost_title">Connection Lost</string>
     <string name="notif_connection_lost_body">Waiting for network to resume messaging &amp; calls</string>
@@ -1520,7 +1327,6 @@
     <string name="privacy_auth_title_current">Current PIN</string>
     <string name="privacy_auth_subtitle_current">Enter your current PIN to set a new one</string>
     <string name="privacy_auth_mismatch">PINs do not match. Try again.</string>
-    <string name="privacy_auth_same_pin">New PIN saved securely</string>
     <string name="privacy_auth_pin_created">App Lock PIN created</string>
     <string name="privacy_auth_pin_changed">App Lock PIN updated</string>
     <string name="privacy_auth_wrong_pin">Incorrect PIN (%1$d/%2$d)</string>

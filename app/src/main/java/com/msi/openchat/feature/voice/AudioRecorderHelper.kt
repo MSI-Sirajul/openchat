@@ -7,6 +7,7 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +18,7 @@ import java.io.File
 
 class AudioRecorderHelper(
     private val context: Context,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + Job())
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 ) {
     private var mediaRecorder: MediaRecorder? = null
     private var outputFile: File? = null
@@ -30,6 +31,9 @@ class AudioRecorderHelper(
     val recordingDurationSeconds: StateFlow<Int> = _recordingDurationSeconds.asStateFlow()
 
     fun startRecording(): Boolean {
+        if (mediaRecorder != null || _isRecording.value) {
+            stopRecording(discard = true)
+        }
         try {
             val file = File(context.cacheDir, "record_${System.currentTimeMillis()}.m4a")
             outputFile = file

@@ -13,8 +13,6 @@ import com.example.MainActivity
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.feature.calls.AudioCallActivity
 import com.msi.openchat.feature.videocall.VideoCallActivity
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -63,7 +61,7 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         } catch (_: Exception) {}
 
         // Migrate legacy local media files and register periodic sync off the main thread
-        CoroutineScope(Dispatchers.IO).launch {
+        ServiceLocator.applicationScope.launch {
             try {
                 com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(this@OpenChatApplication)
             } catch (_: Exception) {}

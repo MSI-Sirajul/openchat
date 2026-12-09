@@ -210,16 +210,6 @@ public enum NotificationCategory {
         this.defaultVibrationEnabled = defaultVibrationEnabled;
     }
 
-    /**
-     * Returns true if this category should appear in the user-editable
-     * Notification Categories list inside Sound & Notification Settings.
-     * Incoming calls are managed in the dedicated Call Sound & Vibration section
-     * and kept protected as mandatory.
-     */
-    public boolean isListedInCategorySection() {
-        return !isMandatoryCall;
-    }
-
     public boolean isCallCategory() {
         return this == INCOMING_AUDIO_CALL || this == INCOMING_VIDEO_CALL;
     }

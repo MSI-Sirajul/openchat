@@ -8,7 +8,6 @@
     <dimen name="oc_fab_margin">18dp</dimen>
 
     <dimen name="oc_page_padding_h">18dp</dimen>
-    <dimen name="oc_form_padding_h">24dp</dimen>
     <dimen name="oc_card_padding">16dp</dimen>
     <dimen name="oc_card_corner_radius">18dp</dimen>
     <dimen name="oc_input_corner_radius">22dp</dimen>
@@ -21,7 +20,6 @@
     <dimen name="oc_home_toolbar_avatar_size">38dp</dimen>
     <dimen name="oc_home_toolbar_icon_size">44dp</dimen>
 
-    <dimen name="oc_text_auth_brand">15sp</dimen>
     <dimen name="oc_text_auth_headline">28sp</dimen>
     <dimen name="oc_text_auth_subtitle">15sp</dimen>
     <dimen name="oc_text_toolbar_title">20sp</dimen>

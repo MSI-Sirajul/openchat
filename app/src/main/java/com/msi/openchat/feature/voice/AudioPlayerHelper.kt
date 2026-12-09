@@ -2,23 +2,31 @@ package com.msi.openchat.feature.voice
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
+import android.util.Base64
 import android.util.Log
+import android.widget.Toast
 import com.example.R
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.media.PersistableUriManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 class AudioPlayerHelper(
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + Job())
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 ) {
     private var mediaPlayer: MediaPlayer? = null
     private var progressJob: Job? = null
+    private var activeTempAudioFile: File? = null
 
     private val _currentlyPlayingId = MutableStateFlow<String?>(null)
     val currentlyPlayingId: StateFlow<String?> = _currentlyPlayingId.asStateFlow()
@@ -30,41 +38,15 @@ class AudioPlayerHelper(
         stopAudio()
 
         try {
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
-                )
-                if (audioUrl.startsWith("content://")) {
-                    val uri = android.net.Uri.parse(audioUrl)
-                    val ctx = com.msi.openchat.core.di.ServiceLocator.context
-                    if (!com.msi.openchat.core.media.PersistableUriManager.isUriAccessible(ctx, uri)) {
-                        android.widget.Toast.makeText(
-                            ctx,
-                            ctx.getString(R.string.chat_audio_device_inaccessible),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                        stopAudio()
-                        return
-                    }
-                    setDataSource(ctx, uri)
-                } else if (audioUrl.startsWith("data:")) {
-                    val base64Data = audioUrl.substringAfter("base64,")
-                    val decodedBytes = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT)
-                    val tempAudioFile = java.io.File.createTempFile("voice_note_", ".m4a")
-                    tempAudioFile.deleteOnExit()
-                    tempAudioFile.writeBytes(decodedBytes)
-                    setDataSource(tempAudioFile.absolutePath)
-                } else if (audioUrl.startsWith("file://")) {
-                    setDataSource(audioUrl.removePrefix("file://"))
-                } else {
-                    setDataSource(audioUrl)
-                }
-                prepareAsync()
-            }
+            val player = MediaPlayer()
+            mediaPlayer = player
 
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
             player.setOnPreparedListener { mp ->
                 mp.start()
                 _currentlyPlayingId.value = messageId
@@ -74,24 +56,53 @@ class AudioPlayerHelper(
                 progressJob = scope.launch {
                     while (isActive && mp.isPlaying) {
                         val current = mp.currentPosition.toFloat()
-                        _playbackProgress.value = if (duration > 0) (current / duration).coerceIn(0f, 1f) else 0f
+                        _playbackProgress.value = if (duration > 0f) (current / duration).coerceIn(0f, 1f) else 0f
                         delay(100)
                     }
                 }
             }
-
             player.setOnCompletionListener {
                 stopAudio()
                 onCompletion()
             }
-
             player.setOnErrorListener { _, what, extra ->
                 Log.e("AudioPlayerHelper", "Playback error: $what, $extra")
                 stopAudio()
                 true
             }
 
-            mediaPlayer = player
+            when {
+                audioUrl.startsWith("content://") -> {
+                    val uri = Uri.parse(audioUrl)
+                    val ctx = ServiceLocator.context
+                    if (!PersistableUriManager.isUriAccessible(ctx, uri)) {
+                        Toast.makeText(
+                            ctx,
+                            ctx.getString(R.string.chat_audio_device_inaccessible),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        stopAudio()
+                        return
+                    }
+                    player.setDataSource(ctx, uri)
+                }
+                audioUrl.startsWith("data:") -> {
+                    val base64Data = audioUrl.substringAfter("base64,")
+                    val decodedBytes = Base64.decode(base64Data, Base64.DEFAULT)
+                    val cacheDir = ServiceLocator.contextOrNull()?.cacheDir
+                    val tempAudioFile = File.createTempFile("voice_note_", ".m4a", cacheDir)
+                    activeTempAudioFile = tempAudioFile
+                    tempAudioFile.writeBytes(decodedBytes)
+                    player.setDataSource(tempAudioFile.absolutePath)
+                }
+                audioUrl.startsWith("file://") -> {
+                    player.setDataSource(audioUrl.removePrefix("file://"))
+                }
+                else -> {
+                    player.setDataSource(audioUrl)
+                }
+            }
+            player.prepareAsync()
         } catch (e: Exception) {
             Log.e("AudioPlayerHelper", "Failed to play audio: ${e.message}")
             stopAudio()
@@ -100,6 +111,7 @@ class AudioPlayerHelper(
 
     fun stopAudio() {
         progressJob?.cancel()
+        progressJob = null
         _currentlyPlayingId.value = null
         _playbackProgress.value = 0f
         try {
@@ -109,5 +121,9 @@ class AudioPlayerHelper(
             }
         } catch (_: Exception) {}
         mediaPlayer = null
+        try {
+            activeTempAudioFile?.delete()
+        } catch (_: Exception) {}
+        activeTempAudioFile = null
     }
 }

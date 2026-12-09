@@ -1,7 +1,6 @@
 package com.msi.openchat.core.common
 
 import android.content.Context
-import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -25,12 +24,6 @@ data class NetworkStatus(
 class NetworkMonitor(context: Context) {
     private val tag = "NetworkMonitor"
 
-    companion object {
-        const val ACTION_NETWORK_STATE_CHANGED = "com.msi.openchat.action.NETWORK_STATE_CHANGED"
-        const val EXTRA_IS_CONNECTED = "extra_is_connected"
-        const val EXTRA_CONNECTION_TYPE = "extra_connection_type"
-    }
-
     private val appContext = context.applicationContext
     private val connectivityManager =
         appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -38,38 +31,28 @@ class NetworkMonitor(context: Context) {
     private val _status = MutableStateFlow(checkCurrentNetwork())
     val status: StateFlow<NetworkStatus> = _status.asStateFlow()
 
-    private fun broadcastNetworkState(newStatus: NetworkStatus) {
+    private fun updateNetworkState(newStatus: NetworkStatus) {
         _status.value = newStatus
-        try {
-            val intent = Intent(ACTION_NETWORK_STATE_CHANGED).apply {
-                setPackage(appContext.packageName)
-                putExtra(EXTRA_IS_CONNECTED, newStatus.isConnected)
-                putExtra(EXTRA_CONNECTION_TYPE, newStatus.connectionType.name)
-            }
-            appContext.sendBroadcast(intent)
-        } catch (e: Exception) {
-            Log.w(tag, "Failed to send network broadcast: ${e.message}")
-        }
     }
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             super.onAvailable(network)
             Log.d(tag, "Network available: $network")
-            broadcastNetworkState(checkCurrentNetwork())
+            updateNetworkState(checkCurrentNetwork())
         }
 
         override fun onLost(network: Network) {
             super.onLost(network)
             Log.w(tag, "Network lost: $network")
-            broadcastNetworkState(checkCurrentNetwork())
+            updateNetworkState(checkCurrentNetwork())
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             super.onCapabilitiesChanged(network, capabilities)
             val active = connectivityManager?.activeNetwork
             if (active != null && active != network) {
-                broadcastNetworkState(checkCurrentNetwork())
+                updateNetworkState(checkCurrentNetwork())
                 return
             }
             val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -83,7 +66,7 @@ class NetworkMonitor(context: Context) {
                 else -> ConnectionType.ETHERNET
             }
 
-            broadcastNetworkState(
+            updateNetworkState(
                 NetworkStatus(
                     isConnected = hasInternet,
                     connectionType = if (hasInternet) type else ConnectionType.NONE,

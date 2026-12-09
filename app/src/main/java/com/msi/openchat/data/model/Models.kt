@@ -54,10 +54,6 @@ data class Profile(
     fun getResolvedPhone(): String? = if (isDeleted) null else (phone?.takeIf { it.isNotBlank() } ?: phoneNumber?.takeIf { it.isNotBlank() })
 }
 
-enum class FriendRequestStatus {
-    PENDING, ACCEPTED, DECLINED, CANCELLED
-}
-
 data class FriendRequest(
     val id: String,
     @param:Json(name = "sender_id") val senderId: String,

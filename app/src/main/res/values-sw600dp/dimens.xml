@@ -8,14 +8,12 @@
     <dimen name="oc_fab_margin">24dp</dimen>
 
     <dimen name="oc_page_padding_h">32dp</dimen>
-    <dimen name="oc_form_padding_h">64dp</dimen>
     <dimen name="oc_list_padding_h">32dp</dimen>
     <dimen name="oc_content_max_width">580dp</dimen>
     <dimen name="oc_auth_max_width">500dp</dimen>
     <dimen name="oc_card_padding">20dp</dimen>
     <dimen name="oc_card_corner_radius">20dp</dimen>
 
-    <dimen name="oc_text_auth_brand">16sp</dimen>
     <dimen name="oc_text_auth_headline">32sp</dimen>
     <dimen name="oc_text_toolbar_title">22sp</dimen>
     <dimen name="oc_text_home_brand">22sp</dimen>

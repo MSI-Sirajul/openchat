@@ -8,7 +8,6 @@
     <dimen name="oc_fab_margin">20dp</dimen>
 
     <dimen name="oc_page_padding_h">20dp</dimen>
-    <dimen name="oc_form_padding_h">28dp</dimen>
     <dimen name="oc_card_padding">18dp</dimen>
 
     <dimen name="oc_primary_btn_min_height">58dp</dimen>

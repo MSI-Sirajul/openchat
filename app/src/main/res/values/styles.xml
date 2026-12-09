@@ -35,15 +35,6 @@
         <item name="android:insetBottom">0dp</item>
     </style>
 
-    <style name="OpenChatProfileTheme" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">?attr/ocBrandAccent</item>
-        <item name="colorSecondary">?attr/ocBrandAccent</item>
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">?attr/ocAuthScreenBg</item>
-        <item name="android:navigationBarColor">?attr/ocAuthScreenBg</item>
-    </style>
-
     <style name="TextAppearance.OpenChat.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textSize">20sp</item>
         <item name="android:textStyle">bold</item>
@@ -51,13 +42,6 @@
 
     <style name="OpenChat.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">?attr/ocBottomNavIndicator</item>
-    </style>
-
-    <style name="TextAppearance.OpenChat.CompactTab" parent="TextAppearance.Material3.TitleSmall">
-        <item name="android:textSize">10sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="textAllCaps">false</item>
-        <item name="android:textAllCaps">false</item>
     </style>
 
     <style name="TextAppearance.OpenChat.PillTab" parent="TextAppearance.Material3.LabelMedium">

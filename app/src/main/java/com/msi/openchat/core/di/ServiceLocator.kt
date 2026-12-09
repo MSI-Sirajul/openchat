@@ -14,9 +14,15 @@ import com.msi.openchat.data.repository.FriendsRepository
 import com.msi.openchat.data.repository.UserRepository
 import com.msi.openchat.feature.voice.AudioPlayerHelper
 import com.msi.openchat.feature.voice.AudioRecorderHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 object ServiceLocator {
     private var appContext: Context? = null
+    val applicationScope: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
 
     @Volatile private var _networkMonitor: com.msi.openchat.core.common.NetworkMonitor? = null
     @Volatile private var _themeRepository: com.msi.openchat.core.theme.ThemeRepository? = null

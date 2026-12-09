@@ -2,136 +2,35 @@
 <resources>
     <!-- Core App Surfaces & Typography -->
     <attr name="ocColorBackground" format="color|reference" />
-    <attr name="ocColorSurface" format="color|reference" />
-    <attr name="ocColorSurfaceVariant" format="color|reference" />
     <attr name="ocColorPrimary" format="color|reference" />
-    <attr name="ocColorOnPrimary" format="color|reference" />
-    <attr name="ocColorPrimaryAccent" format="color|reference" />
     <attr name="ocColorPrimaryText" format="color|reference" />
     <attr name="ocColorSecondaryText" format="color|reference" />
     <attr name="ocColorDivider" format="color|reference" />
-    <attr name="ocColorStatusOnline" format="color|reference" />
     <attr name="ocColorError" format="color|reference" />
-    <attr name="ocColorAvatarBg" format="color|reference" />
     <attr name="ocColorAvatarText" format="color|reference" />
     <attr name="ocOnAccent" format="color|reference" />
 
     <!-- Navigation & Selection -->
-    <attr name="ocColorNavIndicator" format="color|reference" />
-    <attr name="ocColorNavItemSelected" format="color|reference" />
     <attr name="ocColorNavRipple" format="color|reference" />
-    <attr name="ocItemSelectedBg" format="color|reference" />
-
-    <!-- Danger / Warning Tokens -->
-    <attr name="ocDangerContainer" format="color|reference" />
-    <attr name="ocDangerStroke" format="color|reference" />
-    <attr name="ocOnDanger" format="color|reference" />
-
-    <!-- Home Screen Redesign Tokens -->
-    <attr name="ocBlue" format="color|reference" />
-    <attr name="ocBlueDark" format="color|reference" />
     <attr name="ocNavSelected" format="color|reference" />
     <attr name="ocBottomNavUnselected" format="color|reference" />
     <attr name="ocToolbarStart" format="color|reference" />
-    <attr name="ocToolbarEnd" format="color|reference" />
-    <attr name="ocToolbarFg" format="color|reference" />
-    <attr name="ocToolbarAvatarRing" format="color|reference" />
     <attr name="ocToolbarAvatarStart" format="color|reference" />
     <attr name="ocToolbarAvatarEnd" format="color|reference" />
-    <attr name="ocScreen" format="color|reference" />
     <attr name="ocSurface" format="color|reference" />
-    <attr name="ocTabs" format="color|reference" />
-    <attr name="ocTextPrimary" format="color|reference" />
-    <attr name="ocTextSecondary" format="color|reference" />
-    <attr name="ocOnline" format="color|reference" />
-    <attr name="ocRipple" format="color|reference" />
-    <attr name="ocFriendButton" format="color|reference" />
-    <attr name="ocAvatarBg" format="color|reference" />
     <attr name="ocAvatarGradStart" format="color|reference" />
     <attr name="ocAvatarGradEnd" format="color|reference" />
     <attr name="ocAvatarStroke" format="color|reference" />
-    <attr name="ocSearchBg" format="color|reference" />
-    <attr name="ocSearchStroke" format="color|reference" />
     <attr name="ocBottomNavBg" format="color|reference" />
     <attr name="ocBottomNavIndicator" format="color|reference" />
     <attr name="ocBottomNavDivider" format="color|reference" />
-    <attr name="ocBottomNavRipple" format="color|reference" />
-    <attr name="ocDivider" format="color|reference" />
 
-    <!-- Chat Screen & Bubbles -->
-    <attr name="ocChatBackground" format="color|reference" />
-    <attr name="ocChatWallpaperTint" format="color|reference" />
-    <attr name="ocToolbarBackground" format="color|reference" />
-    <attr name="ocToolbarTitle" format="color|reference" />
-    <attr name="ocToolbarSubtitle" format="color|reference" />
-    <attr name="ocToolbarIcon" format="color|reference" />
-    <attr name="ocComposerBackground" format="color|reference" />
-    <attr name="ocComposerInputBackground" format="color|reference" />
-    <attr name="ocComposerInputBorder" format="color|reference" />
-    <attr name="ocComposerText" format="color|reference" />
-    <attr name="ocComposerHint" format="color|reference" />
-    <attr name="ocComposerIcon" format="color|reference" />
-    <attr name="ocComposerActionBg" format="color|reference" />
-    <attr name="ocComposerActionIcon" format="color|reference" />
-    <attr name="ocBubbleIncoming" format="color|reference" />
-    <attr name="ocBubbleOutgoing" format="color|reference" />
-    <attr name="ocBubbleIncomingText" format="color|reference" />
-    <attr name="ocBubbleOutgoingText" format="color|reference" />
-    <attr name="ocTimestampIncoming" format="color|reference" />
-    <attr name="ocTimestampOutgoing" format="color|reference" />
-    <attr name="ocDateCapsuleBg" format="color|reference" />
-    <attr name="ocDateCapsuleText" format="color|reference" />
-    <attr name="ocReadTick" format="color|reference" />
-    <attr name="ocDeliveredTick" format="color|reference" />
-    <attr name="ocMediaContainerBg" format="color|reference" />
-    <attr name="ocVoiceSeekActive" format="color|reference" />
-    <attr name="ocSenderName" format="color|reference" />
-
-    <!-- OpenChat AI -->
-    <attr name="ocAiHeroStart" format="color|reference" />
-    <attr name="ocAiCardStroke" format="color|reference" />
-    <attr name="ocAiPillBg" format="color|reference" />
-    <attr name="ocAiPillText" format="color|reference" />
-    <attr name="ocAiPillBorder" format="color|reference" />
-    <attr name="ocAiUserBubbleBg" format="color|reference" />
-    <attr name="ocAiUserBubbleText" format="color|reference" />
-    <attr name="ocAiComposerShellBg" format="color|reference" />
-    <attr name="ocAiComposerShellStroke" format="color|reference" />
-
-    <!-- Auth & Profile -->
+    <!-- Auth -->
     <attr name="ocBrandAccent" format="color|reference" />
-    <attr name="ocBrandAccentDark" format="color|reference" />
     <attr name="ocLinkAccent" format="color|reference" />
-    <attr name="ocInk" format="color|reference" />
     <attr name="ocMutedText" format="color|reference" />
-    <attr name="ocAuthScreenBg" format="color|reference" />
-    <attr name="ocAuthSurface" format="color|reference" />
     <attr name="ocAuthInputBg" format="color|reference" />
     <attr name="ocAuthOutline" format="color|reference" />
-    <attr name="ocAuthBrandStart" format="color|reference" />
-    <attr name="ocAuthBrandCenter" format="color|reference" />
-    <attr name="ocAuthBrandEnd" format="color|reference" />
-    <attr name="ocSignupHeaderStart" format="color|reference" />
-    <attr name="ocSignupHeaderEnd" format="color|reference" />
-    <attr name="ocLogoRing" format="color|reference" />
-    <attr name="ocCardStroke" format="color|reference" />
-    <attr name="ocProfileDivider" format="color|reference" />
-    <attr name="ocProfileOnline" format="color|reference" />
-    <attr name="ocProfileNavy" format="color|reference" />
-    <attr name="ocProfileIcon" format="color|reference" />
-    <attr name="ocProfileWaveLight" format="color|reference" />
-    <attr name="ocProfileWaveMid" format="color|reference" />
-    <attr name="ocProfileWaveBase" format="color|reference" />
-    <attr name="ocProfileBgStart" format="color|reference" />
-    <attr name="ocProfileBgCenter" format="color|reference" />
-    <attr name="ocProfileBgEnd" format="color|reference" />
-    <attr name="ocProfileAvatarRing" format="color|reference" />
-    <attr name="ocErrorBg" format="color|reference" />
-    <attr name="ocErrorStroke" format="color|reference" />
-    <attr name="ocErrorText" format="color|reference" />
-    <attr name="ocSuccessBg" format="color|reference" />
-    <attr name="ocSuccessStroke" format="color|reference" />
-    <attr name="ocSuccessText" format="color|reference" />
 
     <!-- App Lock -->
     <attr name="ocKeypadKeyBg" format="color|reference" />

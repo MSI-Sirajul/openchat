@@ -5,7 +5,6 @@
     <dimen name="oc_auth_top_gap">10dp</dimen>
     <dimen name="oc_signup_header_min_height">152dp</dimen>
     <dimen name="oc_signup_header_pad_v">16dp</dimen>
-    <dimen name="oc_keypad_width">232dp</dimen>
     <dimen name="oc_keypad_btn_size">48dp</dimen>
     <dimen name="oc_keypad_row_gap">8dp</dimen>
     <dimen name="oc_keypad_top_margin">10dp</dimen>
@@ -20,7 +19,6 @@
     <dimen name="oc_profile_avatar_size">84dp</dimen>
     <dimen name="oc_theme_preview_stage_height">108dp</dimen>
     <dimen name="oc_dialog_preview_height">104dp</dimen>
-    <dimen name="oc_theme_tab_min_height">48dp</dimen>
     <dimen name="oc_color_spectrum_height">88dp</dimen>
     <dimen name="oc_dialog_list_max_height">144dp</dimen>
     <dimen name="oc_empty_icon_size">48dp</dimen>

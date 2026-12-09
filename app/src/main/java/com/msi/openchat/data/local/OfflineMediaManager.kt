@@ -15,6 +15,7 @@ import com.msi.openchat.data.local.dao.MessageDao
 import com.msi.openchat.data.model.Message
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,6 +32,7 @@ import java.net.URL
 object OfflineMediaManager {
 
     private const val TAG = "OfflineMediaManager"
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun getUserMediaDirectory(context: Context, userId: String? = null): File {
         val uid = userId ?: try {
@@ -197,8 +199,8 @@ object OfflineMediaManager {
             if (decodedFile != null && decodedFile.exists() && decodedFile.length() > 0) {
                 // Update local Room database so subsequent app launches load from local storage
                 try {
-                    CoroutineScope(Dispatchers.IO).launch {
-                        ServiceLocator.messageDao?.updateLocalFilePath(message.id, decodedFile.absolutePath)
+                    ioScope.launch {
+                        ServiceLocator.messageDao.updateLocalFilePath(message.id, decodedFile.absolutePath)
                     }
                 } catch (_: Exception) {}
                 onCached?.invoke(decodedFile)
@@ -243,7 +245,7 @@ object OfflineMediaManager {
             return
         }
 
-        CoroutineScope(Dispatchers.IO).launch {
+        ioScope.launch {
             try {
                 val mediaDir = getMediaDirectory(context)
                 val cleanName = sanitizeFileName(preferredFileName)
@@ -274,18 +276,21 @@ object OfflineMediaManager {
                     readTimeout = 30000
                     requestMethod = "GET"
                 }
-
-                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    connection.inputStream.use { input ->
-                        FileOutputStream(targetFile).use { output ->
-                            input.copyTo(output)
+                try {
+                    if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                        connection.inputStream.use { input ->
+                            FileOutputStream(targetFile).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        Log.i(TAG, "Successfully cached remote media offline for message $messageId: ${targetFile.absolutePath}")
+                        messageDao?.updateLocalFilePath(messageId, targetFile.absolutePath)
+                        withContext(Dispatchers.Main) {
+                            onComplete?.invoke(targetFile)
                         }
                     }
-                    Log.i(TAG, "Successfully cached remote media offline for message $messageId: ${targetFile.absolutePath}")
-                    messageDao?.updateLocalFilePath(messageId, targetFile.absolutePath)
-                    withContext(Dispatchers.Main) {
-                        onComplete?.invoke(targetFile)
-                    }
+                } finally {
+                    connection.disconnect()
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to cache remote media offline: ${e.message}")
@@ -368,7 +373,7 @@ object OfflineMediaManager {
             return
         }
 
-        CoroutineScope(Dispatchers.IO).launch {
+        ioScope.launch {
             val ext = fileName.substringAfterLast('.', "")
             val targetFileName = "${message.id}_${sanitizeFileName(fileName)}${if (ext.isBlank()) ".bin" else ""}"
             val mediaDir = getMediaDirectory(context)
@@ -385,11 +390,15 @@ object OfflineMediaManager {
                         connectTimeout = 15000
                         readTimeout = 30000
                     }
-                    if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                        conn.inputStream.use { input ->
-                            FileOutputStream(file).use { out -> input.copyTo(out) }
+                    try {
+                        if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                            conn.inputStream.use { input ->
+                                FileOutputStream(file).use { out -> input.copyTo(out) }
+                            }
+                            success = file.exists() && file.length() > 0
                         }
-                        success = file.exists() && file.length() > 0
+                    } finally {
+                        conn.disconnect()
                     }
                 }
             } catch (e: Exception) {
@@ -398,10 +407,9 @@ object OfflineMediaManager {
 
             withContext(Dispatchers.Main) {
                 if (success && file.exists()) {
-                    ServiceLocator.messageDao?.let { dao ->
-                        CoroutineScope(Dispatchers.IO).launch {
-                            dao.updateLocalFilePath(message.id, file.absolutePath)
-                        }
+                    val dao = ServiceLocator.messageDao
+                    ioScope.launch {
+                        dao.updateLocalFilePath(message.id, file.absolutePath)
                     }
                     openFileWithIntent(context, file, fileName)
                 } else {

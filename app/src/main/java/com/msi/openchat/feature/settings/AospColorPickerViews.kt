@@ -4,15 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
 import android.graphics.ComposeShader
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -271,43 +268,4 @@ class AospHueBarView @JvmOverloads constructor(
         invalidate()
         onHueChanged?.invoke(nextHue)
     }
-}
-
-/**
- * Lightweight AOSP checkerboard backdrop for semi-transparent color comparisons.
- */
-class CheckerboardDrawable(private val cellSizePx: Float) : Drawable() {
-    private val lightPaint = Paint().apply { color = Color.parseColor("#FFF8FAFC") }
-    private val darkPaint = Paint().apply { color = Color.parseColor("#FFCBD5E1") }
-
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        if (b.isEmpty || cellSizePx <= 0f) return
-        canvas.save()
-        canvas.clipRect(b)
-        val cols = kotlin.math.ceil(b.width() / cellSizePx).toInt()
-        val rows = kotlin.math.ceil(b.height() / cellSizePx).toInt()
-        for (row in 0..rows) {
-            for (col in 0..cols) {
-                val paint = if ((row + col) % 2 == 0) lightPaint else darkPaint
-                val left = b.left + col * cellSizePx
-                val top = b.top + row * cellSizePx
-                canvas.drawRect(left, top, left + cellSizePx, top + cellSizePx, paint)
-            }
-        }
-        canvas.restore()
-    }
-
-    override fun setAlpha(alpha: Int) {
-        lightPaint.alpha = alpha
-        darkPaint.alpha = alpha
-    }
-
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        lightPaint.colorFilter = colorFilter
-        darkPaint.colorFilter = colorFilter
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun getOpacity(): Int = PixelFormat.OPAQUE
 }

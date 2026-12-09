@@ -119,11 +119,8 @@
     <color name="oc_bottom_nav_unselected">#B8CCE8</color>
     <color name="oc_toolbar_start">#132642</color>
     <color name="oc_toolbar_end">#132642</color>
-    <color name="oc_toolbar_fg">#FFFFFF</color>
     <color name="oc_toolbar_avatar_ring">#CCFFFFFF</color>
-    <color name="oc_screen">#0D1520</color>
     <color name="oc_surface">#121C2A</color>
-    <color name="oc_tabs">#152233</color>
     <color name="oc_text_primary">#F1F5FA</color>
     <color name="oc_text_secondary">#9FB0C7</color>
     <color name="oc_online">#34D399</color>
@@ -146,5 +143,4 @@
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
     <color name="openchat_tittle_bar">#FFFFFFFF</color>
-    <color name="tittle_bar_bg">#2d62ad</color>
 </resources>
