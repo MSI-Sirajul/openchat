@@ -37,6 +37,10 @@
     <string name="common_reconnecting">Reconnecting…</string>
     <string name="common_reconnecting_ellipsis">Reconnecting...</string>
     <string name="common_media_uploads_unavailable">Media uploads are temporarily unavailable</string>
+    <string name="common_no_internet">No internet connection</string>
+    <string name="common_rate_limit_error">Too many requests. Please try again shortly.</string>
+    <string name="common_db_initializing_error">Server is updating. Please try again in a moment.</string>
+    <string name="common_email_confirm_notice">Please verify your email address to continue.</string>
     <string name="common_storage_used_mb">%1$.1f MB used</string>
     <string name="common_duration_mm_ss" translatable="false">%1$02d:%2$02d</string>
 
@@ -1140,7 +1144,7 @@
     <string name="privacy_status_basic">Basic Local Protection</string>
     <string name="privacy_status_summary">%1$d of %2$d protections active • Stored on this device only</string>
     <string name="privacy_local_only_badge">On-device only • No cloud sync</string>
-    <string name="privacy_biometric_invalidated_banner">Device biometrics changed. Fingerprint unlock was turned off for safety — verify with your PIN to re-enable.</string>
+    <string name="privacy_biometric_invalidated_banner">Verify Your Pin to active biometric/Fingerprint Unlock.</string>
 
     <!-- Section Headers -->
     <string name="privacy_section_app_protection">App Protection</string>
@@ -1154,11 +1158,11 @@
     <!-- Section 1: App Protection -->
     <string name="privacy_app_lock_title">App Lock</string>
     <string name="privacy_app_lock_desc">Require your local PIN before opening OpenChat</string>
-    <string name="privacy_change_pin_title">PIN Code</string>
-    <string name="privacy_change_pin_set">Create 4-digit PIN</string>
-    <string name="privacy_change_pin_configured">Change 4-digit PIN (salted PBKDF2 hash)</string>
-    <string name="privacy_biometric_title">Fingerprint &amp; Biometric</string>
-    <string name="privacy_biometric_desc">Unlock using enrolled device biometrics with PIN fallback</string>
+    <string name="privacy_change_pin_title">Set New PIN</string>
+    <string name="privacy_change_pin_set">Create New 4-digit PIN</string>
+    <string name="privacy_change_pin_configured">Change 4-digit PIN</string>
+    <string name="privacy_biometric_title">Fingerprint Unlock</string>
+    <string name="privacy_biometric_desc">Unlock using device biometrics.</string>
     <string name="privacy_biometric_unavailable_desc">Biometric hardware is not available on this device</string>
     <string name="privacy_biometric_not_enrolled_desc">No fingerprint or biometric enrolled in Android settings</string>
     <string name="privacy_biometric_need_lock_desc">Enable App Lock first to use biometric unlock</string>

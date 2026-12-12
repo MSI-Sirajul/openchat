@@ -233,10 +233,10 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="@dimen/oc_page_padding_h"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="1dp"
         android:background="@android:color/transparent"
-        android:elevation="0dp"
+        android:elevation="4dp"
         android:visibility="visible"
         app:boxBackgroundColor="@color/oc_search_bg"
         app:boxCornerRadiusBottomEnd="24dp"
@@ -266,7 +266,7 @@
             android:maxLines="1"
             android:textColor="@color/oc_text_primary"
             android:textColorHint="@color/oc_text_secondary"
-            android:textSize="14sp" />
+            android:textSize="12sp" />
     </com.google.android.material.textfield.TextInputLayout>
 
     <!-- Swipable 4-Tab ViewPager2 -->

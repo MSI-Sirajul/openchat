@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/scrollLogin"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -18,40 +19,46 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="35dp"
+            android:layout_marginEnd="10dp"
+            android:layout_marginBottom="35dp"
             android:orientation="vertical"
+            android:visibility="visible"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintVertical_bias="0.35"
-            app:layout_constraintWidth_max="@dimen/oc_auth_max_width">
+            app:layout_constraintVertical_bias="0.31"
+            tools:visibility="visible">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
+                android:alpha="5"
+                android:background="@drawable/bg_login_brand"
                 android:gravity="center"
+                android:orientation="vertical"
                 android:paddingTop="@dimen/oc_auth_top_gap"
-                android:paddingBottom="20dp"
-                android:background="@drawable/bg_login_brand">
+                android:paddingBottom="20dp">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardLoginLogo"
                     android:layout_width="@dimen/oc_auth_logo_size"
                     android:layout_height="@dimen/oc_auth_logo_size"
+                    app:cardBackgroundColor="@color/openchat_surface"
                     app:cardCornerRadius="42dp"
                     app:cardElevation="3dp"
-                    app:cardBackgroundColor="@color/openchat_surface"
-                    app:strokeWidth="1.5dp"
-                    app:strokeColor="@color/openchat_logo_ring">
+                    app:strokeColor="@color/openchat_logo_ring"
+                    app:strokeWidth="1.5dp">
 
                     <ImageView
                         android:id="@+id/imgLoginLogo"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
+                        android:contentDescription="@string/auth_logo_cd"
                         android:padding="0dp"
                         android:scaleType="fitCenter"
-                        android:contentDescription="@string/auth_logo_cd"
                         android:src="@drawable/ic_launcher_round_foreground_inset" />
                 </com.google.android.material.card.MaterialCardView>
 
@@ -59,11 +66,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:fontFamily="sans-serif"
                     android:text="@string/app_name"
                     android:textColor="@color/openchat_navy"
                     android:textSize="@dimen/oc_text_auth_headline"
-                    android:textStyle="bold"
-                    android:fontFamily="sans-serif" />
+                    android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -99,21 +106,21 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/openchat_error_bg"
                 app:cardCornerRadius="@dimen/oc_card_corner_radius"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
                 app:strokeColor="@color/openchat_error_stroke"
-                app:cardBackgroundColor="@color/openchat_error_bg"
-                android:visibility="gone">
+                app:strokeWidth="1dp">
 
                 <TextView
                     android:id="@+id/textLoginError"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:padding="@dimen/oc_card_padding"
                     android:textColor="@color/openchat_error_text"
-                    android:textSize="13sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="13sp" />
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.card.MaterialCardView
@@ -121,27 +128,28 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/openchat_success_bg"
                 app:cardCornerRadius="@dimen/oc_card_corner_radius"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
                 app:strokeColor="@color/openchat_success_stroke"
-                app:cardBackgroundColor="@color/openchat_success_bg"
-                android:visibility="gone">
+                app:strokeWidth="1dp">
 
                 <TextView
                     android:id="@+id/textLoginSuccess"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:padding="@dimen/oc_card_padding"
                     android:textColor="@color/openchat_success_text"
-                    android:textSize="13sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="13sp" />
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilLoginIdentity"
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="22dp"
+                android:alpha="5"
                 android:hint="@string/auth_email_or_username"
                 app:startIconDrawable="@drawable/ic_person">
 
@@ -149,8 +157,9 @@
                     android:id="@+id/inputLoginIdentity"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="textEmailAddress"
+                    android:alpha="5"
                     android:imeOptions="actionNext"
+                    android:inputType="textEmailAddress"
                     android:maxLines="1"
                     android:textColor="@color/openchat_navy" />
             </com.google.android.material.textfield.TextInputLayout>
@@ -159,16 +168,18 @@
                 android:id="@+id/tilLoginPassword"
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="12dp"
+                android:alpha="5"
                 android:hint="@string/auth_password"
-                app:startIconDrawable="@drawable/outline_password_24"
-                app:endIconMode="password_toggle">
+                app:endIconMode="password_toggle"
+                app:startIconDrawable="@drawable/outline_password_24">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputLoginPassword"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="textPassword"
+                    android:alpha="5"
                     android:imeOptions="actionDone"
+                    android:inputType="textPassword"
                     android:maxLines="1"
                     android:textColor="@color/openchat_navy" />
             </com.google.android.material.textfield.TextInputLayout>
@@ -184,30 +195,30 @@
                     android:id="@+id/checkRememberMe"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:layout_marginEnd="8dp"
-                    android:minHeight="@dimen/oc_min_touch_target"
+                    android:layout_weight="1"
                     android:button="@drawable/selector_checkbox_remember_me"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:minHeight="@dimen/oc_min_touch_target"
+                    android:paddingStart="8dp"
+                    android:text="@string/auth_remember_me"
+                    android:textColor="@color/openchat_secondary"
+                    android:textSize="14sp"
                     app:buttonCompat="@drawable/selector_checkbox_remember_me"
                     app:buttonIcon="@null"
                     app:buttonTint="@null"
-                    app:useMaterialThemeColors="false"
-                    android:paddingStart="8dp"
-                    android:maxLines="2"
-                    android:ellipsize="end"
-                    android:text="@string/auth_remember_me"
-                    android:textColor="@color/openchat_secondary"
-                    android:textSize="14sp" />
+                    app:useMaterialThemeColors="false" />
 
                 <TextView
                     android:id="@+id/textForgotPassword"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:minHeight="@dimen/oc_min_touch_target"
-                    android:gravity="center_vertical"
-                    android:padding="8dp"
-                    android:maxLines="2"
                     android:ellipsize="end"
+                    android:gravity="center_vertical"
+                    android:maxLines="2"
+                    android:minHeight="@dimen/oc_min_touch_target"
+                    android:padding="8dp"
                     android:text="@string/auth_forgot_password"
                     android:textColor="@color/openchat_link_blue"
                     android:textSize="14sp" />
@@ -236,9 +247,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
+                android:gravity="center"
                 android:minHeight="@dimen/oc_min_touch_target"
                 android:padding="12dp"
-                android:gravity="center"
                 android:text="@string/auth_dont_have_account"
                 android:textColor="@color/openchat_secondary"
                 android:textSize="14sp" />

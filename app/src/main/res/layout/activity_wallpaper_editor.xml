@@ -12,7 +12,7 @@
         android:id="@+id/layout_editor_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#151C24"
+        android:background="@color/color_surface"
         android:orientation="vertical">
 
         <com.google.android.material.appbar.MaterialToolbar
@@ -26,8 +26,8 @@
             app:contentInsetStartWithNavigation="0dp"
             app:elevation="0dp"
             app:navigationContentDescription="@string/common_back"
-            app:navigationIcon="@drawable/ic_arrow_back_24"
-            app:navigationIconTint="#FFFFFFFF">
+            app:navigationIcon="@drawable/baseline_keyboard_backspace_24"
+            app:navigationIconTint="@color/color_primary_accent">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -55,11 +55,9 @@
                     android:layout_height="wrap_content"
                     android:minWidth="48dp"
                     android:minHeight="@dimen/oc_min_touch_target"
-                    android:paddingHorizontal="12dp"
-                    android:text="@string/wallpaper_editor_reset"
                     android:textAllCaps="false"
-                    android:textColor="#93C5FD"
-                    android:textSize="13sp" />
+                    android:textColor="@color/color_primary_accent"
+                    app:icon="@drawable/baseline_reset_alt_24" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
     </LinearLayout>
@@ -90,7 +88,7 @@
         android:id="@+id/layout_editor_controls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#151C24"
+        android:background="@color/color_surface"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/oc_page_padding_h"
         android:paddingTop="12dp"
@@ -165,7 +163,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/wallpaper_editor_zoom"
-                android:textColor="#E2E8F0"
+                android:textColor="@color/color_primary"
                 android:textSize="12.5sp" />
 
             <TextView
@@ -175,7 +173,7 @@
                 android:layout_marginStart="6dp"
                 android:fontFamily="monospace"
                 android:text="1.0×"
-                android:textColor="#93C5FD"
+                android:textColor="@color/color_primary"
                 android:textSize="12sp" />
 
             <com.google.android.material.slider.Slider
@@ -209,7 +207,7 @@
                 app:iconGravity="textStart"
                 app:iconPadding="0dp"
                 app:iconSize="20dp"
-                app:iconTint="#FFFFFFFF"
+                app:iconTint="@color/color_primary_accent"
                 app:strokeColor="#334155" />
 
             <com.google.android.material.button.MaterialButton
@@ -230,7 +228,7 @@
                 app:iconGravity="textStart"
                 app:iconPadding="0dp"
                 app:iconSize="20dp"
-                app:iconTint="#FFFFFFFF"
+                app:iconTint="@color/color_primary_accent"
                 app:strokeColor="#334155" />
         </LinearLayout>
 
@@ -250,7 +248,7 @@
                 android:layout_weight="1"
                 android:text="@string/common_cancel"
                 android:textAllCaps="false"
-                android:textColor="#E2E8F0"
+                android:textColor="@color/color_primary_accent"
                 app:cornerRadius="24dp"
                 app:strokeColor="#334155" />
 

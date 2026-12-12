@@ -5,7 +5,7 @@
     android:id="@+id/root_audio_call"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#101820"
+    android:background="@color/color_surface"
     android:keepScreenOn="true">
 
     <!-- App-Wide Custom Background Layer with protective call contrast scrim -->
@@ -96,7 +96,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_avatar_circle"
-                    android:backgroundTint="#203D52" />
+                    android:backgroundTint="@color/color_surface_variant" />
 
                 <ImageView
                     android:id="@+id/img_contact_avatar"
@@ -113,7 +113,7 @@
                     android:layout_height="@dimen/oc_call_avatar_size"
                     android:layout_gravity="center"
                     android:background="@drawable/bg_avatar_circle"
-                    android:backgroundTint="#087EBA"
+                    android:backgroundTint="@color/color_primary_accent"
                     android:gravity="center"
                     android:textColor="#FFFFFF"
                     android:textSize="40sp"
@@ -130,7 +130,7 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="2"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/color_primary_accent"
                 android:textSize="@dimen/oc_text_call_name"
                 android:textStyle="bold"
                 tools:text="Jane Doe" />
