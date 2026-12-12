@@ -34,4 +34,8 @@
     <dimen name="oc_video_call_btn_gap">24dp</dimen>
     <dimen name="oc_video_incoming_btn_size">72dp</dimen>
     <dimen name="oc_video_incoming_gap">72dp</dimen>
+
+    <dimen name="oc_ai_capsule_pad_h">20dp</dimen>
+    <dimen name="oc_ai_action_gap">12dp</dimen>
+    <integer name="oc_ai_dash_columns">2</integer>
 </resources>

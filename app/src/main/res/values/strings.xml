@@ -1373,4 +1373,142 @@
     <string name="privacy_close">Close</string>
     <string name="privacy_ok">OK</string>
     <string name="privacy_save">Save</string>
+
+    <!-- OpenChat AI Studio & Settings Entry -->
+    <string name="settings_ai_studio_title">AI Customization</string>
+    <string name="settings_ai_studio_subtitle">Providers, models, memory, permissions &amp; automation</string>
+    <string name="openchat_ai_confirm_title">Confirm AI Action</string>
+    <string name="openchat_ai_confirm_allow">Allow &amp; Run</string>
+    <string name="openchat_ai_settings_cd">Open OpenChat AI Settings Studio</string>
+
+    <!-- 12 AI Settings Section Titles -->
+    <string name="ai_sec_dashboard">OpenChat AI Studio</string>
+    <string name="ai_sec_providers">AI Provider Selection</string>
+    <string name="ai_sec_custom_endpoint">Custom AI Configuration</string>
+    <string name="ai_sec_discovery">Model Discovery</string>
+    <string name="ai_sec_model_select">Model Selection</string>
+    <string name="ai_sec_personal">Personal AI</string>
+    <string name="ai_sec_memory">Memory &amp; Context</string>
+    <string name="ai_sec_capabilities">AI Capabilities</string>
+    <string name="ai_sec_permissions">AI Permissions</string>
+    <string name="ai_sec_theme">AI Theme Control</string>
+    <string name="ai_sec_automation">AI Automation</string>
+    <string name="ai_sec_diagnostics">AI Usage &amp; Diagnostics</string>
+
+    <!-- Dashboard -->
+    <string name="ai_dash_master_title">Enable OpenChat AI</string>
+    <string name="ai_dash_master_desc">Master toggle for AI assistant, chat suggestions, theme helper &amp; automations</string>
+    <string name="ai_dash_active_header">Active AI Runtime</string>
+    <string name="ai_dash_quick_sections">AI Configuration Studio</string>
+    <string name="ai_dash_provider_desc">Switch between Gemini, OpenRouter, and Custom HTTPS endpoints</string>
+    <string name="ai_dash_custom_desc">Configure encrypted OpenAI-compatible endpoints &amp; custom paths</string>
+    <string name="ai_dash_discovery_desc">Inspect live provider models, pricing &amp; modality support</string>
+    <string name="ai_dash_model_desc">Choose Automatic Free or Manual model and test before activation</string>
+    <string name="ai_dash_personal_desc">Execution mode (Fast / Balanced / Advanced), tone &amp; feature switches</string>
+    <string name="ai_dash_memory_desc">Manage User Profile, Conversation &amp; Task memories locally</string>
+    <string name="ai_dash_caps_desc">Inspect context limits, streaming, vision, audio &amp; tool gating</string>
+    <string name="ai_dash_perms_desc">Control 10 granular capabilities; AI cannot self-grant access</string>
+    <string name="ai_dash_theme_desc">Analyze WCAG contrast, preview AI styles, apply &amp; rollback</string>
+    <string name="ai_dash_auto_desc">Build bounded trigger-action rules with confirmation &amp; loop guards</string>
+    <string name="ai_dash_diag_desc">Usage tokens, latency metrics, JNI bridge &amp; audit logs</string>
+
+    <!-- Provider Selection & Custom Endpoint -->
+    <string name="ai_provider_gemini_title">Google Gemini</string>
+    <string name="ai_provider_gemini_desc">Direct Gemini REST &amp; SSE streaming with JNI C++ Credential Manager</string>
+    <string name="ai_provider_openrouter_title">OpenRouter</string>
+    <string name="ai_provider_openrouter_desc">Unified gateway with strict verified-free filtering &amp; multi-model catalog</string>
+    <string name="ai_provider_custom_title">Custom OpenAI-Compatible</string>
+    <string name="ai_provider_custom_desc">Your own HTTPS OpenAI-compatible server with Keystore AES-256-GCM key protection</string>
+    <string name="ai_provider_select_btn">Use</string>
+    <string name="ai_provider_active_badge">ACTIVE</string>
+    <string name="ai_provider_test_btn">Test Connection</string>
+    <string name="ai_provider_set_key_btn">Set Local Key</string>
+    <string name="ai_provider_clear_key_btn">Clear Key</string>
+    <string name="ai_provider_configure_btn">Configure</string>
+    <string name="ai_provider_fallback_title">Automatic Provider Fallback</string>
+    <string name="ai_provider_fallback_desc">Fall back to another configured provider on transient network or rate-limit errors</string>
+    <string name="ai_custom_name_hint">Display Name (e.g. Private Gateway)</string>
+    <string name="ai_custom_url_hint">HTTPS Base URL (e.g. https://api.example.com/v1)</string>
+    <string name="ai_custom_key_hint">API Key (stored encrypted via Android Keystore)</string>
+    <string name="ai_custom_chat_path_hint">Chat Path (default: /chat/completions)</string>
+    <string name="ai_custom_models_path_hint">Models Path (default: /models)</string>
+    <string name="ai_custom_headers_hint">Optional Custom Headers JSON (e.g. {\"X-Org\":\"team\"})</string>
+    <string name="ai_custom_test_save_btn">Test &amp; Save</string>
+    <string name="ai_custom_https_note">Security: Cleartext HTTP, localhost, and private/link-local IPs are rejected automatically.</string>
+
+    <!-- Discovery & Model Selection -->
+    <string name="ai_discover_refresh_btn">Refresh</string>
+    <string name="ai_discover_search_hint">Search models by ID or capability</string>
+    <string name="ai_filter_all">All</string>
+    <string name="ai_filter_free">Verified Free</string>
+    <string name="ai_filter_paid">Paid</string>
+    <string name="ai_filter_unknown">Unknown Pricing</string>
+    <string name="ai_filter_vision">Vision</string>
+    <string name="ai_filter_audio">Audio</string>
+    <string name="ai_filter_tools">Tools</string>
+    <string name="ai_discover_empty">No models match your current filter. Tap Refresh to query the provider.</string>
+    <string name="ai_model_auto_free_title">Automatic Free Model Selection (OpenRouter)</string>
+    <string name="ai_model_auto_free_desc">Automatically picks the best verified-free model supporting your required capabilities</string>
+    <string name="ai_model_selected_label">Active / Candidate Model ID</string>
+    <string name="ai_model_test_btn">Test</string>
+    <string name="ai_model_activate_btn">Activate</string>
+    <string name="ai_model_select_action">Select</string>
+
+    <!-- Personal AI -->
+    <string name="ai_personal_mode_header">Execution Mode</string>
+    <string name="ai_mode_fast_title">Fast</string>
+    <string name="ai_mode_fast_desc">6 turns • 4K window • 512 output tokens • Low latency</string>
+    <string name="ai_mode_balanced_title">Balanced</string>
+    <string name="ai_mode_balanced_desc">14 turns • 12K window • 1.5K output tokens • Relevant memory</string>
+    <string name="ai_mode_advanced_title">Advanced</string>
+    <string name="ai_mode_advanced_desc">28 turns • 32K window • 4K output tokens • Deep tool chaining</string>
+    <string name="ai_personal_personality_header">Personality &amp; Length</string>
+    <string name="ai_personal_lang_hint">Preferred Response Language (e.g. Auto, English, Bengali)</string>
+    <string name="ai_personal_features_header">AI Feature Toggles</string>
+    <string name="ai_feat_streaming">Stream Responses Token-by-Token</string>
+    <string name="ai_feat_smart_replies">Smart Reply Suggestions</string>
+    <string name="ai_feat_message_assist">Message Drafting &amp; Polishing</string>
+    <string name="ai_feat_friend_search">Friend Lookup Assistance</string>
+    <string name="ai_feat_theme_assist">AI Theme Assistance</string>
+    <string name="ai_feat_automation">AI Workflow Automation</string>
+    <string name="ai_btn_save">Save</string>
+    <string name="ai_btn_cancel">Cancel</string>
+    <string name="ai_btn_reset_defaults">Reset Defaults</string>
+
+    <!-- Memory & Context -->
+    <string name="ai_mem_master_title">Enable Local AI Memory</string>
+    <string name="ai_mem_master_desc">Remember user-approved preferences across sessions. Credentials are never stored.</string>
+    <string name="ai_mem_cat_profile">User Profile Memory</string>
+    <string name="ai_mem_cat_conv">Conversation Context Memory</string>
+    <string name="ai_mem_cat_task">Task &amp; Automation Memory</string>
+    <string name="ai_mem_sync_title">Sync Non-Sensitive Preferences</string>
+    <string name="ai_mem_sync_desc">API keys, PINs, and private vaults are strictly excluded from sync</string>
+    <string name="ai_mem_add_btn">Add Memory</string>
+    <string name="ai_mem_clear_all_btn">Clear All Memory</string>
+    <string name="ai_mem_empty">No saved memories yet. Enable categories above or add a note manually.</string>
+
+    <!-- Permissions -->
+    <string name="ai_perm_security_notice">Security Guarantee: OpenChat AI can NEVER grant or escalate its own permissions. High-impact actions enforce explicit confirmation.</string>
+    <string name="ai_perm_grant_label">Allow AI Access</string>
+    <string name="ai_perm_confirm_label">Ask Confirmation</string>
+    <string name="ai_perm_reset_btn">Reset</string>
+
+    <!-- Theme Control -->
+    <string name="ai_theme_analyze_btn">Analyze Contrast</string>
+    <string name="ai_theme_prompt_hint">Describe a theme (e.g. AMOLED emerald, Ocean dark pill, Minimal light)</string>
+    <string name="ai_theme_preview_btn">Preview</string>
+    <string name="ai_theme_apply_btn">Apply</string>
+    <string name="ai_theme_restore_btn">Restore Previous</string>
+
+    <!-- Automation -->
+    <string name="ai_auto_create_btn">Create Rule</string>
+    <string name="ai_auto_run_btn">Run</string>
+    <string name="ai_auto_cancel_btn">Cancel</string>
+    <string name="ai_auto_delete_btn">Delete</string>
+    <string name="ai_auto_empty">No automation rules yet. Create a rule or reload defaults.</string>
+
+    <!-- Diagnostics -->
+    <string name="ai_diag_native_header">Credential Security &amp; JNI Status</string>
+    <string name="ai_diag_proxy_notice">Production Security Notice: C++ NDK credential packing increases casual inspection difficulty but does NOT guarantee secrecy of embedded client keys against determined reverse engineering. Use a backend token-broker proxy for shared production keys.</string>
+    <string name="ai_diag_clear_logs_btn">Clear Logs</string>
 </resources>

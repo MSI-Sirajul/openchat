@@ -79,4 +79,13 @@
     <dimen name="oc_dialog_list_max_height">148dp</dimen>
     <dimen name="oc_empty_icon_size">52dp</dimen>
     <dimen name="oc_empty_padding">16dp</dimen>
+
+    <!-- OpenChat AI Studio responsive capsule & multi-dimension metrics -->
+    <dimen name="oc_ai_capsule_btn_height">48dp</dimen>
+    <dimen name="oc_ai_icon_btn_size">48dp</dimen>
+    <dimen name="oc_ai_capsule_text_size">12.5sp</dimen>
+    <dimen name="oc_ai_capsule_icon_size">16dp</dimen>
+    <dimen name="oc_ai_capsule_pad_h">14dp</dimen>
+    <dimen name="oc_ai_action_gap">8dp</dimen>
+    <integer name="oc_ai_dash_columns">1</integer>
 </resources>

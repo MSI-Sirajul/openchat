@@ -18,16 +18,21 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import android.content.Intent
 import android.content.res.ColorStateList
+import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentOpenchatAiBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.motion.AppMotion
 import com.msi.openchat.core.performance.DevicePerformanceTier
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
+import com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity
 import kotlinx.coroutines.launch
 
 class OpenChatAiFragment : Fragment() {
@@ -42,6 +47,8 @@ class OpenChatAiFragment : Fragment() {
     private var wasNearBottomOnImePrepare = true
     private var latestAccentColor: Int? = null
     private var isEmptyVisible: Boolean = true
+    private var activeConfirmationDialog: AlertDialog? = null
+    private var lastPromptedCallId: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -72,6 +79,7 @@ class OpenChatAiFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         (activity as? MainActivity)?.syncStatusBarColor()
+        viewModel.refreshRuntimeLabel()
         if (isEmptyVisible) {
             syncEmptyStateLottie()
         }
@@ -221,6 +229,12 @@ class OpenChatAiFragment : Fragment() {
         binding.btnOpenchatAiModelToggle.setOnClickListener {
             viewModel.toggleModel()
         }
+        binding.btnOpenchatAiSettings.setOnClickListener {
+            AppMotion.startActivityAnimated(
+                requireActivity(),
+                Intent(requireContext(), OpenChatAISettingsActivity::class.java)
+            )
+        }
         binding.btnOpenchatAiReset.setOnClickListener {
             viewModel.resetConversation()
         }
@@ -314,9 +328,11 @@ class OpenChatAiFragment : Fragment() {
                         binding.btnOpenchatAiModelToggle.text = getString(
                             if (isReasoner) R.string.openchat_ai_model_r1 else R.string.openchat_ai_model_chat
                         )
-                        binding.textOpenchatAiSubtitle.text = getString(
+                        val defaultSubtitle = getString(
                             if (isReasoner) R.string.openchat_ai_subtitle_r1 else R.string.openchat_ai_subtitle_chat
                         )
+                        binding.textOpenchatAiSubtitle.text = state.activeRuntimeLabel?.takeIf { it.isNotBlank() }
+                            ?: defaultSubtitle
 
                         adapter.submitList(state.messages) {
                             if (state.messages.isNotEmpty()) {
@@ -336,6 +352,32 @@ class OpenChatAiFragment : Fragment() {
                             state.inferenceState is OpenChatAiUiState.Streaming
                         binding.btnOpenchatAiSend.isEnabled = !isBusy
                         binding.btnOpenchatAiSend.alpha = if (isBusy) 0.55f else 1.0f
+
+                        val pendingCall = state.pendingConfirmationCall
+                        if (pendingCall != null && lastPromptedCallId != pendingCall.callId) {
+                            lastPromptedCallId = pendingCall.callId
+                            activeConfirmationDialog?.dismiss()
+                            val dlg = MaterialAlertDialogBuilder(requireContext())
+                                .setTitle(R.string.openchat_ai_confirm_title)
+                                .setMessage(
+                                    state.pendingConfirmationPrompt
+                                        ?: "Allow OpenChat AI to run ${pendingCall.toolName}?"
+                                )
+                                .setPositiveButton(R.string.openchat_ai_confirm_allow) { _, _ ->
+                                    viewModel.confirmPendingToolAction()
+                                }
+                                .setNegativeButton(R.string.common_cancel) { _, _ ->
+                                    viewModel.dismissPendingConfirmation()
+                                }
+                                .setOnCancelListener {
+                                    viewModel.dismissPendingConfirmation()
+                                }
+                                .show()
+                            GlassEffectStyler.styleDialog(requireContext(), dlg)
+                            activeConfirmationDialog = dlg
+                        } else if (pendingCall == null) {
+                            lastPromptedCallId = null
+                        }
                     }
                 }
             }
@@ -363,9 +405,16 @@ class OpenChatAiFragment : Fragment() {
         binding.toolbarOpenchatAi.setBackgroundColor(barBg)
         binding.toolbarOpenchatAi.setTitleTextColor(g.primaryText)
         binding.toolbarOpenchatAi.setNavigationIconTint(g.primaryText)
+        binding.btnOpenchatAiSettings.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.btnOpenchatAiReset.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.textOpenchatAiSubtitle.setTextColor(g.secondaryText)
         binding.textOpenchatAiEmptyBody.setTextColor(g.secondaryText)
+
+        val tonalBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
+        binding.btnOpenchatAiModelToggle.backgroundTintList = ColorStateList.valueOf(tonalBtn.backgroundColor)
+        binding.btnOpenchatAiModelToggle.setTextColor(g.primary)
+        binding.btnOpenchatAiModelToggle.iconTint = ColorStateList.valueOf(g.primary)
+        binding.btnOpenchatAiModelToggle.strokeColor = ColorStateList.valueOf(g.divider)
 
         binding.layoutOpenchatAiComposer.setBackgroundColor(barBg)
         binding.etOpenchatAiPrompt.setTextColor(g.primaryText)
@@ -407,6 +456,8 @@ class OpenChatAiFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        activeConfirmationDialog?.dismiss()
+        activeConfirmationDialog = null
         AppMotion.releaseLottie(_binding?.lottieOpenchatAiEmpty)
         ViewCompat.setWindowInsetsAnimationCallback(binding.layoutOpenchatAiRoot, null)
         super.onDestroyView()

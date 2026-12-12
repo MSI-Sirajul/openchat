@@ -36,7 +36,7 @@ object SettingsThemeAdapter {
             binding.cardSettingsProfile,
             binding.cardCustomizeTheme,
             binding.cardSoundsNotifications,
-            binding.cardSettingsAi,
+            binding.cardOpenchatAiStudio,
             binding.cardPrivacySecurity,
             binding.cardSettingsStorage
         ).forEach { card ->
@@ -49,20 +49,12 @@ object SettingsThemeAdapter {
             )
         }
 
-        // Section headers
-        listOf(
-            binding.textSettingsHeaderAppearance,
-            binding.textSettingsHeaderAi,
-            binding.textSettingsHeaderSecurity,
-            binding.textSettingsHeaderStorage
-        ).forEach { it.setTextColor(g.secondaryText) }
-
         // Primary labels
         listOf(
             binding.textSettingsName,
             binding.textCustomizeThemeTitle,
             binding.textSoundsNotificationsTitle,
-            binding.textSettingsAiTitle,
+            binding.textOpenchatAiStudioTitle,
             binding.textPrivacySecurityTitle,
             binding.textSettingsOfflineCacheTitle
         ).forEach { it.setTextColor(cardTheme.textColor) }
@@ -72,7 +64,7 @@ object SettingsThemeAdapter {
             binding.textSettingsUsername,
             binding.textCustomizeThemeSummary,
             binding.textSoundsNotificationsSummary,
-            binding.textSettingsAiDesc,
+            binding.textOpenchatAiStudioSubtitle,
             binding.textPrivacySecuritySummary,
             binding.textCacheSize
         ).forEach { it.setTextColor(cardTheme.secondaryTextColor) }
@@ -86,35 +78,12 @@ object SettingsThemeAdapter {
         binding.layoutSoundsNotificationsIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgSoundsNotificationsIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgSoundsNotificationsArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
+        binding.layoutOpenchatAiStudioIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
+        binding.imgOpenchatAiStudioIcon.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.imgOpenchatAiStudioArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
         binding.layoutPrivacySecurityIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgPrivacySecurityIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgPrivacySecurityArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
-        binding.imgSettingsAiIcon.imageTintList = ColorStateList.valueOf(g.primary)
-
-        // MaterialSwitches
-        val states = arrayOf(
-            intArrayOf(android.R.attr.state_checked),
-            intArrayOf()
-        )
-        val thumbTint = ColorStateList(
-            states,
-            intArrayOf(g.onPrimary, g.secondaryText)
-        )
-        val trackTint = ColorStateList(
-            states,
-            intArrayOf(g.primary, ColorUtils.setAlphaComponent(g.surfaceVariant, 220))
-        )
-        val trackDecoTint = ColorStateList(
-            states,
-            intArrayOf(g.primary, g.divider)
-        )
-        listOf(
-            binding.switchOpenchatAiEnabled
-        ).forEach { sw ->
-            sw.thumbTintList = thumbTint
-            sw.trackTintList = trackTint
-            sw.trackDecorationTintList = trackDecoTint
-        }
 
         // Buttons
         listOf(binding.btnEditProfile, binding.btnClearCache).forEach { btn ->

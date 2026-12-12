@@ -46,4 +46,8 @@
     <dimen name="oc_video_incoming_gap">52dp</dimen>
     <dimen name="oc_video_top_bar_pad_top">18dp</dimen>
     <dimen name="oc_video_bottom_pad_bottom">24dp</dimen>
+
+    <dimen name="oc_ai_capsule_text_size">13sp</dimen>
+    <dimen name="oc_ai_capsule_icon_size">17dp</dimen>
+    <dimen name="oc_ai_capsule_pad_h">16dp</dimen>
 </resources>

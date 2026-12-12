@@ -96,6 +96,7 @@ class SettingsFragment : ThemedFragment() {
     override fun onResume() {
         super.onResume()
         updateSoundsNotificationsSummary()
+        updateAiStudioSummary()
         updatePrivacySecuritySummary()
     }
 
@@ -165,8 +166,25 @@ class SettingsFragment : ThemedFragment() {
     }
 
     private fun setupAiSection() {
-        binding.switchOpenchatAiEnabled.setOnClickListener {
-            settingsViewModel.onToggleOpenChatAi(binding.switchOpenchatAiEnabled.isChecked)
+        binding.cardOpenchatAiStudio.setOnClickListener {
+            com.msi.openchat.core.motion.AppMotion.startActivityAnimated(
+                requireContext(),
+                Intent(
+                    requireContext(),
+                    com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity::class.java
+                )
+            )
+        }
+        updateAiStudioSummary()
+    }
+
+    private fun updateAiStudioSummary() {
+        val b = _binding ?: return
+        val enabled = ServiceLocator.sessionManager.isOpenChatAiEnabled()
+        b.textOpenchatAiStudioSubtitle.text = if (enabled) {
+            getString(R.string.settings_ai_studio_subtitle)
+        } else {
+            getString(R.string.settings_openchat_ai_disabled_toast)
         }
     }
 
@@ -289,10 +307,8 @@ class SettingsFragment : ThemedFragment() {
             getString(R.string.settings_customize_theme_desc_default, effectiveModeLabel)
         }
 
-        // OpenChat AI switch state
-        binding.switchOpenchatAiEnabled.isChecked = state.isOpenChatAiEnabled
-
-        // Refresh Privacy & Security entry summary
+        // Refresh AI Customization & Privacy entry summaries
+        updateAiStudioSummary()
         updatePrivacySecuritySummary()
 
         state.message?.let { msg ->

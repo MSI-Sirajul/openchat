@@ -24,4 +24,7 @@
     <dimen name="oc_video_call_btn_size">64dp</dimen>
     <dimen name="oc_video_call_end_btn_size">72dp</dimen>
     <dimen name="oc_video_call_btn_gap">28dp</dimen>
+
+    <dimen name="oc_ai_capsule_text_size">14sp</dimen>
+    <integer name="oc_ai_dash_columns">2</integer>
 </resources>

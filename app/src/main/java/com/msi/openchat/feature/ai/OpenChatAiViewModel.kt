@@ -5,14 +5,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.msi.openchat.core.ai.OpenChatAiApiMessage
 import com.msi.openchat.core.ai.OpenChatAiRepository
+import com.msi.openchat.core.ai.tools.AIToolCall
+import com.msi.openchat.core.ai.tools.AIToolResult
 import com.msi.openchat.core.di.ServiceLocator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
 
@@ -44,7 +48,10 @@ data class OpenChatAiScreenState(
     val messages: List<OpenChatAiMessage> = emptyList(),
     val selectedModel: DeepSeekModelOption = DeepSeekModelOption.CHAT,
     val inferenceState: OpenChatAiUiState = OpenChatAiUiState.Idle,
-    val lastFailedPrompt: String? = null
+    val lastFailedPrompt: String? = null,
+    val activeRuntimeLabel: String? = null,
+    val pendingConfirmationCall: AIToolCall? = null,
+    val pendingConfirmationPrompt: String? = null
 )
 
 class OpenChatAiViewModel(
@@ -55,6 +62,17 @@ class OpenChatAiViewModel(
 
     private val _screenState = MutableStateFlow(OpenChatAiScreenState())
     val screenState: StateFlow<OpenChatAiScreenState> = _screenState.asStateFlow()
+
+    init {
+        refreshRuntimeLabel()
+    }
+
+    fun refreshRuntimeLabel() {
+        viewModelScope.launch {
+            val label = aiRepository.getActiveRuntimeLabel()
+            _screenState.value = _screenState.value.copy(activeRuntimeLabel = label)
+        }
+    }
 
     fun toggleModel() {
         val next = if (_screenState.value.selectedModel == DeepSeekModelOption.CHAT) {
@@ -77,8 +95,50 @@ class OpenChatAiViewModel(
     fun resetConversation() {
         activeJob?.cancel()
         _screenState.value = OpenChatAiScreenState(
-            selectedModel = _screenState.value.selectedModel
+            selectedModel = _screenState.value.selectedModel,
+            activeRuntimeLabel = _screenState.value.activeRuntimeLabel
         )
+    }
+
+    fun dismissPendingConfirmation() {
+        _screenState.value = _screenState.value.copy(
+            pendingConfirmationCall = null,
+            pendingConfirmationPrompt = null
+        )
+    }
+
+    fun confirmPendingToolAction() {
+        val call = _screenState.value.pendingConfirmationCall ?: return
+        _screenState.value = _screenState.value.copy(
+            pendingConfirmationCall = null,
+            pendingConfirmationPrompt = null,
+            inferenceState = OpenChatAiUiState.Loading
+        )
+        viewModelScope.launch {
+            try {
+                val res = aiRepository.confirmPendingTool(call)
+                val summary = if (res.status == AIToolResult.Status.SUCCESS) {
+                    res.message.ifBlank { "Action completed." }
+                } else {
+                    res.message.ifBlank { "Action could not be completed." }
+                }
+                val confirmMsg = OpenChatAiMessage(
+                    isUser = false,
+                    text = summary,
+                    modelOption = _screenState.value.selectedModel
+                )
+                _screenState.value = _screenState.value.copy(
+                    messages = _screenState.value.messages + confirmMsg,
+                    inferenceState = OpenChatAiUiState.Success(summary)
+                )
+            } catch (e: Exception) {
+                _screenState.value = _screenState.value.copy(
+                    inferenceState = OpenChatAiUiState.Error(
+                        e.localizedMessage ?: "Failed running confirmed AI action."
+                    )
+                )
+            }
+        }
     }
 
     fun sendPrompt(rawPrompt: String) {
@@ -113,7 +173,9 @@ class OpenChatAiViewModel(
         _screenState.value = _screenState.value.copy(
             messages = _screenState.value.messages + userMsg + placeholderAssistantMsg,
             inferenceState = OpenChatAiUiState.Loading,
-            lastFailedPrompt = null
+            lastFailedPrompt = null,
+            pendingConfirmationCall = null,
+            pendingConfirmationPrompt = null
         )
 
         activeJob = viewModelScope.launch {
@@ -124,34 +186,74 @@ class OpenChatAiViewModel(
                     content = promptText
                 )
 
-                withTimeout(STREAM_TIMEOUT_MS) {
-                    aiRepository.sendChatMessageStream(
-                        conversationHistory = requestHistory,
-                        model = selectedModel.modelId
-                    ).collect { chunkText ->
-                        if (chunkText.isNotEmpty()) {
-                            accumulated.append(chunkText)
-                            val currentText = accumulated.toString()
-                            updateAssistantMessage(assistantMsgId, currentText, isStreaming = true)
-                            _screenState.value = _screenState.value.copy(
-                                inferenceState = OpenChatAiUiState.Streaming(currentText)
-                            )
-                        }
-                    }
+                val useTools = withContext(Dispatchers.IO) {
+                    aiRepository.shouldUseEngineTools(selectedModel.modelId)
                 }
 
-                val finalText = accumulated.toString().trim()
-                if (finalText.isNotBlank()) {
-                    updateAssistantMessage(assistantMsgId, finalText, isStreaming = false)
+                if (useTools) {
+                    val outcome = withTimeout(STREAM_TIMEOUT_MS) {
+                        aiRepository.executeChatWithTools(
+                            conversationHistory = requestHistory,
+                            model = selectedModel.modelId
+                        )
+                    }
+                    if (!outcome.success) {
+                        removeMessage(assistantMsgId)
+                        _screenState.value = _screenState.value.copy(
+                            inferenceState = OpenChatAiUiState.Error(
+                                outcome.error?.userMessage ?: "Failed to generate response from OpenChat AI."
+                            ),
+                            lastFailedPrompt = promptText
+                        )
+                        return@launch
+                    }
+                    val text = outcome.responseText.trim()
+                    if (text.isNotEmpty()) {
+                        updateAssistantMessage(assistantMsgId, text, isStreaming = false)
+                    } else if (outcome.pendingConfirmationCall != null) {
+                        updateAssistantMessage(
+                            assistantMsgId,
+                            outcome.pendingConfirmationPrompt ?: "Confirmation required before proceeding.",
+                            isStreaming = false
+                        )
+                    } else {
+                        removeMessage(assistantMsgId)
+                    }
                     _screenState.value = _screenState.value.copy(
-                        inferenceState = OpenChatAiUiState.Success(finalText)
+                        inferenceState = OpenChatAiUiState.Success(text),
+                        pendingConfirmationCall = outcome.pendingConfirmationCall,
+                        pendingConfirmationPrompt = outcome.pendingConfirmationPrompt
                     )
                 } else {
-                    removeMessage(assistantMsgId)
-                    _screenState.value = _screenState.value.copy(
-                        inferenceState = OpenChatAiUiState.Error("OpenChat AI returned an empty response."),
-                        lastFailedPrompt = promptText
-                    )
+                    withTimeout(STREAM_TIMEOUT_MS) {
+                        aiRepository.sendChatMessageStream(
+                            conversationHistory = requestHistory,
+                            model = selectedModel.modelId
+                        ).collect { chunkText ->
+                            if (chunkText.isNotEmpty()) {
+                                accumulated.append(chunkText)
+                                val currentText = accumulated.toString()
+                                updateAssistantMessage(assistantMsgId, currentText, isStreaming = true)
+                                _screenState.value = _screenState.value.copy(
+                                    inferenceState = OpenChatAiUiState.Streaming(currentText)
+                                )
+                            }
+                        }
+                    }
+
+                    val finalText = accumulated.toString().trim()
+                    if (finalText.isNotBlank()) {
+                        updateAssistantMessage(assistantMsgId, finalText, isStreaming = false)
+                        _screenState.value = _screenState.value.copy(
+                            inferenceState = OpenChatAiUiState.Success(finalText)
+                        )
+                    } else {
+                        removeMessage(assistantMsgId)
+                        _screenState.value = _screenState.value.copy(
+                            inferenceState = OpenChatAiUiState.Error("OpenChat AI returned an empty response."),
+                            lastFailedPrompt = promptText
+                        )
+                    }
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "OpenChat AI streaming timed out", e)

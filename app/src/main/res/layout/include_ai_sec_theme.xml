@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/panel_ai_theme"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- Analyze Current Contrast Card -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_ai_theme_analysis"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/color_surface"
+        app:cardCornerRadius="@dimen/oc_card_corner_radius"
+        app:cardElevation="0.5dp"
+        app:strokeColor="@color/color_divider"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/oc_card_padding">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_ai_theme_analyze"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_theme_analyze_btn"
+                app:icon="@drawable/ic_palette_24" />
+
+            <TextView
+                android:id="@+id/text_ai_theme_analysis_result"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Generate, Preview, Apply & Restore Card -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_ai_theme_generator"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="@color/color_surface"
+        app:cardCornerRadius="@dimen/oc_card_corner_radius"
+        app:cardElevation="0.5dp"
+        app:strokeColor="@color/color_divider"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/oc_card_padding">
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/ai_theme_prompt_hint">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/et_ai_theme_prompt"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text"
+                    android:minHeight="@dimen/oc_min_touch_target" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chip_group_theme_presets"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_preset_ocean"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ocean Dark"
+                    app:chipCornerRadius="999dp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_preset_amoled"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="AMOLED Emerald"
+                    app:chipCornerRadius="999dp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_preset_minimal_light"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Minimal Light"
+                    app:chipCornerRadius="999dp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_preset_rose"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Rose Pill"
+                    app:chipCornerRadius="999dp" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_ai_theme_preview"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Filled"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/ai_theme_preview_btn"
+                app:icon="@drawable/ic_sparkles_24" />
+
+            <!-- Swatch Preview Box -->
+            <LinearLayout
+                android:id="@+id/layout_ai_theme_preview_swatches"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="36dp"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/color_divider"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/swatch_theme_primary"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1" />
+
+                        <View
+                            android:id="@+id/swatch_theme_bg"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1" />
+
+                        <View
+                            android:id="@+id/swatch_theme_surface"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1" />
+
+                        <View
+                            android:id="@+id/swatch_theme_out_bubble"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <TextView
+                    android:id="@+id/text_ai_theme_preview_validation"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_ai_theme_apply"
+                    style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="@string/ai_theme_apply_btn"
+                    app:icon="@drawable/ic_check_24" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_ai_theme_restore"
+                    style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
+                    android:layout_marginStart="@dimen/oc_ai_action_gap"
+                    android:contentDescription="@string/ai_theme_restore_btn"
+                    app:icon="@drawable/baseline_reset_alt_24" />
+            </LinearLayout>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</LinearLayout>

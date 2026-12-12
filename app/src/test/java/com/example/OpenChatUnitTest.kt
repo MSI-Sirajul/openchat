@@ -698,7 +698,10 @@ class OpenChatUnitTest {
         val themedContext = androidx.appcompat.view.ContextThemeWrapper(context, com.example.R.style.Theme_MyApplication)
         val inflater = android.view.LayoutInflater.from(themedContext)
         val settingsBinding = com.example.databinding.FragmentSettingsBinding.inflate(inflater)
-        assertNotNull(settingsBinding.switchOpenchatAiEnabled)
+        assertNotNull(settingsBinding.cardOpenchatAiStudio)
+
+        val aiStudioBinding = com.example.databinding.ActivityOpenchatAiSettingsBinding.inflate(inflater)
+        assertNotNull(aiStudioBinding.secDashboard.switchAiDashMaster)
 
         val aiScreenBinding = com.example.databinding.FragmentOpenchatAiBinding.inflate(inflater)
         assertNotNull(aiScreenBinding.toolbarOpenchatAi)

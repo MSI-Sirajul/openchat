@@ -38,6 +38,7 @@ object ServiceLocator {
     @Volatile private var _userEnvironmentSyncManager: com.msi.openchat.core.sync.UserEnvironmentSyncManager? = null
     @Volatile private var _callRepository: CallRepository? = null
     @Volatile private var _audioRecorderHelper: AudioRecorderHelper? = null
+    @Volatile private var _openChatAIEngine: com.msi.openchat.core.ai.OpenChatAIEngine? = null
 
     fun initialize(context: Context) {
         val nextAppContext = context.applicationContext
@@ -67,6 +68,7 @@ object ServiceLocator {
         _userEnvironmentSyncManager = null
         _callRepository = null
         _audioRecorderHelper = null
+        _openChatAIEngine = null
         activeDatabase = null
         activeChatRepository = null
         activeUserId = null
@@ -291,4 +293,11 @@ object ServiceLocator {
     val openChatAiRepository: com.msi.openchat.core.ai.OpenChatAiRepository by lazy {
         com.msi.openchat.core.ai.OpenChatAiRepository()
     }
+
+    val openChatAIEngine: com.msi.openchat.core.ai.OpenChatAIEngine
+        get() = _openChatAIEngine ?: synchronized(this) {
+            _openChatAIEngine ?: com.msi.openchat.core.ai.OpenChatAIEngine(context).also {
+                _openChatAIEngine = it
+            }
+        }
 }
