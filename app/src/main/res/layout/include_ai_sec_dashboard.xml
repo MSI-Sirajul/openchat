@@ -88,14 +88,52 @@
             android:orientation="vertical"
             android:padding="@dimen/oc_card_padding">
 
-            <TextView
-                android:id="@+id/label_ai_dash_active"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/ai_dash_active_header"
-                android:textColor="@color/color_primary"
-                android:textSize="12.5sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/label_ai_dash_active"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/ai_dash_active_header"
+                    android:textColor="@color/color_primary"
+                    android:textSize="12.5sp" />
+
+                <LinearLayout
+                    android:id="@+id/pill_ai_dash_active"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ai_active_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:tag="keep_tint">
+
+                    <View
+                        android:id="@+id/dot_ai_dash_active"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_ai_active_dot"
+                        android:tag="keep_tint" />
+
+                    <TextView
+                        android:id="@+id/text_ai_dash_active_pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-bold"
+                        android:text="@string/ai_provider_active_badge"
+                        android:textColor="@color/oc_ai_active_green"
+                        android:textSize="10.5sp"
+                        android:tag="keep_tint" />
+                </LinearLayout>
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/text_ai_dash_summary"

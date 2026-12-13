@@ -70,6 +70,10 @@
     <color name="color_ai_user_bubble_text">#FFFFFF</color>
     <color name="color_ai_composer_shell_bg">#F1F5F9</color>
     <color name="color_ai_composer_shell_stroke">#D8E3EE</color>
+    <color name="oc_ai_active_green">#16A34A</color>
+    <color name="oc_ai_active_green_dark">#22C55E</color>
+    <color name="oc_ai_active_green_bg">#2216A34A</color>
+    <color name="oc_ai_active_green_stroke">#7A16A34A</color>
 
     <!-- Selection & Account Danger Tokens (Light Theme) -->
     <color name="color_item_selected_bg">#E3F2FD</color>

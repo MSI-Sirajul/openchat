@@ -32,6 +32,36 @@
                 android:textColor="@color/color_primary_text"
                 android:textSize="14.5sp" />
 
+            <LinearLayout
+                android:id="@+id/layout_model_item_active_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_ai_active_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:tag="keep_tint"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_ai_active_dot"
+                    android:tag="keep_tint" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-bold"
+                    android:tag="keep_tint"
+                    android:text="@string/ai_provider_active_badge"
+                    android:textColor="@color/oc_ai_active_green"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/text_model_item_pricing"
                 android:layout_width="wrap_content"

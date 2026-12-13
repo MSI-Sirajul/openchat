@@ -1,17 +1,22 @@
 package com.msi.openchat.feature.ai.settings;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.RadioButton;
 import android.widget.TextView;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
 import com.example.R;
@@ -20,6 +25,8 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.textfield.TextInputLayout;
 import com.msi.openchat.core.theme.GlassEffectStyler;
 import com.msi.openchat.core.theme.ResolvedComponentTheme;
 import com.msi.openchat.core.theme.ResolvedGlobalTheme;
@@ -34,9 +41,12 @@ import java.util.Set;
 
 /**
  * Dynamically themes OpenChat AI Studio screens lazily on demand using OpenChat's ThemeRuntime
- * tokens, wallpaper scrims, system bars, M3 capsule buttons, and GlassEffectStyler.
+ * tokens, wallpaper scrims, blur settings, system bars, M3 capsule buttons, TextInputLayouts,
+ * semantic green active indicators, and GlassEffectStyler.
  */
 public final class OpenChatAIThemeApplier {
+
+    public static final String TAG_KEEP_TINT = "keep_tint";
 
     private OpenChatAIThemeApplier() {}
 
@@ -61,7 +71,7 @@ public final class OpenChatAIThemeApplier {
         boolean hasWallpaper = wpCfg.isCustom();
         int barBg = hasWallpaper
                 ? ColorUtils.setAlphaComponent(g.getSurface(), AppBackgroundManager.INSTANCE.computeBarAlpha(wpCfg))
-                : g.getSurface();
+                : GlassEffectStyler.computeGlassPanelColor(g.getSurface(), resolved, false);
 
         SystemBarsThemeAdapter.INSTANCE.apply(
                 activity,
@@ -96,7 +106,7 @@ public final class OpenChatAIThemeApplier {
             b.toolbarAiSettings.setNavigationIcon(wrapped);
         }
         b.toolbarAiSettings.setNavigationIconTint(g.getPrimaryText());
-        b.viewAiToolbarDivider.setBackgroundColor(g.getDivider());
+        b.viewAiToolbarDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.getDivider(), 150));
 
         styleTabChips(b.chipGroupAiSections, resolved);
         themedSections.clear();
@@ -115,6 +125,87 @@ public final class OpenChatAIThemeApplier {
         }
         styleTree(sectionRoot, resolved);
         themedSections.add(section);
+    }
+
+    @ColorInt
+    public static int resolveActiveGreen(@NonNull Context context, @NonNull ResolvedTheme resolved) {
+        return ContextCompat.getColor(
+                context,
+                resolved.isDark() ? R.color.oc_ai_active_green_dark : R.color.oc_ai_active_green
+        );
+    }
+
+    public static void applyActiveCardHighlight(
+            @NonNull MaterialCardView card,
+            @NonNull ResolvedTheme resolved,
+            boolean active
+    ) {
+        if (active) {
+            int green = resolveActiveGreen(card.getContext(), resolved);
+            int stroke = ColorUtils.setAlphaComponent(green, resolved.isDark() ? 195 : 165);
+            GlassEffectStyler.styleCard(card, resolved, null, stroke, null, false);
+            float density = card.getResources().getDisplayMetrics().density;
+            card.setStrokeWidth(Math.max(1, Math.round(1.5f * density)));
+        } else {
+            GlassEffectStyler.styleCard(card, resolved);
+        }
+    }
+
+    public static void styleActivePillContainer(
+            @Nullable View pillContainer,
+            @Nullable View dotView,
+            @Nullable TextView labelView,
+            @NonNull ResolvedTheme resolved
+    ) {
+        Context ctx = pillContainer != null ? pillContainer.getContext()
+                : (labelView != null ? labelView.getContext() : null);
+        if (ctx == null) return;
+        float density = ctx.getResources().getDisplayMetrics().density;
+        int green = resolveActiveGreen(ctx, resolved);
+        int bg = ColorUtils.setAlphaComponent(green, resolved.isDark() ? 38 : 24);
+        int stroke = ColorUtils.setAlphaComponent(green, resolved.isDark() ? 140 : 115);
+        int textColor = resolved.isDark()
+                ? ColorUtils.blendARGB(green, Color.WHITE, 0.25f)
+                : ColorUtils.blendARGB(green, Color.BLACK, 0.20f);
+
+        if (pillContainer != null) {
+            GradientDrawable gd = new GradientDrawable();
+            gd.setShape(GradientDrawable.RECTANGLE);
+            gd.setCornerRadius(999f * density);
+            gd.setColor(bg);
+            gd.setStroke(Math.max(1, Math.round(1f * density)), stroke);
+            pillContainer.setBackground(gd);
+        }
+        if (dotView != null) {
+            dotView.setBackgroundTintList(ColorStateList.valueOf(green));
+        }
+        if (labelView != null) {
+            labelView.setTextColor(textColor);
+        }
+    }
+
+    public static void styleActiveSelectionButton(
+            @NonNull MaterialButton button,
+            @NonNull ResolvedTheme resolved,
+            boolean active
+    ) {
+        if (active) {
+            int green = resolveActiveGreen(button.getContext(), resolved);
+            int bg = ColorUtils.setAlphaComponent(green, resolved.isDark() ? 42 : 26);
+            int stroke = ColorUtils.setAlphaComponent(green, resolved.isDark() ? 150 : 120);
+            int textColor = resolved.isDark()
+                    ? ColorUtils.blendARGB(green, Color.WHITE, 0.28f)
+                    : ColorUtils.blendARGB(green, Color.BLACK, 0.18f);
+            float density = button.getResources().getDisplayMetrics().density;
+            button.setBackgroundTintList(ColorStateList.valueOf(bg));
+            button.setTextColor(textColor);
+            button.setIconTint(ColorStateList.valueOf(textColor));
+            button.setStrokeColor(ColorStateList.valueOf(stroke));
+            button.setStrokeWidth(Math.max(1, Math.round(1f * density)));
+        } else {
+            button.setStrokeWidth(0);
+            styleCapsuleButton(button, resolved);
+        }
     }
 
     @Nullable
@@ -184,9 +275,22 @@ public final class OpenChatAIThemeApplier {
     }
 
     public static void styleTree(@NonNull View view, @NonNull ResolvedTheme resolved) {
+        if (TAG_KEEP_TINT.equals(view.getTag())) {
+            return;
+        }
         ResolvedGlobalTheme g = resolved.getGlobal();
         if (view instanceof MaterialCardView) {
             GlassEffectStyler.styleCard((MaterialCardView) view, resolved);
+        } else if (view instanceof TextInputLayout) {
+            styleTextInputLayout((TextInputLayout) view, g, resolved);
+        } else if (view instanceof EditText) {
+            EditText et = (EditText) view;
+            et.setTextColor(g.getPrimaryText());
+            et.setHintTextColor(g.getSecondaryText());
+        } else if (view instanceof LinearProgressIndicator) {
+            LinearProgressIndicator lpi = (LinearProgressIndicator) view;
+            lpi.setIndicatorColor(g.getPrimary());
+            lpi.setTrackColor(ColorUtils.setAlphaComponent(g.getDivider(), 150));
         } else if (view instanceof MaterialSwitch) {
             styleSwitch((MaterialSwitch) view, g);
         } else if (view instanceof RadioButton) {
@@ -198,7 +302,10 @@ public final class OpenChatAIThemeApplier {
             styleCapsuleButton((MaterialButton) view, resolved);
         } else if (view instanceof TextView && !(view instanceof android.widget.Button)) {
             TextView tv = (TextView) view;
-            if (tv.getTextSize() >= 14f * tv.getResources().getDisplayMetrics().scaledDensity) {
+            int id = tv.getId();
+            if (id == R.id.text_model_compat_warning) {
+                tv.setTextColor(g.getError());
+            } else if (tv.getTextSize() >= 14f * tv.getResources().getDisplayMetrics().scaledDensity) {
                 tv.setTextColor(g.getPrimaryText());
             } else {
                 tv.setTextColor(g.getSecondaryText());
@@ -206,7 +313,14 @@ public final class OpenChatAIThemeApplier {
         } else if (view instanceof ImageView) {
             ImageView iv = (ImageView) view;
             if (iv.getDrawable() != null && iv.getTag() == null) {
-                iv.setImageTintList(ColorStateList.valueOf(g.getPrimary()));
+                int id = iv.getId();
+                if (id == R.id.btn_mem_item_delete || id == R.id.btn_auto_item_delete) {
+                    iv.setImageTintList(ColorStateList.valueOf(g.getError()));
+                } else if (id == R.id.img_ai_nav_chevron) {
+                    iv.setImageTintList(ColorStateList.valueOf(g.getSecondaryText()));
+                } else {
+                    iv.setImageTintList(ColorStateList.valueOf(g.getPrimary()));
+                }
             }
         }
 
@@ -218,13 +332,32 @@ public final class OpenChatAIThemeApplier {
         }
     }
 
+    private static void styleTextInputLayout(
+            @NonNull TextInputLayout til,
+            @NonNull ResolvedGlobalTheme g,
+            @NonNull ResolvedTheme resolved
+    ) {
+        int[][] states = new int[][]{
+                new int[]{android.R.attr.state_focused},
+                new int[]{}
+        };
+        int strokeUnfocused = ColorUtils.setAlphaComponent(g.getDivider(), 220);
+        til.setBoxStrokeColorStateList(new ColorStateList(states, new int[]{g.getPrimary(), strokeUnfocused}));
+        til.setHintTextColor(ColorStateList.valueOf(g.getPrimary()));
+        til.setDefaultHintTextColor(ColorStateList.valueOf(g.getSecondaryText()));
+        til.setEndIconTintList(ColorStateList.valueOf(g.getSecondaryText()));
+        int boxFill = GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false);
+        til.setBoxBackgroundColor(boxFill);
+    }
+
     private static void styleCapsuleButton(@NonNull MaterialButton btn, @NonNull ResolvedTheme resolved) {
         ResolvedGlobalTheme g = resolved.getGlobal();
         int id = btn.getId();
         if (btn.getStrokeWidth() > 0) {
+            int fg = (id == R.id.btn_auto_item_delete) ? g.getError() : g.getPrimary();
             btn.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
-            btn.setTextColor(g.getPrimary());
-            btn.setIconTint(ColorStateList.valueOf(g.getPrimary()));
+            btn.setTextColor(fg);
+            btn.setIconTint(ColorStateList.valueOf(fg));
             btn.setStrokeColor(ColorStateList.valueOf(g.getDivider()));
             return;
         }

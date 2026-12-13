@@ -3,12 +3,19 @@ package com.msi.openchat.feature.ai
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,9 +25,6 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import android.content.Intent
-import android.content.res.ColorStateList
-import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.MainActivity
 import com.example.R
@@ -32,6 +36,7 @@ import com.msi.openchat.core.performance.DevicePerformanceTier
 import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
+import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity
 import kotlinx.coroutines.launch
 
@@ -147,7 +152,6 @@ class OpenChatAiFragment : Fragment() {
         }
         ViewCompat.requestApplyInsets(binding.layoutOpenchatAiRoot)
 
-        // Smooth frame-by-frame IME animation tracking so messages & composer stay locked together.
         ViewCompat.setWindowInsetsAnimationCallback(
             binding.layoutOpenchatAiRoot,
             object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
@@ -183,12 +187,10 @@ class OpenChatAiFragment : Fragment() {
             }
         )
 
-        // Sync after parent CoordinatorLayout/adjustResize finishes laying out fragment bounds.
         binding.layoutOpenchatAiRoot.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateComposerBottomInset()
         }
 
-        // Keep latest message visible whenever keyboard or multi-line composer shrinks the list height.
         binding.recyclerOpenchatAiMessages.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
             if (bottom < oldBottom && adapter.itemCount > 0 && isMessagesNearBottom(threshold = 2)) {
                 binding.recyclerOpenchatAiMessages.post { scrollToLatestMessage() }
@@ -334,6 +336,9 @@ class OpenChatAiFragment : Fragment() {
                         binding.textOpenchatAiSubtitle.text = state.activeRuntimeLabel?.takeIf { it.isNotBlank() }
                             ?: defaultSubtitle
 
+                        binding.viewOpenchatAiActiveDot.visibility =
+                            if (state.isAgentActive) View.VISIBLE else View.GONE
+
                         adapter.submitList(state.messages) {
                             if (state.messages.isNotEmpty()) {
                                 scrollToLatestMessage()
@@ -385,38 +390,82 @@ class OpenChatAiFragment : Fragment() {
     }
 
     private fun applyAiTheme(resolved: ResolvedTheme) {
+        val ctx = requireContext()
         val g = resolved.global
         val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
         val primaryBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
         val density = resources.displayMetrics.density
 
+        adapter.updateTheme(resolved)
+
         val wpCfg = g.wallpaper.toAppBackgroundConfig()
         val hasWallpaper = wpCfg.isCustom
-        val barAlpha = com.msi.openchat.core.ui.AppBackgroundManager.computeBarAlpha(wpCfg)
+        val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
         val barBg = if (hasWallpaper) {
-            androidx.core.graphics.ColorUtils.setAlphaComponent(g.surface, barAlpha)
+            ColorUtils.setAlphaComponent(g.surface, barAlpha)
         } else {
-            g.surface
+            GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
         }
 
         binding.layoutOpenchatAiRoot.setBackgroundColor(
-            if (hasWallpaper) android.graphics.Color.TRANSPARENT else g.background
+            if (hasWallpaper) Color.TRANSPARENT else g.background
         )
+        binding.recyclerOpenchatAiMessages.setBackgroundColor(Color.TRANSPARENT)
+        binding.layoutOpenchatAiEmpty.setBackgroundColor(Color.TRANSPARENT)
+
         binding.toolbarOpenchatAi.setBackgroundColor(barBg)
         binding.toolbarOpenchatAi.setTitleTextColor(g.primaryText)
         binding.toolbarOpenchatAi.setNavigationIconTint(g.primaryText)
         binding.btnOpenchatAiSettings.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.btnOpenchatAiReset.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.viewOpenchatAiTopDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
+
+        val activeGreen = ContextCompat.getColor(
+            ctx,
+            if (resolved.isDark) R.color.oc_ai_active_green_dark else R.color.oc_ai_active_green
+        )
+        binding.viewOpenchatAiActiveDot.backgroundTintList = ColorStateList.valueOf(activeGreen)
         binding.textOpenchatAiSubtitle.setTextColor(g.secondaryText)
+
+        // Hero welcome card with gradient + glass rim adapting to custom wallpapers & dark/AMOLED themes
+        val heroStart = ColorUtils.blendARGB(g.surface, g.primary, if (resolved.isDark) 0.18f else 0.12f)
+        val heroEnd = g.surface
+        val heroFillStart = GlassEffectStyler.computeGlassSurfaceColor(heroStart, resolved)
+        val heroFillEnd = GlassEffectStyler.computeGlassSurfaceColor(heroEnd, resolved)
+        val heroStroke = GlassEffectStyler.computeGlassBorderColor(cardTheme.borderColor, resolved)
+        binding.layoutOpenchatAiHero.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(heroFillStart, heroFillEnd)
+        ).apply {
+            cornerRadius = 22f * density
+            setStroke((1f * density).toInt().coerceAtLeast(1), heroStroke)
+        }
+        binding.layoutOpenchatAiEmptyIconFallback.backgroundTintList = ColorStateList.valueOf(g.primary)
+        binding.imgOpenchatAiEmptyIcon.imageTintList = ColorStateList.valueOf(g.onPrimary)
+        binding.textOpenchatAiEmptyHeading.setTextColor(g.primaryText)
         binding.textOpenchatAiEmptyBody.setTextColor(g.secondaryText)
 
         val tonalBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
+        val opaqueTonalBg = ColorUtils.setAlphaComponent(tonalBtn.backgroundColor, 255)
+        val toggleFg = if (ColorUtils.calculateContrast(g.primary, opaqueTonalBg) >= 3.0) {
+            g.primary
+        } else {
+            tonalBtn.textColor
+        }
         binding.btnOpenchatAiModelToggle.backgroundTintList = ColorStateList.valueOf(tonalBtn.backgroundColor)
-        binding.btnOpenchatAiModelToggle.setTextColor(g.primary)
-        binding.btnOpenchatAiModelToggle.iconTint = ColorStateList.valueOf(g.primary)
+        binding.btnOpenchatAiModelToggle.setTextColor(toggleFg)
+        binding.btnOpenchatAiModelToggle.iconTint = ColorStateList.valueOf(toggleFg)
         binding.btnOpenchatAiModelToggle.strokeColor = ColorStateList.valueOf(g.divider)
 
         binding.layoutOpenchatAiComposer.setBackgroundColor(barBg)
+        binding.viewOpenchatAiComposerDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
+        GlassEffectStyler.styleContainer(
+            view = binding.layoutOpenchatAiComposerShell,
+            resolved = resolved,
+            baseColor = g.surfaceVariant,
+            cornerRadiusDp = 26f,
+            borderColor = g.divider
+        )
         binding.etOpenchatAiPrompt.setTextColor(g.primaryText)
         binding.etOpenchatAiPrompt.setHintTextColor(g.secondaryText)
 
@@ -430,7 +479,7 @@ class OpenChatAiFragment : Fragment() {
             binding.cardSuggestBrainstorm,
             binding.cardOpenchatAiError
         ).forEach { card ->
-            com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+            GlassEffectStyler.styleCard(
                 card = card,
                 resolved = resolved,
                 customBg = cardTheme.backgroundColor,
@@ -438,10 +487,27 @@ class OpenChatAiFragment : Fragment() {
                 cornerRadiusDp = cardTheme.cornerRadiusDp
             )
         }
+        styleSuggestionCardChildren(binding.cardSuggestDraft, g.primary, g.primaryText, g.secondaryText)
+        styleSuggestionCardChildren(binding.cardSuggestTranslate, g.primary, g.primaryText, g.secondaryText)
+        styleSuggestionCardChildren(binding.cardSuggestSummarize, g.primary, g.primaryText, g.secondaryText)
+        styleSuggestionCardChildren(binding.cardSuggestBrainstorm, g.primary, g.primaryText, g.secondaryText)
+
         binding.textOpenchatAiError.setTextColor(g.error)
         binding.btnOpenchatAiRetry.setTextColor(g.primary)
         latestAccentColor = g.primary
         syncEmptyStateLottie()
+    }
+
+    private fun styleSuggestionCardChildren(
+        card: com.google.android.material.card.MaterialCardView,
+        accentColor: Int,
+        primaryTextColor: Int,
+        secondaryTextColor: Int
+    ) {
+        val inner = card.getChildAt(0) as? ViewGroup ?: return
+        (inner.getChildAt(0) as? android.widget.ImageView)?.imageTintList = ColorStateList.valueOf(accentColor)
+        (inner.getChildAt(1) as? android.widget.TextView)?.setTextColor(primaryTextColor)
+        (inner.getChildAt(2) as? android.widget.TextView)?.setTextColor(secondaryTextColor)
     }
 
     private fun syncEmptyStateLottie() {

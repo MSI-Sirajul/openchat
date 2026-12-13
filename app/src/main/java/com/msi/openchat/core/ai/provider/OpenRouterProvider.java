@@ -5,9 +5,11 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import com.msi.openchat.core.ai.model.AIModelInfo;
+import com.msi.openchat.core.ai.model.AIModelManager;
 import com.msi.openchat.core.ai.model.ModelAvailabilityStatus;
 import com.msi.openchat.core.ai.model.ModelCapabilities;
 import com.msi.openchat.core.ai.model.PricingInfo;
+import com.msi.openchat.core.ai.request.AIExecutionMode;
 import com.msi.openchat.core.ai.request.AIRequest;
 import com.msi.openchat.core.ai.request.AIResponse;
 import com.msi.openchat.core.ai.request.AIResponseParser;
@@ -192,11 +194,7 @@ public final class OpenRouterProvider implements AIProvider {
         AIModelInfo best = null;
         int bestScore = Integer.MIN_VALUE;
         for (AIModelInfo info : free) {
-            int score = 0;
-            if (requireTools && info.capabilities.functionCallingSupported) score += 40;
-            if (requireVision && info.capabilities.imageUnderstanding) score += 30;
-            if (info.capabilities.streamingSupported) score += 10;
-            score += Math.min(20, info.capabilities.contextLength / 8192);
+            int score = AIModelManager.scoreModel(info, AIExecutionMode.BALANCED, requireTools, requireVision);
             if (score > bestScore) {
                 bestScore = score;
                 best = info;
@@ -367,7 +365,7 @@ public final class OpenRouterProvider implements AIProvider {
                     .addHeader("Accept", "text/event-stream")
                     .build();
             StringBuilder fullText = new StringBuilder();
-            try (Response resp = AIHttpClient.getClient().newCall(httpReq).execute()) {
+            try (Response resp = AIHttpClient.getStreamingClient().newCall(httpReq).execute()) {
                 if (!resp.isSuccessful() || resp.body() == null) {
                     String errBody = resp.body() != null ? resp.body().string() : "";
                     listener.onError(AIErrorManager.fromHttpStatus(resp.code(), AIProviderType.OPENROUTER.displayName, errBody));

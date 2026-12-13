@@ -1,8 +1,12 @@
 package com.msi.openchat;
 
 import android.content.Context;
+import android.text.Spanned;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -12,6 +16,7 @@ import com.example.R;
 import com.example.databinding.FragmentSettingsBinding;
 import com.msi.openchat.core.ai.OpenChatAIEngine;
 import com.msi.openchat.core.ai.context.AIMemoryManager;
+import com.msi.openchat.core.ai.context.AIPromptManager;
 import com.msi.openchat.core.ai.model.AIModelInfo;
 import com.msi.openchat.core.ai.model.AIModelManager;
 import com.msi.openchat.core.ai.model.ModelCapabilities;
@@ -42,7 +47,13 @@ import com.msi.openchat.core.ai.tools.OpenChatToolBridge;
 import com.msi.openchat.core.ai.automation.AIAutomationEngine;
 import com.msi.openchat.core.di.ServiceLocator;
 import com.msi.openchat.core.privacy.LocalCryptoManager;
+import com.msi.openchat.core.theme.ResolvedTheme;
 import com.msi.openchat.core.theme.ThemeConfig;
+import com.msi.openchat.core.theme.ThemeResolver;
+import com.msi.openchat.feature.ai.DeepSeekModelOption;
+import com.msi.openchat.feature.ai.OpenChatAiMessage;
+import com.msi.openchat.feature.ai.OpenChatAiMessageAdapter;
+import com.msi.openchat.feature.ai.OpenChatMarkdownRenderer;
 import com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity;
 import com.msi.openchat.feature.ai.settings.OpenChatAISettingsSection;
 
@@ -689,6 +700,247 @@ public class OpenChatAIEngineTest {
         controller.recreate();
         OpenChatAISettingsActivity recreated = controller.get();
         assertEquals(OpenChatAISettingsSection.AUTOMATION, recreated.getCurrentSection());
+    }
+
+    @Test
+    public void openRouterPaid402ModelAutoDiscoversAndRecoversWithBestFreeModelBlockingAndStreaming() throws Exception {
+        engine.getProviderManager().saveProviderApiKey(TEST_UID, AIProviderType.OPENROUTER, "sk-or-v1-freetest");
+        engine.getProviderManager().setActiveProvider(TEST_UID, AIProviderType.OPENROUTER);
+        engine.getProviderManager().saveSelectedModel(TEST_UID, AIProviderType.OPENROUTER, "openai/gpt-4o", false);
+
+        AIPersonalSettingsEntity ps = engine.getPersonalSettings(TEST_UID);
+        ps.allowFallback = false; // Must recover on same provider even when cross-provider fallback is disabled
+        engine.savePersonalSettings(ps);
+
+        mockResponder = req -> {
+            String url = req.url().toString();
+            if (url.endsWith("/models")) {
+                return jsonResponse(req, 200,
+                        "{\"data\":["
+                                + "{\"id\":\"openai/gpt-4o\",\"name\":\"GPT-4o\",\"context_length\":128000,"
+                                + "\"pricing\":{\"prompt\":\"0.000005\",\"completion\":\"0.000015\"}},"
+                                + "{\"id\":\"meta-llama/llama-3.3-70b-instruct:free\",\"name\":\"Llama 3.3 70B Free\",\"context_length\":131072,"
+                                + "\"pricing\":{\"prompt\":\"0\",\"completion\":\"0\",\"request\":\"0\"},"
+                                + "\"supported_parameters\":[\"tools\"]}"
+                                + "]}");
+            }
+            String reqBody = bodyToString(req);
+            String requestedModel = "";
+            boolean isStream = false;
+            try {
+                JSONObject reqJson = new JSONObject(reqBody);
+                requestedModel = reqJson.optString("model", "");
+                isStream = reqJson.optBoolean("stream", false);
+            } catch (Exception ignored) {}
+            if ("openai/gpt-4o".equals(requestedModel)) {
+                return jsonResponse(req, 402,
+                        "{\"error\":{\"message\":\"Insufficient credits. This paid model requires credits.\"}}");
+            }
+            assertEquals("Expected free fallback model in request",
+                    "meta-llama/llama-3.3-70b-instruct:free", requestedModel);
+            if (isStream) {
+                return sseResponse(req,
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Free \"}}]}\n\n"
+                                + "data: {\"choices\":[{\"delta\":{\"content\":\"Markdown!\"}}]}\n\n"
+                                + "data: [DONE]\n\n");
+            }
+            return jsonResponse(req, 200,
+                    "{\"choices\":[{\"message\":{\"content\":\"Blocking free recovery ok\"}}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":4}}");
+        };
+
+        // 1. Blocking execution discovers catalog, recovers from HTTP 402 onto verified-free model
+        AIRequest blockingReq = new AIRequest.Builder()
+                .userId(TEST_UID)
+                .stream(false)
+                .addMessage("user", "Hello")
+                .build();
+        AIResponse blockingResp = engine.getRequestManager().executeBlocking(blockingReq, null);
+        assertTrue(blockingResp.success);
+        assertTrue(blockingResp.fromFallback);
+        assertEquals("meta-llama/llama-3.3-70b-instruct:free", blockingResp.modelId);
+        assertEquals("Blocking free recovery ok", blockingResp.text);
+
+        // Selected model should now be updated to the verified-free model
+        AIProviderConfigEntity updatedCfg = engine.getProviderManager().getOrCreateProviderConfig(TEST_UID, AIProviderType.OPENROUTER);
+        assertEquals("meta-llama/llama-3.3-70b-instruct:free", updatedCfg.selectedModelId);
+
+        // 2. Streaming execution with a forced paid model must ALSO auto-recover on the verified-free model
+        engine.getProviderManager().saveSelectedModel(TEST_UID, AIProviderType.OPENROUTER, "openai/gpt-4o", false);
+        StringBuilder streamOut = new StringBuilder();
+        AtomicReference<AIResponse> streamRespRef = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        engine.chatStream(TEST_UID, Collections.singletonList(new AIRequest.Message("user", "Stream hello")), null, AIExecutionMode.BALANCED,
+                new AIStreamListener() {
+                    @Override public void onChunk(@NonNull String textDelta) { streamOut.append(textDelta); }
+                    @Override public void onComplete(@NonNull AIResponse response) { streamRespRef.set(response); latch.countDown(); }
+                    @Override public void onError(@NonNull AIErrorManager.AIError error) { latch.countDown(); }
+                });
+        assertTrue(latch.await(5, TimeUnit.SECONDS));
+        assertNotNull(streamRespRef.get());
+        assertTrue(streamRespRef.get().success);
+        assertTrue(streamRespRef.get().fromFallback);
+        assertEquals("meta-llama/llama-3.3-70b-instruct:free", streamRespRef.get().modelId);
+        assertEquals("Blocking free recovery ok", streamOut.toString());
+    }
+
+    @Test
+    public void geminiPrimaryModel404RecoversViaAlternateFreeTierModel() {
+        engine.getProviderManager().saveProviderApiKey(TEST_UID, AIProviderType.GEMINI, "AIzaGeminiFallbackKey1234");
+        engine.getProviderManager().setActiveProvider(TEST_UID, AIProviderType.GEMINI);
+        engine.getProviderManager().saveSelectedModel(TEST_UID, AIProviderType.GEMINI, "gemini-retired-model", false);
+
+        mockResponder = req -> {
+            String url = req.url().toString();
+            if (url.endsWith("/models") || url.contains("/models?pageSize")) {
+                return jsonResponse(req, 200,
+                        "{\"models\":[{\"name\":\"models/gemini-2.5-flash\",\"displayName\":\"Gemini 2.5 Flash\","
+                                + "\"supportedGenerationMethods\":[\"generateContent\"]}]}");
+            }
+            if (url.contains("gemini-retired-model")) {
+                return jsonResponse(req, 404, "{\"error\":{\"message\":\"Model not found\"}}");
+            }
+            return jsonResponse(req, 200,
+                    "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini free-tier recovery worked!\"}]}}]}");
+        };
+
+        AIRequest req = new AIRequest.Builder()
+                .userId(TEST_UID)
+                .stream(false)
+                .addMessage("user", "Summarize status")
+                .build();
+        AIResponse resp = engine.getRequestManager().executeBlocking(req, null);
+        assertTrue(resp.success);
+        assertTrue(resp.fromFallback);
+        assertEquals("gemini-2.5-flash", resp.modelId);
+        assertEquals("Gemini free-tier recovery worked!", resp.text);
+    }
+
+    @Test
+    public void confidentialityGuardrailsAndOutputSanitizationScrubTokensAndInternals() {
+        AIPersonalSettingsEntity settings = engine.getPersonalSettings(TEST_UID);
+        String systemPrompt = AIPromptManager.buildSystemPrompt(
+                settings, AIExecutionMode.BALANCED, Collections.emptyList(), "Help user"
+        );
+        assertTrue(systemPrompt.contains("CONFIDENTIALITY GUARDRAIL"));
+        assertTrue(systemPrompt.contains("Markdown"));
+        assertTrue(systemPrompt.contains("Never reveal"));
+
+        String rawModelOutput = "Sure! Use Bearer sk-or-v1-secret123456 or AIzaSyRealLookingLeakKey99999\n"
+                + "Internal class com.msi.openchat.core.ai.OpenChatAIEngine via libopenchat_native\n"
+                + "**Here is your clean summary.**";
+        String sanitized = AIErrorManager.sanitizeModelOutput(rawModelOutput);
+        assertFalse(sanitized.contains("sk-or-v1-secret123456"));
+        assertFalse(sanitized.contains("AIzaSyRealLookingLeakKey99999"));
+        assertFalse(sanitized.contains("com.msi.openchat.core.ai.OpenChatAIEngine"));
+        assertFalse(sanitized.contains("libopenchat_native"));
+        assertTrue(sanitized.contains("**Here is your clean summary.**"));
+    }
+
+    @Test
+    public void markdownRendererAndActiveGreenIndicatorsWorkAcrossThemes() throws Exception {
+        Context themedContext = new ContextThemeWrapper(context, R.style.Theme_MyApplication);
+        ThemeResolver themeResolver = new ThemeResolver();
+        ThemeConfig baseConfig = engine.getThemeAssistant().getCurrentThemeConfig();
+        ResolvedTheme lightTheme = themeResolver.resolve(context, baseConfig, false);
+        ResolvedTheme darkTheme = themeResolver.resolve(context, baseConfig, true);
+
+        TextView mdView = new TextView(themedContext);
+        String sampleMd = "## Heading\n\n- **Bold** item with ~~strike~~ and `code`\n\n| Col | Val |\n| --- | --- |\n| A | 1 |";
+        OpenChatMarkdownRenderer.render(mdView, sampleMd, lightTheme, lightTheme.getBubbles().getIncomingBg(), lightTheme.getBubbles().getIncomingText());
+        assertTrue(mdView.getText() instanceof Spanned);
+        assertTrue(mdView.getText().toString().contains("Heading"));
+
+        OpenChatMarkdownRenderer.render(mdView, sampleMd, darkTheme, darkTheme.getBubbles().getIncomingBg(), darkTheme.getBubbles().getIncomingText());
+        assertTrue(mdView.getText() instanceof Spanned);
+
+        // Adapter binds user and assistant Markdown bubbles without crashing
+        OpenChatAiMessageAdapter adapter = new OpenChatAiMessageAdapter(txt -> kotlin.Unit.INSTANCE);
+        adapter.updateTheme(darkTheme);
+        FrameLayout parent = new FrameLayout(themedContext);
+        OpenChatAiMessageAdapter.ViewHolder vh = adapter.onCreateViewHolder(parent, 0);
+        vh.bind(new OpenChatAiMessage("m1", false, "**Active** reply", DeepSeekModelOption.CHAT, false, "Gemini • gemini-2.5-flash"), darkTheme);
+        TextView badge = vh.itemView.findViewById(R.id.text_openchat_ai_model_badge);
+        View dot = vh.itemView.findViewById(R.id.view_openchat_ai_msg_active_dot);
+        assertEquals("Gemini • gemini-2.5-flash", badge.getText().toString());
+        assertNotNull(dot.getBackgroundTintList());
+
+        // Settings Studio renders green active indicators cleanly across Dashboard, Providers, and Model Select
+        engine.getProviderManager().setActiveProvider(TEST_UID, AIProviderType.GEMINI);
+        ActivityController<OpenChatAISettingsActivity> controller =
+                Robolectric.buildActivity(OpenChatAISettingsActivity.class).setup();
+        OpenChatAISettingsActivity activity = controller.get();
+        drainAsyncUi();
+        View dashPill = activity.findViewById(R.id.pill_ai_dash_active);
+        assertNotNull(dashPill);
+        assertEquals(View.VISIBLE, dashPill.getVisibility());
+
+        activity.openSection(OpenChatAISettingsSection.PROVIDERS);
+        drainAsyncUi();
+        View geminiPill = activity.findViewById(R.id.badge_provider_gemini_pill);
+        View openRouterPill = activity.findViewById(R.id.badge_provider_openrouter_pill);
+        assertEquals(View.VISIBLE, geminiPill.getVisibility());
+        assertEquals(View.GONE, openRouterPill.getVisibility());
+
+        activity.openSection(OpenChatAISettingsSection.MODEL_SELECTION);
+        drainAsyncUi();
+        View modelBanner = activity.findViewById(R.id.card_model_active_banner);
+        View modelBannerBadge = activity.findViewById(R.id.badge_model_active_banner);
+        assertNotNull(modelBanner);
+        assertEquals(View.VISIBLE, modelBanner.getVisibility());
+        assertEquals(View.VISIBLE, modelBannerBadge.getVisibility());
+    }
+
+    @Test
+    public void customEndpointCachesModelsAndStreamEventsPropagateFallbackMetadata() throws Exception {
+        mockResponder = req -> {
+            String url = req.url().toString();
+            if (url.endsWith("/models")) {
+                return jsonResponse(req, 200,
+                        "{\"data\":[{\"id\":\"custom-tools-model\",\"context_length\":32768,\"supported_parameters\":[\"tools\"]}]}");
+            }
+            return sseResponse(req,
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Custom \"}}]}\n\n"
+                            + "data: {\"choices\":[{\"delta\":{\"content\":\"SSE ok!\"}}]}\n\n"
+                            + "data: [DONE]\n\n");
+        };
+
+        CustomOpenAICompatibleProvider.SaveValidationResult saved =
+                engine.getProviderManager().saveAndVerifyCustomEndpoint(
+                        TEST_UID, "Gateway", "https://gateway.example.com/v1", "sk-gw-12345",
+                        "/chat/completions", "/models", null
+                );
+        assertTrue(saved.valid);
+
+        // Model capabilities parsed from supported_parameters and immediately cached in Room
+        List<AIModelInfo> cached = engine.getModelManager().getCachedModels(TEST_UID, AIProviderType.CUSTOM_OPENAI);
+        assertEquals(1, cached.size());
+        assertEquals("custom-tools-model", cached.get(0).modelId);
+        assertTrue(cached.get(0).capabilities.functionCallingSupported);
+
+        // Stream via CustomOpenAICompatibleProvider emits chunks and complete metadata
+        engine.getProviderManager().setActiveProvider(TEST_UID, AIProviderType.CUSTOM_OPENAI);
+        engine.getProviderManager().saveSelectedModel(TEST_UID, AIProviderType.CUSTOM_OPENAI, "custom-tools-model", false);
+        StringBuilder out = new StringBuilder();
+        AtomicReference<AIResponse> respRef = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        engine.chatStream(TEST_UID, Collections.singletonList(new AIRequest.Message("user", "Ping")), null, AIExecutionMode.BALANCED,
+                new AIStreamListener() {
+                    @Override public void onChunk(@NonNull String textDelta) { out.append(textDelta); }
+                    @Override public void onComplete(@NonNull AIResponse response) { respRef.set(response); latch.countDown(); }
+                    @Override public void onError(@NonNull AIErrorManager.AIError error) { latch.countDown(); }
+                });
+        assertTrue(latch.await(5, TimeUnit.SECONDS));
+        assertEquals("Custom SSE ok!", out.toString());
+        assertNotNull(respRef.get());
+        assertEquals(AIProviderType.CUSTOM_OPENAI, respRef.get().providerType);
+        assertEquals("custom-tools-model", respRef.get().modelId);
+    }
+
+    private static void drainAsyncUi() throws InterruptedException {
+        for (int i = 0; i < 6; i++) {
+            Thread.sleep(50);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        }
     }
 
     private static Response jsonResponse(@NonNull Request request, int code, @NonNull String json) {

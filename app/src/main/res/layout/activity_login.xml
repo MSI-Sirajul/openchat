@@ -30,12 +30,12 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintVertical_bias="0.31"
+            app:layout_constraintWidth_max="@dimen/oc_auth_max_width"
             tools:visibility="visible">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:alpha="5"
                 android:background="@drawable/bg_login_brand"
                 android:gravity="center"
                 android:orientation="vertical"
@@ -149,7 +149,6 @@
                 android:id="@+id/tilLoginIdentity"
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="22dp"
-                android:alpha="5"
                 android:hint="@string/auth_email_or_username"
                 app:startIconDrawable="@drawable/ic_person">
 
@@ -157,7 +156,6 @@
                     android:id="@+id/inputLoginIdentity"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:alpha="5"
                     android:imeOptions="actionNext"
                     android:inputType="textEmailAddress"
                     android:maxLines="1"
@@ -168,7 +166,6 @@
                 android:id="@+id/tilLoginPassword"
                 style="@style/OpenChat.Input"
                 android:layout_marginTop="12dp"
-                android:alpha="5"
                 android:hint="@string/auth_password"
                 app:endIconMode="password_toggle"
                 app:startIconDrawable="@drawable/outline_password_24">
@@ -177,7 +174,6 @@
                     android:id="@+id/inputLoginPassword"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:alpha="5"
                     android:imeOptions="actionDone"
                     android:inputType="textPassword"
                     android:maxLines="1"

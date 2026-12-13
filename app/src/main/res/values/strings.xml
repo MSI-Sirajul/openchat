@@ -1457,6 +1457,8 @@
     <string name="ai_model_test_btn">Test</string>
     <string name="ai_model_activate_btn">Activate</string>
     <string name="ai_model_select_action">Select</string>
+    <string name="ai_model_active_pill">Active</string>
+    <string name="ai_provider_active_model_prefix">Active model:</string>
 
     <!-- Personal AI -->
     <string name="ai_personal_mode_header">Execution Mode</string>

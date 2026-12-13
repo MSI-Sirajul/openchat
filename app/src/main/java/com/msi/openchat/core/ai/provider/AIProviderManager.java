@@ -249,6 +249,38 @@ public final class AIProviderManager {
     }
 
     @NonNull
+    public CustomOpenAICompatibleProvider.SaveValidationResult saveAndVerifyCustomEndpoint(
+            @NonNull String userId,
+            @NonNull String displayName,
+            @NonNull String rawEndpointUrl,
+            @Nullable String rawApiKey,
+            @Nullable String chatPath,
+            @Nullable String modelsPath,
+            @Nullable String customHeadersJson
+    ) {
+        CustomOpenAICompatibleProvider.SaveValidationResult res = customProvider.saveAndVerifyConfiguration(
+                userId, displayName, rawEndpointUrl, rawApiKey, chatPath, modelsPath, customHeadersJson
+        );
+        if (res.valid) {
+            modelManager.cacheModels(userId, AIProviderType.CUSTOM_OPENAI, res.discoveredModels);
+            auditLogger.log(
+                    userId,
+                    "CUSTOM_ENDPOINT_VERIFIED",
+                    "Verified HTTPS endpoint with " + res.discoveredModels.size() + " discovered models",
+                    true
+            );
+        } else {
+            auditLogger.log(
+                    userId,
+                    "CUSTOM_ENDPOINT_FAILED",
+                    res.message,
+                    false
+            );
+        }
+        return res;
+    }
+
+    @NonNull
     public List<AIProviderType> getFallbackProviders(
             @NonNull String userId,
             @NonNull AIProviderType failedType

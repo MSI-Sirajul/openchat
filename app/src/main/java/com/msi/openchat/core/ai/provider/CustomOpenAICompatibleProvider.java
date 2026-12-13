@@ -470,7 +470,7 @@ public final class CustomOpenAICompatibleProvider implements AIProvider {
                     .addHeader("Accept", "text/event-stream");
             applyCustomHeaders(rb, cfg.customHeadersJson);
             StringBuilder fullText = new StringBuilder();
-            try (Response resp = AIHttpClient.getClient().newCall(rb.build()).execute()) {
+            try (Response resp = AIHttpClient.getStreamingClient().newCall(rb.build()).execute()) {
                 if (!resp.isSuccessful() || resp.body() == null) {
                     String errBody = resp.body() != null ? resp.body().string() : "";
                     listener.onError(AIErrorManager.fromHttpStatus(resp.code(), cfg.displayName, errBody));
@@ -544,10 +544,18 @@ public final class CustomOpenAICompatibleProvider implements AIProvider {
                 int maxOut = item.optInt("max_output_tokens", 2048);
 
                 JSONObject capsObj = item.optJSONObject("capabilities");
+                JSONArray supportedParams = item.optJSONArray("supported_parameters");
+                boolean hasToolsParam = arrayContainsIgnoreCase(supportedParams, "tools")
+                        || arrayContainsIgnoreCase(supportedParams, "tool_choice");
+                boolean hasJsonParam = arrayContainsIgnoreCase(supportedParams, "response_format")
+                        || arrayContainsIgnoreCase(supportedParams, "structured_outputs");
                 boolean vision = capsObj != null && capsObj.optBoolean("vision", false);
                 boolean audio = capsObj != null && capsObj.optBoolean("audio", false);
-                boolean tools = capsObj != null && capsObj.optBoolean("function_calling", false);
+                boolean tools = capsObj != null
+                        ? (capsObj.optBoolean("function_calling", false) || capsObj.optBoolean("tools", false) || hasToolsParam)
+                        : hasToolsParam;
                 boolean streaming = capsObj == null || capsObj.optBoolean("streaming", true);
+                boolean structured = (capsObj != null && capsObj.optBoolean("structured_output", false)) || hasJsonParam;
 
                 PricingInfo pricing = parseCustomPricing(item.optJSONObject("pricing"));
                 ModelCapabilities caps = new ModelCapabilities.Builder()
@@ -559,7 +567,7 @@ public final class CustomOpenAICompatibleProvider implements AIProvider {
                         .maxOutputTokens(maxOut)
                         .streamingSupported(streaming)
                         .functionCallingSupported(tools)
-                        .structuredOutputSupported(capsObj != null && capsObj.optBoolean("structured_output", false))
+                        .structuredOutputSupported(structured)
                         .pricing(pricing)
                         .availabilityStatus(ModelAvailabilityStatus.AVAILABLE)
                         .build();
@@ -618,6 +626,14 @@ public final class CustomOpenAICompatibleProvider implements AIProvider {
                 }
             }
         } catch (Exception ignored) {}
+    }
+
+    private static boolean arrayContainsIgnoreCase(@Nullable JSONArray arr, @NonNull String target) {
+        if (arr == null) return false;
+        for (int i = 0; i < arr.length(); i++) {
+            if (target.equalsIgnoreCase(arr.optString(i, ""))) return true;
+        }
+        return false;
     }
 
     @NonNull

@@ -233,6 +233,7 @@ public final class OpenChatAIEngine {
         String lastModel = resolvedModel != null ? resolvedModel : "";
         boolean usedFallback = false;
 
+        java.util.Set<String> seenToolSignatures = new java.util.HashSet<>();
         int maxRounds = Math.max(1, mode.maxToolSteps);
         for (int round = 0; round < maxRounds; round++) {
             if (cancelHandle != null && cancelHandle.isCancelled()) {
@@ -272,8 +273,14 @@ public final class OpenChatAIEngine {
                 return new ChatExecutionOutcome(true, resp.text, lastProvider, lastModel, null, null, null, usedFallback);
             }
 
+            boolean progressed = false;
             // Execute first non-confirming tool calls; pause immediately on any confirmation gate
             for (AIToolCall call : resp.toolCalls) {
+                String sig = call.toolName + "::" + call.arguments.toString();
+                if (!seenToolSignatures.add(sig)) {
+                    continue;
+                }
+                progressed = true;
                 AIToolResult toolRes = toolExecutor.execute(userId, call, false);
                 if (toolRes.status == AIToolResult.Status.CONFIRMATION_REQUIRED) {
                     return new ChatExecutionOutcome(
@@ -291,6 +298,9 @@ public final class OpenChatAIEngine {
                         "assistant",
                         "Called tool " + call.toolName + " -> " + toolRes.message + " " + toolRes.data.toString()
                 ));
+            }
+            if (!progressed) {
+                break;
             }
         }
 
@@ -326,6 +336,18 @@ public final class OpenChatAIEngine {
             @Nullable AIExecutionMode overrideMode,
             @NonNull AIStreamListener listener
     ) {
+        return chatStream(userId, history, activeConversationId, overrideMode, null, listener);
+    }
+
+    @NonNull
+    public AIRequestManager.RequestHandle chatStream(
+            @NonNull String userId,
+            @NonNull List<AIRequest.Message> history,
+            @Nullable String activeConversationId,
+            @Nullable AIExecutionMode overrideMode,
+            @Nullable String overrideModelId,
+            @NonNull AIStreamListener listener
+    ) {
         if (!isMasterAiEnabled()) {
             listener.onError(new AIErrorManager.AIError(
                     AIErrorManager.ErrorCode.PERMISSION_DENIED,
@@ -339,7 +361,7 @@ public final class OpenChatAIEngine {
         AIPersonalSettingsEntity settings = getPersonalSettings(userId);
         AIExecutionMode mode = overrideMode != null ? overrideMode : AIExecutionMode.fromKey(settings.executionMode);
         AIProviderType activeType = AIProviderType.fromKey(settings.activeProvider);
-        String resolvedModel = providerManager.resolveModelId(userId, activeType, null, mode, false, false);
+        String resolvedModel = providerManager.resolveModelId(userId, activeType, overrideModelId, mode, false, false);
         ModelCapabilities caps = resolvedModel != null
                 ? providerManager.getCapabilities(userId, activeType, resolvedModel)
                 : null;
@@ -350,6 +372,7 @@ public final class OpenChatAIEngine {
 
         AIRequest req = new AIRequest.Builder()
                 .userId(userId)
+                .overrideModelId(overrideModelId)
                 .executionMode(mode)
                 .systemPrompt(prepared.systemPrompt)
                 .messages(prepared.scopedMessages)

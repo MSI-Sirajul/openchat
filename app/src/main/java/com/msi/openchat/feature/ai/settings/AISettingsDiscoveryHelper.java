@@ -7,9 +7,10 @@ import android.view.View;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
+import com.example.R;
 import com.example.databinding.ActivityOpenchatAiSettingsBinding;
-import com.example.databinding.IncludeAiSecCapabilitiesBinding;
 import com.example.databinding.IncludeAiSecDiagnosticsBinding;
 import com.example.databinding.IncludeAiSecDiscoveryBinding;
 import com.example.databinding.IncludeAiSecModelSelectBinding;
@@ -23,11 +24,11 @@ import com.msi.openchat.core.ai.provider.AIProviderType;
 import com.msi.openchat.core.ai.request.AIExecutionMode;
 import com.msi.openchat.core.ai.security.AICredentialManager;
 import com.msi.openchat.core.ai.security.NativeCredentialManager;
-import com.msi.openchat.core.privacy.LocalCryptoManager;
 import com.msi.openchat.core.ai.storage.AIAuditLogEntity;
 import com.msi.openchat.core.ai.storage.AIPersonalSettingsEntity;
 import com.msi.openchat.core.ai.storage.AIProviderConfigEntity;
 import com.msi.openchat.core.ai.usage.AIUsageManager;
+import com.msi.openchat.core.privacy.LocalCryptoManager;
 import com.msi.openchat.core.theme.ResolvedTheme;
 
 import java.text.DateFormat;
@@ -39,7 +40,8 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * Handles binding and user interactions for Model Discovery (4), Model Selection (5),
- * AI Capabilities Matrix (8), and AI Usage & Diagnostics (12).
+ * AI Capabilities Matrix (8), and AI Usage & Diagnostics (12), highlighting the active
+ * model with a clear green indicator across cards and banners.
  */
 final class AISettingsDiscoveryHelper {
 
@@ -56,6 +58,7 @@ final class AISettingsDiscoveryHelper {
     private final ActivityOpenchatAiSettingsBinding rootBinding;
     private final Host host;
     private List<AIModelInfo> lastLoadedModels = Collections.emptyList();
+    @Nullable private String currentActiveModelId = null;
     private boolean autoFreeBindingUi = false;
 
     AISettingsDiscoveryHelper(
@@ -124,16 +127,28 @@ final class AISettingsDiscoveryHelper {
         d.progressDiscovery.setVisibility(View.VISIBLE);
         d.textDiscoveryStatus.setVisibility(View.GONE);
         host.getExecutor().execute(() -> {
-            AIProviderType active = host.getEngine().getProviderManager().getActiveProviderType(host.getUserId());
-            AIProvider.DiscoveryResult res = host.getEngine().getProviderManager().discoverAndCacheModels(host.getUserId(), active);
-            List<AIModelInfo> cached = host.getEngine().getModelManager().getCachedModels(host.getUserId(), active);
+            String uid = host.getUserId();
+            AIProviderType active = host.getEngine().getProviderManager().getActiveProviderType(uid);
+            AIPersonalSettingsEntity ps = host.getEngine().getPersonalSettings(uid);
+            AIExecutionMode mode = AIExecutionMode.fromKey(ps.executionMode);
+            AIProvider.DiscoveryResult res = host.getEngine().getProviderManager().discoverAndCacheModels(uid, active);
+            List<AIModelInfo> cached = host.getEngine().getModelManager().getCachedModels(uid, active);
+            String resolved = host.getEngine().getProviderManager().resolveModelId(uid, active, null, mode, false, false);
+            int freeCount = host.getEngine().getModelManager().getVerifiedFreeModels(uid, active).size();
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 d.progressDiscovery.setVisibility(View.GONE);
                 lastLoadedModels = cached;
+                currentActiveModelId = resolved;
                 if (!res.success && res.error != null) {
                     d.textDiscoveryStatus.setText(res.error.userMessage);
                     d.textDiscoveryStatus.setVisibility(View.VISIBLE);
+                } else if (res.success) {
+                    Toast.makeText(
+                            activity,
+                            String.format(Locale.US, "Discovered %d models (%d verified free)", cached.size(), freeCount),
+                            Toast.LENGTH_SHORT
+                    ).show();
                 }
                 renderFilteredDiscovery();
                 renderModelSelection();
@@ -144,12 +159,19 @@ final class AISettingsDiscoveryHelper {
 
     void renderDiscoveryFromCache() {
         host.getExecutor().execute(() -> {
-            AIProviderType active = host.getEngine().getProviderManager().getActiveProviderType(host.getUserId());
-            List<AIModelInfo> cached = host.getEngine().getModelManager().getCachedModels(host.getUserId(), active);
+            String uid = host.getUserId();
+            AIProviderType active = host.getEngine().getProviderManager().getActiveProviderType(uid);
+            AIPersonalSettingsEntity ps = host.getEngine().getPersonalSettings(uid);
+            AIExecutionMode mode = AIExecutionMode.fromKey(ps.executionMode);
+            List<AIModelInfo> cached = host.getEngine().getModelManager().getCachedModels(uid, active);
+            String resolved = host.getEngine().getProviderManager().resolveModelId(uid, active, null, mode, false, false);
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
-                rootBinding.secDiscovery.textDiscoveryProviderLabel.setText("Provider: " + active.displayName);
+                rootBinding.secDiscovery.textDiscoveryProviderLabel.setText(
+                        "Provider: " + active.displayName + (resolved != null ? " • Active: " + resolved : "")
+                );
                 lastLoadedModels = cached;
+                currentActiveModelId = resolved;
                 renderFilteredDiscovery();
             });
         });
@@ -176,7 +198,7 @@ final class AISettingsDiscoveryHelper {
         if (filtered.isEmpty()) {
             d.textDiscoveryStatus.setVisibility(View.VISIBLE);
             if (lastLoadedModels.isEmpty()) {
-                d.textDiscoveryStatus.setText(com.example.R.string.ai_discover_empty);
+                d.textDiscoveryStatus.setText(R.string.ai_discover_empty);
             } else {
                 d.textDiscoveryStatus.setText("No cached models match the selected filters.");
             }
@@ -188,7 +210,7 @@ final class AISettingsDiscoveryHelper {
         for (int i = 0; i < maxShow; i++) {
             AIModelInfo info = filtered.get(i);
             ItemAiModelCardBinding item = ItemAiModelCardBinding.inflate(inflater, d.containerDiscoveryModels, false);
-            bindModelCard(item, info, true);
+            bindModelCard(item, info, true, currentActiveModelId);
             d.containerDiscoveryModels.addView(item.getRoot());
         }
     }
@@ -201,9 +223,10 @@ final class AISettingsDiscoveryHelper {
             AIPersonalSettingsEntity ps = host.getEngine().getPersonalSettings(uid);
             AIExecutionMode mode = AIExecutionMode.fromKey(ps.executionMode);
             String resolved = host.getEngine().getProviderManager().resolveModelId(uid, active, null, mode, false, false);
-            List<AIModelInfo> list = active == AIProviderType.OPENROUTER && cfg.autoSelectFree
+            List<AIModelInfo> rawList = active == AIProviderType.OPENROUTER && cfg.autoSelectFree
                     ? host.getEngine().getModelManager().getVerifiedFreeModels(uid, active)
                     : host.getEngine().getModelManager().getCachedModels(uid, active);
+            List<AIModelInfo> list = AIModelManager.sortByScore(rawList, mode, false, false);
             ModelCapabilities caps = resolved != null
                     ? host.getEngine().getProviderManager().getCapabilities(uid, active, resolved)
                     : null;
@@ -214,12 +237,30 @@ final class AISettingsDiscoveryHelper {
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 IncludeAiSecModelSelectBinding ms = rootBinding.secModelSelect;
+                ResolvedTheme theme = host.getResolvedTheme();
+                OpenChatAIThemeApplier.styleTree(ms.getRoot(), theme);
+
+                currentActiveModelId = resolved;
                 autoFreeBindingUi = true;
                 ms.cardModelAutoFree.setVisibility(active == AIProviderType.OPENROUTER ? View.VISIBLE : View.GONE);
                 ms.switchModelAutoFree.setChecked(cfg.autoSelectFree);
                 autoFreeBindingUi = false;
 
-                String shown = cfg.selectedModelId != null ? cfg.selectedModelId : (resolved != null ? resolved : "");
+                String shown = resolved != null && !resolved.isEmpty()
+                        ? resolved
+                        : (cfg.selectedModelId != null ? cfg.selectedModelId : "");
+                ms.textModelActiveBanner.setText(
+                        activity.getString(R.string.ai_provider_active_model_prefix) + " "
+                                + active.displayName + " • " + (shown.isEmpty() ? "Auto" : shown)
+                );
+                OpenChatAIThemeApplier.applyActiveCardHighlight(ms.cardModelActiveBanner, theme, !shown.isEmpty());
+                OpenChatAIThemeApplier.styleActivePillContainer(
+                        ms.badgeModelActiveBanner,
+                        ms.dotModelActiveBanner,
+                        ms.badgeModelActiveBanner,
+                        theme
+                );
+
                 if (ms.etSelectedModelId.getText() == null || ms.etSelectedModelId.getText().toString().trim().isEmpty()) {
                     ms.etSelectedModelId.setText(shown);
                 }
@@ -227,6 +268,7 @@ final class AISettingsDiscoveryHelper {
                 if (!check.compatible) {
                     ms.textModelCompatWarning.setText("Capability warning: " + check.reason);
                     ms.textModelCompatWarning.setVisibility(View.VISIBLE);
+                    ms.textModelCompatWarning.setTextColor(theme.getGlobal().getError());
                 } else {
                     ms.textModelCompatWarning.setVisibility(View.GONE);
                 }
@@ -236,7 +278,7 @@ final class AISettingsDiscoveryHelper {
                 int max = Math.min(25, list.size());
                 for (int i = 0; i < max; i++) {
                     ItemAiModelCardBinding item = ItemAiModelCardBinding.inflate(inflater, ms.containerSelectableModels, false);
-                    bindModelCard(item, list.get(i), false);
+                    bindModelCard(item, list.get(i), false, resolved);
                     ms.containerSelectableModels.addView(item.getRoot());
                 }
             });
@@ -266,7 +308,15 @@ final class AISettingsDiscoveryHelper {
         });
     }
 
-    private void bindModelCard(@NonNull ItemAiModelCardBinding item, @NonNull AIModelInfo info, boolean fromDiscovery) {
+    private void bindModelCard(
+            @NonNull ItemAiModelCardBinding item,
+            @NonNull AIModelInfo info,
+            boolean fromDiscovery,
+            @Nullable String activeModelId
+    ) {
+        ResolvedTheme theme = host.getResolvedTheme();
+        boolean isActive = activeModelId != null && info.modelId.equals(activeModelId.trim());
+
         item.textModelItemName.setText(info.displayName);
         item.textModelItemId.setText(info.modelId);
         item.textModelItemPricing.setText(info.capabilities.pricing.status.name());
@@ -279,7 +329,24 @@ final class AISettingsDiscoveryHelper {
                 info.capabilities.imageUnderstanding ? "Yes" : "No",
                 info.capabilities.audioCapabilities ? "Yes" : "No"
         ));
-        OpenChatAIThemeApplier.styleTree(item.getRoot(), host.getResolvedTheme());
+
+        OpenChatAIThemeApplier.styleTree(item.getRoot(), theme);
+
+        item.layoutModelItemActiveBadge.setVisibility(isActive ? View.VISIBLE : View.GONE);
+        OpenChatAIThemeApplier.applyActiveCardHighlight(item.cardAiModelItem, theme, isActive);
+        if (isActive) {
+            View dotView = item.layoutModelItemActiveBadge.getChildAt(0);
+            View labelView = item.layoutModelItemActiveBadge.getChildAt(1);
+            OpenChatAIThemeApplier.styleActivePillContainer(
+                    item.layoutModelItemActiveBadge,
+                    dotView,
+                    labelView instanceof android.widget.TextView ? (android.widget.TextView) labelView : null,
+                    theme
+            );
+        }
+        item.btnModelItemSelect.setText(isActive ? R.string.ai_model_active_pill : R.string.ai_model_select_action);
+        OpenChatAIThemeApplier.styleActiveSelectionButton(item.btnModelItemSelect, theme, isActive);
+
         item.btnModelItemSelect.setOnClickListener(v -> {
             rootBinding.secModelSelect.etSelectedModelId.setText(info.modelId);
             host.getExecutor().execute(() -> {

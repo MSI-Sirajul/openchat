@@ -197,7 +197,7 @@ final class AISettingsControlHelper {
             c.textCustomEndpointStatus.setText("Validating HTTPS endpoint & testing connectivity...");
             host.getExecutor().execute(() -> {
                 CustomOpenAICompatibleProvider.SaveValidationResult res =
-                        host.getEngine().getProviderManager().getCustomProvider().saveAndVerifyConfiguration(
+                        host.getEngine().getProviderManager().saveAndVerifyCustomEndpoint(
                                 host.getUserId(), name, url, key, chatPath, modelsPath, headers
                         );
                 activity.runOnUiThread(() -> {
@@ -454,9 +454,53 @@ final class AISettingsControlHelper {
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 IncludeAiSecProvidersBinding p = rootBinding.secProviders;
-                p.badgeProviderGemini.setVisibility(active == AIProviderType.GEMINI ? View.VISIBLE : View.GONE);
-                p.badgeProviderOpenrouter.setVisibility(active == AIProviderType.OPENROUTER ? View.VISIBLE : View.GONE);
-                p.badgeProviderCustom.setVisibility(active == AIProviderType.CUSTOM_OPENAI ? View.VISIBLE : View.GONE);
+                ResolvedTheme theme = host.getResolvedTheme();
+                OpenChatAIThemeApplier.styleTree(p.getRoot(), theme);
+
+                boolean isGemini = active == AIProviderType.GEMINI;
+                boolean isOpenRouter = active == AIProviderType.OPENROUTER;
+                boolean isCustom = active == AIProviderType.CUSTOM_OPENAI;
+
+                p.badgeProviderGeminiPill.setVisibility(isGemini ? View.VISIBLE : View.GONE);
+                p.badgeProviderOpenrouterPill.setVisibility(isOpenRouter ? View.VISIBLE : View.GONE);
+                p.badgeProviderCustomPill.setVisibility(isCustom ? View.VISIBLE : View.GONE);
+
+                if (isGemini) {
+                    OpenChatAIThemeApplier.styleActivePillContainer(
+                            p.badgeProviderGeminiPill,
+                            p.badgeProviderGeminiPill.getChildAt(0),
+                            p.badgeProviderGemini,
+                            theme
+                    );
+                }
+                if (isOpenRouter) {
+                    OpenChatAIThemeApplier.styleActivePillContainer(
+                            p.badgeProviderOpenrouterPill,
+                            p.badgeProviderOpenrouterPill.getChildAt(0),
+                            p.badgeProviderOpenrouter,
+                            theme
+                    );
+                }
+                if (isCustom) {
+                    OpenChatAIThemeApplier.styleActivePillContainer(
+                            p.badgeProviderCustomPill,
+                            p.badgeProviderCustomPill.getChildAt(0),
+                            p.badgeProviderCustom,
+                            theme
+                    );
+                }
+
+                OpenChatAIThemeApplier.applyActiveCardHighlight(p.cardProviderGemini, theme, isGemini);
+                OpenChatAIThemeApplier.applyActiveCardHighlight(p.cardProviderOpenrouter, theme, isOpenRouter);
+                OpenChatAIThemeApplier.applyActiveCardHighlight(p.cardProviderCustom, theme, isCustom);
+
+                p.btnSelectGemini.setText(isGemini ? R.string.ai_model_active_pill : R.string.ai_provider_select_btn);
+                p.btnSelectOpenrouter.setText(isOpenRouter ? R.string.ai_model_active_pill : R.string.ai_provider_select_btn);
+                p.btnSelectCustom.setText(isCustom ? R.string.ai_model_active_pill : R.string.ai_provider_select_btn);
+                OpenChatAIThemeApplier.styleActiveSelectionButton(p.btnSelectGemini, theme, isGemini);
+                OpenChatAIThemeApplier.styleActiveSelectionButton(p.btnSelectOpenrouter, theme, isOpenRouter);
+                OpenChatAIThemeApplier.styleActiveSelectionButton(p.btnSelectCustom, theme, isCustom);
+
                 p.statusProviderGemini.setText("Credential: " + gCred.source.name() + " • Configured: " + gCred.configured);
                 p.statusProviderOpenrouter.setText("Credential: " + oCred.source.name() + " • Configured: " + oCred.configured);
                 p.statusProviderCustom.setText("Endpoint: " + (cCfg.endpointUrl.isEmpty() ? "Not set" : cCfg.endpointUrl)

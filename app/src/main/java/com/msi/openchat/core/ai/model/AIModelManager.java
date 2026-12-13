@@ -11,12 +11,17 @@ import com.msi.openchat.core.ai.storage.AIProviderDao;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Manages cached and discovered AI models per provider/user, capability metadata,
- * strict verified-free filtering, and smart default/fallback selection.
+ * Manages cached and discovered AI models per provider/user with hot in-memory caching,
+ * capability metadata, strict verified-free filtering, ranked model scoring, and smart
+ * same-provider best-free fallback resolution.
  */
 public final class AIModelManager {
 
@@ -37,7 +42,27 @@ public final class AIModelManager {
         }
     }
 
+    private static final long MEMORY_CACHE_TTL_MS = 10 * 60 * 1000L;
+
+    private static final String[] CURATED_GEMINI_FREE_TIER_MODELS = new String[]{
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash",
+            "gemini-2.0-flash-lite"
+    };
+
+    private static final class MemoryCacheEntry {
+        final List<AIModelInfo> models;
+        final long loadedAtMs;
+
+        MemoryCacheEntry(@NonNull List<AIModelInfo> models, long loadedAtMs) {
+            this.models = models;
+            this.loadedAtMs = loadedAtMs;
+        }
+    }
+
     private final AIProviderDao providerDao;
+    private final ConcurrentHashMap<String, MemoryCacheEntry> hotCache = new ConcurrentHashMap<>();
 
     public AIModelManager(@NonNull AIProviderDao providerDao) {
         this.providerDao = providerDao;
@@ -48,8 +73,11 @@ public final class AIModelManager {
             @NonNull AIProviderType providerType,
             @NonNull List<AIModelInfo> models
     ) {
+        String scope = scopeKey(userId, providerType);
+        hotCache.remove(scope);
         providerDao.deleteModelsForProvider(userId, providerType.storageKey);
         if (models.isEmpty()) return;
+
         List<AIModelCacheEntity> entities = new ArrayList<>(models.size());
         for (AIModelInfo info : models) {
             AIModelCacheEntity e = new AIModelCacheEntity();
@@ -67,6 +95,7 @@ public final class AIModelManager {
             entities.add(e);
         }
         providerDao.upsertModels(entities);
+        hotCache.put(scope, new MemoryCacheEntry(Collections.unmodifiableList(new ArrayList<>(models)), System.currentTimeMillis()));
     }
 
     @NonNull
@@ -74,10 +103,19 @@ public final class AIModelManager {
             @NonNull String userId,
             @NonNull AIProviderType providerType
     ) {
+        String scope = scopeKey(userId, providerType);
+        MemoryCacheEntry entry = hotCache.get(scope);
+        long now = System.currentTimeMillis();
+        if (entry != null && (now - entry.loadedAtMs) <= MEMORY_CACHE_TTL_MS) {
+            return entry.models;
+        }
         List<AIModelCacheEntity> rows = providerDao.getCachedModels(userId, providerType.storageKey);
         List<AIModelInfo> out = new ArrayList<>(rows.size());
         for (AIModelCacheEntity row : rows) {
             out.add(fromEntity(row, providerType));
+        }
+        if (!out.isEmpty()) {
+            hotCache.put(scope, new MemoryCacheEntry(Collections.unmodifiableList(out), now));
         }
         return out;
     }
@@ -88,7 +126,14 @@ public final class AIModelManager {
             @NonNull AIProviderType providerType,
             @NonNull String modelId
     ) {
-        AIModelCacheEntity entity = providerDao.getCachedModel(cacheKey(userId, providerType, modelId));
+        String trimmed = modelId.trim();
+        MemoryCacheEntry entry = hotCache.get(scopeKey(userId, providerType));
+        if (entry != null) {
+            for (AIModelInfo info : entry.models) {
+                if (info.modelId.equals(trimmed)) return info;
+            }
+        }
+        AIModelCacheEntity entity = providerDao.getCachedModel(cacheKey(userId, providerType, trimmed));
         return entity != null ? fromEntity(entity, providerType) : null;
     }
 
@@ -97,7 +142,7 @@ public final class AIModelManager {
             @NonNull String userId,
             @NonNull AIProviderType providerType
     ) {
-        return filterModels(
+        List<AIModelInfo> free = filterModels(
                 getCachedModels(userId, providerType),
                 PricingFilter.VERIFIED_FREE_ONLY,
                 false,
@@ -105,6 +150,7 @@ public final class AIModelManager {
                 false,
                 null
         );
+        return sortByScore(free, AIExecutionMode.BALANCED, false, false);
     }
 
     @NonNull
@@ -187,12 +233,17 @@ public final class AIModelManager {
             boolean requireVision
     ) {
         List<AIModelInfo> cached = getCachedModels(userId, providerType);
-        if (explicitModelId != null && !explicitModelId.trim().isEmpty()) {
-            String trimmed = explicitModelId.trim();
+        String explicitTrimmed = (explicitModelId != null && !explicitModelId.trim().isEmpty())
+                ? explicitModelId.trim()
+                : null;
+
+        if (explicitTrimmed != null) {
             if (providerType == AIProviderType.OPENROUTER && autoSelectFree) {
-                // In Automatic Free mode, ignore stale manual choice if a better verified-free model fits
+                // In Automatic Free mode, check if a better verified-free model is cached
             } else {
-                return trimmed;
+                // If user has explicit OpenRouter model cached as PAID and autoSelectFree is off, allow explicit
+                // (runtime fallback in AIRequestManager automatically rescues 402/paid errors with verified-free!)
+                return explicitTrimmed;
             }
         }
 
@@ -208,9 +259,7 @@ public final class AIModelManager {
             if (!free.isEmpty()) {
                 return pickBestScoredModel(free, mode, requireTools, requireVision).modelId;
             }
-            return explicitModelId != null && !explicitModelId.trim().isEmpty()
-                    ? explicitModelId.trim()
-                    : null;
+            return explicitTrimmed;
         }
 
         if (!cached.isEmpty()) {
@@ -223,35 +272,152 @@ public final class AIModelManager {
         return null;
     }
 
+    /**
+     * Returns an ordered list of verified-free / free-tier fallback model IDs for the same provider
+     * when {@code failedModelId} fails or rejects because it is a paid/unavailable model.
+     */
     @NonNull
-    private static AIModelInfo pickBestScoredModel(
+    public List<String> getRankedFallbackModelIds(
+            @NonNull String userId,
+            @NonNull AIProviderType providerType,
+            @Nullable String failedModelId,
+            @NonNull AIExecutionMode mode,
+            boolean requireTools,
+            boolean requireVision
+    ) {
+        String failed = failedModelId != null ? failedModelId.trim() : "";
+        Set<String> orderedIds = new LinkedHashSet<>();
+
+        List<AIModelInfo> cached = getCachedModels(userId, providerType);
+        if (providerType == AIProviderType.OPENROUTER) {
+            List<AIModelInfo> free = filterModels(
+                    cached, PricingFilter.VERIFIED_FREE_ONLY, requireVision, false, requireTools, null
+            );
+            if (free.isEmpty()) {
+                free = filterModels(cached, PricingFilter.VERIFIED_FREE_ONLY, false, false, false, null);
+            }
+            for (AIModelInfo info : sortByScore(free, mode, requireTools, requireVision)) {
+                if (!info.modelId.equals(failed)) {
+                    orderedIds.add(info.modelId);
+                }
+            }
+            return new ArrayList<>(orderedIds);
+        }
+
+        if (providerType == AIProviderType.GEMINI) {
+            if (!cached.isEmpty()) {
+                for (AIModelInfo info : sortByScore(cached, mode, requireTools, requireVision)) {
+                    if (info.capabilities.availabilityStatus == ModelAvailabilityStatus.AVAILABLE
+                            && !info.modelId.equals(failed)
+                            && isGeminiChatFriendly(info.modelId)) {
+                        orderedIds.add(info.modelId);
+                    }
+                }
+            }
+            for (String curated : CURATED_GEMINI_FREE_TIER_MODELS) {
+                if (!curated.equals(failed)) {
+                    orderedIds.add(curated);
+                }
+            }
+            return new ArrayList<>(orderedIds);
+        }
+
+        // Custom OpenAI-compatible: try other discovered non-paid / cached models excluding failed
+        if (!cached.isEmpty()) {
+            for (AIModelInfo info : sortByScore(cached, mode, requireTools, requireVision)) {
+                if (info.capabilities.availabilityStatus == ModelAvailabilityStatus.AVAILABLE
+                        && !info.modelId.equals(failed)) {
+                    orderedIds.add(info.modelId);
+                }
+            }
+        }
+        return new ArrayList<>(orderedIds);
+    }
+
+    @NonNull
+    public static List<AIModelInfo> sortByScore(
             @NonNull List<AIModelInfo> candidates,
             @NonNull AIExecutionMode mode,
             boolean requireTools,
             boolean requireVision
     ) {
-        AIModelInfo best = candidates.get(0);
-        int bestScore = Integer.MIN_VALUE;
-        for (AIModelInfo info : candidates) {
-            if (info.capabilities.availabilityStatus == ModelAvailabilityStatus.UNAVAILABLE) continue;
-            int score = 0;
-            String lower = info.modelId.toLowerCase(Locale.US);
-            if (info.capabilities.availabilityStatus == ModelAvailabilityStatus.AVAILABLE) score += 25;
-            if (requireTools && info.capabilities.functionCallingSupported) score += 40;
-            if (requireVision && info.capabilities.imageUnderstanding) score += 30;
-            if (info.capabilities.streamingSupported) score += 10;
-            if (mode == AIExecutionMode.FAST && (lower.contains("lite") || lower.contains("mini") || lower.contains("flash"))) {
-                score += 20;
-            } else if (mode == AIExecutionMode.ADVANCED && (lower.contains("pro") || lower.contains("70b") || lower.contains("reasoning"))) {
-                score += 20;
+        List<AIModelInfo> sorted = new ArrayList<>(candidates);
+        sorted.sort((a, b) -> Integer.compare(
+                scoreModel(b, mode, requireTools, requireVision),
+                scoreModel(a, mode, requireTools, requireVision)
+        ));
+        return sorted;
+    }
+
+    @NonNull
+    public static AIModelInfo pickBestScoredModel(
+            @NonNull List<AIModelInfo> candidates,
+            @NonNull AIExecutionMode mode,
+            boolean requireTools,
+            boolean requireVision
+    ) {
+        return sortByScore(candidates, mode, requireTools, requireVision).get(0);
+    }
+
+    public static int scoreModel(
+            @NonNull AIModelInfo info,
+            @NonNull AIExecutionMode mode,
+            boolean requireTools,
+            boolean requireVision
+    ) {
+        if (info.capabilities.availabilityStatus == ModelAvailabilityStatus.UNAVAILABLE) {
+            return -10_000;
+        }
+        if (info.capabilities.availabilityStatus == ModelAvailabilityStatus.DEPRECATED) {
+            return -2_000;
+        }
+        int score = 0;
+        String lower = info.modelId.toLowerCase(Locale.US);
+
+        if (info.capabilities.availabilityStatus == ModelAvailabilityStatus.AVAILABLE) score += 30;
+        if (info.isVerifiedFree()) score += 25;
+        if (requireTools && info.capabilities.functionCallingSupported) score += 45;
+        if (requireVision && info.capabilities.imageUnderstanding) score += 35;
+        if (info.capabilities.streamingSupported) score += 12;
+        if (info.capabilities.structuredOutputSupported) score += 8;
+
+        // Quality tier preferences across popular free & stable models
+        if (lower.contains("gemini-2.5-flash")) score += 40;
+        else if (lower.contains("gemini-2.0-flash")) score += 30;
+        else if (lower.contains("gemini-2.5-pro")) score += (mode == AIExecutionMode.ADVANCED ? 48 : 26);
+
+        if (lower.contains("llama-3.3-70b") || lower.contains("llama-3.1-70b")) score += 36;
+        else if (lower.contains("deepseek")) score += 34;
+        else if (lower.contains("qwen-2.5") || lower.contains("qwen3")) score += 32;
+        else if (lower.contains("gemma-3") || lower.contains("mistral")) score += 24;
+
+        if (mode == AIExecutionMode.FAST) {
+            if (lower.contains("lite") || lower.contains("mini") || lower.contains("flash")) score += 24;
+        } else if (mode == AIExecutionMode.ADVANCED) {
+            if (lower.contains("pro") || lower.contains("70b") || lower.contains("r1") || lower.contains("reasoning")) {
+                score += 24;
             }
-            score += Math.min(20, info.capabilities.contextLength / 8192);
-            if (score > bestScore) {
-                bestScore = score;
-                best = info;
+        } else {
+            if (lower.contains("flash") || lower.contains("70b") || lower.contains("chat") || lower.contains("instruct")) {
+                score += 14;
             }
         }
-        return best;
+
+        if (lower.contains("exp") || lower.contains("preview") || lower.contains("alpha")) {
+            score -= 10;
+        }
+        score += Math.min(24, Math.max(0, info.capabilities.contextLength / 8192));
+        return score;
+    }
+
+    private static boolean isGeminiChatFriendly(@NonNull String modelId) {
+        String lower = modelId.toLowerCase(Locale.US);
+        return !lower.contains("embedding")
+                && !lower.contains("aqa")
+                && !lower.contains("imagen")
+                && !lower.contains("veo")
+                && !lower.contains("tts")
+                && !lower.contains("robotics");
     }
 
     @NonNull
@@ -276,14 +442,17 @@ public final class AIModelManager {
     }
 
     @NonNull
+    private static String scopeKey(@NonNull String userId, @NonNull AIProviderType providerType) {
+        String cleanUser = userId.trim().replaceAll("[^a-zA-Z0-9_]", "_");
+        return (cleanUser.isEmpty() ? "guest" : cleanUser) + ":" + providerType.storageKey;
+    }
+
+    @NonNull
     public static String cacheKey(
             @NonNull String userId,
             @NonNull AIProviderType providerType,
             @NonNull String modelId
     ) {
-        String cleanUser = userId.trim().replaceAll("[^a-zA-Z0-9_]", "_");
-        return (cleanUser.isEmpty() ? "guest" : cleanUser)
-                + ":" + providerType.storageKey
-                + ":" + modelId.trim();
+        return scopeKey(userId, providerType) + ":" + modelId.trim();
     }
 }

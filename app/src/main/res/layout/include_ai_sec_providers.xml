@@ -39,15 +39,35 @@
                     android:textColor="@color/color_primary_text"
                     android:textSize="15.5sp" />
 
-                <TextView
-                    android:id="@+id/badge_provider_gemini"
+                <LinearLayout
+                    android:id="@+id/badge_provider_gemini_pill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-bold"
-                    android:text="@string/ai_provider_active_badge"
-                    android:textColor="@color/color_primary"
-                    android:textSize="11.5sp"
-                    android:visibility="gone" />
+                    android:background="@drawable/bg_ai_active_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp"
+                    android:tag="keep_tint"
+                    android:visibility="gone">
+
+                    <View
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_ai_active_dot"
+                        android:tag="keep_tint" />
+
+                    <TextView
+                        android:id="@+id/badge_provider_gemini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-bold"
+                        android:text="@string/ai_provider_active_badge"
+                        android:textColor="@color/oc_ai_active_green"
+                        android:textSize="11sp"
+                        android:tag="keep_tint" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
@@ -137,15 +157,35 @@
                     android:textColor="@color/color_primary_text"
                     android:textSize="15.5sp" />
 
-                <TextView
-                    android:id="@+id/badge_provider_openrouter"
+                <LinearLayout
+                    android:id="@+id/badge_provider_openrouter_pill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-bold"
-                    android:text="@string/ai_provider_active_badge"
-                    android:textColor="@color/color_primary"
-                    android:textSize="11.5sp"
-                    android:visibility="gone" />
+                    android:background="@drawable/bg_ai_active_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp"
+                    android:tag="keep_tint"
+                    android:visibility="gone">
+
+                    <View
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_ai_active_dot"
+                        android:tag="keep_tint" />
+
+                    <TextView
+                        android:id="@+id/badge_provider_openrouter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-bold"
+                        android:text="@string/ai_provider_active_badge"
+                        android:textColor="@color/oc_ai_active_green"
+                        android:textSize="11sp"
+                        android:tag="keep_tint" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
@@ -235,15 +275,35 @@
                     android:textColor="@color/color_primary_text"
                     android:textSize="15.5sp" />
 
-                <TextView
-                    android:id="@+id/badge_provider_custom"
+                <LinearLayout
+                    android:id="@+id/badge_provider_custom_pill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-bold"
-                    android:text="@string/ai_provider_active_badge"
-                    android:textColor="@color/color_primary"
-                    android:textSize="11.5sp"
-                    android:visibility="gone" />
+                    android:background="@drawable/bg_ai_active_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp"
+                    android:tag="keep_tint"
+                    android:visibility="gone">
+
+                    <View
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_ai_active_dot"
+                        android:tag="keep_tint" />
+
+                    <TextView
+                        android:id="@+id/badge_provider_custom"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-bold"
+                        android:text="@string/ai_provider_active_badge"
+                        android:textColor="@color/oc_ai_active_green"
+                        android:textSize="11sp"
+                        android:tag="keep_tint" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView

@@ -393,9 +393,19 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
                                 + "  |  Credential: " + cred.source.name()
                                 + "  |  Status: " + (cred.configured ? "Ready" : "Needs Setup / Firebase Fallback")
                 );
-                if (resolvedTheme != null) {
-                    OpenChatAIThemeApplier.styleSectionIfNeeded(
-                            dash.getRoot(), OpenChatAISettingsSection.DASHBOARD, resolvedTheme, themedSections
+                ResolvedTheme theme = getResolvedTheme();
+                OpenChatAIThemeApplier.styleSectionIfNeeded(
+                        dash.getRoot(), OpenChatAISettingsSection.DASHBOARD, theme, themedSections
+                );
+                boolean dashActive = masterEnabled && cred.configured;
+                dash.pillAiDashActive.setVisibility(masterEnabled ? View.VISIBLE : View.GONE);
+                OpenChatAIThemeApplier.applyActiveCardHighlight(dash.cardAiDashStatus, theme, dashActive);
+                if (masterEnabled) {
+                    OpenChatAIThemeApplier.styleActivePillContainer(
+                            dash.pillAiDashActive,
+                            dash.dotAiDashActive,
+                            dash.textAiDashActivePill,
+                            theme
                     );
                 }
             });

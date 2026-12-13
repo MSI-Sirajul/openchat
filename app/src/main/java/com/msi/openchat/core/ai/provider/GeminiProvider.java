@@ -301,7 +301,7 @@ public final class GeminiProvider implements AIProvider {
                     .build();
 
             StringBuilder fullText = new StringBuilder();
-            try (Response resp = AIHttpClient.getClient().newCall(httpReq).execute()) {
+            try (Response resp = AIHttpClient.getStreamingClient().newCall(httpReq).execute()) {
                 if (!resp.isSuccessful() || resp.body() == null) {
                     String errBody = resp.body() != null ? resp.body().string() : "";
                     listener.onError(AIErrorManager.fromHttpStatus(resp.code(), AIProviderType.GEMINI.displayName, errBody));
@@ -376,6 +376,16 @@ public final class GeminiProvider implements AIProvider {
                     }
                 }
                 if (!supportsGenerate) continue;
+                String lowerId = modelId.toLowerCase(Locale.US);
+                if (lowerId.contains("embedding")
+                        || lowerId.contains("aqa")
+                        || lowerId.contains("imagen")
+                        || lowerId.contains("veo")
+                        || lowerId.contains("tts")
+                        || lowerId.contains("robotics")
+                        || lowerId.contains("bisheng")) {
+                    continue;
+                }
 
                 String displayName = m.optString("displayName", modelId);
                 String description = m.optString("description", "");

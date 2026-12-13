@@ -8,11 +8,14 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.ConnectionPool;
+import okhttp3.Dispatcher;
 import okhttp3.OkHttpClient;
 
 /**
- * Shared HTTP client factory and strict HTTPS URL normalization/validation utility
- * for AI provider networking. Blocks cleartext HTTP and local/loopback SSRF targets.
+ * Shared HTTP client factory (pooled connections + streaming variant) and strict HTTPS URL
+ * normalization/validation utility for AI provider networking.
+ * Blocks cleartext HTTP and local/loopback/private/CGNAT SSRF targets.
  */
 public final class AIHttpClient {
 
@@ -33,6 +36,8 @@ public final class AIHttpClient {
     }
 
     private static volatile OkHttpClient sharedClient;
+    private static volatile OkHttpClient sharedStreamingClient;
+    private static volatile boolean isTestClientOverride = false;
 
     private AIHttpClient() {}
 
@@ -43,10 +48,17 @@ public final class AIHttpClient {
             synchronized (AIHttpClient.class) {
                 local = sharedClient;
                 if (local == null) {
+                    Dispatcher dispatcher = new Dispatcher();
+                    dispatcher.setMaxRequests(32);
+                    dispatcher.setMaxRequestsPerHost(10);
                     local = new OkHttpClient.Builder()
-                            .connectTimeout(20, TimeUnit.SECONDS)
+                            .dispatcher(dispatcher)
+                            .connectionPool(new ConnectionPool(8, 5, TimeUnit.MINUTES))
+                            .connectTimeout(15, TimeUnit.SECONDS)
                             .readTimeout(60, TimeUnit.SECONDS)
                             .writeTimeout(30, TimeUnit.SECONDS)
+                            .callTimeout(75, TimeUnit.SECONDS)
+                            .retryOnConnectionFailure(true)
                             .followRedirects(false)
                             .followSslRedirects(false)
                             .build();
@@ -57,11 +69,36 @@ public final class AIHttpClient {
         return local;
     }
 
+    @NonNull
+    public static OkHttpClient getStreamingClient() {
+        if (isTestClientOverride && sharedClient != null) {
+            return sharedClient;
+        }
+        OkHttpClient local = sharedStreamingClient;
+        if (local == null) {
+            synchronized (AIHttpClient.class) {
+                local = sharedStreamingClient;
+                if (local == null) {
+                    local = getClient().newBuilder()
+                            .readTimeout(90, TimeUnit.SECONDS)
+                            .callTimeout(120, TimeUnit.SECONDS)
+                            .build();
+                    sharedStreamingClient = local;
+                }
+            }
+        }
+        return local;
+    }
+
     /**
-     * Allows Robolectric / MockWebServer unit tests to inject a test client if needed.
+     * Allows Robolectric / MockWebServer unit tests to inject a test client cleanly.
      */
     public static void setClientForTesting(@Nullable OkHttpClient client) {
-        sharedClient = client;
+        synchronized (AIHttpClient.class) {
+            sharedClient = client;
+            sharedStreamingClient = client;
+            isTestClientOverride = (client != null);
+        }
     }
 
     @NonNull
@@ -89,6 +126,9 @@ public final class AIHttpClient {
                             "Only HTTPS endpoints are permitted (cleartext traffic is blocked)."
                     );
                 }
+            }
+            if (uri.getRawUserInfo() != null && !uri.getRawUserInfo().isEmpty()) {
+                return new EndpointValidationResult(false, "", "Embedded URL credentials are not permitted.");
             }
             String host = uri.getHost();
             if (host == null || host.trim().isEmpty()) {
@@ -123,21 +163,40 @@ public final class AIHttpClient {
 
     public static boolean isDisallowedHost(@NonNull String host) {
         String h = host.trim().toLowerCase(Locale.US);
+        if (h.startsWith("[") && h.endsWith("]") && h.length() > 2) {
+            h = h.substring(1, h.length() - 1);
+        }
         if ("localhost".equals(h)
+                || h.endsWith(".localhost")
                 || h.endsWith(".local")
                 || h.endsWith(".internal")
+                || "metadata.google.internal".equals(h)
                 || "0.0.0.0".equals(h)
-                || "::1".equals(h)
-                || "[::1]".equals(h)) {
+                || "::1".equals(h)) {
             return true;
         }
         try {
             InetAddress addr = InetAddress.getByName(h);
-            return addr.isLoopbackAddress()
+            if (addr.isLoopbackAddress()
                     || addr.isLinkLocalAddress()
                     || addr.isSiteLocalAddress()
                     || addr.isAnyLocalAddress()
-                    || addr.isMulticastAddress();
+                    || addr.isMulticastAddress()) {
+                return true;
+            }
+            byte[] bytes = addr.getAddress();
+            if (bytes.length == 4) {
+                int b0 = bytes[0] & 0xFF;
+                int b1 = bytes[1] & 0xFF;
+                // Block 100.64.0.0/10 (CGNAT) and 169.254.0.0/16 (cloud metadata)
+                if (b0 == 100 && (b1 >= 64 && b1 <= 127)) return true;
+                if (b0 == 169 && b1 == 254) return true;
+            } else if (bytes.length == 16) {
+                int first = bytes[0] & 0xFF;
+                // Unique local IPv6 fc00::/7
+                if ((first & 0xFE) == 0xFC) return true;
+            }
+            return false;
         } catch (Exception ignored) {
             return false;
         }
@@ -147,6 +206,9 @@ public final class AIHttpClient {
     public static String normalizeRelativePath(@Nullable String path, @NonNull String defaultPath) {
         if (path == null || path.trim().isEmpty()) return defaultPath;
         String p = path.trim();
+        int qIdx = p.indexOf('?');
+        if (qIdx >= 0) p = p.substring(0, qIdx);
+        while (p.startsWith("//")) p = p.substring(1);
         if (!p.startsWith("/")) p = "/" + p;
         return p;
     }

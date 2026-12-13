@@ -6,6 +6,57 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
+    <!-- Currently Active Model Green Banner -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_model_active_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        app:cardBackgroundColor="@color/color_surface"
+        app:cardCornerRadius="@dimen/oc_card_corner_radius"
+        app:cardElevation="0.5dp"
+        app:strokeColor="@color/oc_ai_active_green_stroke"
+        app:strokeWidth="1.25dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="@dimen/oc_card_padding">
+
+            <View
+                android:id="@+id/dot_model_active_banner"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_ai_active_dot"
+                android:tag="keep_tint" />
+
+            <TextView
+                android:id="@+id/text_model_active_banner"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-bold"
+                android:textColor="@color/color_primary_text"
+                android:textSize="13.5sp" />
+
+            <TextView
+                android:id="@+id/badge_model_active_banner"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_ai_active_pill"
+                android:fontFamily="sans-serif-bold"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:tag="keep_tint"
+                android:text="@string/ai_provider_active_badge"
+                android:textColor="@color/oc_ai_active_green"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
     <!-- OpenRouter Auto Free vs Manual Switch Card -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_model_auto_free"
