@@ -31,8 +31,8 @@
     <string name="common_not_authenticated">Not authenticated</string>
     <string name="common_user_not_authenticated">User not authenticated</string>
     <string name="common_user_not_logged_in">User not logged in</string>
-    <string name="common_connection_unstable">Connection unstable...</string>
-    <string name="common_reconnecting_backend">Reconnecting to backend...</string>
+    <string name="common_connection_unstable">Connecting...</string>
+    <string name="common_reconnecting_backend">Reconnecting...</string>
     <string name="common_connecting">Connecting...</string>
     <string name="common_reconnecting">Reconnecting…</string>
     <string name="common_reconnecting_ellipsis">Reconnecting...</string>
@@ -561,15 +561,15 @@
     <string name="permissions_open_settings_toast">Enable remaining permissions in App Settings.</string>
 
     <!-- Settings OpenChat AI Toggle -->
-    <string name="settings_ai_header">AI Features</string>
-    <string name="settings_openchat_ai_title">OpenChat AI</string>
+    <string name="settings_ai_header">OpenChat Intelligence</string>
+    <string name="settings_openchat_ai_title">OpenChat Intelligence</string>
     <string name="settings_openchat_ai_desc">AI assistant, smart replies, draft &amp; chat summaries</string>
     <string name="settings_openchat_ai_enabled_toast">OpenChat AI enabled</string>
     <string name="settings_openchat_ai_disabled_toast">OpenChat AI disabled</string>
 
     <!-- OpenChat AI Assistant & Smart Chat Helpers -->
-    <string name="openchat_ai_title">OpenChat AI</string>
-    <string name="openchat_ai_subtitle_chat">Smart Assistant</string>
+    <string name="openchat_ai_title">OpenChat Intelligence</string>
+    <string name="openchat_ai_subtitle_chat">Smart AI Assistant</string>
     <string name="openchat_ai_subtitle_r1">Fast Mode</string>
     <string name="openchat_ai_model_chat">Smart</string>
     <string name="openchat_ai_model_r1">Fast</string>
@@ -607,8 +607,8 @@
     <string name="chat_ai_draft_empty">Type a message draft first to polish it with OpenChat AI.</string>
 
     <!-- Post-Login Environment Sync -->
-    <string name="sync_preparing_title">Setting Up OpenChat</string>
-    <string name="sync_preparing_subtitle">Patching your profile, contacts, and conversations into fast local JSON storage so every chat opens in the right order.</string>
+    <string name="sync_preparing_title">Sync...</string>
+    <string name="sync_preparing_subtitle">Getting Ready and Sync Your Account information</string>
     <string name="sync_step_session">Verifying session &amp; profile...</string>
     <string name="sync_step_contacts">Syncing friends &amp; requests...</string>
     <string name="sync_step_conversations">Patching conversations &amp; dates...</string>
@@ -1379,11 +1379,11 @@
     <string name="privacy_save">Save</string>
 
     <!-- OpenChat AI Studio & Settings Entry -->
-    <string name="settings_ai_studio_title">AI Customization</string>
-    <string name="settings_ai_studio_subtitle">Providers, models, memory, permissions &amp; automation</string>
+    <string name="settings_ai_studio_title">OpenChat Intelligence</string>
+    <string name="settings_ai_studio_subtitle">Setup Your Personal Ai &amp; Use your won. </string>
     <string name="openchat_ai_confirm_title">Confirm AI Action</string>
     <string name="openchat_ai_confirm_allow">Allow &amp; Run</string>
-    <string name="openchat_ai_settings_cd">Open OpenChat AI Settings Studio</string>
+    <string name="openchat_ai_settings_cd">OpenChat Intelligence Setup</string>
 
     <!-- 12 AI Settings Section Titles -->
     <string name="ai_sec_dashboard">OpenChat AI Studio</string>
@@ -1400,8 +1400,8 @@
     <string name="ai_sec_diagnostics">AI Usage &amp; Diagnostics</string>
 
     <!-- Dashboard -->
-    <string name="ai_dash_master_title">Enable OpenChat AI</string>
-    <string name="ai_dash_master_desc">Master toggle for AI assistant, chat suggestions, theme helper &amp; automations</string>
+    <string name="ai_dash_master_title">Enable Intelligence</string>
+    <string name="ai_dash_master_desc">Enable Or disable OpenChat intelligence in your App. </string>
     <string name="ai_dash_active_header">Active AI Runtime</string>
     <string name="ai_dash_quick_sections">AI Configuration Studio</string>
     <string name="ai_dash_provider_desc">Switch between Gemini, OpenRouter, and Custom HTTPS endpoints</string>
@@ -1418,11 +1418,11 @@
 
     <!-- Provider Selection & Custom Endpoint -->
     <string name="ai_provider_gemini_title">Google Gemini</string>
-    <string name="ai_provider_gemini_desc">Direct Gemini REST &amp; SSE streaming with JNI C++ Credential Manager</string>
+    <string name="ai_provider_gemini_desc">Direct Gemini REST &amp; SSE streaming with Secured Credential Manager</string>
     <string name="ai_provider_openrouter_title">OpenRouter</string>
     <string name="ai_provider_openrouter_desc">Unified gateway with strict verified-free filtering &amp; multi-model catalog</string>
     <string name="ai_provider_custom_title">Custom OpenAI-Compatible</string>
-    <string name="ai_provider_custom_desc">Your own HTTPS OpenAI-compatible server with Keystore AES-256-GCM key protection</string>
+    <string name="ai_provider_custom_desc">Your own HTTPS OpenAI-compatible server with Secured &amp; Advanced key protection</string>
     <string name="ai_provider_select_btn">Use</string>
     <string name="ai_provider_active_badge">ACTIVE</string>
     <string name="ai_provider_test_btn">Test Connection</string>
