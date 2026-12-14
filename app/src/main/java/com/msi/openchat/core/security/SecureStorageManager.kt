@@ -40,6 +40,8 @@ class SecureStorageManager(context: Context) {
         private const val KEY_ENCRYPTED_DISPLAY_NAME = "enc_display_name"
         private const val KEY_ENCRYPTED_ACCESS_TOKEN = "enc_access_token"
         private const val KEY_ENCRYPTED_REFRESH_TOKEN = "enc_refresh_token"
+        private const val KEY_ENCRYPTED_PHONE_NUMBER = "enc_phone_number"
+        private const val KEY_ENCRYPTED_PENDING_SIGNUP = "enc_pending_signup"
 
         private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
         private const val KEY_ENCRYPTED_APP_PIN = "enc_app_pin"
@@ -48,6 +50,16 @@ class SecureStorageManager(context: Context) {
 
         const val MAX_FAILED_ATTEMPTS = 5
     }
+
+    data class PendingSignupDraft(
+        val email: String,
+        val password: String,
+        val username: String,
+        val displayName: String,
+        val phoneNumber: String? = null,
+        val usedPasswordFallback: Boolean = false,
+        val emailSentAtMs: Long = 0L
+    )
 
     // In-memory unlock state per app session lifecycle
     @Volatile
@@ -159,7 +171,8 @@ class SecureStorageManager(context: Context) {
         password: String,
         email: String?,
         userId: String,
-        username: String? = null
+        username: String? = null,
+        phoneNumber: String? = null
     ) {
         prefs.edit()
             .putString(KEY_ENCRYPTED_IDENTIFIER, encrypt(identifier))
@@ -167,6 +180,11 @@ class SecureStorageManager(context: Context) {
             .putString(KEY_ENCRYPTED_EMAIL, encrypt(email))
             .putString(KEY_ENCRYPTED_USER_ID, encrypt(userId))
             .putString(KEY_ENCRYPTED_USERNAME, encrypt(username))
+            .apply {
+                if (!phoneNumber.isNullOrBlank()) {
+                    putString(KEY_ENCRYPTED_PHONE_NUMBER, encrypt(phoneNumber.trim()))
+                }
+            }
             .apply()
         Log.i(tag, "Securely saved user credentials for user=$userId")
     }
@@ -190,8 +208,54 @@ class SecureStorageManager(context: Context) {
     fun setCachedDisplayName(displayName: String?) {
         prefs.edit().putString(KEY_ENCRYPTED_DISPLAY_NAME, encrypt(displayName)).apply()
     }
+    fun getCachedPhoneNumber(): String? = decrypt(prefs.getString(KEY_ENCRYPTED_PHONE_NUMBER, null))
+    fun setCachedPhoneNumber(phoneNumber: String?) {
+        prefs.edit().putString(KEY_ENCRYPTED_PHONE_NUMBER, encrypt(phoneNumber?.trim()?.takeIf { it.isNotBlank() })).apply()
+    }
     fun getCachedAccessToken(): String? = decrypt(prefs.getString(KEY_ENCRYPTED_ACCESS_TOKEN, null))
     fun getCachedRefreshToken(): String? = decrypt(prefs.getString(KEY_ENCRYPTED_REFRESH_TOKEN, null))
+
+    fun savePendingSignup(draft: PendingSignupDraft) {
+        try {
+            val json = org.json.JSONObject().apply {
+                put("email", draft.email)
+                put("password", draft.password)
+                put("username", draft.username)
+                put("displayName", draft.displayName)
+                put("phoneNumber", draft.phoneNumber.orEmpty())
+                put("usedPasswordFallback", draft.usedPasswordFallback)
+                put("emailSentAtMs", draft.emailSentAtMs)
+            }
+            prefs.edit().putString(KEY_ENCRYPTED_PENDING_SIGNUP, encrypt(json.toString())).commit()
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to save pending signup draft: ${e.message}", e)
+        }
+    }
+
+    fun getPendingSignup(): PendingSignupDraft? {
+        val raw = decrypt(prefs.getString(KEY_ENCRYPTED_PENDING_SIGNUP, null)) ?: return null
+        return try {
+            val json = org.json.JSONObject(raw)
+            val email = json.optString("email", "").trim()
+            if (email.isBlank()) return null
+            PendingSignupDraft(
+                email = email,
+                password = json.optString("password", ""),
+                username = json.optString("username", ""),
+                displayName = json.optString("displayName", ""),
+                phoneNumber = json.optString("phoneNumber", "").takeIf { it.isNotBlank() },
+                usedPasswordFallback = json.optBoolean("usedPasswordFallback", false),
+                emailSentAtMs = json.optLong("emailSentAtMs", 0L)
+            )
+        } catch (e: Exception) {
+            Log.w(tag, "Corrupt pending signup draft ignored: ${e.message}")
+            null
+        }
+    }
+
+    fun clearPendingSignup() {
+        prefs.edit().remove(KEY_ENCRYPTED_PENDING_SIGNUP).commit()
+    }
 
     fun hasCachedCredentials(): Boolean {
         val id = getCachedUserId()
@@ -213,6 +277,8 @@ class SecureStorageManager(context: Context) {
             .remove(KEY_ENCRYPTED_USER_ID)
             .remove(KEY_ENCRYPTED_USERNAME)
             .remove(KEY_ENCRYPTED_DISPLAY_NAME)
+            .remove(KEY_ENCRYPTED_PHONE_NUMBER)
+            .remove(KEY_ENCRYPTED_PENDING_SIGNUP)
             .remove(KEY_ENCRYPTED_ACCESS_TOKEN)
             .remove(KEY_ENCRYPTED_REFRESH_TOKEN)
             .remove("remember_me_enabled")

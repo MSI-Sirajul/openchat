@@ -1010,6 +1010,17 @@ class MainActivity : AppCompatActivity(),
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
+        // Intercept Firebase Email Link / email verification redirect URLs before deferring
+        // unauthenticated intents so users clicking the verification link log directly in.
+        val incomingAuthLink = intent.dataString
+        if (!incomingAuthLink.isNullOrBlank() &&
+            ServiceLocator.authRepository.isAuthVerificationLink(incomingAuthLink)
+        ) {
+            ViewModelProvider(this)[com.msi.openchat.feature.auth.AuthViewModel::class.java]
+                .handleIncomingVerificationLink(incomingAuthLink)
+            return
+        }
+
         // Phase 0 security fix: defer call / deep-link / notification navigation intents until the
         // user is authenticated and the app lock is satisfied. Prevents unauthenticated apps or web
         // pages from driving call or chat navigation through the exported activity.

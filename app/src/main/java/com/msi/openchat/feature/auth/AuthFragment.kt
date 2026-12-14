@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
+import com.example.databinding.DialogConfirmEmailBinding
 import com.example.databinding.FragmentAuthBinding
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.theme.ResolvedTheme
@@ -37,6 +38,9 @@ class AuthFragment : Fragment() {
     private var _binding: FragmentAuthBinding? = null
     private val binding get() = _binding!!
     private val viewModel: AuthViewModel by activityViewModels()
+
+    private var confirmEmailDialog: AlertDialog? = null
+    private var confirmEmailDialogBinding: DialogConfirmEmailBinding? = null
 
     private val backToLoginCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -157,6 +161,10 @@ class AuthFragment : Fragment() {
             submitLogin()
         }
 
+        binding.viewLogin.buttonGoogleLogin.setOnClickListener {
+            viewModel.launchGoogleSignIn(requireContext())
+        }
+
         binding.viewLogin.textLoginSwitch.setOnClickListener {
             switchToMode(isLogin = false)
         }
@@ -205,6 +213,10 @@ class AuthFragment : Fragment() {
 
         binding.viewSignup.buttonCreateAccount.setOnClickListener {
             submitSignup()
+        }
+
+        binding.viewSignup.buttonGoogleSignup.setOnClickListener {
+            viewModel.launchGoogleSignIn(requireContext())
         }
 
         binding.viewSignup.inputSignupName.addTextChangedListener(object : SimpleTextWatcher() {
@@ -298,69 +310,148 @@ class AuthFragment : Fragment() {
                 launch {
                     viewModel.uiState.collect { state ->
                         if (state.isAuthenticated) {
+                            dismissConfirmEmailDialogIfShowing()
                             (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = true)
                             return@collect
                         }
 
-                    backToLoginCallback.isEnabled = !state.isLogin
-
-                    binding.viewLogin.root.visibility = if (state.isLogin) View.VISIBLE else View.GONE
-                    binding.viewSignup.root.visibility = if (state.isLogin) View.GONE else View.VISIBLE
-
-                    if (binding.viewLogin.checkRememberMe.isChecked != state.rememberMe) {
-                        binding.viewLogin.checkRememberMe.isChecked = state.rememberMe
-                    }
-
-                    // Loading State
-                    binding.viewLogin.progressLogin.visibility =
-                        if (state.isLoading && state.isLogin) View.VISIBLE else View.GONE
-                    binding.viewLogin.buttonLogin.isEnabled = !state.isLoading
-
-                    binding.viewSignup.progressSignup.visibility =
-                        if (state.isLoading && !state.isLogin) View.VISIBLE else View.GONE
-                    binding.viewSignup.buttonCreateAccount.isEnabled = !state.isLoading
-
-                    // Error & Success Feedback on the currently visible form
-                    val hasError = !state.errorMessage.isNullOrBlank()
-                    val hasSuccess = !state.successMessage.isNullOrBlank()
-
-                    if (state.isLogin) {
-                        binding.viewSignup.cardSignupError.visibility = View.GONE
-                        binding.viewSignup.cardSignupSuccess.visibility = View.GONE
-
-                        binding.viewLogin.cardLoginError.visibility = if (hasError) View.VISIBLE else View.GONE
-                        binding.viewLogin.textLoginError.text = state.errorMessage.orEmpty()
-                        if (hasError) {
-                            binding.viewLogin.scrollLogin.post {
-                                _binding?.viewLogin?.let { loginBinding ->
-                                    loginBinding.scrollLogin.smoothScrollTo(0, loginBinding.cardLoginError.top)
-                                }
-                            }
+                        if (state.showEmailConfirmDialog) {
+                            showOrUpdateConfirmEmailDialog(state)
+                        } else {
+                            dismissConfirmEmailDialogIfShowing()
                         }
 
-                        binding.viewLogin.cardLoginSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
-                        binding.viewLogin.textLoginSuccess.text = state.successMessage.orEmpty()
-                    } else {
-                        binding.viewLogin.cardLoginError.visibility = View.GONE
-                        binding.viewLogin.cardLoginSuccess.visibility = View.GONE
+                        backToLoginCallback.isEnabled = !state.isLogin
 
-                        binding.viewSignup.cardSignupError.visibility = if (hasError) View.VISIBLE else View.GONE
-                        binding.viewSignup.textSignupError.text = state.errorMessage.orEmpty()
-                        if (hasError) {
-                            binding.viewSignup.scrollSignup.post {
-                                _binding?.viewSignup?.let { signupBinding ->
-                                    signupBinding.scrollSignup.smoothScrollTo(0, signupBinding.cardSignupError.top)
-                                }
-                            }
+                        binding.viewLogin.root.visibility = if (state.isLogin) View.VISIBLE else View.GONE
+                        binding.viewSignup.root.visibility = if (state.isLogin) View.GONE else View.VISIBLE
+
+                        if (binding.viewLogin.checkRememberMe.isChecked != state.rememberMe) {
+                            binding.viewLogin.checkRememberMe.isChecked = state.rememberMe
                         }
 
-                        binding.viewSignup.cardSignupSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
-                        binding.viewSignup.textSignupSuccess.text = state.successMessage.orEmpty()
+                        // Loading State
+                        binding.viewLogin.progressLogin.visibility =
+                            if (state.isLoading && state.isLogin) View.VISIBLE else View.GONE
+                        binding.viewLogin.buttonLogin.isEnabled = !state.isLoading
+                        binding.viewLogin.buttonGoogleLogin.isEnabled = !state.isLoading
+
+                        binding.viewSignup.progressSignup.visibility =
+                            if (state.isLoading && !state.isLogin) View.VISIBLE else View.GONE
+                        binding.viewSignup.buttonCreateAccount.isEnabled = !state.isLoading
+                        binding.viewSignup.buttonGoogleSignup.isEnabled = !state.isLoading
+
+                        // Error & Success Feedback on the currently visible form
+                        val hasError = !state.errorMessage.isNullOrBlank()
+                        val hasSuccess = !state.successMessage.isNullOrBlank()
+
+                        if (state.isLogin) {
+                            binding.viewSignup.cardSignupError.visibility = View.GONE
+                            binding.viewSignup.cardSignupSuccess.visibility = View.GONE
+
+                            binding.viewLogin.cardLoginError.visibility = if (hasError) View.VISIBLE else View.GONE
+                            binding.viewLogin.textLoginError.text = state.errorMessage.orEmpty()
+                            if (hasError) {
+                                binding.viewLogin.scrollLogin.post {
+                                    _binding?.viewLogin?.let { loginBinding ->
+                                        loginBinding.scrollLogin.smoothScrollTo(0, loginBinding.cardLoginError.top)
+                                    }
+                                }
+                            }
+
+                            binding.viewLogin.cardLoginSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
+                            binding.viewLogin.textLoginSuccess.text = state.successMessage.orEmpty()
+                        } else {
+                            binding.viewLogin.cardLoginError.visibility = View.GONE
+                            binding.viewLogin.cardLoginSuccess.visibility = View.GONE
+
+                            binding.viewSignup.cardSignupError.visibility = if (hasError) View.VISIBLE else View.GONE
+                            binding.viewSignup.textSignupError.text = state.errorMessage.orEmpty()
+                            if (hasError) {
+                                binding.viewSignup.scrollSignup.post {
+                                    _binding?.viewSignup?.let { signupBinding ->
+                                        signupBinding.scrollSignup.smoothScrollTo(0, signupBinding.cardSignupError.top)
+                                    }
+                                }
+                            }
+
+                            binding.viewSignup.cardSignupSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
+                            binding.viewSignup.textSignupSuccess.text = state.successMessage.orEmpty()
+                        }
                     }
-                }
                 }
             }
         }
+    }
+
+    private fun showOrUpdateConfirmEmailDialog(state: AuthUiState) {
+        if (!isAdded) return
+        if (confirmEmailDialog == null || confirmEmailDialog?.isShowing != true || confirmEmailDialogBinding == null) {
+            val dlgBinding = DialogConfirmEmailBinding.inflate(layoutInflater)
+            confirmEmailDialogBinding = dlgBinding
+
+            dlgBinding.buttonDialogSendEmail.setOnClickListener {
+                viewModel.sendSignupVerificationEmail()
+            }
+            dlgBinding.buttonDialogVerifyNow.setOnClickListener {
+                val pasted = confirmEmailDialogBinding?.inputConfirmEmailLink?.text?.toString()
+                viewModel.verifySignupNow(pasted)
+            }
+            dlgBinding.buttonDialogCancel.setOnClickListener {
+                viewModel.dismissEmailConfirmDialog()
+            }
+            dlgBinding.inputConfirmEmailLink.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    viewModel.verifySignupNow(dlgBinding.inputConfirmEmailLink.text?.toString())
+                    true
+                } else {
+                    false
+                }
+            }
+
+            val dialog = AlertDialog.Builder(requireContext())
+                .setView(dlgBinding.root)
+                .setCancelable(true)
+                .setOnCancelListener {
+                    viewModel.dismissEmailConfirmDialog()
+                }
+                .show()
+            com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dialog)
+            confirmEmailDialog = dialog
+        }
+
+        val dlgBinding = confirmEmailDialogBinding ?: return
+        val defaultMessage = getString(R.string.auth_confirm_email_dialog_desc, state.email.trim())
+        dlgBinding.textConfirmEmailMessage.text =
+            state.emailConfirmationMessage?.takeIf { it.isNotBlank() } ?: defaultMessage
+
+        dlgBinding.buttonDialogSendEmail.text = getString(
+            if (state.verificationEmailSent) R.string.auth_confirm_email_resend_button
+            else R.string.auth_confirm_email_send_button
+        )
+
+        val hasError = !state.emailConfirmationError.isNullOrBlank()
+        dlgBinding.cardConfirmEmailError.visibility = if (hasError) View.VISIBLE else View.GONE
+        dlgBinding.textConfirmEmailError.text = state.emailConfirmationError.orEmpty()
+
+        val showStatus = state.verificationEmailSent && !hasError && !state.emailConfirmationMessage.isNullOrBlank()
+        dlgBinding.cardConfirmEmailStatus.visibility = if (showStatus) View.VISIBLE else View.GONE
+        dlgBinding.textConfirmEmailStatus.text = state.emailConfirmationMessage.orEmpty()
+
+        dlgBinding.progressConfirmEmail.visibility = if (state.isCheckingConfirmation) View.VISIBLE else View.GONE
+        dlgBinding.buttonDialogSendEmail.isEnabled = !state.isCheckingConfirmation
+        dlgBinding.buttonDialogVerifyNow.isEnabled = !state.isCheckingConfirmation
+    }
+
+    private fun dismissConfirmEmailDialogIfShowing() {
+        try {
+            confirmEmailDialog?.setOnCancelListener(null)
+            if (confirmEmailDialog?.isShowing == true) {
+                confirmEmailDialog?.dismiss()
+            }
+        } catch (_: Exception) {}
+        confirmEmailDialog = null
+        confirmEmailDialogBinding = null
     }
 
     private fun applyAuthTheme(resolved: ResolvedTheme) {
@@ -400,6 +491,7 @@ class AuthFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        dismissConfirmEmailDialogIfShowing()
         super.onDestroyView()
         _binding = null
     }

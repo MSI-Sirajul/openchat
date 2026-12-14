@@ -237,3 +237,62 @@ test("Schema & Red Team bounds: rejects ghost fields, arbitrary docId, future ti
     })
   );
 });
+
+test("Legacy schema repair: owner can overwrite legacy/incomplete doc with full valid schema, then immutable fields lock", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx
+      .firestore()
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("ai_sync")
+      .doc("config")
+      .set({
+        activeProvider: "gemini",
+        legacyExtraField: "old_value",
+        updatedAtMs: 12345,
+      });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceDoc = aliceDb.collection("users").doc(ALICE_UID).collection("ai_sync").doc("config");
+  const bobDoc = bobDb.collection("users").doc(ALICE_UID).collection("ai_sync").doc("config");
+
+  // Cross-user cannot overwrite even a legacy doc
+  await assertFails(bobDoc.set(validCreatePayload(ALICE_UID)));
+  // Owner cannot overwrite with ghost fields
+  await assertFails(aliceDoc.set(validCreatePayload(ALICE_UID, { ghostField: true })));
+
+  // Owner full schema rewrite succeeds and cleans legacy fields
+  await assertSucceeds(aliceDoc.set(validCreatePayload(ALICE_UID)));
+
+  // Subsequent createdAt/userId mutation is strictly blocked
+  await assertFails(
+    aliceDoc.update({
+      createdAt: new Date(Date.now() - 100),
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertFails(
+    aliceDoc.update({
+      userId: BOB_UID,
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+
+  // Legacy doc WITH valid userId + createdAt AND an extra legacy key can be repaired via full set preserving createdAt
+  const originalCreatedAt = new Date(Date.now() - 50000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx
+      .firestore()
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("ai_sync")
+      .doc("config")
+      .set(validCreatePayload(ALICE_UID, { createdAt: originalCreatedAt, legacyExtraField: "old" }));
+  });
+  await assertSucceeds(
+    aliceDoc.set(validCreatePayload(ALICE_UID, { createdAt: originalCreatedAt }))
+  );
+});
+

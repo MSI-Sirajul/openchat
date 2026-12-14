@@ -59,6 +59,7 @@
     },
 
     "users": {
+      ".indexOn": ["username", "phone_number", "email"],
       ".read": "auth != null",
       "$userId": {
         ".read": "auth != null",
@@ -79,21 +80,24 @@
     "usernames": {
       "$username": {
         ".read": true,
-        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() == auth.uid)) || (newData.exists() && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid))"
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() == auth.uid)) || (newData.exists() && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid))",
+        ".validate": "!newData.exists() || (newData.isString() && newData.val() == auth.uid)"
       }
     },
 
     "phone_numbers": {
       "$phone": {
         ".read": true,
-        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() == auth.uid)) || (newData.exists() && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid))"
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() == auth.uid)) || (newData.exists() && (!data.exists() || data.val() == auth.uid) && newData.val() == auth.uid))",
+        ".validate": "!newData.exists() || (newData.isString() && newData.val() == auth.uid)"
       }
     },
 
     "login_lookup": {
       "$lookupKey": {
         ".read": true,
-        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid)) || (newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid) && newData.child('uid').val() == auth.uid && newData.hasChildren(['uid', 'email'])))"
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid)) || (newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid) && newData.child('uid').val() == auth.uid && newData.hasChildren(['uid', 'email'])))",
+        ".validate": "!newData.exists() || (newData.child('uid').isString() && newData.child('email').isString() && newData.child('email').val().length <= 254)"
       }
     },
 

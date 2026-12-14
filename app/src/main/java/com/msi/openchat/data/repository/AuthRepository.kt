@@ -1,6 +1,8 @@
 package com.msi.openchat.data.repository
 
+import android.net.Uri
 import android.util.Log
+import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -9,6 +11,7 @@ import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
@@ -17,11 +20,14 @@ import com.example.R
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.FirebaseAuthManager
+import com.msi.openchat.core.security.SecureStorageManager
 import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.data.model.AuthSession
 import com.msi.openchat.data.model.AuthUser
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
+import com.msi.openchat.feature.auth.GoogleSignInHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +71,466 @@ class AuthRepository(
         return key.none { it == '.' || it == '#' || it == '$' || it == '[' || it == ']' || it == '/' }
     }
 
+    internal fun escapeLookupSegment(raw: String): String {
+        return raw.trim()
+            .removePrefix("@")
+            .lowercase()
+            .replace(".", "_dot_")
+            .replace("#", "_h_")
+            .replace("$", "_d_")
+            .replace("[", "_lb_")
+            .replace("]", "_rb_")
+            .replace("/", "_sl_")
+    }
+
+    fun buildEmailLinkActionCodeSettings(): ActionCodeSettings {
+        return ActionCodeSettings.newBuilder()
+            .setUrl(EMAIL_VERIFY_REDIRECT_URL)
+            .setHandleCodeInApp(true)
+            .setAndroidPackageName(
+                sessionManager.context.packageName,
+                true,
+                null
+            )
+            .build()
+    }
+
+    fun isAuthVerificationLink(rawLink: String?): Boolean {
+        val candidate = rawLink?.trim().orEmpty()
+        if (candidate.isBlank()) return false
+        val firebaseDetected = try {
+            auth.isSignInWithEmailLink(candidate)
+        } catch (_: Exception) {
+            false
+        }
+        if (firebaseDetected) return true
+
+        val uri = try {
+            Uri.parse(candidate)
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host?.lowercase().orEmpty()
+        val path = uri.path.orEmpty()
+        val mode = uri.getQueryParameter("mode")?.lowercase().orEmpty()
+        val oobCode = uri.getQueryParameter("oobCode").orEmpty()
+
+        val hasActionQuery = oobCode.isNotBlank() && (mode == "signin" || mode == "verifyemail")
+        val isRedirectTarget = (scheme == "https" &&
+            (host == "msi-dev-2705a.firebaseapp.com" || host == "msi-dev-2705a.web.app") &&
+            (path.startsWith("/auth/verify") || path.startsWith("/__/auth/action"))) ||
+            (scheme == "openchat" && host == "auth" && path.startsWith("/verify"))
+
+        return hasActionQuery || isRedirectTarget
+    }
+
+    suspend fun isUsernameAvailable(username: String): Resource<Boolean> = withContext(Dispatchers.IO) {
+        val clean = username.trim().removePrefix("@").lowercase()
+        if (clean.isBlank()) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_username_required))
+        }
+        val escapedKey = "uname_${escapeLookupSegment(clean)}"
+        val existsInLookup = try {
+            val snap = kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                getSingleSnapshotAwait(FirebaseManager.getLoginLookupRef().child(escapedKey))
+            }
+            snap?.exists() == true && snap.value != null
+        } catch (_: Exception) {
+            false
+        }
+        if (existsInLookup) {
+            return@withContext Resource.Success(false)
+        }
+
+        if (isSafeRtdbKey(clean)) {
+            val existsInUsernames = try {
+                val snap = kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                    getSingleSnapshotAwait(FirebaseManager.getUsernamesRef().child(clean))
+                }
+                snap?.exists() == true && snap.value != null
+            } catch (_: Exception) {
+                false
+            }
+            if (existsInUsernames) {
+                return@withContext Resource.Success(false)
+            }
+        }
+        Resource.Success(true)
+    }
+
+    suspend fun sendSignupVerificationEmail(
+        email: String,
+        password: String,
+        username: String,
+        displayName: String,
+        phoneNumber: String? = null
+    ): Resource<Boolean> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim()
+        if (!isValidEmailFormat(cleanEmail)) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_invalid_email))
+        }
+        val cleanUsername = username.trim().removePrefix("@")
+        val cleanDisplayName = displayName.trim().ifBlank { cleanUsername }
+        val cleanPhone = phoneNumber?.trim()?.takeIf { it.isNotBlank() }
+
+        val draft = SecureStorageManager.PendingSignupDraft(
+            email = cleanEmail,
+            password = password,
+            username = cleanUsername,
+            displayName = cleanDisplayName,
+            phoneNumber = cleanPhone,
+            usedPasswordFallback = false,
+            emailSentAtMs = 0L
+        )
+        sessionManager.secureStorage.savePendingSignup(draft)
+
+        return@withContext try {
+            val actionCodeSettings = buildEmailLinkActionCodeSettings()
+            var linkException: Exception? = null
+            val sent = suspendCancellableCoroutine<Boolean> { cont ->
+                auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            cont.resume(true)
+                        } else {
+                            linkException = task.exception
+                            cont.resume(false)
+                        }
+                    }
+            }
+
+            if (sent) {
+                sessionManager.secureStorage.savePendingSignup(
+                    draft.copy(usedPasswordFallback = false, emailSentAtMs = System.currentTimeMillis())
+                )
+                Resource.Success(false)
+            } else {
+                val errMsg = linkException?.message.orEmpty()
+                val isEmailLinkDisabled = errMsg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ||
+                    errMsg.contains("operation is not allowed", ignoreCase = true) ||
+                    errMsg.contains("sign-in method is disabled", ignoreCase = true)
+
+                if (!isEmailLinkDisabled) {
+                    Resource.Error(mapSignupException(linkException), linkException)
+                } else {
+                    // Fallback when Email Link passwordless option is not yet toggled on in Firebase Console
+                    sendFallbackPasswordVerificationEmail(draft, actionCodeSettings)
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e(tag, "sendSignupVerificationEmail error: ${e.message}", e)
+            Resource.Error(mapSignupException(e), e)
+        }
+    }
+
+    private suspend fun sendFallbackPasswordVerificationEmail(
+        draft: SecureStorageManager.PendingSignupDraft,
+        actionCodeSettings: ActionCodeSettings
+    ): Resource<Boolean> {
+        var existingOrNewUser = auth.currentUser?.takeIf {
+            it.email.equals(draft.email, ignoreCase = true)
+        }
+        var signupException: Exception? = null
+
+        if (existingOrNewUser == null) {
+            existingOrNewUser = suspendCancellableCoroutine<FirebaseUser?> { cont ->
+                auth.createUserWithEmailAndPassword(draft.email, draft.password)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            cont.resume(task.result?.user)
+                        } else {
+                            signupException = task.exception
+                            cont.resume(null)
+                        }
+                    }
+            }
+        }
+
+        if (existingOrNewUser == null && signupException is com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+            existingOrNewUser = suspendCancellableCoroutine<FirebaseUser?> { cont ->
+                auth.signInWithEmailAndPassword(draft.email, draft.password)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) cont.resume(task.result?.user) else cont.resume(null)
+                    }
+            }
+        }
+
+        val user = existingOrNewUser ?: return Resource.Error(
+            mapSignupException(signupException),
+            signupException
+        )
+
+        var verifyException: Exception? = null
+        val sentWithSettings = suspendCancellableCoroutine<Boolean> { cont ->
+            user.sendEmailVerification(actionCodeSettings).addOnCompleteListener { task ->
+                if (task.isSuccessful) cont.resume(true)
+                else {
+                    verifyException = task.exception
+                    cont.resume(false)
+                }
+            }
+        }
+
+        val finalSent = if (sentWithSettings) {
+            true
+        } else {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                user.sendEmailVerification().addOnCompleteListener { task ->
+                    if (task.isSuccessful) cont.resume(true)
+                    else {
+                        verifyException = task.exception
+                        cont.resume(false)
+                    }
+                }
+            }
+        }
+
+        return if (finalSent) {
+            sessionManager.secureStorage.savePendingSignup(
+                draft.copy(usedPasswordFallback = true, emailSentAtMs = System.currentTimeMillis())
+            )
+            Resource.Success(true)
+        } else {
+            Resource.Error(
+                verifyException?.localizedMessage ?: ServiceLocator.getString(R.string.auth_resend_failed),
+                verifyException
+            )
+        }
+    }
+
+    suspend fun completeSignUpWithIncomingLink(rawLink: String): Resource<AuthSession> = withContext(Dispatchers.IO) {
+        val link = rawLink.trim()
+        if (!isAuthVerificationLink(link)) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_verify_invalid_link))
+        }
+
+        val draft = sessionManager.secureStorage.getPendingSignup()
+        val isEmailLinkSignIn = try {
+            auth.isSignInWithEmailLink(link)
+        } catch (_: Exception) {
+            val uri = runCatching { Uri.parse(link) }.getOrNull()
+            uri?.getQueryParameter("mode").equals("signIn", ignoreCase = true) &&
+                !uri?.getQueryParameter("oobCode").isNullOrBlank()
+        }
+
+        if (isEmailLinkSignIn) {
+            val emailToVerify = draft?.email?.trim()
+                ?: sessionManager.getUserEmail()?.trim()
+                ?: runCatching { Uri.parse(link).getQueryParameter("email")?.trim() }.getOrNull()
+
+            if (emailToVerify.isNullOrBlank() || !isValidEmailFormat(emailToVerify)) {
+                return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_verify_missing_email))
+            }
+
+            var linkError: Exception? = null
+            val user = suspendCancellableCoroutine<FirebaseUser?> { cont ->
+                auth.signInWithEmailLink(emailToVerify, link)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) cont.resume(task.result?.user)
+                        else {
+                            linkError = task.exception
+                            cont.resume(null)
+                        }
+                    }
+            } ?: return@withContext Resource.Error(
+                mapSignInException(linkError),
+                linkError
+            )
+
+            // Attach the user's chosen password so @username / phone / email + password login works immediately
+            val desiredPassword = draft?.password?.takeIf { it.length >= 6 }
+            if (desiredPassword != null) {
+                attachOrUpdatePassword(user, emailToVerify, desiredPassword)
+            }
+
+            return@withContext finalizeVerifiedAccount(user, emailToVerify, draft)
+        }
+
+        // Fallback verification link (mode=verifyEmail&oobCode=...)
+        val oobCode = runCatching { Uri.parse(link).getQueryParameter("oobCode")?.trim() }.getOrNull()
+        if (oobCode.isNullOrBlank()) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_verify_invalid_link))
+        }
+
+        val applyErr = suspendCancellableCoroutine<Exception?> { cont ->
+            auth.applyActionCode(oobCode).addOnCompleteListener { task ->
+                if (task.isSuccessful) cont.resume(null)
+                else cont.resume(task.exception ?: Exception("Verification failed"))
+            }
+        }
+        if (applyErr != null) {
+            return@withContext Resource.Error(
+                applyErr.localizedMessage ?: ServiceLocator.getString(R.string.auth_verification_failed),
+                applyErr
+            )
+        }
+
+        var user = auth.currentUser
+        if (user == null && draft != null && draft.password.length >= 6) {
+            user = suspendCancellableCoroutine { cont ->
+                auth.signInWithEmailAndPassword(draft.email, draft.password)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) cont.resume(task.result?.user) else cont.resume(null)
+                    }
+            }
+        }
+
+        if (user == null) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_verify_missing_email))
+        }
+
+        suspendCancellableCoroutine<Unit> { cont ->
+            user.reload().addOnCompleteListener { cont.resume(Unit) }
+        }
+
+        val verifiedEmail = user.email ?: draft?.email
+        return@withContext finalizeVerifiedAccount(user, verifiedEmail, draft)
+    }
+
+    suspend fun verifyPendingSignupManually(pastedLink: String? = null): Resource<AuthSession> = withContext(Dispatchers.IO) {
+        val cleanPasted = pastedLink?.trim().orEmpty()
+        if (cleanPasted.isNotBlank()) {
+            return@withContext completeSignUpWithIncomingLink(cleanPasted)
+        }
+
+        val draft = sessionManager.secureStorage.getPendingSignup()
+        var currentUser = auth.currentUser
+
+        if (currentUser == null && draft?.usedPasswordFallback == true && draft.password.length >= 6) {
+            currentUser = suspendCancellableCoroutine { cont ->
+                auth.signInWithEmailAndPassword(draft.email, draft.password)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) cont.resume(task.result?.user) else cont.resume(null)
+                    }
+            }
+        }
+
+        if (currentUser != null) {
+            suspendCancellableCoroutine<Unit> { cont ->
+                currentUser.reload().addOnCompleteListener { cont.resume(Unit) }
+            }
+            if (currentUser.isEmailVerified) {
+                return@withContext finalizeVerifiedAccount(
+                    user = currentUser,
+                    emailOverride = currentUser.email ?: draft?.email,
+                    draft = draft
+                )
+            }
+        }
+
+        Resource.Error(ServiceLocator.getString(R.string.auth_verify_check_inbox_prompt))
+    }
+
+    private suspend fun attachOrUpdatePassword(
+        user: FirebaseUser,
+        email: String,
+        password: String
+    ) {
+        val hasPasswordProvider = try {
+            user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
+        } catch (_: Exception) {
+            false
+        }
+        try {
+            if (!hasPasswordProvider) {
+                val linked = suspendCancellableCoroutine<Boolean> { cont ->
+                    user.linkWithCredential(EmailAuthProvider.getCredential(email, password))
+                        .addOnCompleteListener { cont.resume(it.isSuccessful) }
+                }
+                if (linked) return
+            }
+            suspendCancellableCoroutine<Boolean> { cont ->
+                user.updatePassword(password)
+                    .addOnCompleteListener { cont.resume(it.isSuccessful) }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "Unable to attach/update signup password cleanly: ${e.message}")
+        }
+    }
+
+    private suspend fun finalizeVerifiedAccount(
+        user: FirebaseUser,
+        emailOverride: String?,
+        draft: SecureStorageManager.PendingSignupDraft?
+    ): Resource<AuthSession> {
+        val userId = user.uid
+        val resolvedEmail = (emailOverride ?: user.email)?.trim()
+        val existingProfile = userRepository.fetchExistingProfileOrNull(userId)
+
+        val cleanUsername = existingProfile?.username?.takeIf { it.isNotBlank() }
+            ?: draft?.username?.trim()?.removePrefix("@")?.takeIf { it.isNotBlank() }
+            ?: resolvedEmail?.substringBefore("@")
+            ?: "user_${userId.take(6)}"
+        val dName = existingProfile?.displayName?.takeIf { it.isNotBlank() }
+            ?: draft?.displayName?.trim()?.takeIf { it.isNotBlank() }
+            ?: user.displayName?.takeIf { it.isNotBlank() }
+            ?: cleanUsername
+        val cleanPhone = existingProfile?.phoneNumber
+            ?: draft?.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
+            ?: user.phoneNumber
+
+        val profileToSave = existingProfile?.copy(
+            username = cleanUsername,
+            displayName = dName,
+            name = existingProfile.name ?: dName,
+            email = resolvedEmail ?: existingProfile.email,
+            phoneNumber = cleanPhone,
+            onlineStatus = "online"
+        ) ?: Profile(
+            id = userId,
+            username = cleanUsername,
+            displayName = dName,
+            name = dName,
+            email = resolvedEmail,
+            phoneNumber = cleanPhone,
+            avatarUrl = user.photoUrl?.toString(),
+            statusMessage = "Available",
+            onlineStatus = "online"
+        )
+
+        return withContext(NonCancellable) {
+            try {
+                if (user.displayName.isNullOrBlank() && dName.isNotBlank()) {
+                    user.updateProfile(
+                        UserProfileChangeRequest.Builder().setDisplayName(dName).build()
+                    )
+                }
+            } catch (_: Exception) {}
+
+            userRepository.saveProfileToFirebase(profileToSave)
+
+            sessionManager.saveSession(
+                accessToken = userId,
+                refreshToken = null,
+                userId = userId,
+                email = resolvedEmail
+            )
+            ServiceLocator.onUserLoggedIn(userId)
+
+            val passwordToCache = draft?.password.orEmpty()
+            sessionManager.saveFullCredentials(
+                identifier = cleanUsername,
+                password = passwordToCache,
+                email = resolvedEmail,
+                userId = userId,
+                username = cleanUsername,
+                phoneNumber = cleanPhone
+            )
+            sessionManager.secureStorage.setCachedDisplayName(dName)
+            sessionManager.secureStorage.clearPendingSignup()
+
+            Resource.Success(
+                AuthSession(
+                    accessToken = userId,
+                    user = AuthUser(id = userId, email = resolvedEmail)
+                )
+            )
+        }
+    }
+
     suspend fun signUp(
         email: String,
         password: String,
@@ -96,8 +562,9 @@ class AuthRepository(
             )
             val userId = user.uid
 
-            val cleanUsername = username.trim()
+            val cleanUsername = username.trim().removePrefix("@")
             val dName = displayName.trim().ifBlank { cleanUsername }
+            val cleanPhone = phoneNumber?.trim()?.ifBlank { null }
 
             val profile = Profile(
                 id = userId,
@@ -105,7 +572,7 @@ class AuthRepository(
                 displayName = dName,
                 name = dName,
                 email = cleanEmail,
-                phoneNumber = phoneNumber?.trim()?.ifBlank { null },
+                phoneNumber = cleanPhone,
                 statusMessage = "Available",
                 onlineStatus = "online"
             )
@@ -129,12 +596,13 @@ class AuthRepository(
                     password = password,
                     email = cleanEmail,
                     userId = userId,
-                    username = cleanUsername
+                    username = cleanUsername,
+                    phoneNumber = cleanPhone
                 )
             }
 
             Resource.Success(AuthUser(id = userId, email = cleanEmail))
-        } catch (ce: kotlinx.coroutines.CancellationException) {
+        } catch (ce: CancellationException) {
             // Rethrow cancellation so standard coroutine cancellation semantics are respected
             throw ce
         } catch (e: Exception) {
@@ -196,12 +664,13 @@ class AuthRepository(
                 if (resolved.isNullOrBlank() || !isValidEmailFormat(resolved)) {
                     // Check if offline cached credentials match when offline or index unavailable
                     val cachedIdentifier = sessionManager.secureStorage.getCachedIdentifier()
+                    val cachedUsername = sessionManager.secureStorage.getCachedUsername()
+                    val cachedPhone = sessionManager.secureStorage.getCachedPhoneNumber()
                     val cachedPass = sessionManager.secureStorage.getCachedPassword()
                     val cachedUid = sessionManager.secureStorage.getCachedUserId()
                     if (!cachedUid.isNullOrBlank() &&
                         !cachedPass.isNullOrEmpty() &&
-                        (cachedIdentifier.equals(cleanInput, ignoreCase = true) ||
-                         cachedIdentifier.equals(trimmed, ignoreCase = true)) &&
+                        matchesOfflineIdentifier(trimmed, cleanInput, cachedIdentifier, cachedUsername, cachedPhone, sessionManager.getUserEmail()) &&
                         cachedPass == password &&
                         !ServiceLocator.networkMonitor.status.value.isConnected
                     ) {
@@ -238,12 +707,13 @@ class AuthRepository(
                     !ServiceLocator.networkMonitor.status.value.isConnected
                 if (isNetworkFailure) {
                     val cachedIdentifier = sessionManager.secureStorage.getCachedIdentifier()
+                    val cachedUsername = sessionManager.secureStorage.getCachedUsername()
+                    val cachedPhone = sessionManager.secureStorage.getCachedPhoneNumber()
                     val cachedPass = sessionManager.secureStorage.getCachedPassword()
                     val cachedUid = sessionManager.secureStorage.getCachedUserId()
                     if (!cachedUid.isNullOrBlank() &&
                         !cachedPass.isNullOrEmpty() &&
-                        (cachedIdentifier.equals(trimmed, ignoreCase = true) ||
-                         cachedIdentifier.equals(emailToUse, ignoreCase = true) ||
+                        (matchesOfflineIdentifier(trimmed, cleanInput, cachedIdentifier, cachedUsername, cachedPhone, sessionManager.getUserEmail()) ||
                          sessionManager.getUserEmail().equals(emailToUse, ignoreCase = true)) &&
                         cachedPass == password
                     ) {
@@ -272,7 +742,21 @@ class AuthRepository(
                 email = userEmail
             )
 
-            com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(userId)
+            ServiceLocator.onUserLoggedIn(userId)
+
+            // Ensure profile exists & load accurate username/phone for lookup/caching
+            val loadedProfile = (userRepository.getUserProfile(userId) as? Resource.Success)?.data
+            val resolvedUsername = loadedProfile?.username?.takeIf { it.isNotBlank() } ?: cleanInput
+            val resolvedPhone = loadedProfile?.phoneNumber?.takeIf { it.isNotBlank() }
+
+            sessionManager.secureStorage.clearPendingSignup()
+            sessionManager.secureStorage.setCachedUsername(resolvedUsername)
+            if (!resolvedPhone.isNullOrBlank()) {
+                sessionManager.secureStorage.setCachedPhoneNumber(resolvedPhone)
+            }
+            loadedProfile?.displayName?.takeIf { it.isNotBlank() }?.let {
+                sessionManager.secureStorage.setCachedDisplayName(it)
+            }
 
             if (rememberMe) {
                 sessionManager.saveFullCredentials(
@@ -280,12 +764,10 @@ class AuthRepository(
                     password = password,
                     email = userEmail,
                     userId = userId,
-                    username = trimmed
+                    username = resolvedUsername,
+                    phoneNumber = resolvedPhone
                 )
             }
-
-            // Ensure profile exists in Realtime Database
-            userRepository.getUserProfile(userId)
 
             Resource.Success(
                 AuthSession(
@@ -293,16 +775,41 @@ class AuthRepository(
                     user = AuthUser(id = userId, email = userEmail)
                 )
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.e(tag, "Sign in error: ${e.message}", e)
             Resource.Error(e.message ?: ServiceLocator.getString(R.string.auth_signin_failed), e)
         }
     }
 
+    private fun matchesOfflineIdentifier(
+        rawTrimmed: String,
+        cleanInput: String,
+        cachedIdentifier: String?,
+        cachedUsername: String?,
+        cachedPhone: String?,
+        cachedEmail: String?
+    ): Boolean {
+        if (cachedIdentifier.equals(rawTrimmed, ignoreCase = true) ||
+            cachedIdentifier.equals(cleanInput, ignoreCase = true) ||
+            cachedUsername.equals(cleanInput, ignoreCase = true) ||
+            cachedEmail.equals(cleanInput, ignoreCase = true)
+        ) {
+            return true
+        }
+        val inputDigits = cleanInput.replace(Regex("[^0-9]"), "")
+        val cachedPhoneDigits = cachedPhone?.replace(Regex("[^0-9]"), "").orEmpty()
+        return inputDigits.length >= 7 && cachedPhoneDigits.isNotEmpty() &&
+            (cachedPhoneDigits == inputDigits || cachedPhoneDigits.endsWith(inputDigits) || inputDigits.endsWith(cachedPhoneDigits))
+    }
+
     suspend fun signInWithGoogle(idToken: String): Resource<AuthSession> = withContext(Dispatchers.IO) {
         try {
             val credential = GoogleAuthProvider.getCredential(idToken, null)
             signInWithCredentialInternal(credential)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.e(tag, "Google sign in error: ${e.message}", e)
             Resource.Error(e.message ?: ServiceLocator.getString(R.string.auth_google_signin_failed), e)
@@ -312,6 +819,8 @@ class AuthRepository(
     suspend fun signInWithPhoneCredential(credential: PhoneAuthCredential): Resource<AuthSession> = withContext(Dispatchers.IO) {
         try {
             signInWithCredentialInternal(credential)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.e(tag, "Phone sign in error: ${e.message}", e)
             Resource.Error(e.message ?: ServiceLocator.getString(R.string.auth_phone_verification_failed), e)
@@ -319,17 +828,27 @@ class AuthRepository(
     }
 
     private suspend fun signInWithCredentialInternal(credential: AuthCredential): Resource<AuthSession> {
+        var authException: Exception? = null
         val user = suspendCancellableCoroutine<FirebaseUser?> { continuation ->
             auth.signInWithCredential(credential)
                 .addOnCompleteListener { task ->
                     if (task.isSuccessful) continuation.resume(task.result?.user)
-                    else continuation.resume(null)
+                    else {
+                        authException = task.exception
+                        continuation.resume(null)
+                    }
                 }
-        } ?: return Resource.Error(ServiceLocator.getString(R.string.auth_failed))
+        } ?: return Resource.Error(
+            authException?.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: ServiceLocator.getString(R.string.auth_failed),
+            authException
+        )
 
         val userId = user.uid
         val userEmail = user.email
-        val userName = user.displayName ?: userEmail?.substringBefore("@") ?: ServiceLocator.getString(R.string.common_user)
+        val userName = user.displayName?.takeIf { it.isNotBlank() }
+            ?: userEmail?.substringBefore("@")
+            ?: ServiceLocator.getString(R.string.common_user)
 
         sessionManager.saveSession(
             accessToken = userId,
@@ -337,19 +856,47 @@ class AuthRepository(
             userId = userId,
             email = userEmail
         )
+        ServiceLocator.onUserLoggedIn(userId)
 
-        com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(userId)
+        val existingProfile = userRepository.fetchExistingProfileOrNull(userId)
+        val profileToSave = if (existingProfile != null) {
+            existingProfile.copy(
+                displayName = existingProfile.displayName.ifBlank { userName },
+                name = existingProfile.name ?: existingProfile.displayName.ifBlank { userName },
+                email = existingProfile.email ?: userEmail,
+                phoneNumber = existingProfile.phoneNumber ?: user.phoneNumber,
+                avatarUrl = existingProfile.avatarUrl ?: user.photoUrl?.toString(),
+                onlineStatus = "online"
+            )
+        } else {
+            val baseUsername = userEmail?.substringBefore("@")
+                ?.lowercase()
+                ?.replace(Regex("[^a-z0-9_.]"), "")
+                ?.takeIf { it.isNotBlank() }
+                ?: "user_${userId.take(6)}"
+            val available = (isUsernameAvailable(baseUsername) as? Resource.Success)?.data ?: true
+            val finalUsername = if (available) baseUsername else "${baseUsername}_${userId.take(4)}"
 
-        val profile = Profile(
-            id = userId,
-            username = userEmail?.substringBefore("@") ?: "user_${userId.take(6)}",
-            displayName = userName,
-            name = userName,
-            email = userEmail,
-            phoneNumber = user.phoneNumber,
-            onlineStatus = "online"
-        )
-        userRepository.saveProfileToFirebase(profile)
+            Profile(
+                id = userId,
+                username = finalUsername,
+                displayName = userName,
+                name = userName,
+                email = userEmail,
+                phoneNumber = user.phoneNumber,
+                avatarUrl = user.photoUrl?.toString(),
+                statusMessage = "Available",
+                onlineStatus = "online"
+            )
+        }
+
+        withContext(NonCancellable) {
+            userRepository.saveProfileToFirebase(profileToSave)
+            sessionManager.secureStorage.clearPendingSignup()
+            sessionManager.secureStorage.setCachedUsername(profileToSave.username)
+            sessionManager.secureStorage.setCachedDisplayName(profileToSave.displayName)
+            profileToSave.phoneNumber?.let { sessionManager.secureStorage.setCachedPhoneNumber(it) }
+        }
 
         return Resource.Success(
             AuthSession(
@@ -410,20 +957,32 @@ class AuthRepository(
 
     internal suspend fun resolveEmailFromIdentifier(identifier: String): String? = withContext(Dispatchers.IO) {
         val trimmed = identifier.trim()
-        val cleanUsername = trimmed.lowercase()
+        if (trimmed.isBlank()) return@withContext null
+        val cleanUsername = trimmed.removePrefix("@").trim().lowercase()
 
         // 0. Pre-auth non-enumerable lookup index (/login_lookup/uname_{username} & /login_lookup/phone_{phone})
         if (cleanUsername.isNotBlank()) {
-            lookupEmailInLoginIndex("uname_$cleanUsername")?.let { return@withContext it }
+            val escapedUsername = escapeLookupSegment(cleanUsername)
+            lookupEmailInLoginIndex("uname_$escapedUsername")?.let { return@withContext it }
+            if (isSafeRtdbKey(cleanUsername) && escapedUsername != cleanUsername) {
+                lookupEmailInLoginIndex("uname_$cleanUsername")?.let { return@withContext it }
+            }
         }
 
         val cleanPhone = trimmed.replace(Regex("[^0-9+]"), "").replace("+", "p_")
         if (cleanPhone.isNotBlank()) {
             lookupEmailInLoginIndex("phone_$cleanPhone")?.let { return@withContext it }
             val digitsOnlyPhone = trimmed.replace(Regex("[^0-9]"), "")
-            if (digitsOnlyPhone.isNotBlank() && digitsOnlyPhone != cleanPhone) {
-                lookupEmailInLoginIndex("phone_$digitsOnlyPhone")?.let { return@withContext it }
+            if (digitsOnlyPhone.isNotBlank()) {
+                if (digitsOnlyPhone != cleanPhone) {
+                    lookupEmailInLoginIndex("phone_$digitsOnlyPhone")?.let { return@withContext it }
+                }
                 lookupEmailInLoginIndex("phone_p_$digitsOnlyPhone")?.let { return@withContext it }
+                if (digitsOnlyPhone.length >= 10) {
+                    lookupEmailInLoginIndex("phone_tail_${digitsOnlyPhone.takeLast(10)}")?.let {
+                        return@withContext it
+                    }
+                }
             }
         }
 
@@ -735,7 +1294,10 @@ class AuthRepository(
                 androidx.work.WorkManager.getInstance(sessionManager.context).cancelAllWork()
             } catch (_: Exception) {}
 
-            // 3. Clear Firebase Auth session
+            // 3. Clear Firebase Auth & Credential Manager sessions
+            try {
+                GoogleSignInHelper.clearCredentialState(sessionManager.context)
+            } catch (_: Exception) {}
             try {
                 auth.signOut()
             } catch (e: Exception) {
@@ -983,6 +1545,9 @@ class AuthRepository(
     }
 
     companion object {
+        const val EMAIL_VERIFY_REDIRECT_URL = "https://msi-dev-2705a.firebaseapp.com/auth/verify"
+        const val EMAIL_VERIFY_ALT_REDIRECT_URL = "https://msi-dev-2705a.web.app/auth/verify"
+        const val EMAIL_VERIFY_APP_LINK = "openchat://auth/verify"
         private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
     }
 }

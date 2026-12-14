@@ -84,6 +84,29 @@
                     android:scheme="https"
                     android:host="openchat.app" />
             </intent-filter>
+
+            <!-- Firebase Auth Email Link verification redirect deep link filters -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="msi-dev-2705a.firebaseapp.com"
+                    android:pathPrefix="/auth/verify" />
+                <data
+                    android:scheme="https"
+                    android:host="msi-dev-2705a.firebaseapp.com"
+                    android:pathPrefix="/__/auth/action" />
+                <data
+                    android:scheme="https"
+                    android:host="msi-dev-2705a.web.app"
+                    android:pathPrefix="/auth/verify" />
+                <data
+                    android:scheme="https"
+                    android:host="msi-dev-2705a.web.app"
+                    android:pathPrefix="/__/auth/action" />
+            </intent-filter>
         </activity>
 
         <!-- Unified Full-Screen Audio Call Activity (Incoming, Outgoing, Connected, Ended) -->

@@ -238,11 +238,59 @@
                 android:indeterminateTint="@color/openchat_blue"
                 android:visibility="gone" />
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:background="@color/openchat_divider" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="12dp"
+                    android:text="@string/auth_or_continue_with"
+                    android:textColor="@color/openchat_secondary"
+                    android:textSize="13sp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:background="@color/openchat_divider" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/buttonGoogleLogin"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:minHeight="@dimen/oc_primary_btn_min_height"
+                android:text="@string/auth_google_continue"
+                android:textAllCaps="false"
+                android:textColor="@color/openchat_navy"
+                android:textSize="@dimen/oc_text_primary_btn"
+                app:backgroundTint="@color/openchat_surface"
+                app:cornerRadius="29dp"
+                app:icon="@drawable/ic_google_logo"
+                app:iconGravity="textStart"
+                app:iconPadding="12dp"
+                app:iconTint="@null"
+                app:strokeColor="@color/openchat_outline"
+                app:strokeWidth="1dp" />
+
             <TextView
                 android:id="@+id/textLoginSwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="18dp"
                 android:gravity="center"
                 android:minHeight="@dimen/oc_min_touch_target"
                 android:padding="12dp"

@@ -115,11 +115,11 @@ dependencies {
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.database)
   implementation(libs.firebase.storage)
-  // Unused Google Sign-In / Credential Manager dependencies commented out to reduce APK size
+  // Google Sign-In / Jetpack Credential Manager dependencies
   // implementation(libs.play.services.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   implementation(libs.stream.webrtc)
   implementation(libs.okhttp)
   implementation(libs.androidx.biometric)

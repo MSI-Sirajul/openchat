@@ -63,14 +63,16 @@ class SessionManager(val context: Context) {
         password: String,
         email: String?,
         userId: String,
-        username: String? = null
+        username: String? = null,
+        phoneNumber: String? = null
     ) {
         secureStorage.saveUserCredentials(
             identifier = identifier,
             password = password,
             email = email,
             userId = userId,
-            username = username
+            username = username,
+            phoneNumber = phoneNumber
         )
     }
 

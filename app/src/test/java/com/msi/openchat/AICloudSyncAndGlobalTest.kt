@@ -71,7 +71,14 @@ class AICloudSyncAndGlobalTest {
         override suspend fun createDocument(userId: String, data: Map<String, Any?>) {
             createCount++
             lastCreatePayload = data.toMap()
-            storedDoc = data.toMutableMap()
+            val resolved = data.toMutableMap()
+            if (resolved["createdAt"] != null && resolved["createdAt"] !is com.google.firebase.Timestamp) {
+                resolved["createdAt"] = com.google.firebase.Timestamp.now()
+            }
+            if (resolved["updatedAt"] != null && resolved["updatedAt"] !is com.google.firebase.Timestamp) {
+                resolved["updatedAt"] = com.google.firebase.Timestamp.now()
+            }
+            storedDoc = resolved
         }
 
         override suspend fun updateDocument(userId: String, data: Map<String, Any?>) {
@@ -79,6 +86,9 @@ class AICloudSyncAndGlobalTest {
             lastUpdatePayload = data.toMap()
             val merged = (storedDoc ?: mutableMapOf()).toMutableMap()
             merged.putAll(data)
+            if (merged["updatedAt"] != null && merged["updatedAt"] !is com.google.firebase.Timestamp) {
+                merged["updatedAt"] = com.google.firebase.Timestamp.now()
+            }
             storedDoc = merged
         }
     }
@@ -157,6 +167,30 @@ class AICloudSyncAndGlobalTest {
         assertFalse("updateDocument must omit immutable userId", updated.containsKey("userId"))
         assertFalse("updateDocument must omit immutable createdAt", updated.containsKey("createdAt"))
         assertNotNull(updated["updatedAt"])
+    }
+
+    @Test
+    fun `legacy or incomplete remote document is repaired cleanly via full set instead of failing update`() = runBlocking {
+        val backend = FakeCloudBackend()
+        // Simulate a legacy doc missing createdAt/userId and containing a stale extra field
+        backend.storedDoc = mutableMapOf(
+            "activeProvider" to "gemini",
+            "legacyExtraField" to "stale",
+            "updatedAtMs" to 100L
+        )
+        engine.cloudSyncManager.setBackendForTesting(backend)
+        engine.providerManager.setActiveProvider(testUid, AIProviderType.OPENROUTER)
+
+        val result = engine.cloudSyncManager.syncNow(testUid, forceUpload = true)
+        assertTrue(result.success)
+        assertTrue(result.uploadedToCloud)
+        assertEquals(1, backend.createCount)
+        assertEquals(0, backend.updateCount)
+
+        val repaired = backend.storedDoc!!
+        assertEquals(testUid, repaired["userId"])
+        assertTrue(repaired["createdAt"] is com.google.firebase.Timestamp)
+        assertFalse(repaired.containsKey("legacyExtraField"))
     }
 
     @Test

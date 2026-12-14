@@ -23,6 +23,9 @@ data class AuthUiState(
     val isLoading: Boolean = false,
     val isCheckingConfirmation: Boolean = false,
     val showEmailConfirmDialog: Boolean = false,
+    val verificationEmailSent: Boolean = false,
+    val emailConfirmationMessage: String? = null,
+    val emailConfirmationError: String? = null,
     val showEmailNotConfirmedAlert: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
@@ -57,7 +60,11 @@ class AuthViewModel(
                         )
                     }
                     is com.msi.openchat.core.security.AuthState.Authenticated -> {
-                        if (!_uiState.value.isLoading) {
+                        val hasPendingEmailVerify = ServiceLocator.sessionManager.secureStorage.getPendingSignup() != null
+                        if (!_uiState.value.isLoading &&
+                            !_uiState.value.showEmailConfirmDialog &&
+                            !hasPendingEmailVerify
+                        ) {
                             _uiState.value = _uiState.value.copy(isAuthenticated = true)
                         }
                     }
@@ -111,6 +118,10 @@ class AuthViewModel(
     fun toggleAuthMode() {
         _uiState.value = _uiState.value.copy(
             isLogin = !_uiState.value.isLogin,
+            showEmailConfirmDialog = false,
+            verificationEmailSent = false,
+            emailConfirmationMessage = null,
+            emailConfirmationError = null,
             errorMessage = null,
             successMessage = null
         )
@@ -150,7 +161,11 @@ class AuthViewModel(
     }
 
     fun dismissEmailConfirmDialog() {
-        _uiState.value = _uiState.value.copy(showEmailConfirmDialog = false)
+        _uiState.value = _uiState.value.copy(
+            showEmailConfirmDialog = false,
+            isCheckingConfirmation = false,
+            emailConfirmationError = null
+        )
     }
 
     fun dismissEmailNotConfirmedAlert() {
@@ -167,29 +182,135 @@ class AuthViewModel(
     }
 
     fun checkEmailConfirmationRealtime() {
-        val emailToCheck = _uiState.value.email.trim()
-        if (emailToCheck.isBlank()) return
+        verifySignupNow(pastedLink = null)
+    }
+
+    fun sendSignupVerificationEmail() {
+        val state = _uiState.value
+        val cleanEmail = state.email.trim()
+        val cleanUsername = state.username.trim().removePrefix("@")
+        val dName = state.displayName.trim().ifBlank { cleanUsername }
+        val cleanPhone = state.phoneNumber.trim().ifBlank { null }
+
+        if (!authRepository.isValidEmailFormat(cleanEmail)) {
+            _uiState.value = state.copy(
+                emailConfirmationError = ServiceLocator.getString(R.string.auth_error_invalid_email)
+            )
+            return
+        }
+        if (state.isCheckingConfirmation) return
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isCheckingConfirmation = true)
-            when (val res = authRepository.checkEmailConfirmed(emailToCheck)) {
+            _uiState.value = _uiState.value.copy(
+                isCheckingConfirmation = true,
+                emailConfirmationError = null
+            )
+            when (val res = authRepository.sendSignupVerificationEmail(
+                email = cleanEmail,
+                password = state.password,
+                username = cleanUsername,
+                displayName = dName,
+                phoneNumber = cleanPhone
+            )) {
                 is Resource.Success -> {
-                    _uiState.value = _uiState.value.copy(isCheckingConfirmation = false)
-                    if (res.data) {
-                        _uiState.value = _uiState.value.copy(showEmailConfirmDialog = false)
-                        // Attempt automatic sign-in now that email is confirmed
-                        submit()
-                    } else {
-                        _uiState.value = _uiState.value.copy(showEmailNotConfirmedAlert = true)
-                    }
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingConfirmation = false,
+                        verificationEmailSent = true,
+                        emailConfirmationMessage = ServiceLocator.getString(
+                            R.string.auth_confirm_email_sent_status,
+                            cleanEmail
+                        ),
+                        emailConfirmationError = null,
+                        successMessage = ServiceLocator.getString(R.string.auth_account_created_verify)
+                    )
                 }
                 is Resource.Error -> {
                     _uiState.value = _uiState.value.copy(
                         isCheckingConfirmation = false,
-                        showEmailNotConfirmedAlert = true
+                        emailConfirmationError = res.message
                     )
                 }
-                else -> Unit
+                else -> {
+                    _uiState.value = _uiState.value.copy(isCheckingConfirmation = false)
+                }
+            }
+        }
+    }
+
+    fun verifySignupNow(pastedLink: String? = null) {
+        if (_uiState.value.isCheckingConfirmation) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isCheckingConfirmation = true,
+                emailConfirmationError = null,
+                errorMessage = null
+            )
+            when (val res = authRepository.verifyPendingSignupManually(pastedLink)) {
+                is Resource.Success -> {
+                    ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
+                    registerFcmDevice()
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingConfirmation = false,
+                        showEmailConfirmDialog = false,
+                        verificationEmailSent = false,
+                        emailConfirmationError = null,
+                        errorMessage = null,
+                        successMessage = ServiceLocator.getString(R.string.auth_welcome_toast),
+                        isAuthenticated = true
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingConfirmation = false,
+                        emailConfirmationError = res.message,
+                        showEmailNotConfirmedAlert = false
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isCheckingConfirmation = false)
+                }
+            }
+        }
+    }
+
+    fun handleIncomingVerificationLink(rawLink: String) {
+        if (!authRepository.isAuthVerificationLink(rawLink)) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                isCheckingConfirmation = true,
+                emailConfirmationError = null,
+                errorMessage = null
+            )
+            when (val res = authRepository.completeSignUpWithIncomingLink(rawLink)) {
+                is Resource.Success -> {
+                    ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
+                    registerFcmDevice()
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isCheckingConfirmation = false,
+                        showEmailConfirmDialog = false,
+                        verificationEmailSent = false,
+                        emailConfirmationError = null,
+                        errorMessage = null,
+                        successMessage = ServiceLocator.getString(R.string.auth_welcome_toast),
+                        isAuthenticated = true
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isCheckingConfirmation = false,
+                        emailConfirmationError = res.message,
+                        errorMessage = res.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isCheckingConfirmation = false
+                    )
+                }
             }
         }
     }
@@ -207,11 +328,11 @@ class AuthViewModel(
                 return
             }
         } else {
-            if (state.username.isBlank()) {
+            if (state.username.trim().removePrefix("@").isBlank()) {
                 _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_username_required))
                 return
             }
-            if (state.email.isBlank() || !state.email.contains("@")) {
+            if (state.email.isBlank() || !authRepository.isValidEmailFormat(state.email)) {
                 _uiState.value = state.copy(errorMessage = ServiceLocator.getString(R.string.auth_error_invalid_email))
                 return
             }
@@ -230,7 +351,7 @@ class AuthViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, successMessage = null)
             if (state.isLogin) {
                 when (val result = authRepository.signIn(state.email.trim(), state.password, state.rememberMe)) {
                     is Resource.Success -> {
@@ -244,64 +365,99 @@ class AuthViewModel(
                     else -> Unit
                 }
             } else {
-                val dName = if (state.displayName.isNotBlank()) state.displayName.trim() else state.username.trim()
-                when (val result = authRepository.signUp(
-                    email = state.email.trim(),
-                    password = state.password,
-                    username = state.username.trim(),
-                    displayName = dName,
-                    phoneNumber = state.phoneNumber.trim().ifBlank { null }
-                )) {
+                val cleanUsername = state.username.trim().removePrefix("@")
+                val cleanEmail = state.email.trim()
+                when (val availability = authRepository.isUsernameAvailable(cleanUsername)) {
                     is Resource.Success -> {
-                        registerFcmDevice()
-                        val currentToken = ServiceLocator.sessionManager.getAccessToken()
-                        if (!currentToken.isNullOrBlank()) {
-                            // Instant login when email verification is disabled
-                            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
+                        if (!availability.data) {
                             _uiState.value = _uiState.value.copy(
                                 isLoading = false,
-                                isAuthenticated = true,
-                                successMessage = ServiceLocator.getString(R.string.auth_welcome_toast)
+                                errorMessage = ServiceLocator.getString(R.string.auth_error_username_taken)
                             )
-                        } else {
-                            // Email confirmation is required
-                            _uiState.value = _uiState.value.copy(
-                                isLoading = false,
-                                showEmailConfirmDialog = true,
-                                successMessage = ServiceLocator.getString(R.string.auth_account_created_verify)
-                            )
+                            return@launch
                         }
                     }
                     is Resource.Error -> {
-                        _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            errorMessage = availability.message
+                        )
+                        return@launch
                     }
                     else -> Unit
                 }
+
+                val dName = state.displayName.trim().ifBlank { cleanUsername }
+                val cleanPhone = state.phoneNumber.trim().ifBlank { null }
+                ServiceLocator.sessionManager.secureStorage.savePendingSignup(
+                    com.msi.openchat.core.security.SecureStorageManager.PendingSignupDraft(
+                        email = cleanEmail,
+                        password = state.password,
+                        username = cleanUsername,
+                        displayName = dName,
+                        phoneNumber = cleanPhone,
+                        usedPasswordFallback = false,
+                        emailSentAtMs = 0L
+                    )
+                )
+
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    showEmailConfirmDialog = true,
+                    verificationEmailSent = false,
+                    emailConfirmationMessage = ServiceLocator.getString(
+                        R.string.auth_confirm_email_dialog_desc,
+                        cleanEmail
+                    ),
+                    emailConfirmationError = null
+                )
             }
         }
     }
 
     fun resendVerificationEmail() {
-        val targetEmail = _uiState.value.email.trim()
-        if (targetEmail.isBlank()) return
+        sendSignupVerificationEmail()
+    }
 
+    fun launchGoogleSignIn(context: android.content.Context) {
+        if (_uiState.value.isLoading) return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isCheckingConfirmation = true, errorMessage = null)
-            when (val res = authRepository.resendVerificationEmail(targetEmail)) {
-                is Resource.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        isCheckingConfirmation = false,
-                        successMessage = ServiceLocator.getString(R.string.auth_verification_resent)
-                    )
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                errorMessage = null,
+                successMessage = null
+            )
+            when (val credResult = GoogleSignInHelper.requestGoogleIdToken(context)) {
+                is GoogleCredentialResult.Success -> {
+                    when (val res = authRepository.signInWithGoogle(credResult.idToken)) {
+                        is Resource.Success -> {
+                            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
+                            registerFcmDevice()
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                showEmailConfirmDialog = false,
+                                isAuthenticated = true
+                            )
+                        }
+                        is Resource.Error -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                errorMessage = res.message
+                            )
+                        }
+                        else -> {
+                            _uiState.value = _uiState.value.copy(isLoading = false)
+                        }
+                    }
                 }
-                is Resource.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isCheckingConfirmation = false,
-                        errorMessage = res.message
-                    )
+                is GoogleCredentialResult.Cancelled -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
                 }
-                else -> {
-                    _uiState.value = _uiState.value.copy(isCheckingConfirmation = false)
+                is GoogleCredentialResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = credResult.message
+                    )
                 }
             }
         }

@@ -83,6 +83,13 @@ service cloud.firestore {
         ));
     }
 
+    function hasValidImmutableAiSyncFields(existingData, userId) {
+      return 'userId' in existingData
+        && existingData.userId == userId
+        && 'createdAt' in existingData
+        && existingData.createdAt is timestamp;
+    }
+
     match /users/{userId}/ai_sync/{docId} {
       allow get, list: if isSignedIn() && request.auth.uid == userId;
 
@@ -94,10 +101,14 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && request.auth.uid == userId
         && docId == 'config'
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'createdAt'])
-        && request.resource.data.userId == resource.data.userId
-        && request.resource.data.createdAt == resource.data.createdAt
-        && isValidAiSyncData(request.resource.data, userId);
+        && isValidAiSyncData(request.resource.data, userId)
+        && (
+          !hasValidImmutableAiSyncFields(resource.data, userId)
+          || (
+            request.resource.data.userId == resource.data.userId
+            && request.resource.data.createdAt == resource.data.createdAt
+          )
+        );
 
       allow delete: if isSignedIn() && request.auth.uid == userId && docId == 'config';
     }

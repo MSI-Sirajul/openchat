@@ -210,10 +210,33 @@ class UserRepository(
         newProfile
     }
 
+    suspend fun fetchExistingProfileOrNull(userId: String): Profile? = withContext(Dispatchers.IO) {
+        if (userId.isBlank()) return@withContext null
+        when (val res = fetchProfileResultFromFirebase(userId)) {
+            is RemoteProfileFetchResult.Found -> {
+                profileCache[userId] = res.profile
+                res.profile
+            }
+            else -> null
+        }
+    }
+
     private fun isValidRtdbKey(key: String): Boolean {
         return key.isNotBlank() && key.none { ch ->
             ch == '.' || ch == '#' || ch == '$' || ch == '[' || ch == ']' || ch == '/'
         }
+    }
+
+    private fun normalizeUsernameForLookup(username: String?): String? {
+        val raw = username?.trim()?.removePrefix("@")?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        val escaped = raw
+            .replace(".", "_dot_")
+            .replace("#", "_h_")
+            .replace("$", "_d_")
+            .replace("[", "_lb_")
+            .replace("]", "_rb_")
+            .replace("/", "_sl_")
+        return escaped.takeIf { isValidRtdbKey(it) }
     }
 
     private fun normalizePhoneKey(phone: String?): String? {
@@ -221,21 +244,45 @@ class UserRepository(
         return raw.takeIf { isValidRtdbKey(it) }
     }
 
+    private fun collectPhoneLookupKeys(phone: String?): Set<String> {
+        val trimmed = phone?.trim().orEmpty()
+        if (trimmed.isBlank()) return emptySet()
+        val keys = LinkedHashSet<String>()
+        normalizePhoneKey(trimmed)?.let { keys.add("phone_$it") }
+        val digits = trimmed.replace(Regex("[^0-9]"), "")
+        if (digits.length >= 6 && isValidRtdbKey(digits)) {
+            keys.add("phone_$digits")
+            keys.add("phone_p_$digits")
+            if (digits.length >= 10) {
+                keys.add("phone_tail_${digits.takeLast(10)}")
+            }
+        }
+        return keys
+    }
+
     private fun syncLoginLookupForProfile(profile: Profile) {
         val email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
         val uid = profile.id.takeIf { it.isNotBlank() } ?: return
         val lookupPayload = mapOf("uid" to uid, "email" to email)
 
-        profile.username?.trim()?.lowercase()?.takeIf { isValidRtdbKey(it) }?.let { safeUsername ->
+        profile.username?.trim()?.removePrefix("@")?.lowercase()?.takeIf { isValidRtdbKey(it) }?.let { safeUsername ->
             try {
                 usernamesRef.child(safeUsername).setValue(uid)
-                loginLookupRef.child("uname_$safeUsername").setValue(lookupPayload)
+            } catch (_: Exception) {}
+        }
+        normalizeUsernameForLookup(profile.username)?.let { lookupUsername ->
+            try {
+                loginLookupRef.child("uname_$lookupUsername").setValue(lookupPayload)
             } catch (_: Exception) {}
         }
         normalizePhoneKey(profile.phoneNumber)?.let { cleanPhone ->
             try {
                 phoneNumbersRef.child(cleanPhone).setValue(uid)
-                loginLookupRef.child("phone_$cleanPhone").setValue(lookupPayload)
+            } catch (_: Exception) {}
+        }
+        collectPhoneLookupKeys(profile.phoneNumber).forEach { lookupPhoneKey ->
+            try {
+                loginLookupRef.child(lookupPhoneKey).setValue(lookupPayload)
             } catch (_: Exception) {}
         }
     }
@@ -259,12 +306,18 @@ class UserRepository(
 
             usersRef.child(profile.id).updateChildren(data).addOnCompleteListener { task ->
                 if (task.isSuccessful) {
-                    val newUsername = profile.username?.trim()?.lowercase()?.takeIf { isValidRtdbKey(it) }
-                    val oldUsername = previousProfile?.username?.trim()?.lowercase()?.takeIf { isValidRtdbKey(it) }
+                    val newUsername = profile.username?.trim()?.removePrefix("@")?.lowercase()?.takeIf { isValidRtdbKey(it) }
+                    val oldUsername = previousProfile?.username?.trim()?.removePrefix("@")?.lowercase()?.takeIf { isValidRtdbKey(it) }
                     if (oldUsername != null && oldUsername != newUsername) {
                         try {
                             usernamesRef.child(oldUsername).removeValue()
-                            loginLookupRef.child("uname_$oldUsername").removeValue()
+                        } catch (_: Exception) {}
+                    }
+                    val newLookupUsername = normalizeUsernameForLookup(profile.username)
+                    val oldLookupUsername = normalizeUsernameForLookup(previousProfile?.username)
+                    if (oldLookupUsername != null && oldLookupUsername != newLookupUsername) {
+                        try {
+                            loginLookupRef.child("uname_$oldLookupUsername").removeValue()
                         } catch (_: Exception) {}
                     }
 
@@ -273,7 +326,13 @@ class UserRepository(
                     if (oldPhone != null && oldPhone != newPhone) {
                         try {
                             phoneNumbersRef.child(oldPhone).removeValue()
-                            loginLookupRef.child("phone_$oldPhone").removeValue()
+                        } catch (_: Exception) {}
+                    }
+                    val newPhoneLookupKeys = collectPhoneLookupKeys(profile.phoneNumber)
+                    val oldPhoneLookupKeys = collectPhoneLookupKeys(previousProfile?.phoneNumber)
+                    oldPhoneLookupKeys.filterNot { it in newPhoneLookupKeys }.forEach { staleKey ->
+                        try {
+                            loginLookupRef.child(staleKey).removeValue()
                         } catch (_: Exception) {}
                     }
 
@@ -281,23 +340,30 @@ class UserRepository(
                     if (newUsername != null) {
                         try {
                             usernamesRef.child(newUsername).setValue(profile.id)
-                            if (email != null) {
-                                loginLookupRef.child("uname_$newUsername").setValue(
-                                    mapOf("uid" to profile.id, "email" to email)
-                                )
-                            }
+                        } catch (_: Exception) {}
+                    }
+                    if (newLookupUsername != null && email != null) {
+                        try {
+                            loginLookupRef.child("uname_$newLookupUsername").setValue(
+                                mapOf("uid" to profile.id, "email" to email)
+                            )
                         } catch (_: Exception) {}
                     }
                     if (newPhone != null) {
                         try {
                             phoneNumbersRef.child(newPhone).setValue(profile.id)
-                            if (email != null) {
-                                loginLookupRef.child("phone_$newPhone").setValue(
-                                    mapOf("uid" to profile.id, "email" to email)
-                                )
-                            }
                         } catch (_: Exception) {}
                     }
+                    if (email != null) {
+                        newPhoneLookupKeys.forEach { lookupKey ->
+                            try {
+                                loginLookupRef.child(lookupKey).setValue(
+                                    mapOf("uid" to profile.id, "email" to email)
+                                )
+                            } catch (_: Exception) {}
+                        }
+                    }
+                    profileCache[profile.id] = profile
                     continuation.resume(true)
                 } else {
                     continuation.resume(false)

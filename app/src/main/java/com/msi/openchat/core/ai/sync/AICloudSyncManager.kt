@@ -193,9 +193,11 @@ class AICloudSyncManager(
     fun hasLocalEdits(userId: String): Boolean {
         if (userId.isBlank() || userId == "guest") return false
         if (metaPrefs.getBoolean(keyHasLocalEdits(userId), false)) return true
-        for (type in AIProviderType.values()) {
-            if (credentialManager.hasEncryptedUserKey(userId, type)) {
-                return true
+        if (getLastSyncTimestampMs(userId) == 0L) {
+            for (type in AIProviderType.values()) {
+                if (credentialManager.hasEncryptedUserKey(userId, type)) {
+                    return true
+                }
             }
         }
         return false
@@ -273,7 +275,7 @@ class AICloudSyncManager(
 
         val backend = backendOverride ?: defaultBackend
         if (!backend.hasAuthenticatedSession(cleanUid)) {
-            val msg = "Sign in with Google on this account before syncing AI settings."
+            val msg = "Sign in to your account before syncing AI settings."
             _uiState.value = SyncUiState.Error(cleanUid, msg)
             return@withContext SyncResult(
                 success = false,
@@ -310,8 +312,17 @@ class AICloudSyncManager(
                             message = msg
                         )
                     } else {
-                        val updatePayload = buildPayload(cleanUid, settings, isCreate = false)
-                        backend.updateDocument(cleanUid, updatePayload)
+                        if (needsFullDocumentRewrite(remote.data, cleanUid)) {
+                            val fullPayload = buildPayload(cleanUid, settings, isCreate = true).toMutableMap()
+                            val existingCreatedAt = remote.data["createdAt"] as? Timestamp
+                            if (existingCreatedAt != null) {
+                                fullPayload["createdAt"] = existingCreatedAt
+                            }
+                            backend.createDocument(cleanUid, fullPayload)
+                        } else {
+                            val updatePayload = buildPayload(cleanUid, settings, isCreate = false)
+                            backend.updateDocument(cleanUid, updatePayload)
+                        }
                         val syncedAt = System.currentTimeMillis()
                         saveSyncMeta(cleanUid, syncedAt, STATUS_SYNCED)
                         val msg = "Synced AI settings & API keys to cloud."
@@ -581,7 +592,7 @@ class AICloudSyncManager(
         metaPrefs.edit()
             .putLong(keyLastSyncMs(userId), syncedAtMs)
             .putString(keyLastSyncStatus(userId), status)
-            .putBoolean(keyHasLocalEdits(userId), status != STATUS_RESTORED)
+            .putBoolean(keyHasLocalEdits(userId), false)
             .apply()
     }
 
@@ -606,6 +617,30 @@ class AICloudSyncManager(
         @JvmStatic
         fun getInstance(@Suppress("UNUSED_PARAMETER") context: Context): AICloudSyncManager {
             return ServiceLocator.openChatAIEngine.cloudSyncManager
+        }
+
+        private val ALLOWED_TOP_LEVEL_KEYS = setOf(
+            "userId", "masterAiEnabled", "activeProvider", "executionMode",
+            "personality", "responseLength", "responseLanguage",
+            "globalAiEnabled", "externalSearchEnabled", "webReaderEnabled",
+            "externalCommandEnabled", "autoCloudSyncEnabled",
+            "prefs", "providers", "updatedAtMs", "createdAt", "updatedAt"
+        )
+
+        private val REQUIRED_TOP_LEVEL_KEYS = setOf(
+            "userId", "masterAiEnabled", "activeProvider", "executionMode",
+            "personality", "responseLength", "responseLanguage",
+            "globalAiEnabled", "externalSearchEnabled", "webReaderEnabled",
+            "externalCommandEnabled", "autoCloudSyncEnabled",
+            "createdAt", "updatedAt"
+        )
+
+        internal fun needsFullDocumentRewrite(remoteData: Map<String, Any?>, expectedUserId: String): Boolean {
+            if (remoteData["userId"] != expectedUserId) return true
+            if (remoteData["createdAt"] !is Timestamp) return true
+            if (!remoteData.keys.containsAll(REQUIRED_TOP_LEVEL_KEYS)) return true
+            if (!remoteData.keys.all { it in ALLOWED_TOP_LEVEL_KEYS }) return true
+            return false
         }
 
         internal fun extractRemoteTimestampMs(data: Map<String, Any?>): Long {
