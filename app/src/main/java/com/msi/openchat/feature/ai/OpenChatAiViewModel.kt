@@ -55,6 +55,7 @@ data class OpenChatAiScreenState(
     val lastFailedPrompt: String? = null,
     val activeRuntimeLabel: String? = null,
     val isAgentActive: Boolean = true,
+    val isGlobalAiEnabled: Boolean = false,
     val pendingConfirmationCall: AIToolCall? = null,
     val pendingConfirmationPrompt: String? = null
 )
@@ -77,7 +78,8 @@ class OpenChatAiViewModel(
             val info = aiRepository.getActiveRuntimeInfo(_screenState.value.selectedModel.modelId)
             _screenState.value = _screenState.value.copy(
                 activeRuntimeLabel = info.displaySummary,
-                isAgentActive = info.isReady
+                isAgentActive = info.isReady,
+                isGlobalAiEnabled = info.globalAiEnabled
             )
         }
     }
@@ -106,7 +108,8 @@ class OpenChatAiViewModel(
         _screenState.value = OpenChatAiScreenState(
             selectedModel = _screenState.value.selectedModel,
             activeRuntimeLabel = _screenState.value.activeRuntimeLabel,
-            isAgentActive = _screenState.value.isAgentActive
+            isAgentActive = _screenState.value.isAgentActive,
+            isGlobalAiEnabled = _screenState.value.isGlobalAiEnabled
         )
     }
 
@@ -220,12 +223,15 @@ class OpenChatAiViewModel(
                         )
                         return@launch
                     }
+                    val scopeBadge = if (_screenState.value.isGlobalAiEnabled) "Global" else "In-App"
                     val actualLabel = buildString {
                         append(outcome.providerType.displayName)
                         if (outcome.modelId.isNotBlank()) {
                             append(" • ")
                             append(outcome.modelId)
                         }
+                        append(" • ")
+                        append(scopeBadge)
                     }
                     val text = outcome.responseText.trim()
                     if (text.isNotEmpty()) {
@@ -275,6 +281,7 @@ class OpenChatAiViewModel(
 
                     val rawFinal = accumulated.toString().ifBlank { completedResponse?.text.orEmpty() }
                     val finalText = AIErrorManager.sanitizeModelOutput(rawFinal)
+                    val scopeBadge = if (_screenState.value.isGlobalAiEnabled) "Global" else "In-App"
                     val resolvedLabel = completedResponse?.let { resp ->
                         buildString {
                             append(resp.providerType.displayName)
@@ -282,6 +289,8 @@ class OpenChatAiViewModel(
                                 append(" • ")
                                 append(resp.modelId)
                             }
+                            append(" • ")
+                            append(scopeBadge)
                         }
                     }
                     if (finalText.isNotBlank()) {

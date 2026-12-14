@@ -1,0 +1,626 @@
+package com.msi.openchat.core.ai.sync
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import com.example.R
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.msi.openchat.core.ai.provider.AIHttpClient
+import com.msi.openchat.core.ai.provider.AIProviderManager
+import com.msi.openchat.core.ai.provider.AIProviderType
+import com.msi.openchat.core.ai.request.AIExecutionMode
+import com.msi.openchat.core.ai.security.AIAuditLogger
+import com.msi.openchat.core.ai.security.AICredentialManager
+import com.msi.openchat.core.ai.storage.AIProviderConfigEntity
+import com.msi.openchat.core.ai.storage.AIPersonalSettingsEntity
+import com.msi.openchat.core.ai.storage.OpenChatAIDatabase
+import com.msi.openchat.core.di.ServiceLocator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+
+/**
+ * Manages bidirectional Cloud Firestore synchronization and cross-device restoration of:
+ * - Master AI toggle, active provider, execution mode, personality, language & feature prefs
+ * - Global AI panel switches (global mode, external web search, website reader, external reasoning, auto-sync)
+ * - Per-provider settings (selectedModelId, autoSelectFree, custom HTTPS endpoints/paths/headers)
+ * - User-entered API keys ONLY (never built-in C++ JNI credentials), persisted locally in Android Keystore
+ */
+class AICloudSyncManager(
+    context: Context,
+    private val database: OpenChatAIDatabase,
+    private val credentialManager: AICredentialManager,
+    private val providerManager: AIProviderManager,
+    private val auditLogger: AIAuditLogger
+) {
+
+    sealed interface SyncUiState {
+        data object Idle : SyncUiState
+        data class Syncing(val userId: String) : SyncUiState
+        data class Synced(
+            val userId: String,
+            val syncedAtMs: Long,
+            val restoredFromCloud: Boolean,
+            val message: String
+        ) : SyncUiState
+        data class Error(
+            val userId: String,
+            val message: String
+        ) : SyncUiState
+    }
+
+    data class SyncResult(
+        val success: Boolean,
+        val restoredFromCloud: Boolean,
+        val uploadedToCloud: Boolean,
+        val syncedAtMs: Long,
+        val message: String
+    )
+
+    internal data class RemoteSnapshot(
+        val exists: Boolean,
+        val data: Map<String, Any?> = emptyMap(),
+        val updatedAtMs: Long = 0L
+    )
+
+    @VisibleForTesting
+    internal interface CloudBackend {
+        fun hasAuthenticatedSession(userId: String): Boolean
+        suspend fun fetchDocument(userId: String): RemoteSnapshot
+        suspend fun createDocument(userId: String, data: Map<String, Any?>)
+        suspend fun updateDocument(userId: String, data: Map<String, Any?>)
+    }
+
+    private val appContext: Context = context.applicationContext
+    private val metaPrefs: SharedPreferences =
+        appContext.getSharedPreferences(PREFS_META, Context.MODE_PRIVATE)
+
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncMutex = Mutex()
+
+    @Volatile
+    private var debounceJob: Job? = null
+
+    @Volatile
+    private var backendOverride: CloudBackend? = null
+
+    private val _uiState = MutableStateFlow<SyncUiState>(SyncUiState.Idle)
+    val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
+
+    private val defaultBackend = object : CloudBackend {
+        private fun getFirestore(): FirebaseFirestore {
+            val dbId = appContext.getString(R.string.firestore_database_id).trim()
+            check(dbId.isNotEmpty()) {
+                "R.string.firestore_database_id must not be empty; Firebase database provisioning is required."
+            }
+            return FirebaseFirestore.getInstance(dbId)
+        }
+
+        private fun docRef(userId: String) = getFirestore()
+            .collection("users")
+            .document(userId)
+            .collection("ai_sync")
+            .document("config")
+
+        override fun hasAuthenticatedSession(userId: String): Boolean {
+            return try {
+                val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                !currentUid.isNullOrBlank() && currentUid == userId
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        override suspend fun fetchDocument(userId: String): RemoteSnapshot {
+            val path = docPath(userId)
+            return try {
+                val snap = docRef(userId).get().await()
+                if (!snap.exists()) {
+                    RemoteSnapshot(exists = false)
+                } else {
+                    val data = snap.data.orEmpty()
+                    val tsMs = extractRemoteTimestampMs(data)
+                    RemoteSnapshot(exists = true, data = data, updatedAtMs = tsMs)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                handleFirestoreError(t, OperationType.GET, path)
+                throw t
+            }
+        }
+
+        override suspend fun createDocument(userId: String, data: Map<String, Any?>) {
+            val path = docPath(userId)
+            try {
+                docRef(userId).set(data).await()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                handleFirestoreError(t, OperationType.CREATE, path)
+                throw t
+            }
+        }
+
+        override suspend fun updateDocument(userId: String, data: Map<String, Any?>) {
+            val path = docPath(userId)
+            try {
+                docRef(userId).update(data).await()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                handleFirestoreError(t, OperationType.UPDATE, path)
+                throw t
+            }
+        }
+    }
+
+    @VisibleForTesting
+    internal fun setBackendForTesting(backend: CloudBackend?) {
+        backendOverride = backend
+    }
+
+    @VisibleForTesting
+    fun resetForTesting() {
+        debounceJob?.cancel()
+        debounceJob = null
+        backendOverride = null
+        metaPrefs.edit().clear().commit()
+        _uiState.value = SyncUiState.Idle
+    }
+
+    fun markLocalEdit(userId: String) {
+        if (userId.isBlank() || userId == "guest") return
+        metaPrefs.edit().putBoolean(keyHasLocalEdits(userId), true).apply()
+    }
+
+    fun hasLocalEdits(userId: String): Boolean {
+        if (userId.isBlank() || userId == "guest") return false
+        if (metaPrefs.getBoolean(keyHasLocalEdits(userId), false)) return true
+        for (type in AIProviderType.values()) {
+            if (credentialManager.hasEncryptedUserKey(userId, type)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun getLastSyncTimestampMs(userId: String): Long {
+        if (userId.isBlank()) return 0L
+        return metaPrefs.getLong(keyLastSyncMs(userId), 0L)
+    }
+
+    fun getCurrentSyncSummary(userId: String): String {
+        if (userId.isBlank() || userId == "guest") {
+            return "Sign in to sync AI settings & keys across devices"
+        }
+        val state = _uiState.value
+        if (state is SyncUiState.Syncing && state.userId == userId) {
+            return "Syncing AI configuration & keys..."
+        }
+        if (state is SyncUiState.Error && state.userId == userId) {
+            return "Sync error: ${state.message}"
+        }
+        val lastMs = getLastSyncTimestampMs(userId)
+        val status = metaPrefs.getString(keyLastSyncStatus(userId), "").orEmpty()
+        return if (lastMs > 0L) {
+            val formatted = android.text.format.DateFormat.format("MMM d, HH:mm", lastMs).toString()
+            if (status == STATUS_RESTORED) {
+                "Restored from cloud • $formatted"
+            } else {
+                "Synced with cloud • $formatted"
+            }
+        } else {
+            "Ready to sync AI settings & keys to cloud"
+        }
+    }
+
+    fun scheduleAutoSync(userId: String) {
+        if (userId.isBlank() || userId == "guest") return
+        markLocalEdit(userId)
+        val settings = database.settingsDao().getPersonalSettings(userId)
+        if (settings != null && !settings.autoCloudSyncEnabled) {
+            return
+        }
+        debounceJob?.cancel()
+        debounceJob = syncScope.launch {
+            delay(AUTO_SYNC_DEBOUNCE_MS)
+            syncNow(userId, forceUpload = false)
+        }
+    }
+
+    suspend fun syncOnLogin(userId: String): SyncResult {
+        return syncNow(userId, forceUpload = false)
+    }
+
+    fun syncNowBlocking(userId: String, forceUpload: Boolean = false): SyncResult {
+        return runBlocking(Dispatchers.IO) {
+            syncNow(userId, forceUpload = forceUpload)
+        }
+    }
+
+    suspend fun uploadNow(userId: String): SyncResult {
+        return syncNow(userId, forceUpload = true)
+    }
+
+    suspend fun syncNow(userId: String, forceUpload: Boolean = false): SyncResult = withContext(Dispatchers.IO) {
+        val cleanUid = userId.trim()
+        if (cleanUid.isEmpty() || cleanUid == "guest") {
+            return@withContext SyncResult(
+                success = false,
+                restoredFromCloud = false,
+                uploadedToCloud = false,
+                syncedAtMs = 0L,
+                message = "Please sign in with your account to sync AI settings."
+            )
+        }
+
+        val backend = backendOverride ?: defaultBackend
+        if (!backend.hasAuthenticatedSession(cleanUid)) {
+            val msg = "Sign in with Google on this account before syncing AI settings."
+            _uiState.value = SyncUiState.Error(cleanUid, msg)
+            return@withContext SyncResult(
+                success = false,
+                restoredFromCloud = false,
+                uploadedToCloud = false,
+                syncedAtMs = 0L,
+                message = msg
+            )
+        }
+
+        syncMutex.withLock {
+            _uiState.value = SyncUiState.Syncing(cleanUid)
+            try {
+                val remote = backend.fetchDocument(cleanUid)
+                val settings = providerManager.getOrCreatePersonalSettings(cleanUid)
+                val localMaxTs = computeLocalUpdatedAtMs(cleanUid, settings)
+                val localEdited = hasLocalEdits(cleanUid)
+
+                if (remote.exists) {
+                    val remoteTs = remote.updatedAtMs
+                    val shouldRestore = !forceUpload && (!localEdited || remoteTs > localMaxTs)
+                    if (shouldRestore) {
+                        applyRemoteSnapshot(cleanUid, remote.data, remoteTs)
+                        val syncedAt = System.currentTimeMillis()
+                        saveSyncMeta(cleanUid, syncedAt, STATUS_RESTORED)
+                        val msg = "Restored AI settings & API keys from cloud."
+                        _uiState.value = SyncUiState.Synced(cleanUid, syncedAt, restoredFromCloud = true, message = msg)
+                        auditLogger.log(cleanUid, "AI_CLOUD_RESTORED", "Restored AI settings and user keys from Firestore", true)
+                        return@withLock SyncResult(
+                            success = true,
+                            restoredFromCloud = true,
+                            uploadedToCloud = false,
+                            syncedAtMs = syncedAt,
+                            message = msg
+                        )
+                    } else {
+                        val updatePayload = buildPayload(cleanUid, settings, isCreate = false)
+                        backend.updateDocument(cleanUid, updatePayload)
+                        val syncedAt = System.currentTimeMillis()
+                        saveSyncMeta(cleanUid, syncedAt, STATUS_SYNCED)
+                        val msg = "Synced AI settings & API keys to cloud."
+                        _uiState.value = SyncUiState.Synced(cleanUid, syncedAt, restoredFromCloud = false, message = msg)
+                        auditLogger.log(cleanUid, "AI_CLOUD_SYNCED", "Uploaded AI settings and user keys to Firestore", true)
+                        return@withLock SyncResult(
+                            success = true,
+                            restoredFromCloud = false,
+                            uploadedToCloud = true,
+                            syncedAtMs = syncedAt,
+                            message = msg
+                        )
+                    }
+                } else {
+                    val createPayload = buildPayload(cleanUid, settings, isCreate = true)
+                    backend.createDocument(cleanUid, createPayload)
+                    val syncedAt = System.currentTimeMillis()
+                    saveSyncMeta(cleanUid, syncedAt, STATUS_SYNCED)
+                    val msg = "Saved AI settings & API keys to cloud."
+                    _uiState.value = SyncUiState.Synced(cleanUid, syncedAt, restoredFromCloud = false, message = msg)
+                    auditLogger.log(cleanUid, "AI_CLOUD_CREATED", "Initialized cloud AI sync backup in Firestore", true)
+                    return@withLock SyncResult(
+                        success = true,
+                        restoredFromCloud = false,
+                        uploadedToCloud = true,
+                        syncedAtMs = syncedAt,
+                        message = msg
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val friendly = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Cloud sync failed."
+                Log.w(TAG, "syncNow failed for $cleanUid: $friendly", t)
+                _uiState.value = SyncUiState.Error(cleanUid, friendly)
+                auditLogger.log(cleanUid, "AI_CLOUD_SYNC_ERROR", friendly, false)
+                return@withLock SyncResult(
+                    success = false,
+                    restoredFromCloud = false,
+                    uploadedToCloud = false,
+                    syncedAtMs = 0L,
+                    message = friendly
+                )
+            }
+        }
+    }
+
+    private fun computeLocalUpdatedAtMs(userId: String, settings: AIPersonalSettingsEntity): Long {
+        var maxTs = settings.updatedAtMs
+        for (type in AIProviderType.values()) {
+            val cfg = database.providerDao().getProviderConfig(AIProviderManager.configId(userId, type))
+            if (cfg != null && cfg.updatedAtMs > maxTs) {
+                maxTs = cfg.updatedAtMs
+            }
+        }
+        return maxTs
+    }
+
+    internal fun buildPayload(
+        userId: String,
+        settings: AIPersonalSettingsEntity,
+        isCreate: Boolean
+    ): Map<String, Any?> {
+        val masterEnabled = readMasterAiEnabled()
+        val nowMs = System.currentTimeMillis()
+        val effectiveUpdatedAtMs = maxOf(settings.updatedAtMs, nowMs)
+
+        val prefsMap = linkedMapOf<String, Any?>(
+            "memoryEnabled" to settings.memoryEnabled,
+            "userProfileMemoryEnabled" to settings.userProfileMemoryEnabled,
+            "conversationMemoryEnabled" to settings.conversationMemoryEnabled,
+            "taskMemoryEnabled" to settings.taskMemoryEnabled,
+            "smartSuggestionsEnabled" to settings.smartSuggestionsEnabled,
+            "messageAssistanceEnabled" to settings.messageAssistanceEnabled,
+            "friendSearchEnabled" to settings.friendSearchEnabled,
+            "themeAssistanceEnabled" to settings.themeAssistanceEnabled,
+            "automationEnabled" to settings.automationEnabled,
+            "streamingEnabled" to settings.streamingEnabled,
+            "allowFallback" to settings.allowFallback,
+            "syncPreferencesWithAccount" to settings.syncPreferencesWithAccount
+        )
+
+        val providersMap = linkedMapOf<String, Any?>()
+        for (type in AIProviderType.values()) {
+            val cfg = providerManager.getOrCreateProviderConfig(userId, type)
+            val entry = linkedMapOf<String, Any?>(
+                "providerType" to type.storageKey,
+                "autoSelectFree" to cfg.autoSelectFree,
+                "enabled" to cfg.enabled,
+                "updatedAtMs" to cfg.updatedAtMs.coerceAtLeast(0L)
+            )
+            cfg.displayName.trim().takeIf { it.isNotEmpty() }?.let {
+                entry["displayName"] = it.take(80)
+            }
+            cfg.endpointUrl.trim().takeIf { it.isNotEmpty() }?.let {
+                entry["endpointUrl"] = it.take(500)
+            }
+            if (type == AIProviderType.CUSTOM_OPENAI) {
+                cfg.chatPath.trim().takeIf { it.isNotEmpty() }?.let {
+                    entry["chatCompletionPath"] = it.take(128)
+                }
+                cfg.modelsPath.trim().takeIf { it.isNotEmpty() }?.let {
+                    entry["modelsPath"] = it.take(128)
+                }
+                cfg.customHeadersJson?.trim()?.takeIf { it.isNotEmpty() && it.length <= 2048 }?.let {
+                    entry["customHeadersJson"] = it
+                }
+            }
+            cfg.selectedModelId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                entry["selectedModelId"] = it.take(160)
+            }
+
+            // ONLY read user-supplied Keystore keys, never C++ JNI bridge credentials
+            credentialManager.consumeEncryptedUserKey(userId, type) { transientUserKey ->
+                val cleanKey = transientUserKey?.trim().orEmpty()
+                if (cleanKey.isNotEmpty() && cleanKey.length <= 512) {
+                    entry["apiKey"] = cleanKey
+                }
+                Unit
+            }
+
+            providersMap[type.storageKey] = entry
+        }
+
+        val activeProviderKey = AIProviderType.fromKey(settings.activeProvider).storageKey
+        val modeKey = AIExecutionMode.fromKey(settings.executionMode).name
+        val payload = linkedMapOf<String, Any?>(
+            "masterAiEnabled" to masterEnabled,
+            "activeProvider" to activeProviderKey,
+            "executionMode" to modeKey,
+            "personality" to settings.personality.trim().ifEmpty { "HELPFUL" }.take(32),
+            "responseLength" to settings.responseLength.trim().ifEmpty { "BALANCED" }.take(32),
+            "responseLanguage" to settings.responseLanguage.trim().ifEmpty { "Auto" }.take(40),
+            "globalAiEnabled" to settings.globalAiEnabled,
+            "externalSearchEnabled" to settings.externalSearchEnabled,
+            "webReaderEnabled" to settings.webReaderEnabled,
+            "externalCommandEnabled" to settings.externalCommandEnabled,
+            "autoCloudSyncEnabled" to settings.autoCloudSyncEnabled,
+            "prefs" to prefsMap,
+            "providers" to providersMap,
+            "updatedAtMs" to effectiveUpdatedAtMs,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (isCreate) {
+            payload["userId"] = userId
+            payload["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return payload
+    }
+
+    private fun applyRemoteSnapshot(userId: String, remote: Map<String, Any?>, remoteTs: Long) {
+        val current = providerManager.getOrCreatePersonalSettings(userId)
+
+        (remote["masterAiEnabled"] as? Boolean)?.let { enabled ->
+            writeMasterAiEnabled(enabled)
+        }
+
+        (remote["activeProvider"] as? String)?.let {
+            current.activeProvider = AIProviderType.fromKey(it).storageKey
+        }
+        (remote["executionMode"] as? String)?.let {
+            current.executionMode = AIExecutionMode.fromKey(it).name
+        }
+        (remote["personality"] as? String)?.takeIf { it.isNotBlank() }?.let {
+            current.personality = it.trim().take(32)
+        }
+        (remote["responseLength"] as? String)?.takeIf { it.isNotBlank() }?.let {
+            current.responseLength = it.trim().take(32)
+        }
+        (remote["responseLanguage"] as? String)?.takeIf { it.isNotBlank() }?.let {
+            current.responseLanguage = it.trim().take(40)
+        }
+        (remote["globalAiEnabled"] as? Boolean)?.let { current.globalAiEnabled = it }
+        (remote["externalSearchEnabled"] as? Boolean)?.let { current.externalSearchEnabled = it }
+        (remote["webReaderEnabled"] as? Boolean)?.let { current.webReaderEnabled = it }
+        (remote["externalCommandEnabled"] as? Boolean)?.let { current.externalCommandEnabled = it }
+        (remote["autoCloudSyncEnabled"] as? Boolean)?.let { current.autoCloudSyncEnabled = it }
+
+        val prefsMap = remote["prefs"] as? Map<*, *>
+        if (prefsMap != null) {
+            (prefsMap["memoryEnabled"] as? Boolean)?.let { current.memoryEnabled = it }
+            (prefsMap["userProfileMemoryEnabled"] as? Boolean)?.let { current.userProfileMemoryEnabled = it }
+            (prefsMap["conversationMemoryEnabled"] as? Boolean)?.let { current.conversationMemoryEnabled = it }
+            (prefsMap["taskMemoryEnabled"] as? Boolean)?.let { current.taskMemoryEnabled = it }
+            (prefsMap["smartSuggestionsEnabled"] as? Boolean)?.let { current.smartSuggestionsEnabled = it }
+            (prefsMap["messageAssistanceEnabled"] as? Boolean)?.let { current.messageAssistanceEnabled = it }
+            (prefsMap["friendSearchEnabled"] as? Boolean)?.let { current.friendSearchEnabled = it }
+            (prefsMap["themeAssistanceEnabled"] as? Boolean)?.let { current.themeAssistanceEnabled = it }
+            (prefsMap["automationEnabled"] as? Boolean)?.let { current.automationEnabled = it }
+            (prefsMap["streamingEnabled"] as? Boolean)?.let { current.streamingEnabled = it }
+            (prefsMap["allowFallback"] as? Boolean)?.let { current.allowFallback = it }
+            (prefsMap["syncPreferencesWithAccount"] as? Boolean)?.let { current.syncPreferencesWithAccount = it }
+        }
+
+        current.updatedAtMs = if (remoteTs > 0L) remoteTs else System.currentTimeMillis()
+        database.settingsDao().upsertPersonalSettings(current)
+
+        val providersMap = remote["providers"] as? Map<*, *>
+        if (providersMap != null) {
+            for (type in AIProviderType.values()) {
+                val entry = providersMap[type.storageKey] as? Map<*, *> ?: continue
+                val cfg = providerManager.getOrCreateProviderConfig(userId, type)
+
+                (entry["displayName"] as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    cfg.displayName = it.take(80)
+                }
+                (entry["endpointUrl"] as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    if (type == AIProviderType.CUSTOM_OPENAI) {
+                        val validated = AIHttpClient.validateAndNormalizeHttpsEndpoint(it)
+                        if (validated.valid) {
+                            cfg.endpointUrl = validated.normalizedBaseUrl
+                        }
+                    } else {
+                        cfg.endpointUrl = it.take(500)
+                    }
+                }
+                if (type == AIProviderType.CUSTOM_OPENAI) {
+                    (entry["chatCompletionPath"] as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        cfg.chatPath = AIHttpClient.normalizeRelativePath(it, "/chat/completions")
+                    }
+                    (entry["modelsPath"] as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        cfg.modelsPath = AIHttpClient.normalizeRelativePath(it, "/models")
+                    }
+                    (entry["customHeadersJson"] as? String)?.trim()?.let {
+                        cfg.customHeadersJson = it.takeIf { h -> h.isNotEmpty() }
+                    }
+                }
+                val remoteSelected = (entry["selectedModelId"] as? String)?.trim()
+                cfg.selectedModelId = remoteSelected?.takeIf { it.isNotEmpty() }?.take(160)
+                (entry["autoSelectFree"] as? Boolean)?.let { cfg.autoSelectFree = it }
+                (entry["enabled"] as? Boolean)?.let { cfg.enabled = it }
+
+                val remoteApiKey = (entry["apiKey"] as? String)?.trim().orEmpty()
+                if (remoteApiKey.isNotEmpty()) {
+                    credentialManager.saveUserApiKey(userId, type, remoteApiKey)
+                } else {
+                    credentialManager.clearUserApiKey(userId, type)
+                }
+
+                val entryTs = extractLong(entry["updatedAtMs"])
+                cfg.updatedAtMs = if (entryTs > 0L) entryTs else current.updatedAtMs
+                cfg.lastStatus = if (remoteApiKey.isNotEmpty() || providerManager.getProvider(type).isConfigured(userId)) {
+                    "CONFIGURED"
+                } else {
+                    "UNCONFIGURED"
+                }
+                database.providerDao().upsertProviderConfig(cfg)
+            }
+        }
+    }
+
+    private fun readMasterAiEnabled(): Boolean {
+        return try {
+            ServiceLocator.sessionManager.isOpenChatAiEnabled()
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    private fun writeMasterAiEnabled(enabled: Boolean) {
+        try {
+            ServiceLocator.sessionManager.setOpenChatAiEnabled(enabled)
+        } catch (_: Throwable) {}
+    }
+
+    private fun saveSyncMeta(userId: String, syncedAtMs: Long, status: String) {
+        metaPrefs.edit()
+            .putLong(keyLastSyncMs(userId), syncedAtMs)
+            .putString(keyLastSyncStatus(userId), status)
+            .putBoolean(keyHasLocalEdits(userId), status != STATUS_RESTORED)
+            .apply()
+    }
+
+    private fun keyHasLocalEdits(userId: String): String = "has_local_edits_${sanitize(userId)}"
+    private fun keyLastSyncMs(userId: String): String = "last_sync_ms_${sanitize(userId)}"
+    private fun keyLastSyncStatus(userId: String): String = "last_sync_status_${sanitize(userId)}"
+
+    private fun sanitize(userId: String): String {
+        val clean = userId.trim().replace(Regex("[^a-zA-Z0-9_]"), "_")
+        return clean.ifEmpty { "guest" }
+    }
+
+    private fun docPath(userId: String): String = "users/$userId/ai_sync/config"
+
+    companion object {
+        private const val TAG = "AICloudSyncManager"
+        private const val PREFS_META = "openchat_ai_cloud_sync_meta"
+        private const val AUTO_SYNC_DEBOUNCE_MS = 800L
+        private const val STATUS_SYNCED = "SYNCED"
+        private const val STATUS_RESTORED = "RESTORED"
+
+        @JvmStatic
+        fun getInstance(@Suppress("UNUSED_PARAMETER") context: Context): AICloudSyncManager {
+            return ServiceLocator.openChatAIEngine.cloudSyncManager
+        }
+
+        internal fun extractRemoteTimestampMs(data: Map<String, Any?>): Long {
+            val explicit = extractLong(data["updatedAtMs"])
+            if (explicit > 0L) return explicit
+            val ts = data["updatedAt"] as? Timestamp
+            return ts?.toDate()?.time ?: 0L
+        }
+
+        private fun extractLong(raw: Any?): Long {
+            return when (raw) {
+                is Number -> raw.toLong()
+                is Timestamp -> raw.toDate().time
+                else -> 0L
+            }
+        }
+    }
+}

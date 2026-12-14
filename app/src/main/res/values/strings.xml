@@ -1517,4 +1517,26 @@
     <string name="ai_diag_native_header">Credential Security &amp; JNI Status</string>
     <string name="ai_diag_proxy_notice">Production Security Notice: C++ NDK credential packing increases casual inspection difficulty but does NOT guarantee secrecy of embedded client keys against determined reverse engineering. Use a backend token-broker proxy for shared production keys.</string>
     <string name="ai_diag_clear_logs_btn">Clear Logs</string>
+
+    <!-- Global AI & Cloud Sync -->
+    <string name="ai_sec_global">Global AI</string>
+    <string name="ai_dash_global_desc">Control Global web search, website reader, external reasoning &amp; cloud sync</string>
+    <string name="ai_global_status_global">GLOBAL</string>
+    <string name="ai_global_status_in_app">IN-APP</string>
+    <string name="ai_global_mode_title">Enable Global AI Mode</string>
+    <string name="ai_global_mode_desc">When OFF, AI operates strictly inside OpenChat. When ON, authorized web search, webpage reader, and general external command reasoning activate.</string>
+    <string name="ai_global_search_title">External Web Search</string>
+    <string name="ai_global_search_desc">Allow Global AI to search public web results for real-time information</string>
+    <string name="ai_global_reader_title">Website Reader</string>
+    <string name="ai_global_reader_desc">Allow Global AI to read text from public HTTPS webpages you share</string>
+    <string name="ai_global_external_cmd_title">External Command Reasoning</string>
+    <string name="ai_global_external_cmd_desc">Allow broad general-world questions, research, and coding guidance beyond in-app chat tasks</string>
+    <string name="ai_global_auto_sync_title">Auto-Sync AI Settings &amp; Keys</string>
+    <string name="ai_global_auto_sync_desc">Automatically back up provider choices, models, preferences &amp; user API keys to your cloud account</string>
+    <string name="ai_cloud_sync_title">Cloud AI Sync &amp; Backup</string>
+    <string name="ai_cloud_sync_now_btn">Sync Now</string>
+    <string name="ai_cloud_sync_syncing">Syncing AI settings…</string>
+    <string name="ai_providers_sync_title">Sync Active Provider &amp; API Keys</string>
+    <string name="settings_ai_sync_title">Sync AI Settings &amp; Keys</string>
+    <string name="settings_ai_sync_btn">Sync</string>
 </resources>

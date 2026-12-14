@@ -90,6 +90,26 @@ public final class AIToolExecutor {
             return AIToolResult.validationError(name, "Tool rate limit reached. Please wait a moment before trying again.");
         }
 
+        // Global AI scope enforcement for external public web tools
+        if ("web_search".equals(name) || "read_website".equals(name)) {
+            AIPersonalSettingsEntity ps = providerManager.getOrCreatePersonalSettings(userId);
+            if (!ps.globalAiEnabled) {
+                auditLogger.log(userId, "GLOBAL_AI_SCOPE_DENIED", name, AIPermissionCategory.WEB_ACCESS.storageKey,
+                        AIAuditLogger.OUTCOME_DENIED, "Blocked external web tool while Global AI is OFF", null);
+                return AIToolResult.denied(name, "Global AI is turned off (In-App mode active). Enable Global AI in OpenChat AI Studio to access the web.");
+            }
+            if ("web_search".equals(name) && !ps.externalSearchEnabled) {
+                auditLogger.log(userId, "GLOBAL_AI_SEARCH_DENIED", name, AIPermissionCategory.WEB_ACCESS.storageKey,
+                        AIAuditLogger.OUTCOME_DENIED, "Blocked web_search while External Search is OFF", null);
+                return AIToolResult.denied(name, "External Web Search is disabled in Global AI settings.");
+            }
+            if ("read_website".equals(name) && !ps.webReaderEnabled) {
+                auditLogger.log(userId, "GLOBAL_AI_READER_DENIED", name, AIPermissionCategory.WEB_ACCESS.storageKey,
+                        AIAuditLogger.OUTCOME_DENIED, "Blocked read_website while Website Reader is OFF", null);
+                return AIToolResult.denied(name, "Website Reader is disabled in Global AI settings.");
+            }
+        }
+
         // Inspect notification read-only mode & differentiate read-only/draft tools from side-effect mutations
         boolean isNotificationRead = "manage_notification_settings".equals(name)
                 && "get".equalsIgnoreCase(call.arguments.optString("action", "get"));
@@ -391,6 +411,28 @@ public final class AIToolExecutor {
                                 AIAuditLogger.OUTCOME_CONFIRMED, "Updated notification settings via AI", null);
                         return AIToolResult.success(name, "Notification settings updated.", res);
                     }
+                }
+
+                case "web_search": {
+                    String query = args.optString("query", "").trim();
+                    if (query.isEmpty()) {
+                        return AIToolResult.validationError(name, "Search query is required.");
+                    }
+                    int maxResults = args.optInt("max_results", 5);
+                    JSONObject data = AIWebToolsHelper.searchWeb(query, maxResults);
+                    int count = data.optInt("count", 0);
+                    auditAllowed(userId, name, AIPermissionCategory.WEB_ACCESS, "Global AI web search (" + count + " results)");
+                    return AIToolResult.success(name, "Found " + count + " public web result(s).", data);
+                }
+
+                case "read_website": {
+                    String url = args.optString("url", "").trim();
+                    if (url.isEmpty()) {
+                        return AIToolResult.validationError(name, "Public HTTPS webpage URL is required.");
+                    }
+                    JSONObject data = AIWebToolsHelper.readWebsite(url);
+                    auditAllowed(userId, name, AIPermissionCategory.WEB_ACCESS, "Global AI read website: " + data.optString("final_url", url));
+                    return AIToolResult.success(name, "Read public webpage content.", data);
                 }
 
                 default:

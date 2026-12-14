@@ -22,6 +22,7 @@ public enum OpenChatAISettingsSection {
     PERMISSIONS("permissions", R.string.ai_sec_permissions, R.string.ai_dash_perms_desc, R.drawable.ic_security_24),
     THEME_CONTROL("theme_control", R.string.ai_sec_theme, R.string.ai_dash_theme_desc, R.drawable.ic_palette_24),
     AUTOMATION("automation", R.string.ai_sec_automation, R.string.ai_dash_auto_desc, R.drawable.ic_timer_24),
+    GLOBAL_AI("global_ai", R.string.ai_sec_global, R.string.ai_dash_global_desc, R.drawable.ic_public_globe_24),
     USAGE_DIAGNOSTICS("usage_diagnostics", R.string.ai_sec_diagnostics, R.string.ai_dash_diag_desc, R.drawable.ic_settings_24);
 
     @NonNull public final String key;

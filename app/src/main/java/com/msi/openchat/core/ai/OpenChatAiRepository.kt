@@ -40,10 +40,18 @@ data class ActiveRuntimeInfo(
     val providerLabel: String,
     val modelId: String,
     val executionModeLabel: String,
-    val isReady: Boolean
+    val isReady: Boolean,
+    val globalAiEnabled: Boolean = false
 ) {
+    val scopeBadge: String
+        get() = if (globalAiEnabled) "Global" else "In-App"
+
     val displaySummary: String
-        get() = if (modelId.isNotBlank()) "$providerLabel • $modelId" else "$providerLabel • $executionModeLabel"
+        get() = if (modelId.isNotBlank()) {
+            "$providerLabel • $modelId • $scopeBadge"
+        } else {
+            "$providerLabel • $executionModeLabel • $scopeBadge"
+        }
 }
 
 sealed interface OpenChatAiStreamEvent {
@@ -153,7 +161,8 @@ class OpenChatAiRepository {
                         providerLabel = "Gemini",
                         modelId = fallbackModel,
                         executionModeLabel = mode.label,
-                        isReady = engine.isMasterAiEnabled
+                        isReady = engine.isMasterAiEnabled,
+                        globalAiEnabled = ps.globalAiEnabled
                     )
                 }
 
@@ -163,7 +172,8 @@ class OpenChatAiRepository {
                     providerLabel = active.displayName,
                     modelId = model,
                     executionModeLabel = mode.label,
-                    isReady = engine.isMasterAiEnabled && configured
+                    isReady = engine.isMasterAiEnabled && configured,
+                    globalAiEnabled = ps.globalAiEnabled
                 )
             } catch (_: Exception) {
                 ActiveRuntimeInfo(
@@ -171,7 +181,8 @@ class OpenChatAiRepository {
                     providerLabel = "OpenChat AI",
                     modelId = "",
                     executionModeLabel = "Balanced",
-                    isReady = true
+                    isReady = true,
+                    globalAiEnabled = false
                 )
             }
         }

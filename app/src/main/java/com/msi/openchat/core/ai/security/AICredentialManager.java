@@ -185,6 +185,24 @@ public final class AICredentialManager {
         }
     }
 
+    /**
+     * Reads ONLY a user-supplied Keystore-encrypted API key for user-scoped Cloud Sync backup,
+     * never touching built-in C++ JNI bridge credentials.
+     */
+    public <T> T consumeEncryptedUserKey(
+            @NonNull String userId,
+            @NonNull AIProviderType providerType,
+            @NonNull CredentialConsumer<T> consumer
+    ) {
+        char[] chars = readEncryptedUserKeyChars(userId, providerType);
+        try {
+            String transientKey = chars != null && chars.length > 0 ? new String(chars) : null;
+            return consumer.consume(transientKey);
+        } finally {
+            NativeCredentialManager.wipeChars(chars);
+        }
+    }
+
     public interface CredentialConsumer<T> {
         T consume(@Nullable String transientApiKey);
     }

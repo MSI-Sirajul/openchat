@@ -24,6 +24,7 @@ import com.msi.openchat.core.ai.security.AIPermissionManager;
 import com.msi.openchat.core.ai.storage.AIPersonalSettingsEntity;
 import com.msi.openchat.core.ai.storage.AISettingsDao;
 import com.msi.openchat.core.ai.storage.OpenChatAIDatabase;
+import com.msi.openchat.core.ai.sync.AICloudSyncManager;
 import com.msi.openchat.core.ai.theme.AIThemeAssistant;
 import com.msi.openchat.core.ai.tools.AIToolCall;
 import com.msi.openchat.core.ai.tools.AIToolDefinition;
@@ -93,6 +94,7 @@ public final class OpenChatAIEngine {
     private final AIToolRegistry toolRegistry;
     private final AIToolExecutor toolExecutor;
     private final AIAutomationEngine automationEngine;
+    private final AICloudSyncManager cloudSyncManager;
 
     public OpenChatAIEngine(@NonNull Context context) {
         this(context, OpenChatAIDatabase.getInstance(context));
@@ -134,6 +136,14 @@ public final class OpenChatAIEngine {
                 toolExecutor,
                 auditLogger
         );
+        this.cloudSyncManager = new AICloudSyncManager(
+                this.appContext,
+                this.database,
+                this.credentialManager,
+                this.providerManager,
+                this.auditLogger
+        );
+        this.providerManager.setOnConfigChangedListener(this::scheduleAutoCloudSync);
     }
 
     // ---- Subsystem Accessors ----
@@ -151,6 +161,13 @@ public final class OpenChatAIEngine {
     @NonNull public AIToolRegistry getToolRegistry() { return toolRegistry; }
     @NonNull public AIToolExecutor getToolExecutor() { return toolExecutor; }
     @NonNull public AIAutomationEngine getAutomationEngine() { return automationEngine; }
+    @NonNull public AICloudSyncManager getCloudSyncManager() { return cloudSyncManager; }
+
+    public void scheduleAutoCloudSync(@NonNull String userId) {
+        if (!userId.trim().isEmpty()) {
+            cloudSyncManager.scheduleAutoSync(userId);
+        }
+    }
 
     public boolean isMasterAiEnabled() {
         try {
@@ -161,8 +178,18 @@ public final class OpenChatAIEngine {
     }
 
     public void setMasterAiEnabled(boolean enabled) {
+        setMasterAiEnabled(enabled, true);
+    }
+
+    public void setMasterAiEnabled(boolean enabled, boolean triggerSync) {
         try {
             ServiceLocator.INSTANCE.getSessionManager().setOpenChatAiEnabled(enabled);
+            if (triggerSync) {
+                String uid = ServiceLocator.INSTANCE.getSessionManager().getUserId();
+                if (uid != null && !uid.trim().isEmpty()) {
+                    scheduleAutoCloudSync(uid);
+                }
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -176,6 +203,7 @@ public final class OpenChatAIEngine {
         database.settingsDao().upsertPersonalSettings(settings);
         auditLogger.log(settings.userId, "PERSONAL_SETTINGS_SAVED",
                 "Mode=" + settings.executionMode + ", Provider=" + settings.activeProvider, true);
+        scheduleAutoCloudSync(settings.userId);
     }
 
     @NonNull
@@ -185,6 +213,7 @@ public final class OpenChatAIEngine {
         fresh.updatedAtMs = System.currentTimeMillis();
         database.settingsDao().upsertPersonalSettings(fresh);
         auditLogger.log(userId, "PERSONAL_SETTINGS_RESET", "Restored personal AI defaults", true);
+        scheduleAutoCloudSync(userId);
         return fresh;
     }
 

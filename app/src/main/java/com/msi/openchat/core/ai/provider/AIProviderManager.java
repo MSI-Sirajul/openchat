@@ -26,6 +26,10 @@ import java.util.Map;
  */
 public final class AIProviderManager {
 
+    public interface OnConfigChangedListener {
+        void onConfigChanged(@NonNull String userId);
+    }
+
     private final AICredentialManager credentialManager;
     private final AIProviderDao providerDao;
     private final AISettingsDao settingsDao;
@@ -36,6 +40,7 @@ public final class AIProviderManager {
     private final OpenRouterProvider openRouterProvider;
     private final CustomOpenAICompatibleProvider customProvider;
     private final Map<AIProviderType, AIProvider> providers = new EnumMap<>(AIProviderType.class);
+    @Nullable private volatile OnConfigChangedListener onConfigChangedListener;
 
     public AIProviderManager(
             @NonNull AICredentialManager credentialManager,
@@ -57,6 +62,17 @@ public final class AIProviderManager {
         providers.put(AIProviderType.GEMINI, geminiProvider);
         providers.put(AIProviderType.OPENROUTER, openRouterProvider);
         providers.put(AIProviderType.CUSTOM_OPENAI, customProvider);
+    }
+
+    public void setOnConfigChangedListener(@Nullable OnConfigChangedListener listener) {
+        this.onConfigChangedListener = listener;
+    }
+
+    private void notifyConfigChanged(@NonNull String userId) {
+        OnConfigChangedListener listener = onConfigChangedListener;
+        if (listener != null && !userId.trim().isEmpty()) {
+            listener.onConfigChanged(userId);
+        }
     }
 
     @NonNull
@@ -95,6 +111,7 @@ public final class AIProviderManager {
         settings.updatedAtMs = System.currentTimeMillis();
         settingsDao.upsertPersonalSettings(settings);
         auditLogger.log(userId, "PROVIDER_SWITCHED", "Active provider set to " + type.displayName, true);
+        notifyConfigChanged(userId);
     }
 
     @NonNull
@@ -103,7 +120,7 @@ public final class AIProviderManager {
         if (existing != null) return existing;
         AIPersonalSettingsEntity created = new AIPersonalSettingsEntity();
         created.userId = userId;
-        created.updatedAtMs = System.currentTimeMillis();
+        created.updatedAtMs = 0L;
         settingsDao.upsertPersonalSettings(created);
         return created;
     }
@@ -126,7 +143,7 @@ public final class AIProviderManager {
         cfg.autoSelectFree = (type == AIProviderType.OPENROUTER);
         cfg.enabled = true;
         cfg.lastStatus = getProvider(type).isConfigured(userId) ? "CONFIGURED" : "UNCONFIGURED";
-        cfg.updatedAtMs = System.currentTimeMillis();
+        cfg.updatedAtMs = 0L;
         providerDao.upsertProviderConfig(cfg);
         return cfg;
     }
@@ -149,6 +166,7 @@ public final class AIProviderManager {
                         + " autoFree=" + autoSelectFree,
                 true
         );
+        notifyConfigChanged(userId);
     }
 
     @Nullable
@@ -269,6 +287,7 @@ public final class AIProviderManager {
                     "Verified HTTPS endpoint with " + res.discoveredModels.size() + " discovered models",
                     true
             );
+            notifyConfigChanged(userId);
         } else {
             auditLogger.log(
                     userId,
@@ -334,6 +353,9 @@ public final class AIProviderManager {
         cfg.updatedAtMs = System.currentTimeMillis();
         providerDao.upsertProviderConfig(cfg);
         auditLogger.log(userId, "CREDENTIAL_UPDATED", "Updated encrypted credential for " + type.displayName, ok);
+        if (ok) {
+            notifyConfigChanged(userId);
+        }
         return ok;
     }
 
@@ -345,6 +367,7 @@ public final class AIProviderManager {
         cfg.updatedAtMs = System.currentTimeMillis();
         providerDao.upsertProviderConfig(cfg);
         auditLogger.log(userId, "CREDENTIAL_CLEARED", "Cleared local key for " + type.displayName, true);
+        notifyConfigChanged(userId);
     }
 
     @NonNull

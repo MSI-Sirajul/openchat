@@ -225,6 +225,7 @@ public final class OpenChatAIThemeApplier {
             case PERMISSIONS: return b.secPermissions.getRoot();
             case THEME_CONTROL: return b.secTheme.getRoot();
             case AUTOMATION: return b.secAutomation.getRoot();
+            case GLOBAL_AI: return b.secGlobal.getRoot();
             case USAGE_DIAGNOSTICS: return b.secDiagnostics.getRoot();
             default: return null;
         }
@@ -365,7 +366,9 @@ public final class OpenChatAIThemeApplier {
                 || id == R.id.btn_model_activate
                 || id == R.id.btn_personal_save
                 || id == R.id.btn_ai_theme_preview
-                || id == R.id.btn_auto_create_rule;
+                || id == R.id.btn_auto_create_rule
+                || id == R.id.btn_providers_cloud_sync
+                || id == R.id.btn_ai_global_sync_now;
         if (isPrimaryFilled) {
             btn.setBackgroundTintList(ColorStateList.valueOf(g.getPrimary()));
             btn.setTextColor(g.getOnPrimary());

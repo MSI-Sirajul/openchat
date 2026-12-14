@@ -680,7 +680,7 @@ public class OpenChatAIEngineTest {
         FragmentSettingsBinding settingsBinding = FragmentSettingsBinding.inflate(LayoutInflater.from(themedContext));
         assertNotNull(settingsBinding.cardOpenchatAiStudio);
 
-        // 2. Host activity launches on Dashboard (with 11 quick-nav cards & master toggle) and switches cleanly across all 12 screens
+        // 2. Host activity launches on Dashboard (with 12 quick-nav cards & master toggle) and switches cleanly across all 13 screens
         ActivityController<OpenChatAISettingsActivity> controller =
                 Robolectric.buildActivity(OpenChatAISettingsActivity.class).setup();
         OpenChatAISettingsActivity activity = controller.get();
@@ -688,7 +688,7 @@ public class OpenChatAIEngineTest {
         assertNotNull(activity.findViewById(R.id.switch_ai_dash_master));
         android.widget.GridLayout navGrid = activity.findViewById(R.id.container_ai_dash_nav_cards);
         assertNotNull(navGrid);
-        assertEquals(11, navGrid.getChildCount());
+        assertEquals(12, navGrid.getChildCount());
 
         for (OpenChatAISettingsSection section : OpenChatAISettingsSection.values()) {
             activity.openSection(section);

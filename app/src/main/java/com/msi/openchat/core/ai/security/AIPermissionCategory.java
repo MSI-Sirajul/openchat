@@ -17,7 +17,8 @@ public enum AIPermissionCategory {
     INITIATE_CALLS("initiate_calls", "Initiate Audio/Video Calls", "Allow AI to start voice or video calls after confirmation.", false, true),
     MANAGE_THEME("manage_theme", "Customize App Theme", "Allow AI to analyze, preview, or apply OpenChat theme changes.", true, true),
     MANAGE_SETTINGS("manage_settings", "Manage AI & Notification Settings", "Allow AI to inspect or update app/AI settings (requires confirmation).", false, true),
-    RUN_AUTOMATIONS("run_automations", "Run AI Automations", "Allow authorized rule-based AI workflows to run.", false, true);
+    RUN_AUTOMATIONS("run_automations", "Run AI Automations", "Allow authorized rule-based AI workflows to run.", false, true),
+    WEB_ACCESS("web_access", "Global Web Search & Reader", "Allow Global AI to search the public web and read public webpages when Global AI mode is active.", true, false);
 
     @NonNull public final String storageKey;
     @NonNull public final String title;

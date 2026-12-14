@@ -154,6 +154,11 @@
                         android:visibility="gone" />
 
                     <include
+                        android:id="@+id/sec_global"
+                        layout="@layout/include_ai_sec_global"
+                        android:visibility="gone" />
+
+                    <include
                         android:id="@+id/sec_diagnostics"
                         layout="@layout/include_ai_sec_diagnostics"
                         android:visibility="gone" />

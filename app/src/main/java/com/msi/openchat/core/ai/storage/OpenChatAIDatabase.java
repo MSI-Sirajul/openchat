@@ -7,6 +7,8 @@ import androidx.annotation.VisibleForTesting;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
 
 /**
  * Dedicated Room database for the OpenChat AI Engine:
@@ -24,13 +26,24 @@ import androidx.room.RoomDatabase;
                 AIPersonalSettingsEntity.class,
                 AIPermissionEntity.class
         },
-        version = 1,
+        version = 2,
         exportSchema = false
 )
 public abstract class OpenChatAIDatabase extends RoomDatabase {
 
     private static final String DB_NAME = "openchat_ai_engine_v1.db";
     private static volatile OpenChatAIDatabase instance;
+
+    public static final Migration MIGRATION_1_2 = new Migration(1, 2) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE ai_personal_settings ADD COLUMN globalAiEnabled INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE ai_personal_settings ADD COLUMN externalSearchEnabled INTEGER NOT NULL DEFAULT 1");
+            db.execSQL("ALTER TABLE ai_personal_settings ADD COLUMN webReaderEnabled INTEGER NOT NULL DEFAULT 1");
+            db.execSQL("ALTER TABLE ai_personal_settings ADD COLUMN externalCommandEnabled INTEGER NOT NULL DEFAULT 1");
+            db.execSQL("ALTER TABLE ai_personal_settings ADD COLUMN autoCloudSyncEnabled INTEGER NOT NULL DEFAULT 1");
+        }
+    };
 
     public abstract AIProviderDao providerDao();
     public abstract AISettingsDao settingsDao();
@@ -50,6 +63,7 @@ public abstract class OpenChatAIDatabase extends RoomDatabase {
                                     DB_NAME
                             )
                             .allowMainThreadQueries()
+                            .addMigrations(MIGRATION_1_2)
                             .fallbackToDestructiveMigration(true)
                             .build();
                     instance = local;
@@ -70,6 +84,7 @@ public abstract class OpenChatAIDatabase extends RoomDatabase {
                             OpenChatAIDatabase.class
                     )
                     .allowMainThreadQueries()
+                    .addMigrations(MIGRATION_1_2)
                     .build();
         }
     }

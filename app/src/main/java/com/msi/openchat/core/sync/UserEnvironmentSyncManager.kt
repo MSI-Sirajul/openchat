@@ -135,6 +135,11 @@ class UserEnvironmentSyncManager(
                         ServiceLocator.authRepository.syncAppLockFromRemote(userId)
                     } catch (_: Exception) {}
                     try {
+                        com.msi.openchat.core.ai.sync.AICloudSyncManager.getInstance(context).syncOnLogin(userId)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {}
+                    try {
                         com.msi.openchat.core.backend.BackendManager.refreshFcmToken()
                     } catch (_: Exception) {}
                     try {

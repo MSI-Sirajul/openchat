@@ -410,6 +410,62 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- Cloud Sync Provider & Keys Card -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_providers_cloud_sync"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="@color/color_surface"
+        app:cardCornerRadius="@dimen/oc_card_corner_radius"
+        app:cardElevation="0.5dp"
+        app:strokeColor="@color/color_divider"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/oc_row_min_height"
+            android:orientation="horizontal"
+            android:padding="@dimen/oc_card_padding">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/title_providers_cloud_sync"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/ai_providers_sync_title"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="14.5sp" />
+
+                <TextView
+                    android:id="@+id/text_providers_cloud_sync_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_providers_cloud_sync"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Filled"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:text="@string/ai_cloud_sync_now_btn"
+                app:icon="@drawable/ic_sync_24" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
     <TextView
         android:id="@+id/text_provider_test_output"
         android:layout_width="match_parent"

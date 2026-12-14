@@ -151,6 +151,80 @@
                 android:layout_marginTop="4dp"
                 android:textColor="@color/color_secondary_text"
                 android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/text_ai_dash_scope_badge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/color_primary"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Cloud Sync Status & Quick Sync Card -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_ai_dash_cloud_sync"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="@color/color_surface"
+        app:cardCornerRadius="@dimen/oc_card_corner_radius"
+        app:cardElevation="0.5dp"
+        app:strokeColor="@color/color_divider"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/oc_row_min_height"
+            android:orientation="horizontal"
+            android:padding="@dimen/oc_card_padding">
+
+            <ImageView
+                android:id="@+id/icon_ai_dash_sync"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="12dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_sync_24"
+                app:tint="@color/color_primary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/title_ai_dash_sync"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-bold"
+                    android:text="@string/ai_cloud_sync_title"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="14.5sp" />
+
+                <TextView
+                    android:id="@+id/text_ai_dash_sync_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_ai_dash_sync"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:text="@string/ai_cloud_sync_now_btn"
+                app:icon="@drawable/ic_sync_24" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -165,7 +239,7 @@
         android:textColor="@color/color_secondary_text"
         android:textSize="13sp" />
 
-    <!-- Container populated dynamically with all 11 sub-screen quick navigation cards -->
+    <!-- Container populated dynamically with all 12 sub-screen quick navigation cards -->
     <GridLayout
         android:id="@+id/container_ai_dash_nav_cards"
         android:layout_width="match_parent"

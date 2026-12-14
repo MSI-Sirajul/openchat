@@ -37,6 +37,7 @@ object SettingsThemeAdapter {
             binding.cardCustomizeTheme,
             binding.cardSoundsNotifications,
             binding.cardOpenchatAiStudio,
+            binding.cardSettingsAiSync,
             binding.cardPrivacySecurity,
             binding.cardSettingsStorage
         ).forEach { card ->
@@ -55,6 +56,7 @@ object SettingsThemeAdapter {
             binding.textCustomizeThemeTitle,
             binding.textSoundsNotificationsTitle,
             binding.textOpenchatAiStudioTitle,
+            binding.textSettingsAiSyncTitle,
             binding.textPrivacySecurityTitle,
             binding.textSettingsOfflineCacheTitle
         ).forEach { it.setTextColor(cardTheme.textColor) }
@@ -65,6 +67,7 @@ object SettingsThemeAdapter {
             binding.textCustomizeThemeSummary,
             binding.textSoundsNotificationsSummary,
             binding.textOpenchatAiStudioSubtitle,
+            binding.textSettingsAiSyncStatus,
             binding.textPrivacySecuritySummary,
             binding.textCacheSize
         ).forEach { it.setTextColor(cardTheme.secondaryTextColor) }
@@ -81,14 +84,17 @@ object SettingsThemeAdapter {
         binding.layoutOpenchatAiStudioIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgOpenchatAiStudioIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgOpenchatAiStudioArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
+        binding.layoutSettingsAiSyncIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
+        binding.imgSettingsAiSyncIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.layoutPrivacySecurityIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgPrivacySecurityIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgPrivacySecurityArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
 
         // Buttons
-        listOf(binding.btnEditProfile, binding.btnClearCache).forEach { btn ->
+        listOf(binding.btnEditProfile, binding.btnClearCache, binding.btnSettingsAiSync).forEach { btn ->
             btn.backgroundTintList = ColorStateList.valueOf(tonalTheme.backgroundColor)
             btn.setTextColor(tonalTheme.textColor)
+            btn.iconTint = ColorStateList.valueOf(tonalTheme.iconColor)
         }
         val onErrorColor = ThemeResolver.suggestReadableOnColor(g.error)
         binding.btnSettingsLogout.backgroundTintList = ColorStateList.valueOf(g.error)

@@ -15,6 +15,7 @@ import androidx.appcompat.widget.TooltipCompat;
 import com.example.R;
 import com.example.databinding.ActivityOpenchatAiSettingsBinding;
 import com.example.databinding.IncludeAiSecCustomEndpointBinding;
+import com.example.databinding.IncludeAiSecGlobalBinding;
 import com.example.databinding.IncludeAiSecMemoryBinding;
 import com.example.databinding.IncludeAiSecPersonalBinding;
 import com.example.databinding.IncludeAiSecProvidersBinding;
@@ -37,6 +38,7 @@ import com.msi.openchat.core.ai.storage.AIMemoryEntity;
 import com.msi.openchat.core.ai.storage.AIPermissionEntity;
 import com.msi.openchat.core.ai.storage.AIPersonalSettingsEntity;
 import com.msi.openchat.core.ai.storage.AIProviderConfigEntity;
+import com.msi.openchat.core.ai.sync.AICloudSyncManager;
 import com.msi.openchat.core.ai.theme.AIThemeAssistant;
 import com.msi.openchat.core.theme.GlassEffectStyler;
 import com.msi.openchat.core.theme.ResolvedTheme;
@@ -78,6 +80,7 @@ final class AISettingsControlHelper {
         wirePermissions();
         wireThemeControl();
         wireAutomation();
+        wireGlobalAi();
         attachIconTooltips();
     }
 
@@ -106,6 +109,7 @@ final class AISettingsControlHelper {
         renderPermissions();
         renderThemeState();
         renderAutomation();
+        renderGlobalAi();
     }
 
     private void wireProviders() {
@@ -129,6 +133,8 @@ final class AISettingsControlHelper {
                 host.getEngine().savePersonalSettings(s);
             });
         });
+
+        p.btnProvidersCloudSync.setOnClickListener(v -> triggerCloudSyncNow());
     }
 
     private void switchProvider(@NonNull AIProviderType type) {
@@ -450,6 +456,7 @@ final class AISettingsControlHelper {
             AICredentialManager.CredentialInspection oCred = host.getEngine().getProviderManager().inspectCredentialStatus(uid, AIProviderType.OPENROUTER);
             AICredentialManager.CredentialInspection cCred = host.getEngine().getProviderManager().inspectCredentialStatus(uid, AIProviderType.CUSTOM_OPENAI);
             AIProviderConfigEntity cCfg = host.getEngine().getProviderManager().getOrCreateProviderConfig(uid, AIProviderType.CUSTOM_OPENAI);
+            String syncSummary = host.getEngine().getCloudSyncManager().getCurrentSyncSummary(uid);
 
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -505,6 +512,7 @@ final class AISettingsControlHelper {
                 p.statusProviderOpenrouter.setText("Credential: " + oCred.source.name() + " • Configured: " + oCred.configured);
                 p.statusProviderCustom.setText("Endpoint: " + (cCfg.endpointUrl.isEmpty() ? "Not set" : cCfg.endpointUrl)
                         + " • Key: " + cCred.source.name());
+                p.textProvidersCloudSyncStatus.setText(syncSummary);
                 bindingUi = true;
                 p.switchProviderFallback.setChecked(ps.allowFallback);
                 bindingUi = false;
@@ -705,6 +713,109 @@ final class AISettingsControlHelper {
                     Toast.makeText(activity, res.summary, Toast.LENGTH_SHORT).show();
                     renderAutomation();
                 }
+            });
+        });
+    }
+
+    private void wireGlobalAi() {
+        IncludeAiSecGlobalBinding g = rootBinding.secGlobal;
+        g.switchAiGlobalMaster.setOnCheckedChangeListener((btn, checked) ->
+                updateGlobalFlag(s -> s.globalAiEnabled = checked, true));
+        g.switchAiGlobalSearch.setOnCheckedChangeListener((btn, checked) ->
+                updateGlobalFlag(s -> s.externalSearchEnabled = checked, false));
+        g.switchAiGlobalWebReader.setOnCheckedChangeListener((btn, checked) ->
+                updateGlobalFlag(s -> s.webReaderEnabled = checked, false));
+        g.switchAiGlobalExternalCmd.setOnCheckedChangeListener((btn, checked) ->
+                updateGlobalFlag(s -> s.externalCommandEnabled = checked, false));
+        g.switchAiGlobalAutoSync.setOnCheckedChangeListener((btn, checked) ->
+                updateGlobalFlag(s -> s.autoCloudSyncEnabled = checked, false));
+        g.btnAiGlobalSyncNow.setOnClickListener(v -> triggerCloudSyncNow());
+    }
+
+    private void updateGlobalFlag(@NonNull SettingsMutator mutator, boolean refreshHeaderPill) {
+        if (bindingUi) return;
+        host.getExecutor().execute(() -> {
+            AIPersonalSettingsEntity s = host.getEngine().getPersonalSettings(host.getUserId());
+            mutator.apply(s);
+            host.getEngine().savePersonalSettings(s);
+            if (refreshHeaderPill) {
+                activity.runOnUiThread(() -> {
+                    if (!activity.isDestroyed()) {
+                        renderGlobalAi();
+                    }
+                });
+            }
+        });
+    }
+
+    void renderGlobalAi() {
+        host.getExecutor().execute(() -> {
+            String uid = host.getUserId();
+            AIPersonalSettingsEntity s = host.getEngine().getPersonalSettings(uid);
+            String syncSummary = host.getEngine().getCloudSyncManager().getCurrentSyncSummary(uid);
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                IncludeAiSecGlobalBinding g = rootBinding.secGlobal;
+                ResolvedTheme theme = host.getResolvedTheme();
+                OpenChatAIThemeApplier.styleTree(g.getRoot(), theme);
+
+                bindingUi = true;
+                g.switchAiGlobalMaster.setChecked(s.globalAiEnabled);
+                g.switchAiGlobalSearch.setChecked(s.externalSearchEnabled);
+                g.switchAiGlobalWebReader.setChecked(s.webReaderEnabled);
+                g.switchAiGlobalExternalCmd.setChecked(s.externalCommandEnabled);
+                g.switchAiGlobalAutoSync.setChecked(s.autoCloudSyncEnabled);
+                bindingUi = false;
+
+                boolean globalOn = s.globalAiEnabled;
+                g.switchAiGlobalSearch.setEnabled(globalOn);
+                g.switchAiGlobalWebReader.setEnabled(globalOn);
+                g.switchAiGlobalExternalCmd.setEnabled(globalOn);
+
+                g.textAiGlobalModePill.setText(
+                        globalOn ? R.string.ai_global_status_global : R.string.ai_global_status_in_app
+                );
+                OpenChatAIThemeApplier.applyActiveCardHighlight(g.cardAiGlobalScope, theme, globalOn);
+                if (globalOn) {
+                    OpenChatAIThemeApplier.styleActivePillContainer(
+                            g.pillAiGlobalMode, g.dotAiGlobalMode, g.textAiGlobalModePill, theme
+                    );
+                } else {
+                    int neutralText = theme.getGlobal().getSecondaryText();
+                    g.pillAiGlobalMode.setBackgroundResource(R.drawable.bg_ai_active_pill);
+                    g.dotAiGlobalMode.setBackgroundTintList(
+                            android.content.res.ColorStateList.valueOf(neutralText)
+                    );
+                    g.textAiGlobalModePill.setTextColor(neutralText);
+                }
+
+                g.textAiGlobalScopeSummary.setText(globalOn
+                        ? "Global AI is ACTIVE. External public web search, webpage reading, and general-world reasoning follow your switches below."
+                        : "In-App Only Mode is ACTIVE. AI operates strictly within OpenChat workflows and cannot browse external websites.");
+                g.textAiGlobalSyncStatus.setText(syncSummary);
+            });
+        });
+    }
+
+    void triggerCloudSyncNow() {
+        String syncingText = activity.getString(R.string.ai_cloud_sync_syncing);
+        rootBinding.secDashboard.btnAiDashSync.setEnabled(false);
+        rootBinding.secProviders.btnProvidersCloudSync.setEnabled(false);
+        rootBinding.secGlobal.btnAiGlobalSyncNow.setEnabled(false);
+        rootBinding.secDashboard.textAiDashSyncStatus.setText(syncingText);
+        rootBinding.secProviders.textProvidersCloudSyncStatus.setText(syncingText);
+        rootBinding.secGlobal.textAiGlobalSyncStatus.setText(syncingText);
+
+        host.getExecutor().execute(() -> {
+            AICloudSyncManager.SyncResult res =
+                    host.getEngine().getCloudSyncManager().syncNowBlocking(host.getUserId(), false);
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                rootBinding.secDashboard.btnAiDashSync.setEnabled(true);
+                rootBinding.secProviders.btnProvidersCloudSync.setEnabled(true);
+                rootBinding.secGlobal.btnAiGlobalSyncNow.setEnabled(true);
+                Toast.makeText(activity, res.getMessage(), Toast.LENGTH_SHORT).show();
+                host.refreshAllSections();
             });
         });
     }

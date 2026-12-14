@@ -174,6 +174,7 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
         sectionViews.put(OpenChatAISettingsSection.PERMISSIONS, binding.secPermissions.getRoot());
         sectionViews.put(OpenChatAISettingsSection.THEME_CONTROL, binding.secTheme.getRoot());
         sectionViews.put(OpenChatAISettingsSection.AUTOMATION, binding.secAutomation.getRoot());
+        sectionViews.put(OpenChatAISettingsSection.GLOBAL_AI, binding.secGlobal.getRoot());
         sectionViews.put(OpenChatAISettingsSection.USAGE_DIAGNOSTICS, binding.secDiagnostics.getRoot());
     }
 
@@ -258,6 +259,7 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
             engine.setMasterAiEnabled(isChecked);
             renderDashboardSummary();
         });
+        binding.secDashboard.btnAiDashSync.setOnClickListener(v -> controlHelper.triggerCloudSyncNow());
     }
 
     private void setupBackNavigation() {
@@ -360,6 +362,9 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
             case AUTOMATION:
                 controlHelper.renderAutomation();
                 break;
+            case GLOBAL_AI:
+                controlHelper.renderGlobalAi();
+                break;
             case USAGE_DIAGNOSTICS:
                 discoveryHelper.renderDiagnostics();
                 break;
@@ -376,6 +381,7 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
             String model = engine.getProviderManager().resolveModelId(uid, active, null, mode, false, false);
             AICredentialManager.CredentialInspection cred =
                     engine.getCredentialManager().inspectCredential(uid, active);
+            String syncSummary = engine.getCloudSyncManager().getCurrentSyncSummary(uid);
 
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -393,6 +399,12 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
                                 + "  |  Credential: " + cred.source.name()
                                 + "  |  Status: " + (cred.configured ? "Ready" : "Needs Setup / Firebase Fallback")
                 );
+                dash.textAiDashScopeBadge.setText(
+                        ps.globalAiEnabled
+                                ? "Scope: Global AI (External Search & Web Reader Available)"
+                                : "Scope: In-App Only (OpenChat Focused)"
+                );
+                dash.textAiDashSyncStatus.setText(syncSummary);
                 ResolvedTheme theme = getResolvedTheme();
                 OpenChatAIThemeApplier.styleSectionIfNeeded(
                         dash.getRoot(), OpenChatAISettingsSection.DASHBOARD, theme, themedSections

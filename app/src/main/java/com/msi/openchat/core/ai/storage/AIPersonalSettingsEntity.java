@@ -41,5 +41,11 @@ public class AIPersonalSettingsEntity {
     public boolean allowFallback = true;
     public boolean syncPreferencesWithAccount = false;
 
+    public boolean globalAiEnabled = false;
+    public boolean externalSearchEnabled = true;
+    public boolean webReaderEnabled = true;
+    public boolean externalCommandEnabled = true;
+    public boolean autoCloudSyncEnabled = true;
+
     public long updatedAtMs = 0L;
 }

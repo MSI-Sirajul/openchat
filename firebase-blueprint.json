@@ -1,0 +1,111 @@
+{
+  "entities": {
+    "AiProviderSyncEntry": {
+      "title": "AI Provider Sync Entry",
+      "description": "Per-provider configuration, selected model, custom HTTPS endpoint settings, and optional user-entered API key.",
+      "type": "object",
+      "properties": {
+        "providerType": {
+          "type": "string",
+          "enum": ["gemini", "openrouter", "custom_openai"]
+        },
+        "displayName": { "type": "string" },
+        "endpointUrl": { "type": "string" },
+        "chatCompletionPath": { "type": "string" },
+        "modelsPath": { "type": "string" },
+        "customHeadersJson": { "type": "string" },
+        "selectedModelId": { "type": "string" },
+        "autoSelectFree": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "apiKey": { "type": "string" },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": ["providerType", "autoSelectFree", "enabled"]
+    },
+    "AiFeaturePrefs": {
+      "title": "AI Feature Preferences",
+      "description": "Personal AI feature, memory, streaming, and fallback switches.",
+      "type": "object",
+      "properties": {
+        "memoryEnabled": { "type": "boolean" },
+        "userProfileMemoryEnabled": { "type": "boolean" },
+        "conversationMemoryEnabled": { "type": "boolean" },
+        "taskMemoryEnabled": { "type": "boolean" },
+        "smartSuggestionsEnabled": { "type": "boolean" },
+        "messageAssistanceEnabled": { "type": "boolean" },
+        "friendSearchEnabled": { "type": "boolean" },
+        "themeAssistanceEnabled": { "type": "boolean" },
+        "automationEnabled": { "type": "boolean" },
+        "streamingEnabled": { "type": "boolean" },
+        "allowFallback": { "type": "boolean" },
+        "syncPreferencesWithAccount": { "type": "boolean" }
+      }
+    },
+    "AiSyncConfig": {
+      "title": "User AI Sync Configuration",
+      "description": "User-scoped OpenChat AI Intelligence configuration, Global AI controls, and provider API settings stored at /users/{userId}/ai_sync/config.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "masterAiEnabled": { "type": "boolean" },
+        "activeProvider": {
+          "type": "string",
+          "enum": ["gemini", "openrouter", "custom_openai"]
+        },
+        "executionMode": {
+          "type": "string",
+          "enum": ["FAST", "BALANCED", "ADVANCED"]
+        },
+        "personality": { "type": "string" },
+        "responseLength": { "type": "string" },
+        "responseLanguage": { "type": "string" },
+        "globalAiEnabled": { "type": "boolean" },
+        "externalSearchEnabled": { "type": "boolean" },
+        "webReaderEnabled": { "type": "boolean" },
+        "externalCommandEnabled": { "type": "boolean" },
+        "autoCloudSyncEnabled": { "type": "boolean" },
+        "prefs": {
+          "type": "object",
+          "description": "AiFeaturePrefs map holding personal AI switches."
+        },
+        "providers": {
+          "type": "object",
+          "description": "Map keyed by providerType ('gemini', 'openrouter', 'custom_openai') holding AiProviderSyncEntry maps."
+        },
+        "updatedAtMs": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp() at create (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": [
+        "userId",
+        "masterAiEnabled",
+        "activeProvider",
+        "executionMode",
+        "personality",
+        "responseLength",
+        "responseLanguage",
+        "globalAiEnabled",
+        "externalSearchEnabled",
+        "webReaderEnabled",
+        "externalCommandEnabled",
+        "autoCloudSyncEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/ai_sync/{docId}": {
+      "schema": { "$ref": "#/entities/AiSyncConfig" },
+      "description": "Per-user AI configuration and optional user-entered provider API keys stored under docId='config'."
+    }
+  }
+}

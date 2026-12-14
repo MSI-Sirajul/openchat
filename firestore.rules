@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() { return request.auth != null; }
+
+    function isValidProviderEntry(p) {
+      return p is map
+        && p.keys().hasOnly([
+          'providerType', 'displayName', 'endpointUrl', 'chatCompletionPath',
+          'modelsPath', 'customHeadersJson', 'selectedModelId', 'autoSelectFree',
+          'enabled', 'apiKey', 'updatedAtMs'
+        ])
+        && p.providerType in ['gemini', 'openrouter', 'custom_openai']
+        && p.autoSelectFree is bool
+        && p.enabled is bool
+        && (!('displayName' in p) || (p.displayName is string && p.displayName.size() <= 80))
+        && (!('endpointUrl' in p) || (p.endpointUrl is string && p.endpointUrl.size() <= 500))
+        && (!('chatCompletionPath' in p) || (p.chatCompletionPath is string && p.chatCompletionPath.size() <= 128))
+        && (!('modelsPath' in p) || (p.modelsPath is string && p.modelsPath.size() <= 128))
+        && (!('customHeadersJson' in p) || (p.customHeadersJson is string && p.customHeadersJson.size() <= 2048))
+        && (!('selectedModelId' in p) || (p.selectedModelId is string && p.selectedModelId.size() <= 160))
+        && (!('apiKey' in p) || (p.apiKey is string && p.apiKey.size() <= 512))
+        && (!('updatedAtMs' in p) || (p.updatedAtMs is int && p.updatedAtMs >= 0));
+    }
+
+    function isValidPrefs(f) {
+      return f is map
+        && f.keys().hasOnly([
+          'memoryEnabled', 'userProfileMemoryEnabled', 'conversationMemoryEnabled',
+          'taskMemoryEnabled', 'smartSuggestionsEnabled', 'messageAssistanceEnabled',
+          'friendSearchEnabled', 'themeAssistanceEnabled', 'automationEnabled',
+          'streamingEnabled', 'allowFallback', 'syncPreferencesWithAccount'
+        ])
+        && f.memoryEnabled is bool
+        && f.userProfileMemoryEnabled is bool
+        && f.conversationMemoryEnabled is bool
+        && f.taskMemoryEnabled is bool
+        && f.smartSuggestionsEnabled is bool
+        && f.messageAssistanceEnabled is bool
+        && f.friendSearchEnabled is bool
+        && f.themeAssistanceEnabled is bool
+        && f.automationEnabled is bool
+        && f.streamingEnabled is bool
+        && f.allowFallback is bool
+        && f.syncPreferencesWithAccount is bool;
+    }
+
+    function isValidAiSyncData(d, userId) {
+      return d.keys().hasOnly([
+          'userId', 'masterAiEnabled', 'activeProvider', 'executionMode',
+          'personality', 'responseLength', 'responseLanguage',
+          'globalAiEnabled', 'externalSearchEnabled', 'webReaderEnabled',
+          'externalCommandEnabled', 'autoCloudSyncEnabled',
+          'prefs', 'providers', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && d.userId == userId
+        && d.masterAiEnabled is bool
+        && d.activeProvider in ['gemini', 'openrouter', 'custom_openai']
+        && d.executionMode in ['FAST', 'BALANCED', 'ADVANCED']
+        && d.personality is string && d.personality.size() <= 32
+        && d.responseLength is string && d.responseLength.size() <= 32
+        && d.responseLanguage is string && d.responseLanguage.size() <= 40
+        && d.globalAiEnabled is bool
+        && d.externalSearchEnabled is bool
+        && d.webReaderEnabled is bool
+        && d.externalCommandEnabled is bool
+        && d.autoCloudSyncEnabled is bool
+        && (!('prefs' in d) || isValidPrefs(d.prefs))
+        && (!('updatedAtMs' in d) || (d.updatedAtMs is int && d.updatedAtMs >= 0))
+        && d.createdAt is timestamp && d.createdAt <= request.time
+        && d.updatedAt is timestamp && d.updatedAt <= request.time
+        && (!('providers' in d) || (
+          d.providers is map
+          && d.providers.keys().hasOnly(['gemini', 'openrouter', 'custom_openai'])
+          && (!('gemini' in d.providers) || isValidProviderEntry(d.providers.gemini))
+          && (!('openrouter' in d.providers) || isValidProviderEntry(d.providers.openrouter))
+          && (!('custom_openai' in d.providers) || isValidProviderEntry(d.providers.custom_openai))
+        ));
+    }
+
+    match /users/{userId}/ai_sync/{docId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && docId == 'config'
+        && isValidAiSyncData(request.resource.data, userId);
+
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && docId == 'config'
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'createdAt'])
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidAiSyncData(request.resource.data, userId);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && docId == 'config';
+    }
+  }
+}

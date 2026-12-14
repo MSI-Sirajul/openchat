@@ -175,6 +175,9 @@ class SettingsFragment : ThemedFragment() {
                 )
             )
         }
+        binding.btnSettingsAiSync.setOnClickListener {
+            triggerAiCloudSync()
+        }
         updateAiStudioSummary()
     }
 
@@ -185,6 +188,26 @@ class SettingsFragment : ThemedFragment() {
             getString(R.string.settings_ai_studio_subtitle)
         } else {
             getString(R.string.settings_openchat_ai_disabled_toast)
+        }
+        val ctx = context ?: return
+        val uid = ServiceLocator.sessionManager.getUserId().orEmpty().ifBlank { "guest" }
+        b.textSettingsAiSyncStatus.text =
+            com.msi.openchat.core.ai.sync.AICloudSyncManager.getInstance(ctx).getCurrentSyncSummary(uid)
+    }
+
+    private fun triggerAiCloudSync() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val uid = ServiceLocator.sessionManager.getUserId().orEmpty().trim()
+        b.btnSettingsAiSync.isEnabled = false
+        b.textSettingsAiSyncStatus.text = getString(R.string.ai_cloud_sync_syncing)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = com.msi.openchat.core.ai.sync.AICloudSyncManager.getInstance(ctx)
+                .syncNow(uid, forceUpload = false)
+            if (!isAdded || _binding == null) return@launch
+            b.btnSettingsAiSync.isEnabled = true
+            updateAiStudioSummary()
+            Toast.makeText(ctx, result.message, Toast.LENGTH_SHORT).show()
         }
     }
 
