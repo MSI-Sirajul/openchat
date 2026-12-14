@@ -201,6 +201,7 @@ public final class OpenChatAIEngine {
     public void savePersonalSettings(@NonNull AIPersonalSettingsEntity settings) {
         settings.updatedAtMs = System.currentTimeMillis();
         database.settingsDao().upsertPersonalSettings(settings);
+        syncGlobalAiPreference(settings.userId, settings.globalAiEnabled);
         auditLogger.log(settings.userId, "PERSONAL_SETTINGS_SAVED",
                 "Mode=" + settings.executionMode + ", Provider=" + settings.activeProvider, true);
         scheduleAutoCloudSync(settings.userId);
@@ -212,9 +213,18 @@ public final class OpenChatAIEngine {
         fresh.userId = userId;
         fresh.updatedAtMs = System.currentTimeMillis();
         database.settingsDao().upsertPersonalSettings(fresh);
+        syncGlobalAiPreference(userId, fresh.globalAiEnabled);
         auditLogger.log(userId, "PERSONAL_SETTINGS_RESET", "Restored personal AI defaults", true);
         scheduleAutoCloudSync(userId);
         return fresh;
+    }
+
+    private void syncGlobalAiPreference(@NonNull String userId, boolean enabled) {
+        try {
+            if (ServiceLocator.INSTANCE.contextOrNull() != null) {
+                ServiceLocator.INSTANCE.getSessionManager().setGlobalAiEnabled(enabled, userId);
+            }
+        } catch (Throwable ignored) {}
     }
 
     /**

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.msi.openchat.core.ai.OpenChatAiApiMessage
 import com.msi.openchat.core.ai.OpenChatAiRepository
 import com.msi.openchat.core.ai.OpenChatAiStreamEvent
+import com.msi.openchat.core.ai.SelectableModelsResult
 import com.msi.openchat.core.ai.request.AIResponse
 import com.msi.openchat.core.ai.security.AIErrorManager
 import com.msi.openchat.core.ai.tools.AIToolCall
@@ -54,11 +55,19 @@ data class OpenChatAiScreenState(
     val inferenceState: OpenChatAiUiState = OpenChatAiUiState.Idle,
     val lastFailedPrompt: String? = null,
     val activeRuntimeLabel: String? = null,
+    val providerTitle: String = "Gemini",
+    val modelShortName: String = "Auto",
     val isAgentActive: Boolean = true,
     val isGlobalAiEnabled: Boolean = false,
+    val isWebSearchEnabled: Boolean = true,
+    val selectableModelsResult: SelectableModelsResult? = null,
+    val isModelsLoading: Boolean = false,
     val pendingConfirmationCall: AIToolCall? = null,
     val pendingConfirmationPrompt: String? = null
-)
+) {
+    val isFastMode: Boolean
+        get() = selectedModel == DeepSeekModelOption.REASONER
+}
 
 class OpenChatAiViewModel(
     private val aiRepository: OpenChatAiRepository = ServiceLocator.openChatAiRepository
@@ -75,23 +84,77 @@ class OpenChatAiViewModel(
 
     fun refreshRuntimeLabel() {
         viewModelScope.launch {
-            val info = aiRepository.getActiveRuntimeInfo(_screenState.value.selectedModel.modelId)
-            _screenState.value = _screenState.value.copy(
-                activeRuntimeLabel = info.displaySummary,
-                isAgentActive = info.isReady,
-                isGlobalAiEnabled = info.globalAiEnabled
-            )
+            val info = aiRepository.getActiveRuntimeInfo()
+            applyRuntimeInfo(info)
         }
     }
 
+    private fun applyRuntimeInfo(info: com.msi.openchat.core.ai.ActiveRuntimeInfo) {
+        val nextOption = if (info.isFastMode) DeepSeekModelOption.REASONER else DeepSeekModelOption.CHAT
+        _screenState.value = _screenState.value.copy(
+            selectedModel = nextOption,
+            activeRuntimeLabel = info.displaySummary,
+            providerTitle = info.providerShortName,
+            modelShortName = info.modelShortName,
+            isAgentActive = info.isReady,
+            isGlobalAiEnabled = info.globalAiEnabled,
+            isWebSearchEnabled = info.externalSearchEnabled
+        )
+    }
+
     fun toggleModel() {
-        val next = if (_screenState.value.selectedModel == DeepSeekModelOption.CHAT) {
-            DeepSeekModelOption.REASONER
-        } else {
-            DeepSeekModelOption.CHAT
+        val nextFast = _screenState.value.selectedModel == DeepSeekModelOption.CHAT
+        setFastMode(nextFast)
+    }
+
+    fun setFastMode(isFast: Boolean) {
+        val nextOption = if (isFast) DeepSeekModelOption.REASONER else DeepSeekModelOption.CHAT
+        _screenState.value = _screenState.value.copy(selectedModel = nextOption)
+        viewModelScope.launch {
+            val info = aiRepository.setExecutionModeFast(isFast)
+            applyRuntimeInfo(info)
         }
-        _screenState.value = _screenState.value.copy(selectedModel = next)
-        refreshRuntimeLabel()
+    }
+
+    fun setWebSearchEnabled(enabled: Boolean) {
+        _screenState.value = _screenState.value.copy(isWebSearchEnabled = enabled)
+        viewModelScope.launch {
+            val info = aiRepository.setWebSearchEnabled(enabled)
+            applyRuntimeInfo(info)
+        }
+    }
+
+    fun setGlobalAiEnabled(enabled: Boolean) {
+        _screenState.value = _screenState.value.copy(isGlobalAiEnabled = enabled)
+        viewModelScope.launch {
+            val info = aiRepository.setGlobalAiEnabled(enabled)
+            applyRuntimeInfo(info)
+        }
+    }
+
+    fun loadSelectableModels(forceRefresh: Boolean = false) {
+        _screenState.value = _screenState.value.copy(isModelsLoading = true)
+        viewModelScope.launch {
+            try {
+                val res = aiRepository.getSelectableModels(forceRefresh)
+                _screenState.value = _screenState.value.copy(
+                    selectableModelsResult = res,
+                    isModelsLoading = false
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _screenState.value = _screenState.value.copy(isModelsLoading = false)
+            }
+        }
+    }
+
+    fun selectProviderModel(modelId: String?, autoSelectFree: Boolean) {
+        viewModelScope.launch {
+            val info = aiRepository.selectProviderModel(modelId, autoSelectFree)
+            applyRuntimeInfo(info)
+            val refreshed = aiRepository.getSelectableModels(forceRefresh = false)
+            _screenState.value = _screenState.value.copy(selectableModelsResult = refreshed)
+        }
     }
 
     fun clearError() {
@@ -105,11 +168,16 @@ class OpenChatAiViewModel(
 
     fun resetConversation() {
         activeJob?.cancel()
+        val prev = _screenState.value
         _screenState.value = OpenChatAiScreenState(
-            selectedModel = _screenState.value.selectedModel,
-            activeRuntimeLabel = _screenState.value.activeRuntimeLabel,
-            isAgentActive = _screenState.value.isAgentActive,
-            isGlobalAiEnabled = _screenState.value.isGlobalAiEnabled
+            selectedModel = prev.selectedModel,
+            activeRuntimeLabel = prev.activeRuntimeLabel,
+            providerTitle = prev.providerTitle,
+            modelShortName = prev.modelShortName,
+            isAgentActive = prev.isAgentActive,
+            isGlobalAiEnabled = prev.isGlobalAiEnabled,
+            isWebSearchEnabled = prev.isWebSearchEnabled,
+            selectableModelsResult = prev.selectableModelsResult
         )
     }
 

@@ -8,7 +8,7 @@
     android:orientation="vertical"
     android:background="@color/color_background">
 
-    <!-- Special Top Header with OpenChat AI Identity & Model Toggle -->
+    <!-- Top Header with AI Logo, Provider Title, Model Short-Name Subtitle, and 3-Dot Overflow -->
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar_openchat_ai"
         android:layout_width="match_parent"
@@ -32,12 +32,14 @@
             android:gravity="center_vertical">
 
             <FrameLayout
+                android:id="@+id/layout_openchat_ai_logo"
                 android:layout_width="@dimen/oc_home_toolbar_avatar_size"
                 android:layout_height="@dimen/oc_home_toolbar_avatar_size"
                 android:background="@drawable/bg_avatar_circle"
                 android:backgroundTint="@color/color_ai_pill_bg">
 
                 <ImageView
+                    android:id="@+id/img_openchat_ai_logo"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
                     android:layout_gravity="center"
@@ -55,9 +57,10 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/text_openchat_ai_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/openchat_ai_title"
+                    android:text="@string/openchat_ai_provider_gemini"
                     android:textColor="@color/color_primary_text"
                     android:textSize="17sp"
                     android:fontFamily="sans-serif-bold"
@@ -90,44 +93,15 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Model Switcher Pill -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_openchat_ai_model_toggle"
-                style="@style/Widget.OpenChat.AI.CapsuleButton.Outlined"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/openchat_ai_model_chat"
-                android:textColor="@color/color_ai_pill_text"
-                android:textSize="11.5sp"
-                app:backgroundTint="@color/color_ai_pill_bg"
-                app:strokeColor="@color/color_ai_pill_border"
-                app:strokeWidth="1dp"
-                app:cornerRadius="999dp"
-                app:icon="@drawable/ic_sparkles_24"
-                app:iconTint="@color/color_ai_pill_text"
-                app:iconSize="14dp"
-                app:iconPadding="4dp" />
-
             <ImageButton
-                android:id="@+id/btn_openchat_ai_settings"
-                android:layout_width="@dimen/oc_toolbar_action_size"
+                android:id="@+id/btn_openchat_ai_overflow"
+                android:layout_width="@dimen/oc_min_touch_target"
                 android:layout_height="@dimen/oc_min_touch_target"
                 android:minWidth="@dimen/oc_min_touch_target"
+                android:minHeight="@dimen/oc_min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_settings_24"
-                android:contentDescription="@string/openchat_ai_settings_cd"
-                app:tint="@color/color_primary_text" />
-
-            <ImageButton
-                android:id="@+id/btn_openchat_ai_reset"
-                android:layout_width="@dimen/oc_toolbar_action_size"
-                android:layout_height="@dimen/oc_min_touch_target"
-                android:minWidth="@dimen/oc_min_touch_target"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_refresh_24"
-                android:contentDescription="@string/openchat_ai_reset_cd"
+                android:src="@drawable/ic_more_vert_24"
+                android:contentDescription="@string/openchat_ai_overflow_cd"
                 app:tint="@color/color_primary_text" />
         </LinearLayout>
     </com.google.android.material.appbar.MaterialToolbar>

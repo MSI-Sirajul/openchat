@@ -3,7 +3,6 @@ package com.msi.openchat.feature.ai
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -37,7 +36,6 @@ import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AppBackgroundManager
-import com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity
 import kotlinx.coroutines.launch
 
 class OpenChatAiFragment : Fragment() {
@@ -51,9 +49,11 @@ class OpenChatAiFragment : Fragment() {
     private var isImeVisible = false
     private var wasNearBottomOnImePrepare = true
     private var latestAccentColor: Int? = null
+    private var latestResolvedTheme: ResolvedTheme? = null
     private var isEmptyVisible: Boolean = true
     private var activeConfirmationDialog: AlertDialog? = null
     private var lastPromptedCallId: String? = null
+    private lateinit var overflowHelper: OpenChatAiOverflowHelper
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -67,6 +67,11 @@ class OpenChatAiFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         (activity as? MainActivity)?.syncStatusBarColor()
+        overflowHelper = OpenChatAiOverflowHelper(
+            fragment = this,
+            viewModel = viewModel,
+            themeProvider = { latestResolvedTheme ?: com.msi.openchat.core.theme.ThemeRuntime.current(requireContext()) }
+        )
         setupKeyboardTracking()
         setupToolbar()
         setupRecyclerView()
@@ -228,17 +233,8 @@ class OpenChatAiFragment : Fragment() {
         binding.toolbarOpenchatAi.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
-        binding.btnOpenchatAiModelToggle.setOnClickListener {
-            viewModel.toggleModel()
-        }
-        binding.btnOpenchatAiSettings.setOnClickListener {
-            AppMotion.startActivityAnimated(
-                requireActivity(),
-                Intent(requireContext(), OpenChatAISettingsActivity::class.java)
-            )
-        }
-        binding.btnOpenchatAiReset.setOnClickListener {
-            viewModel.resetConversation()
+        binding.btnOpenchatAiOverflow.setOnClickListener { anchor ->
+            overflowHelper.showOverflowMenu(anchor)
         }
     }
 
@@ -326,15 +322,9 @@ class OpenChatAiFragment : Fragment() {
                         binding.recyclerOpenchatAiMessages.visibility = if (hasMessages) View.VISIBLE else View.GONE
                         syncEmptyStateLottie()
 
-                        val isReasoner = state.selectedModel == DeepSeekModelOption.REASONER
-                        binding.btnOpenchatAiModelToggle.text = getString(
-                            if (isReasoner) R.string.openchat_ai_model_r1 else R.string.openchat_ai_model_chat
-                        )
-                        val defaultSubtitle = getString(
-                            if (isReasoner) R.string.openchat_ai_subtitle_r1 else R.string.openchat_ai_subtitle_chat
-                        )
-                        binding.textOpenchatAiSubtitle.text = state.activeRuntimeLabel?.takeIf { it.isNotBlank() }
-                            ?: defaultSubtitle
+                        binding.textOpenchatAiTitle.text = state.providerTitle
+                        binding.textOpenchatAiSubtitle.text = state.modelShortName
+                        overflowHelper.onStateUpdated(state)
 
                         binding.viewOpenchatAiActiveDot.visibility =
                             if (state.isAgentActive) View.VISIBLE else View.GONE
@@ -416,8 +406,8 @@ class OpenChatAiFragment : Fragment() {
         binding.toolbarOpenchatAi.setBackgroundColor(barBg)
         binding.toolbarOpenchatAi.setTitleTextColor(g.primaryText)
         binding.toolbarOpenchatAi.setNavigationIconTint(g.primaryText)
-        binding.btnOpenchatAiSettings.imageTintList = ColorStateList.valueOf(g.primaryText)
-        binding.btnOpenchatAiReset.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.textOpenchatAiTitle.setTextColor(g.primaryText)
+        binding.btnOpenchatAiOverflow.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.viewOpenchatAiTopDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
 
         val activeGreen = ContextCompat.getColor(
@@ -452,10 +442,8 @@ class OpenChatAiFragment : Fragment() {
         } else {
             tonalBtn.textColor
         }
-        binding.btnOpenchatAiModelToggle.backgroundTintList = ColorStateList.valueOf(tonalBtn.backgroundColor)
-        binding.btnOpenchatAiModelToggle.setTextColor(toggleFg)
-        binding.btnOpenchatAiModelToggle.iconTint = ColorStateList.valueOf(toggleFg)
-        binding.btnOpenchatAiModelToggle.strokeColor = ColorStateList.valueOf(g.divider)
+        binding.layoutOpenchatAiLogo.backgroundTintList = ColorStateList.valueOf(tonalBtn.backgroundColor)
+        binding.imgOpenchatAiLogo.imageTintList = ColorStateList.valueOf(toggleFg)
 
         binding.layoutOpenchatAiComposer.setBackgroundColor(barBg)
         binding.viewOpenchatAiComposerDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
@@ -495,6 +483,7 @@ class OpenChatAiFragment : Fragment() {
         binding.textOpenchatAiError.setTextColor(g.error)
         binding.btnOpenchatAiRetry.setTextColor(g.primary)
         latestAccentColor = g.primary
+        latestResolvedTheme = resolved
         syncEmptyStateLottie()
     }
 
@@ -522,6 +511,7 @@ class OpenChatAiFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        overflowHelper.dismissAll()
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null
         AppMotion.releaseLottie(_binding?.lottieOpenchatAiEmpty)

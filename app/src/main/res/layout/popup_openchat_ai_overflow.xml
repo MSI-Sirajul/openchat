@@ -1,0 +1,355 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/card_openchat_ai_overflow"
+    android:layout_width="292dp"
+    android:layout_height="wrap_content"
+    app:cardBackgroundColor="@color/color_surface"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="8dp"
+    app:strokeColor="@color/color_divider"
+    app:strokeWidth="1dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingVertical="8dp">
+
+        <!-- 1. Mode: Fast / Smart -->
+        <LinearLayout
+            android:id="@+id/row_overflow_mode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp">
+
+            <ImageView
+                android:id="@+id/icon_overflow_mode"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_sparkles_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_primary" />
+
+            <TextView
+                android:id="@+id/label_overflow_mode"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/openchat_ai_menu_mode"
+                android:textColor="@color/color_primary_text"
+                android:textSize="14.5sp" />
+
+            <LinearLayout
+                android:id="@+id/group_overflow_mode_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="3dp">
+
+                <TextView
+                    android:id="@+id/btn_overflow_mode_fast"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="36dp"
+                    android:minWidth="54dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/openchat_ai_menu_mode_fast"
+                    android:textSize="12.5sp"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/btn_overflow_mode_smart"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="36dp"
+                    android:minWidth="58dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/openchat_ai_menu_mode_smart"
+                    android:textSize="12.5sp"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View
+            android:id="@+id/divider_overflow_1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginVertical="4dp"
+            android:background="@color/color_divider" />
+
+        <!-- 2. Select Model -->
+        <LinearLayout
+            android:id="@+id/row_overflow_select_model"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="8dp">
+
+            <ImageView
+                android:id="@+id/icon_overflow_select_model"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_widgets_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_primary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/label_overflow_select_model"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/openchat_ai_menu_select_model"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="14.5sp" />
+
+                <TextView
+                    android:id="@+id/text_overflow_selected_model"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/openchat_ai_subtitle_chat"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/chevron_overflow_select_model"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/ic_chevron_right_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_secondary_text" />
+        </LinearLayout>
+
+        <!-- 3. Web Search Toggle -->
+        <LinearLayout
+            android:id="@+id/row_overflow_web_search"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp">
+
+            <ImageView
+                android:id="@+id/icon_overflow_web_search"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_search_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_primary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/label_overflow_web_search"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/openchat_ai_menu_web_search"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="14.5sp" />
+
+                <TextView
+                    android:id="@+id/text_overflow_web_search_sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/openchat_ai_menu_web_search_desc"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switch_overflow_web_search"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:contentDescription="@string/openchat_ai_menu_web_search" />
+        </LinearLayout>
+
+        <!-- 4. Global AI Toggle -->
+        <LinearLayout
+            android:id="@+id/row_overflow_global_ai"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp">
+
+            <ImageView
+                android:id="@+id/icon_overflow_global_ai"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_public_globe_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_primary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/label_overflow_global_ai"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/openchat_ai_menu_global_ai"
+                    android:textColor="@color/color_primary_text"
+                    android:textSize="14.5sp" />
+
+                <TextView
+                    android:id="@+id/text_overflow_global_ai_sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/openchat_ai_menu_global_ai_off"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switch_overflow_global_ai"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:contentDescription="@string/openchat_ai_menu_global_ai" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/divider_overflow_2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginVertical="4dp"
+            android:background="@color/color_divider" />
+
+        <!-- 5. Clear Conversation -->
+        <LinearLayout
+            android:id="@+id/row_overflow_clear_conversation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="8dp">
+
+            <ImageView
+                android:id="@+id/icon_overflow_clear_conversation"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_delete_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_error" />
+
+            <TextView
+                android:id="@+id/label_overflow_clear_conversation"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/openchat_ai_menu_clear_conversation"
+                android:textColor="@color/color_error"
+                android:textSize="14.5sp" />
+        </LinearLayout>
+
+        <!-- 6. Settings -->
+        <LinearLayout
+            android:id="@+id/row_overflow_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="8dp">
+
+            <ImageView
+                android:id="@+id/icon_overflow_settings"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_settings_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_primary" />
+
+            <TextView
+                android:id="@+id/label_overflow_settings"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/openchat_ai_menu_settings"
+                android:textColor="@color/color_primary_text"
+                android:textSize="14.5sp" />
+
+            <ImageView
+                android:id="@+id/chevron_overflow_settings"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/ic_chevron_right_24"
+                android:contentDescription="@null"
+                app:tint="@color/color_secondary_text" />
+        </LinearLayout>
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

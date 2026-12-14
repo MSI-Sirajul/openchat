@@ -29,6 +29,9 @@ class SessionManager(val context: Context) {
     private val _openChatAiEnabled = MutableStateFlow(prefs.getBoolean(KEY_OPENCHAT_AI_ENABLED, true))
     val openChatAiEnabled: StateFlow<Boolean> = _openChatAiEnabled.asStateFlow()
 
+    private val _globalAiEnabled = MutableStateFlow(isGlobalAiEnabled())
+    val globalAiEnabled: StateFlow<Boolean> = _globalAiEnabled.asStateFlow()
+
     private val _showNavLabels = MutableStateFlow(prefs.getBoolean(KEY_SHOW_NAV_LABELS, false))
     val showNavLabels: StateFlow<Boolean> = _showNavLabels.asStateFlow()
 
@@ -153,12 +156,14 @@ class SessionManager(val context: Context) {
             .remove(Constants.KEY_REFRESH_TOKEN)
             .remove(Constants.KEY_USER_ID)
             .remove(Constants.KEY_USER_EMAIL)
+            .remove(KEY_GLOBAL_AI_ENABLED)
             .putBoolean(Constants.KEY_PERMISSION_ONBOARDING_COMPLETED, onboardingCompleted)
             .commit()
         secureStorage.clearAllAuthData()
         _accessToken.value = null
         _currentUserId.value = null
         _isSessionValid.value = false
+        _globalAiEnabled.value = false
     }
 
     /**
@@ -188,6 +193,25 @@ class SessionManager(val context: Context) {
     fun setOpenChatAiEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_OPENCHAT_AI_ENABLED, enabled).apply()
         _openChatAiEnabled.value = enabled
+    }
+
+    fun hasGlobalAiPreference(userId: String? = getUserId()): Boolean {
+        return getUserScopedPrefs(userId).contains(KEY_GLOBAL_AI_ENABLED) ||
+            prefs.contains(KEY_GLOBAL_AI_ENABLED)
+    }
+
+    fun isGlobalAiEnabled(userId: String? = getUserId()): Boolean {
+        val scoped = getUserScopedPrefs(userId)
+        if (scoped.contains(KEY_GLOBAL_AI_ENABLED)) {
+            return scoped.getBoolean(KEY_GLOBAL_AI_ENABLED, false)
+        }
+        return prefs.getBoolean(KEY_GLOBAL_AI_ENABLED, false)
+    }
+
+    fun setGlobalAiEnabled(enabled: Boolean, userId: String? = getUserId()) {
+        getUserScopedPrefs(userId).edit().putBoolean(KEY_GLOBAL_AI_ENABLED, enabled).apply()
+        prefs.edit().putBoolean(KEY_GLOBAL_AI_ENABLED, enabled).apply()
+        _globalAiEnabled.value = enabled
     }
 
     @Volatile
@@ -352,6 +376,7 @@ class SessionManager(val context: Context) {
 
     companion object {
         private const val KEY_OPENCHAT_AI_ENABLED = "openchat_ai_enabled"
+        private const val KEY_GLOBAL_AI_ENABLED = "openchat_global_ai_enabled"
         private const val KEY_SHOW_NAV_LABELS = "show_nav_labels"
         private const val KEY_BUBBLE_CORNER_RADIUS_DP = "chat_bubble_corner_radius_dp"
         private const val KEY_BUBBLE_SIZE_SCALE = "chat_bubble_size_scale"

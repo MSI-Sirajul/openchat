@@ -519,6 +519,11 @@ class AICloudSyncManager(
 
         current.updatedAtMs = if (remoteTs > 0L) remoteTs else System.currentTimeMillis()
         database.settingsDao().upsertPersonalSettings(current)
+        try {
+            if (ServiceLocator.contextOrNull() != null) {
+                ServiceLocator.sessionManager.setGlobalAiEnabled(current.globalAiEnabled, userId)
+            }
+        } catch (_: Throwable) {}
 
         val providersMap = remote["providers"] as? Map<*, *>
         if (providersMap != null) {

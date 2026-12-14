@@ -705,7 +705,9 @@ class OpenChatUnitTest {
 
         val aiScreenBinding = com.example.databinding.FragmentOpenchatAiBinding.inflate(inflater)
         assertNotNull(aiScreenBinding.toolbarOpenchatAi)
-        assertNotNull(aiScreenBinding.btnOpenchatAiModelToggle)
+        assertNotNull(aiScreenBinding.textOpenchatAiTitle)
+        assertNotNull(aiScreenBinding.textOpenchatAiSubtitle)
+        assertNotNull(aiScreenBinding.btnOpenchatAiOverflow)
         assertNotNull(aiScreenBinding.etOpenchatAiPrompt)
         assertNotNull(aiScreenBinding.btnOpenchatAiSend)
 

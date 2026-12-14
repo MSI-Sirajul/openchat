@@ -300,4 +300,11 @@ object ServiceLocator {
                 _openChatAIEngine = it
             }
         }
+
+    @androidx.annotation.VisibleForTesting
+    fun resetOpenChatAIEngineForTests() {
+        synchronized(this) {
+            _openChatAIEngine = null
+        }
+    }
 }
