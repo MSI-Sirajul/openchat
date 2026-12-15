@@ -94,8 +94,20 @@ class ChatMessageAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChatMessageViewHolder {
+        val baseCtx = parent.context
+        val tv = android.util.TypedValue()
+        val hasAppCompatTheme = baseCtx.theme?.resolveAttribute(
+            androidx.appcompat.R.attr.colorPrimary,
+            tv,
+            true
+        ) == true
+        val inflateCtx = if (hasAppCompatTheme) {
+            baseCtx
+        } else {
+            androidx.appcompat.view.ContextThemeWrapper(baseCtx, R.style.Theme_MyApplication)
+        }
         val binding = ItemChatMessageBinding.inflate(
-            LayoutInflater.from(parent.context),
+            LayoutInflater.from(inflateCtx),
             parent,
             false
         )

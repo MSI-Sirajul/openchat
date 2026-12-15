@@ -34,7 +34,6 @@ class SettingsFragment : ThemedFragment() {
 
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
-    private var isBindingUi: Boolean = false
 
     private val settingsViewModel: SettingsViewModel by viewModels()
 
@@ -63,7 +62,6 @@ class SettingsFragment : ThemedFragment() {
         setupInsets()
         setupProfileSection()
         setupCustomizeThemeSection()
-        setupBottomNavLabelsSection()
         setupSoundsNotificationsSection()
         setupAiSection()
         setupSecuritySection()
@@ -137,17 +135,6 @@ class SettingsFragment : ThemedFragment() {
                 requireContext(),
                 Intent(requireContext(), CustomizeThemeActivity::class.java)
             )
-        }
-    }
-
-    private fun setupBottomNavLabelsSection() {
-        binding.switchShowNavLabels.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingUi) {
-                settingsViewModel.onToggleShowNavLabels(isChecked)
-            }
-        }
-        binding.cardSettingsBottomNavLabels.setOnClickListener {
-            binding.switchShowNavLabels.toggle()
         }
     }
 
@@ -344,12 +331,6 @@ class SettingsFragment : ThemedFragment() {
             getString(R.string.settings_customize_theme_desc_custom, effectiveModeLabel, state.customThemeCount)
         } else {
             getString(R.string.settings_customize_theme_desc_default, effectiveModeLabel)
-        }
-
-        if (binding.switchShowNavLabels.isChecked != state.showNavLabels) {
-            isBindingUi = true
-            binding.switchShowNavLabels.isChecked = state.showNavLabels
-            isBindingUi = false
         }
 
         // Refresh AI Customization & Privacy entry summaries

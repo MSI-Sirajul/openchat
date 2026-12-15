@@ -68,7 +68,7 @@
             android:layout_height="@dimen/oc_chat_media_height"
             android:layout_marginBottom="6dp"
             android:background="@drawable/bg_media_rounded"
-            android:foreground="?attr/selectableItemBackground"
+            android:foreground="?android:attr/selectableItemBackground"
             android:visibility="gone"
             tools:visibility="gone">
 
@@ -180,7 +180,7 @@
             android:layout_marginBottom="4dp"
             android:background="@drawable/bg_chat_file_card"
             android:baselineAligned="false"
-            android:foreground="?attr/selectableItemBackground"
+            android:foreground="?android:attr/selectableItemBackground"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="10dp"
