@@ -12,8 +12,6 @@ object SettingsThemeAdapter {
         val g = resolved.global
         val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
         val tonalTheme = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
-        val density = binding.root.resources.displayMetrics.density
-        val cardRadiusPx = cardTheme.cornerRadiusDp * density
         val wpCfg = g.wallpaper.toAppBackgroundConfig()
         val hasWallpaper = wpCfg.isCustom
         val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
@@ -35,7 +33,6 @@ object SettingsThemeAdapter {
         listOf(
             binding.cardSettingsProfile,
             binding.cardCustomizeTheme,
-            binding.cardSettingsBottomNavLabels,
             binding.cardSoundsNotifications,
             binding.cardOpenchatAiStudio,
             binding.cardSettingsAiSync,
@@ -55,7 +52,6 @@ object SettingsThemeAdapter {
         listOf(
             binding.textSettingsName,
             binding.textCustomizeThemeTitle,
-            binding.textSettingsNavLabelsTitle,
             binding.textSoundsNotificationsTitle,
             binding.textOpenchatAiStudioTitle,
             binding.textSettingsAiSyncTitle,
@@ -67,7 +63,6 @@ object SettingsThemeAdapter {
         listOf(
             binding.textSettingsUsername,
             binding.textCustomizeThemeSummary,
-            binding.textSettingsNavLabelsSummary,
             binding.textSoundsNotificationsSummary,
             binding.textOpenchatAiStudioSubtitle,
             binding.textSettingsAiSyncStatus,
@@ -81,18 +76,6 @@ object SettingsThemeAdapter {
         binding.layoutCustomizeThemeIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgCustomizeThemeIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgCustomizeThemeArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
-        binding.layoutSettingsNavLabelsIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
-        binding.imgSettingsNavLabelsIcon.imageTintList = ColorStateList.valueOf(g.primary)
-        val switchStates = arrayOf(
-            intArrayOf(android.R.attr.state_checked),
-            intArrayOf()
-        )
-        binding.switchShowNavLabels.thumbTintList = ColorStateList(switchStates, intArrayOf(g.onPrimary, g.secondaryText))
-        binding.switchShowNavLabels.trackTintList = ColorStateList(
-            switchStates,
-            intArrayOf(g.primary, ColorUtils.setAlphaComponent(g.surfaceVariant, 220))
-        )
-        binding.switchShowNavLabels.trackDecorationTintList = ColorStateList(switchStates, intArrayOf(g.primary, g.divider))
         binding.layoutSoundsNotificationsIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgSoundsNotificationsIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgSoundsNotificationsArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
