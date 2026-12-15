@@ -16,6 +16,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 object SystemBarsThemeAdapter {
 
+    private data class AppliedBarsState(
+        val statusBarColor: Int,
+        val navigationBarColor: Int,
+        val transparentSystemBars: Boolean,
+        val hadRootView: Boolean
+    )
+
+    private val appliedStates = java.util.WeakHashMap<View, AppliedBarsState>()
+
     @JvmOverloads
     fun apply(
         activity: Activity,
@@ -24,13 +33,33 @@ object SystemBarsThemeAdapter {
         @ColorInt navigationBarColor: Int,
         transparentSystemBars: Boolean = false
     ) {
+        val window = activity.window
+        val decorView = window.decorView
+        val expectedWindowStatus = if (transparentSystemBars) Color.TRANSPARENT else statusBarColor
+        val expectedWindowNav = if (transparentSystemBars) Color.TRANSPARENT else navigationBarColor
+        val nextState = AppliedBarsState(
+            statusBarColor = statusBarColor,
+            navigationBarColor = navigationBarColor,
+            transparentSystemBars = transparentSystemBars,
+            hadRootView = rootView != null
+        )
+
+        @Suppress("DEPRECATION")
+        if (appliedStates[decorView] == nextState &&
+            window.statusBarColor == expectedWindowStatus &&
+            window.navigationBarColor == expectedWindowNav &&
+            (rootView == null || rootView.background != null)
+        ) {
+            return
+        }
+        appliedStates[decorView] = nextState
+
         if (transparentSystemBars) {
             rootView?.background = ColorDrawable(Color.TRANSPARENT)
         } else {
             rootView?.background = SplitSystemBarsDrawable(statusBarColor, navigationBarColor)
         }
 
-        val window = activity.window
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         @Suppress("DEPRECATION")
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
@@ -55,7 +84,7 @@ object SystemBarsThemeAdapter {
 
         val lightStatusBars = ThemeResolver.isLightColor(statusBarColor)
         val lightNavBars = ThemeResolver.isLightColor(navigationBarColor)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
+        WindowInsetsControllerCompat(window, decorView).apply {
             isAppearanceLightStatusBars = lightStatusBars
             isAppearanceLightNavigationBars = lightNavBars
         }

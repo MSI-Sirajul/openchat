@@ -28,12 +28,14 @@ object AppBlurHelper {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val blurBitmapCache = LruCache<String, Bitmap>(6)
+    private val appliedRenderEffectDp = java.util.WeakHashMap<ImageView, Float>()
 
     @JvmStatic
     fun applyWallpaperBlur(imageView: ImageView?, blurRadiusDp: Float) {
         if (imageView == null) return
         val clampedDp = blurRadiusDp.coerceIn(0f, 18f)
         if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            appliedRenderEffectDp.remove(imageView)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 imageView.setRenderEffect(null)
             }
@@ -43,10 +45,15 @@ object AppBlurHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (imageView.getTag(R.id.tag_blur_job) as? Job)?.cancel()
             imageView.setTag(R.id.tag_blur_job, null)
-            if (clampedDp <= 0.25f) {
+            val effectiveDp = if (clampedDp <= 0.25f) 0f else (clampedDp * 10f).roundToInt() / 10f
+            if (appliedRenderEffectDp[imageView] == effectiveDp) {
+                return
+            }
+            appliedRenderEffectDp[imageView] = effectiveDp
+            if (effectiveDp == 0f) {
                 imageView.setRenderEffect(null)
             } else {
-                val radiusPx = (clampedDp * imageView.resources.displayMetrics.density).coerceIn(1f, 36f)
+                val radiusPx = (effectiveDp * imageView.resources.displayMetrics.density).coerceIn(1f, 36f)
                 imageView.setRenderEffect(
                     RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
                 )
@@ -57,6 +64,7 @@ object AppBlurHelper {
         // Legacy (< API 31) fallback for BitmapDrawable wallpapers
         (imageView.getTag(R.id.tag_blur_job) as? Job)?.cancel()
         if (clampedDp <= 0.25f) {
+            appliedRenderEffectDp.remove(imageView)
             imageView.setTag(R.id.tag_blur_job, null)
             return
         }

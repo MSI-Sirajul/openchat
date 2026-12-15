@@ -53,6 +53,15 @@ object AppBackgroundManager {
     private const val BACKGROUNDS_DIR = "backgrounds"
     private const val MAX_IMAGE_DIMENSION_PX = 1920
     private val bitmapCache = android.util.LruCache<String, Bitmap>(4)
+    private val appliedSignatures = java.util.WeakHashMap<ImageView, AppliedBgSignature>()
+
+    private data class AppliedBgSignature(
+        val config: AppBackgroundConfig,
+        val isDark: Boolean,
+        val forHome: Boolean,
+        val blurRadiusDp: Float,
+        val fileLastModified: Long
+    )
 
     val builtInPresets: List<BackgroundOption> = listOf(
         BackgroundOption(
@@ -191,6 +200,25 @@ object AppBackgroundManager {
         }
     }
 
+    @JvmStatic
+    fun clearBackground(imageView: ImageView?, scrimView: View?) {
+        if (imageView == null) return
+        appliedSignatures.remove(imageView)
+        AppBlurHelper.applyWallpaperBlur(imageView, 0f)
+        if (imageView.drawable != null) {
+            imageView.setImageDrawable(null)
+        }
+        if (imageView.alpha != 1f) {
+            imageView.alpha = 1f
+        }
+        if (imageView.visibility != View.GONE) {
+            imageView.visibility = View.GONE
+        }
+        if (scrimView != null && scrimView.visibility != View.GONE) {
+            scrimView.visibility = View.GONE
+        }
+    }
+
     @JvmOverloads
     fun applyBackground(
         imageView: ImageView,
@@ -202,52 +230,73 @@ object AppBackgroundManager {
     ) {
         val context = imageView.context
         if (!config.isCustom || (forHome && !config.applyToHome)) {
-            AppBlurHelper.applyWallpaperBlur(imageView, 0f)
-            imageView.setImageDrawable(null)
-            imageView.alpha = 1f
-            imageView.visibility = View.GONE
-            scrimView?.visibility = View.GONE
+            val inactiveSig = AppliedBgSignature(config, isDark, forHome, 0f, 0L)
+            if (appliedSignatures[imageView] == inactiveSig &&
+                imageView.visibility == View.GONE &&
+                imageView.drawable == null &&
+                (scrimView == null || scrimView.visibility == View.GONE)
+            ) {
+                return
+            }
+            clearBackground(imageView, scrimView)
+            appliedSignatures[imageView] = inactiveSig
+            return
+        }
+
+        val fileLastModified = resolveLocalFileModified(config)
+        val sig = AppliedBgSignature(config, isDark, forHome, blurRadiusDp, fileLastModified)
+        if (appliedSignatures[imageView] == sig &&
+            imageView.visibility == View.VISIBLE &&
+            imageView.drawable != null
+        ) {
             return
         }
 
         val alphaFraction = computeBackgroundAlpha(config.opacityPercent)
-        imageView.alpha = alphaFraction
-        imageView.visibility = View.VISIBLE
+        if (imageView.alpha != alphaFraction) {
+            imageView.alpha = alphaFraction
+        }
+        if (imageView.visibility != View.VISIBLE) {
+            imageView.visibility = View.VISIBLE
+        }
         when (config.type) {
             AppBackgroundConfig.TYPE_PRESET, AppBackgroundConfig.TYPE_SOLID -> {
                 val drawable = createDrawableForConfig(context, config)
                 if (drawable == null) {
-                    AppBlurHelper.applyWallpaperBlur(imageView, 0f)
-                    imageView.setImageDrawable(null)
-                    imageView.alpha = 1f
-                    imageView.visibility = View.GONE
-                    scrimView?.visibility = View.GONE
+                    clearBackground(imageView, scrimView)
                     return
                 }
                 imageView.setImageDrawable(drawable)
                 AppBlurHelper.applyWallpaperBlur(imageView, blurRadiusDp)
                 applyScrim(scrimView, context, isDark, forHome, isImage = false, opacityFraction = alphaFraction)
+                appliedSignatures[imageView] = sig
             }
             AppBackgroundConfig.TYPE_IMAGE -> {
                 val loaded = loadImageIntoView(imageView, config.value)
                 if (!loaded) {
-                    AppBlurHelper.applyWallpaperBlur(imageView, 0f)
-                    imageView.setImageDrawable(null)
-                    imageView.alpha = 1f
-                    imageView.visibility = View.GONE
-                    scrimView?.visibility = View.GONE
+                    clearBackground(imageView, scrimView)
                     return
                 }
                 AppBlurHelper.applyWallpaperBlur(imageView, blurRadiusDp)
                 applyScrim(scrimView, context, isDark, forHome, isImage = true, opacityFraction = alphaFraction)
+                appliedSignatures[imageView] = sig
             }
             else -> {
-                AppBlurHelper.applyWallpaperBlur(imageView, 0f)
-                imageView.setImageDrawable(null)
-                imageView.alpha = 1f
-                imageView.visibility = View.GONE
-                scrimView?.visibility = View.GONE
+                clearBackground(imageView, scrimView)
             }
+        }
+    }
+
+    private fun resolveLocalFileModified(config: AppBackgroundConfig): Long {
+        if (config.type != AppBackgroundConfig.TYPE_IMAGE) return 0L
+        val v = config.value
+        if (v.startsWith("https://", ignoreCase = true) || v.startsWith("content://", ignoreCase = true)) {
+            return 0L
+        }
+        return try {
+            File(v.removePrefix("file://")).lastModified()
+        } catch (_: Exception) {
+            0L
         }
     }
 

@@ -678,11 +678,48 @@
         android:background="#FF000000"
         android:visibility="gone">
 
-        <LinearLayout
+        <ImageView
+            android:id="@+id/img_preview_photo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <VideoView
+            android:id="@+id/video_preview_player"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/progress_preview_loading"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center"
+            android:indeterminate="true"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/text_preview_error"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:paddingHorizontal="@dimen/oc_page_padding_h"
+            android:gravity="center"
+            android:textColor="@color/white"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/layout_preview_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
             android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:clickable="true"
+            android:focusable="true"
             android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
             android:paddingTop="36dp"
             android:paddingBottom="12dp"
@@ -719,39 +756,6 @@
                 android:contentDescription="@string/chat_download_folder_cd"
                 app:tint="@color/white" />
         </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/progress_preview_loading"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="center"
-            android:indeterminate="true"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/text_preview_error"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:paddingHorizontal="@dimen/oc_page_padding_h"
-            android:gravity="center"
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <ImageView
-            android:id="@+id/img_preview_photo"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="fitCenter"
-            android:visibility="gone" />
-
-        <VideoView
-            android:id="@+id/video_preview_player"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:visibility="gone" />
 
     </FrameLayout>
 

@@ -204,11 +204,11 @@ class ChatFragment : Fragment() {
         val delRight = binding.layoutDeletedUserNotice.paddingRight
         val delBottom = binding.layoutDeletedUserNotice.paddingBottom
 
-        val previewHeader = (binding.layoutFullscreenPreview.getChildAt(0))
-        val prevTop = previewHeader?.paddingTop ?: 0
-        val prevLeft = previewHeader?.paddingLeft ?: 0
-        val prevRight = previewHeader?.paddingRight ?: 0
-        val prevBottom = previewHeader?.paddingBottom ?: 0
+        val previewHeader = binding.layoutPreviewHeader
+        val prevTop = previewHeader.paddingTop
+        val prevLeft = previewHeader.paddingLeft
+        val prevRight = previewHeader.paddingRight
+        val prevBottom = previewHeader.paddingBottom
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.coordinatorChat) { _, insets ->
             val topBars = insets.getInsets(
@@ -222,7 +222,7 @@ class ChatFragment : Fragment() {
             binding.layoutInputBar.setPadding(inputLeft, inputTop, inputRight, inputBottom + bottomInset)
             binding.layoutRecordingBar.setPadding(recLeft, recTop, recRight, recBottom + bottomInset)
             binding.layoutDeletedUserNotice.setPadding(delLeft, delTop, delRight, delBottom + bottomInset)
-            previewHeader?.setPadding(prevLeft, prevTop + topBars.top, prevRight, prevBottom)
+            previewHeader.setPadding(prevLeft, prevTop + topBars.top, prevRight, prevBottom)
             insets
         }
         ViewCompat.requestApplyInsets(binding.coordinatorChat)
@@ -1359,7 +1359,8 @@ class ChatFragment : Fragment() {
             fallbackView = b.layoutChatEmptyIconBg,
             rawRes = R.raw.lottie_empty_chats,
             visible = isChatEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 

@@ -344,6 +344,8 @@ class MainActivity : AppCompatActivity(),
         renderActiveCallBanner(CallSessionCoordinator.uiState.value, VideoCallManager.uiState.value)
     }
 
+    private var lastCallBannerSignature: Triple<Int, Boolean, String>? = null
+
     internal fun renderActiveCallBanner(
         audioState: AudioCallSessionState = CallSessionCoordinator.uiState.value,
         videoState: VideoCallUiState = VideoCallManager.uiState.value
@@ -353,9 +355,11 @@ class MainActivity : AppCompatActivity(),
             currentFragment is AuthFragment ||
             currentFragment is AppLockFragment
         ) {
-            val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
-            binding.layoutActiveCallBanner.visibility = View.GONE
-            if (wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
+            if (binding.layoutActiveCallBanner.visibility != View.GONE) {
+                binding.layoutActiveCallBanner.visibility = View.GONE
+                lastCallBannerSignature = null
+                ViewCompat.requestApplyInsets(binding.rootCoordinator)
+            }
             return
         }
 
@@ -380,18 +384,26 @@ class MainActivity : AppCompatActivity(),
             }
 
             val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
-            binding.layoutActiveCallBanner.visibility = View.VISIBLE
-            binding.layoutActiveCallBanner.setBackgroundColor(
-                ContextCompat.getColor(
-                    this,
-                    if (isReconnecting) R.color.color_active_call_banner_reconnecting_bg
-                    else R.color.color_active_call_banner_bg
+            if (!wasVisible) {
+                binding.layoutActiveCallBanner.visibility = View.VISIBLE
+            }
+            val sig = Triple(1, isReconnecting, peerName)
+            if (lastCallBannerSignature != sig) {
+                lastCallBannerSignature = sig
+                binding.layoutActiveCallBanner.setBackgroundColor(
+                    ContextCompat.getColor(
+                        this,
+                        if (isReconnecting) R.color.color_active_call_banner_reconnecting_bg
+                        else R.color.color_active_call_banner_bg
+                    )
                 )
-            )
-            binding.imgActiveCallIcon.setImageResource(R.drawable.outline_call_24)
-            binding.textActiveCallTitle.text = getString(R.string.active_call_voice_label, peerName)
-            binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
-            binding.textActiveCallDuration.text = durationText
+                binding.imgActiveCallIcon.setImageResource(R.drawable.outline_call_24)
+                binding.textActiveCallTitle.text = getString(R.string.active_call_voice_label, peerName)
+                binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
+            }
+            if (binding.textActiveCallDuration.text?.toString() != durationText) {
+                binding.textActiveCallDuration.text = durationText
+            }
             if (!wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
             return
         }
@@ -410,25 +422,35 @@ class MainActivity : AppCompatActivity(),
             }
 
             val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
-            binding.layoutActiveCallBanner.visibility = View.VISIBLE
-            binding.layoutActiveCallBanner.setBackgroundColor(
-                ContextCompat.getColor(
-                    this,
-                    if (isReconnecting) R.color.color_active_call_banner_reconnecting_bg
-                    else R.color.color_active_call_banner_bg
+            if (!wasVisible) {
+                binding.layoutActiveCallBanner.visibility = View.VISIBLE
+            }
+            val sig = Triple(2, isReconnecting, peerName)
+            if (lastCallBannerSignature != sig) {
+                lastCallBannerSignature = sig
+                binding.layoutActiveCallBanner.setBackgroundColor(
+                    ContextCompat.getColor(
+                        this,
+                        if (isReconnecting) R.color.color_active_call_banner_reconnecting_bg
+                        else R.color.color_active_call_banner_bg
+                    )
                 )
-            )
-            binding.imgActiveCallIcon.setImageResource(R.drawable.baseline_videocam_24)
-            binding.textActiveCallTitle.text = getString(R.string.active_call_video_label, peerName)
-            binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
-            binding.textActiveCallDuration.text = durationText
+                binding.imgActiveCallIcon.setImageResource(R.drawable.baseline_videocam_24)
+                binding.textActiveCallTitle.text = getString(R.string.active_call_video_label, peerName)
+                binding.textActiveCallSubtitle.text = getString(R.string.active_call_tap_to_return)
+            }
+            if (binding.textActiveCallDuration.text?.toString() != durationText) {
+                binding.textActiveCallDuration.text = durationText
+            }
             if (!wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
             return
         }
 
-        val wasVisible = binding.layoutActiveCallBanner.visibility == View.VISIBLE
-        binding.layoutActiveCallBanner.visibility = View.GONE
-        if (wasVisible) ViewCompat.requestApplyInsets(binding.rootCoordinator)
+        if (binding.layoutActiveCallBanner.visibility != View.GONE) {
+            binding.layoutActiveCallBanner.visibility = View.GONE
+            lastCallBannerSignature = null
+            ViewCompat.requestApplyInsets(binding.rootCoordinator)
+        }
     }
 
     internal fun openActiveCallScreen(
@@ -970,21 +992,15 @@ class MainActivity : AppCompatActivity(),
 
         when (currentFragment) {
             is ProfileFragment -> {
-                binding.imgMainAppBackground.setImageDrawable(null)
-                binding.imgMainAppBackground.visibility = View.GONE
-                binding.viewMainAppBackgroundScrim.visibility = View.GONE
+                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
                 window.decorView.setBackgroundColor(resolved.profile.screenBg)
             }
             is HomeFragment -> {
-                binding.imgMainAppBackground.setImageDrawable(null)
-                binding.imgMainAppBackground.visibility = View.GONE
-                binding.viewMainAppBackgroundScrim.visibility = View.GONE
+                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
                 window.decorView.setBackgroundColor(resolved.global.background)
             }
             is ChatFragment -> {
-                binding.imgMainAppBackground.setImageDrawable(null)
-                binding.imgMainAppBackground.visibility = View.GONE
-                binding.viewMainAppBackgroundScrim.visibility = View.GONE
+                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
                 window.decorView.setBackgroundColor(resolved.chat.chatBackground)
             }
             else -> {

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -535,7 +536,8 @@ object AppMotion {
         fallbackView: View? = null,
         @RawRes rawRes: Int,
         visible: Boolean,
-        accentColor: Int? = null
+        accentColor: Int? = null,
+        playWhenVisible: Boolean = true
     ) {
         if (lottieView == null) return
         if (!visible) {
@@ -584,8 +586,12 @@ object AppMotion {
 
             fallbackView?.visibility = View.GONE
             lottieView.visibility = View.VISIBLE
-            if (!lottieView.isAnimating) {
-                lottieView.playAnimation()
+            if (playWhenVisible) {
+                if (!lottieView.isAnimating) {
+                    lottieView.playAnimation()
+                }
+            } else if (lottieView.isAnimating) {
+                lottieView.pauseAnimation()
             }
         } catch (_: Throwable) {
             lottieView.cancelAnimation()
@@ -614,10 +620,17 @@ object AppMotion {
     }
 
     /**
-     * Lightweight hardware-composited wave sweep overlay rendered purely on GPU during theme switches.
+     * Lightweight GPU-composited wave sweep overlay rendered with a pre-allocated LinearGradient + Matrix.
      */
     private class ThemeWaveSweepView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val shaderMatrix = Matrix()
+        private val shaderColors = IntArray(5)
+        private val shaderStops = floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+        private var cachedShader: LinearGradient? = null
+        private var cachedDiag: Float = 0f
+        private var cachedBandWidth: Float = 0f
+        private var cachedAngleDeg: Float = 0f
         private var progress: Float = 0f
         @ColorInt private var primaryColor: Int = Color.WHITE
         @ColorInt private var secondaryColor: Int = Color.WHITE
@@ -629,14 +642,17 @@ object AppMotion {
             isClickable = false
             isFocusable = false
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            setLayerType(LAYER_TYPE_HARDWARE, null)
         }
 
         fun configureColors(@ColorInt primary: Int, @ColorInt accent: Int, isDark: Boolean) {
+            if (this.primaryColor == primary && this.secondaryColor == accent && this.isDark == isDark && cachedShader != null) {
+                return
+            }
             this.primaryColor = primary
             this.secondaryColor = accent
             this.isDark = isDark
             cachedWidth = -1
+            cachedShader = null
         }
 
         fun setProgress(value: Float) {
@@ -644,46 +660,63 @@ object AppMotion {
             invalidate()
         }
 
+        private fun ensureShader(w: Float, h: Float) {
+            val wi = w.toInt()
+            val hi = h.toInt()
+            if (cachedShader != null && cachedWidth == wi && cachedHeight == hi) return
+
+            cachedWidth = wi
+            cachedHeight = hi
+            cachedDiag = hypot(w.toDouble(), h.toDouble()).toFloat().coerceAtLeast(1f)
+            cachedBandWidth = cachedDiag * 0.48f
+            cachedAngleDeg = Math.toDegrees(kotlin.math.atan2(h.toDouble(), w.toDouble())).toFloat()
+
+            val crestColor = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.35f)
+            val highlightColor = ColorUtils.blendARGB(crestColor, Color.WHITE, if (isDark) 0.25f else 0.45f)
+            val shoulderColor = ColorUtils.setAlphaComponent(crestColor, 115)
+            shaderColors[0] = Color.TRANSPARENT
+            shaderColors[1] = shoulderColor
+            shaderColors[2] = highlightColor
+            shaderColors[3] = shoulderColor
+            shaderColors[4] = Color.TRANSPARENT
+
+            val halfBand = cachedBandWidth * 0.5f
+            cachedShader = LinearGradient(
+                -halfBand,
+                0f,
+                halfBand,
+                0f,
+                shaderColors,
+                shaderStops,
+                Shader.TileMode.CLAMP
+            )
+            paint.shader = cachedShader
+        }
+
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-
-            val diag = hypot(w.toDouble(), h.toDouble()).toFloat()
-            val bandWidth = diag * 0.48f
-            val travel = diag + bandWidth * 2f
-            val centerDist = -bandWidth + travel * progress
 
             // Cosine envelope fades wave cleanly in and out
             val envelope = kotlin.math.sin(progress * Math.PI).toFloat().coerceIn(0f, 1f)
             val peakAlpha = ((if (isDark) 58f else 48f) * envelope).toInt().coerceIn(0, 80)
             if (peakAlpha <= 1) return
 
-            val crestColor = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.35f)
-            val highlightColor = ColorUtils.blendARGB(crestColor, Color.WHITE, if (isDark) 0.25f else 0.45f)
+            ensureShader(w, h)
+            val shader = cachedShader ?: return
 
+            val diag = cachedDiag
+            val bandWidth = cachedBandWidth
+            val travel = diag + bandWidth * 2f
+            val centerDist = -bandWidth + travel * progress
             val nx = w / diag
             val ny = h / diag
-            val x0 = (centerDist - bandWidth * 0.5f) * nx
-            val y0 = (centerDist - bandWidth * 0.5f) * ny
-            val x1 = (centerDist + bandWidth * 0.5f) * nx
-            val y1 = (centerDist + bandWidth * 0.5f) * ny
 
-            paint.shader = LinearGradient(
-                x0,
-                y0,
-                x1,
-                y1,
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    ColorUtils.setAlphaComponent(crestColor, (peakAlpha * 0.45f).toInt()),
-                    ColorUtils.setAlphaComponent(highlightColor, peakAlpha),
-                    ColorUtils.setAlphaComponent(crestColor, (peakAlpha * 0.45f).toInt()),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
-                Shader.TileMode.CLAMP
-            )
+            shaderMatrix.setRotate(cachedAngleDeg)
+            shaderMatrix.postTranslate(centerDist * nx, centerDist * ny)
+            shader.setLocalMatrix(shaderMatrix)
+            paint.alpha = peakAlpha
             canvas.drawRect(0f, 0f, w, h, paint)
         }
     }

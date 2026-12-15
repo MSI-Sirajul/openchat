@@ -349,16 +349,11 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(6)
 
             val binding = FragmentSettingsBinding.bind(settingsFragment.requireView())
-            // Duplicate legacy bubble/wallpaper views must no longer exist in fragment_settings
+            // Duplicate legacy bubble/wallpaper/nav-label views must not exist in fragment_settings
             assertEquals(0, settingsFragment.requireView().resources.getIdentifier("slider_bubble_corner_radius", "id", context.packageName))
-            // Nav labels toggle defaults ON in Settings and updates SessionManager + ThemeRuntime live
-            assertTrue(binding.switchShowNavLabels.isChecked)
-            binding.switchShowNavLabels.performClick()
-            pumpMainLooper(3)
-            assertFalse(ServiceLocator.sessionManager.isShowNavLabelsEnabled())
-            assertFalse(ServiceLocator.themeRuntime.config.value.home.showNavLabels)
-            binding.switchShowNavLabels.performClick()
-            pumpMainLooper(3)
+            assertEquals(0, settingsFragment.requireView().resources.getIdentifier("card_show_nav_labels", "id", context.packageName))
+            assertEquals(0, settingsFragment.requireView().resources.getIdentifier("switch_show_nav_labels", "id", context.packageName))
+            // Bottom nav labels remain enabled by default in ThemeRuntime + SessionManager (toggled in Customize Theme)
             assertTrue(ServiceLocator.sessionManager.isShowNavLabelsEnabled())
             assertTrue(ServiceLocator.themeRuntime.config.value.home.showNavLabels)
 

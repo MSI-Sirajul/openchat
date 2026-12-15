@@ -27,6 +27,9 @@ class FriendsTabFragment : Fragment() {
     private lateinit var friendAdapter: FriendAdapter
     private var latestAccentColor: Int? = null
     private var isEmptyVisible: Boolean = false
+    private var lastRenderedFriends: List<com.msi.openchat.data.model.Friendship>? = null
+    private var lastRenderedFriendsSize: Int = -1
+    private var lastRenderedQuery: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -98,6 +101,16 @@ class FriendsTabFragment : Fragment() {
                 launch {
                     viewModel.uiState.collect { state ->
                         val query = state.searchQuery.trim().lowercase()
+                        if (lastRenderedFriends === state.friends &&
+                            lastRenderedFriendsSize == state.friends.size &&
+                            lastRenderedQuery == query
+                        ) {
+                            return@collect
+                        }
+                        lastRenderedFriends = state.friends
+                        lastRenderedFriendsSize = state.friends.size
+                        lastRenderedQuery = query
+
                         val filteredFriends = if (query.isBlank()) {
                             state.friends
                         } else {
@@ -114,8 +127,11 @@ class FriendsTabFragment : Fragment() {
 
                         val isEmpty = filteredFriends.isEmpty()
                         isEmptyVisible = isEmpty
-                        binding.layoutEmptyFriendsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                        binding.textEmptyFriends.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        val emptyVis = if (isEmpty) View.VISIBLE else View.GONE
+                        if (binding.layoutEmptyFriendsContainer.visibility != emptyVis) {
+                            binding.layoutEmptyFriendsContainer.visibility = emptyVis
+                            binding.textEmptyFriends.visibility = emptyVis
+                        }
                         syncEmptyStateLottie()
                     }
                 }
@@ -130,7 +146,8 @@ class FriendsTabFragment : Fragment() {
             fallbackView = b.cardEmptyFriends,
             rawRes = R.raw.lottie_empty_friends,
             visible = isEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 
@@ -146,6 +163,10 @@ class FriendsTabFragment : Fragment() {
 
     override fun onDestroyView() {
         com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyFriends)
+        _binding?.swipeRefreshFriends?.setOnRefreshListener(null)
+        lastRenderedFriends = null
+        lastRenderedFriendsSize = -1
+        lastRenderedQuery = null
         super.onDestroyView()
         _binding = null
     }

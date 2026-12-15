@@ -51,8 +51,11 @@ class OpenChatAiFragment : Fragment() {
     private var latestAccentColor: Int? = null
     private var latestResolvedTheme: ResolvedTheme? = null
     private var isEmptyVisible: Boolean = true
+    private var lastHasMessages: Boolean? = null
+    private var lastSubmittedMessages: List<OpenChatAiMessage>? = null
     private var activeConfirmationDialog: AlertDialog? = null
     private var lastPromptedCallId: String? = null
+    private val windowLocBuffer = IntArray(2)
     private lateinit var overflowHelper: OpenChatAiOverflowHelper
 
     override fun onCreateView(
@@ -116,9 +119,8 @@ class OpenChatAiFragment : Fragment() {
                 (rootInsets?.isVisible(WindowInsetsCompat.Type.ime()) == true && imeBottom > 0)
 
             val decorHeight = activity?.window?.decorView?.height ?: 0
-            val loc = IntArray(2)
-            root.getLocationInWindow(loc)
-            val fragmentBottomInWindow = loc[1] + root.height
+            root.getLocationInWindow(windowLocBuffer)
+            val fragmentBottomInWindow = windowLocBuffer[1] + root.height
             val alreadyInsetByParent = if (decorHeight > 0 && root.height > 0) {
                 (decorHeight - fragmentBottomInWindow).coerceAtLeast(0)
             } else {
@@ -170,7 +172,13 @@ class OpenChatAiFragment : Fragment() {
                     insets: WindowInsetsCompat,
                     runningAnimations: MutableList<WindowInsetsAnimationCompat>
                 ): WindowInsetsCompat {
-                    val hasImeAnim = runningAnimations.any { it.typeMask and WindowInsetsCompat.Type.ime() != 0 }
+                    var hasImeAnim = false
+                    for (i in 0 until runningAnimations.size) {
+                        if (runningAnimations[i].typeMask and WindowInsetsCompat.Type.ime() != 0) {
+                            hasImeAnim = true
+                            break
+                        }
+                    }
                     if (hasImeAnim) {
                         val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
                         updateComposerBottomInset(animatedBottomOverride = imeBottom)
@@ -192,8 +200,10 @@ class OpenChatAiFragment : Fragment() {
             }
         )
 
-        binding.layoutOpenchatAiRoot.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            updateComposerBottomInset()
+        binding.layoutOpenchatAiRoot.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
+                updateComposerBottomInset()
+            }
         }
 
         binding.recyclerOpenchatAiMessages.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
@@ -318,35 +328,53 @@ class OpenChatAiFragment : Fragment() {
                     viewModel.screenState.collect { state ->
                         val hasMessages = state.messages.isNotEmpty()
                         isEmptyVisible = !hasMessages
-                        binding.layoutOpenchatAiEmpty.visibility = if (hasMessages) View.GONE else View.VISIBLE
-                        binding.recyclerOpenchatAiMessages.visibility = if (hasMessages) View.VISIBLE else View.GONE
-                        syncEmptyStateLottie()
+                        if (lastHasMessages != hasMessages) {
+                            lastHasMessages = hasMessages
+                            binding.layoutOpenchatAiEmpty.visibility = if (hasMessages) View.GONE else View.VISIBLE
+                            binding.recyclerOpenchatAiMessages.visibility = if (hasMessages) View.VISIBLE else View.GONE
+                            syncEmptyStateLottie()
+                        }
 
-                        binding.textOpenchatAiTitle.text = state.providerTitle
-                        binding.textOpenchatAiSubtitle.text = state.modelShortName
+                        if (binding.textOpenchatAiTitle.text?.toString() != state.providerTitle) {
+                            binding.textOpenchatAiTitle.text = state.providerTitle
+                        }
+                        if (binding.textOpenchatAiSubtitle.text?.toString() != state.modelShortName) {
+                            binding.textOpenchatAiSubtitle.text = state.modelShortName
+                        }
                         overflowHelper.onStateUpdated(state)
 
-                        binding.viewOpenchatAiActiveDot.visibility =
-                            if (state.isAgentActive) View.VISIBLE else View.GONE
+                        val activeDotVis = if (state.isAgentActive) View.VISIBLE else View.GONE
+                        if (binding.viewOpenchatAiActiveDot.visibility != activeDotVis) {
+                            binding.viewOpenchatAiActiveDot.visibility = activeDotVis
+                        }
 
-                        adapter.submitList(state.messages) {
-                            if (state.messages.isNotEmpty()) {
-                                scrollToLatestMessage()
+                        if (lastSubmittedMessages !== state.messages) {
+                            lastSubmittedMessages = state.messages
+                            adapter.submitList(state.messages) {
+                                if (_binding != null && state.messages.isNotEmpty()) {
+                                    scrollToLatestMessage()
+                                }
                             }
                         }
 
                         val errorState = state.inferenceState as? OpenChatAiUiState.Error
                         if (errorState != null) {
-                            binding.cardOpenchatAiError.visibility = View.VISIBLE
-                            binding.textOpenchatAiError.text = errorState.message
-                        } else {
+                            if (binding.cardOpenchatAiError.visibility != View.VISIBLE) {
+                                binding.cardOpenchatAiError.visibility = View.VISIBLE
+                            }
+                            if (binding.textOpenchatAiError.text?.toString() != errorState.message) {
+                                binding.textOpenchatAiError.text = errorState.message
+                            }
+                        } else if (binding.cardOpenchatAiError.visibility != View.GONE) {
                             binding.cardOpenchatAiError.visibility = View.GONE
                         }
 
                         val isBusy = state.inferenceState is OpenChatAiUiState.Loading ||
                             state.inferenceState is OpenChatAiUiState.Streaming
-                        binding.btnOpenchatAiSend.isEnabled = !isBusy
-                        binding.btnOpenchatAiSend.alpha = if (isBusy) 0.55f else 1.0f
+                        if (binding.btnOpenchatAiSend.isEnabled == isBusy) {
+                            binding.btnOpenchatAiSend.isEnabled = !isBusy
+                            binding.btnOpenchatAiSend.alpha = if (isBusy) 0.55f else 1.0f
+                        }
 
                         val pendingCall = state.pendingConfirmationCall
                         if (pendingCall != null && lastPromptedCallId != pendingCall.callId) {
@@ -380,6 +408,7 @@ class OpenChatAiFragment : Fragment() {
     }
 
     private fun applyAiTheme(resolved: ResolvedTheme) {
+        if (latestResolvedTheme == resolved) return
         val ctx = requireContext()
         val g = resolved.global
         val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)
@@ -506,7 +535,8 @@ class OpenChatAiFragment : Fragment() {
             fallbackView = b.layoutOpenchatAiEmptyIconFallback,
             rawRes = R.raw.lottie_ai_sparkle,
             visible = isEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 
@@ -514,6 +544,9 @@ class OpenChatAiFragment : Fragment() {
         overflowHelper.dismissAll()
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null
+        lastHasMessages = null
+        lastSubmittedMessages = null
+        latestResolvedTheme = null
         AppMotion.releaseLottie(_binding?.lottieOpenchatAiEmpty)
         ViewCompat.setWindowInsetsAnimationCallback(binding.layoutOpenchatAiRoot, null)
         super.onDestroyView()

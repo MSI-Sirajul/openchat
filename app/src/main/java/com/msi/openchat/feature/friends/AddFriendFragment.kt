@@ -122,14 +122,20 @@ class AddFriendFragment : Fragment() {
                 }
                 launch {
                     addFriendViewModel.uiState.collect { state ->
-                        binding.progressUserSearch.visibility = if (state.isSearching) View.VISIBLE else View.GONE
+                        val progVis = if (state.isSearching) View.VISIBLE else View.GONE
+                        if (binding.progressUserSearch.visibility != progVis) {
+                            binding.progressUserSearch.visibility = progVis
+                        }
 
                         searchAdapter.submitList(state.searchResults)
 
                         val isEmpty = !state.isSearching && state.searchResults.isEmpty()
                         isEmptyVisible = isEmpty
-                        binding.layoutEmptySearch.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                        binding.textEmptySearch.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        val emptyVis = if (isEmpty) View.VISIBLE else View.GONE
+                        if (binding.layoutEmptySearch.visibility != emptyVis) {
+                            binding.layoutEmptySearch.visibility = emptyVis
+                            binding.textEmptySearch.visibility = emptyVis
+                        }
                         syncEmptyStateLottie()
 
                         state.errorMessage?.let { error ->
@@ -169,6 +175,7 @@ class AddFriendFragment : Fragment() {
             customBg = g.surfaceVariant,
             cornerRadiusDp = 36f
         )
+        searchAdapter.updateTheme(resolved)
         latestAccentColor = g.primary
         syncEmptyStateLottie()
     }
@@ -180,7 +187,8 @@ class AddFriendFragment : Fragment() {
             fallbackView = b.cardEmptySearch,
             rawRes = R.raw.lottie_empty_friends,
             visible = isEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 

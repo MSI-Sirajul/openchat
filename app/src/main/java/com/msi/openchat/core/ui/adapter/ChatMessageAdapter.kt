@@ -129,6 +129,19 @@ class ChatMessageAdapter(
         private val onAttachmentClick: (message: Message) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private var lastScale: Float = Float.NaN
+        private var lastMaxBubblePx: Int = -1
+        private var lastBubbleTextColor: Int = 0
+        private var lastBubbleTimeColor: Int = 0
+        private var lastVoiceAccent: Int = 0
+        private var lastFileIconColor: Int = 0
+        private var lastDateBgColor: Int = 0
+        private var lastDateTextColor: Int = 0
+        private var dateCapsuleDrawable: GradientDrawable? = null
+        private var lastMediaBgColor: Int = 0
+        private var lastMediaCornerPx: Float = -1f
+        private var lastStatusVisualKey: Int = 0
+
         fun bind(
             message: Message,
             showDateSeparator: Boolean,
@@ -176,18 +189,29 @@ class ChatMessageAdapter(
                 binding.root.setPadding(rootPadH, itemSpacePx, rootPadH, itemSpacePx)
             }
 
-            // Date separator capsule
+            // Date separator capsule (reuses cached GradientDrawable)
             if (showDateSeparator) {
-                binding.textDateSeparator.visibility = View.VISIBLE
-                val capsuleBg = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 14f * density
-                    setColor(activeBubbleTheme.dateCapsuleBg)
+                if (binding.textDateSeparator.visibility != View.VISIBLE) {
+                    binding.textDateSeparator.visibility = View.VISIBLE
                 }
-                binding.textDateSeparator.background = capsuleBg
-                binding.textDateSeparator.setTextColor(activeBubbleTheme.dateCapsuleText)
+                if (dateCapsuleDrawable == null || lastDateBgColor != activeBubbleTheme.dateCapsuleBg) {
+                    lastDateBgColor = activeBubbleTheme.dateCapsuleBg
+                    val capsuleBg = (dateCapsuleDrawable ?: GradientDrawable()).apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 14f * density
+                        setColor(activeBubbleTheme.dateCapsuleBg)
+                    }
+                    dateCapsuleDrawable = capsuleBg
+                    if (binding.textDateSeparator.background !== capsuleBg) {
+                        binding.textDateSeparator.background = capsuleBg
+                    }
+                }
+                if (lastDateTextColor != activeBubbleTheme.dateCapsuleText) {
+                    lastDateTextColor = activeBubbleTheme.dateCapsuleText
+                    binding.textDateSeparator.setTextColor(activeBubbleTheme.dateCapsuleText)
+                }
                 binding.textDateSeparator.text = DateTimeUtils.formatDateSeparator(message.createdAt)
-            } else {
+            } else if (binding.textDateSeparator.visibility != View.GONE) {
                 binding.textDateSeparator.visibility = View.GONE
             }
 
@@ -196,10 +220,12 @@ class ChatMessageAdapter(
 
             // Sender name in groups
             if (!isOutgoing && !message.senderName.isNullOrBlank()) {
-                binding.textSenderName.visibility = View.VISIBLE
+                if (binding.textSenderName.visibility != View.VISIBLE) {
+                    binding.textSenderName.visibility = View.VISIBLE
+                }
                 binding.textSenderName.text = message.senderName
                 binding.textSenderName.setTextColor(activeBubbleTheme.senderName)
-            } else {
+            } else if (binding.textSenderName.visibility != View.GONE) {
                 binding.textSenderName.visibility = View.GONE
             }
 
@@ -260,56 +286,83 @@ class ChatMessageAdapter(
                 binding.layoutBubbleContainer.setPaddingRelative(padH, padV, padH, padV)
             }
 
-            binding.textMessageBody.maxWidth = (maxBubblePx - (padH * 2)).coerceAtLeast((100f * density).toInt())
-            binding.textMessageBody.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f * effectiveScale)
-            binding.textMessageTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * (0.9f + 0.1f * effectiveScale))
-            binding.textVoiceDuration.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * effectiveScale)
-            binding.textFileName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f * effectiveScale)
-            binding.textSenderName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f * effectiveScale)
-
-            val mediaW = (240f * effectiveScale * density).toInt().coerceAtMost((maxBubblePx - padH * 2).coerceAtLeast(120))
-            val mediaH = (mediaW * 0.75f).toInt()
-            val mediaLp = binding.layoutMediaContainer.layoutParams
-            if (mediaLp.width != mediaW || mediaLp.height != mediaH) {
-                mediaLp.width = mediaW
-                mediaLp.height = mediaH
-                binding.layoutMediaContainer.layoutParams = mediaLp
+            val maxBodyWidth = (maxBubblePx - (padH * 2)).coerceAtLeast((100f * density).toInt())
+            if (binding.textMessageBody.maxWidth != maxBodyWidth) {
+                binding.textMessageBody.maxWidth = maxBodyWidth
             }
+            if (lastScale != effectiveScale || lastMaxBubblePx != maxBubblePx) {
+                lastScale = effectiveScale
+                lastMaxBubblePx = maxBubblePx
+                binding.textMessageBody.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f * effectiveScale)
+                binding.textMessageTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * (0.9f + 0.1f * effectiveScale))
+                binding.textVoiceDuration.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * effectiveScale)
+                binding.textFileName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f * effectiveScale)
+                binding.textSenderName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f * effectiveScale)
+
+                val mediaW = (240f * effectiveScale * density).toInt().coerceAtMost((maxBubblePx - padH * 2).coerceAtLeast(120))
+                val mediaH = (mediaW * 0.75f).toInt()
+                val mediaLp = binding.layoutMediaContainer.layoutParams
+                if (mediaLp.width != mediaW || mediaLp.height != mediaH) {
+                    mediaLp.width = mediaW
+                    mediaLp.height = mediaH
+                    binding.layoutMediaContainer.layoutParams = mediaLp
+                }
+                val attachW = (220f * effectiveScale * density).toInt().coerceAtMost((maxBubblePx - padH * 2).coerceAtLeast(120))
+                val voiceLp = binding.layoutVoiceNote.layoutParams
+                if (voiceLp.width != attachW) {
+                    voiceLp.width = attachW
+                    binding.layoutVoiceNote.layoutParams = voiceLp
+                }
+                val fileLp = binding.layoutFileAttachment.layoutParams
+                if (fileLp.width != attachW) {
+                    fileLp.width = attachW
+                    binding.layoutFileAttachment.layoutParams = fileLp
+                }
+            }
+
             val mediaCornerPx = (effectiveRadius * 0.75f).coerceIn(4f, 20f) * density
-            val mediaBg = (binding.layoutMediaContainer.background?.mutate() as? GradientDrawable) ?: GradientDrawable()
-            mediaBg.shape = GradientDrawable.RECTANGLE
-            mediaBg.setColor(activeBubbleTheme.mediaContainerBg)
-            mediaBg.cornerRadius = mediaCornerPx
-            if (binding.layoutMediaContainer.background !== mediaBg) {
-                binding.layoutMediaContainer.background = mediaBg
+            if (lastMediaBgColor != activeBubbleTheme.mediaContainerBg || lastMediaCornerPx != mediaCornerPx) {
+                lastMediaBgColor = activeBubbleTheme.mediaContainerBg
+                lastMediaCornerPx = mediaCornerPx
+                val mediaBg = (binding.layoutMediaContainer.background?.mutate() as? GradientDrawable) ?: GradientDrawable()
+                mediaBg.shape = GradientDrawable.RECTANGLE
+                mediaBg.setColor(activeBubbleTheme.mediaContainerBg)
+                mediaBg.cornerRadius = mediaCornerPx
+                if (binding.layoutMediaContainer.background !== mediaBg) {
+                    binding.layoutMediaContainer.background = mediaBg
+                }
             }
 
-            val attachW = (220f * effectiveScale * density).toInt().coerceAtMost((maxBubblePx - padH * 2).coerceAtLeast(120))
-            val voiceLp = binding.layoutVoiceNote.layoutParams
-            if (voiceLp.width != attachW) {
-                voiceLp.width = attachW
-                binding.layoutVoiceNote.layoutParams = voiceLp
+            if (lastBubbleTextColor != bubbleTextColor) {
+                lastBubbleTextColor = bubbleTextColor
+                binding.textMessageBody.setTextColor(bubbleTextColor)
+                binding.textVoiceDuration.setTextColor(bubbleTextColor)
+                binding.textFileName.setTextColor(bubbleTextColor)
             }
-            val fileLp = binding.layoutFileAttachment.layoutParams
-            if (fileLp.width != attachW) {
-                fileLp.width = attachW
-                binding.layoutFileAttachment.layoutParams = fileLp
+            if (lastBubbleTimeColor != bubbleTimeColor) {
+                lastBubbleTimeColor = bubbleTimeColor
+                binding.textMessageTime.setTextColor(bubbleTimeColor)
             }
-
-            binding.textMessageBody.setTextColor(bubbleTextColor)
-            binding.textMessageTime.setTextColor(bubbleTimeColor)
-            binding.textVoiceDuration.setTextColor(bubbleTextColor)
-            binding.textFileName.setTextColor(bubbleTextColor)
-            binding.btnPlayVoice.setColorFilter(activeBubbleTheme.voiceAccent)
-            binding.progressVoice.progressTintList = ColorStateList.valueOf(activeBubbleTheme.voiceAccent)
-            binding.imageFileIcon.imageTintList = ColorStateList.valueOf(activeBubbleTheme.fileIcon)
+            if (lastVoiceAccent != activeBubbleTheme.voiceAccent) {
+                lastVoiceAccent = activeBubbleTheme.voiceAccent
+                binding.btnPlayVoice.setColorFilter(activeBubbleTheme.voiceAccent)
+                binding.progressVoice.progressTintList = ColorStateList.valueOf(activeBubbleTheme.voiceAccent)
+            }
+            if (lastFileIconColor != activeBubbleTheme.fileIcon) {
+                lastFileIconColor = activeBubbleTheme.fileIcon
+                binding.imageFileIcon.imageTintList = ColorStateList.valueOf(activeBubbleTheme.fileIcon)
+            }
 
             binding.textMessageTime.text = DateTimeUtils.formatMessageTime(context, message.createdAt)
 
             // Message Status & Read Receipts (shown before external timestamp on outgoing messages)
-            binding.textSeenStatus.visibility = View.GONE
+            if (binding.textSeenStatus.visibility != View.GONE) {
+                binding.textSeenStatus.visibility = View.GONE
+            }
             if (isOutgoing) {
-                binding.imageMessageStatus.visibility = View.VISIBLE
+                if (binding.imageMessageStatus.visibility != View.VISIBLE) {
+                    binding.imageMessageStatus.visibility = View.VISIBLE
+                }
                 val effectiveStatus = when {
                     message.status == "read" -> "read"
                     message.status == "delivered" -> "delivered"
@@ -317,34 +370,45 @@ class ChatMessageAdapter(
                     message.status == "failed" || message.outboxStatus == "failed" -> "failed"
                     else -> "sending"
                 }
-                when (effectiveStatus) {
-                    "read" -> {
-                        binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
-                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.readReceipt)
-                        binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_read)
-                    }
-                    "delivered" -> {
-                        binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
-                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.deliveredTick)
-                        binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_delivered)
-                    }
-                    "sending" -> {
-                        binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
-                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.sentTick)
-                        binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
-                    }
-                    "failed" -> {
-                        binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
-                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.failedIndicator)
-                        binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
-                    }
-                    else -> { // "sent"
-                        binding.imageMessageStatus.setImageResource(R.drawable.ic_check_single_16)
-                        binding.imageMessageStatus.setColorFilter(activeBubbleTheme.sentTick)
-                        binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sent)
+                val statusColor = when (effectiveStatus) {
+                    "read" -> activeBubbleTheme.readReceipt
+                    "delivered" -> activeBubbleTheme.deliveredTick
+                    "sending" -> activeBubbleTheme.sentTick
+                    "failed" -> activeBubbleTheme.failedIndicator
+                    else -> activeBubbleTheme.sentTick
+                }
+                val statusKey = effectiveStatus.hashCode() * 31 + statusColor
+                if (lastStatusVisualKey != statusKey) {
+                    lastStatusVisualKey = statusKey
+                    when (effectiveStatus) {
+                        "read" -> {
+                            binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
+                            binding.imageMessageStatus.setColorFilter(statusColor)
+                            binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_read)
+                        }
+                        "delivered" -> {
+                            binding.imageMessageStatus.setImageResource(R.drawable.ic_check_double_16)
+                            binding.imageMessageStatus.setColorFilter(statusColor)
+                            binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_delivered)
+                        }
+                        "sending" -> {
+                            binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
+                            binding.imageMessageStatus.setColorFilter(statusColor)
+                            binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
+                        }
+                        "failed" -> {
+                            binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
+                            binding.imageMessageStatus.setColorFilter(statusColor)
+                            binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
+                        }
+                        else -> {
+                            binding.imageMessageStatus.setImageResource(R.drawable.ic_check_single_16)
+                            binding.imageMessageStatus.setColorFilter(statusColor)
+                            binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sent)
+                        }
                     }
                 }
-            } else {
+            } else if (binding.imageMessageStatus.visibility != View.GONE) {
                 binding.imageMessageStatus.visibility = View.GONE
             }
 

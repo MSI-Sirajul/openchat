@@ -23,6 +23,13 @@ import com.msi.openchat.data.model.Profile
  */
 object AvatarHelper {
 
+    private data class AvatarBindKey(
+        val url: String?,
+        val fallbackDrawable: Int
+    )
+
+    private val boundAvatars = java.util.WeakHashMap<ImageView, AvatarBindKey>()
+
     /**
      * Resolves the avatar URL from a Profile, or returns null if not set.
      */
@@ -61,12 +68,21 @@ object AvatarHelper {
         displayName: String? = null,
         @androidx.annotation.DrawableRes fallbackDrawable: Int = R.drawable.ic_default_avatar
     ) {
-        letterTextView?.visibility = View.GONE
-        imageView.visibility = View.VISIBLE
+        if (letterTextView != null && letterTextView.visibility != View.GONE) {
+            letterTextView.visibility = View.GONE
+        }
+        if (imageView.visibility != View.VISIBLE) {
+            imageView.visibility = View.VISIBLE
+        }
 
         val resolvedUrl = resolveAvatarUrl(avatarUrl)
+        val key = AvatarBindKey(resolvedUrl, fallbackDrawable)
+        if (boundAvatars[imageView] == key && imageView.drawable != null) {
+            return
+        }
 
         if (!resolvedUrl.isNullOrBlank()) {
+            boundAvatars[imageView] = key
             imageView.load(resolvedUrl) {
                 crossfade(true)
                 placeholder(fallbackDrawable)
@@ -79,6 +95,9 @@ object AvatarHelper {
                         letterTextView?.visibility = View.GONE
                     },
                     onError = { _, _ ->
+                        if (boundAvatars[imageView] == key) {
+                            boundAvatars.remove(imageView)
+                        }
                         imageView.visibility = View.VISIBLE
                         letterTextView?.visibility = View.GONE
                         imageView.setImageResource(fallbackDrawable)
@@ -86,9 +105,8 @@ object AvatarHelper {
                 )
             }
         } else {
+            boundAvatars[imageView] = key
             imageView.setImageResource(fallbackDrawable)
-            imageView.visibility = View.VISIBLE
-            letterTextView?.visibility = View.GONE
         }
     }
 
@@ -100,8 +118,13 @@ object AvatarHelper {
         letterTextView: TextView? = null,
         imageUri: Uri
     ) {
-        letterTextView?.visibility = View.GONE
-        imageView.visibility = View.VISIBLE
+        boundAvatars.remove(imageView)
+        if (letterTextView != null && letterTextView.visibility != View.GONE) {
+            letterTextView.visibility = View.GONE
+        }
+        if (imageView.visibility != View.VISIBLE) {
+            imageView.visibility = View.VISIBLE
+        }
         imageView.load(imageUri) {
             crossfade(true)
             placeholder(R.drawable.ic_default_avatar)

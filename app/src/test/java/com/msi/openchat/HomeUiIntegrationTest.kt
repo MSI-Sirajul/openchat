@@ -124,12 +124,11 @@ class HomeUiIntegrationTest {
 
             val settings = FragmentSettingsBinding.inflate(inflater)
             assertNotNull(settings.cardCustomizeTheme)
-            assertNotNull(settings.cardShowNavLabels)
-            assertNotNull(settings.switchShowNavLabels)
-            assertTrue(settings.switchShowNavLabels.isChecked)
             assertNotNull(settings.textCustomizeThemeSummary)
             assertNotNull(settings.imgCustomizeThemeIcon)
             assertNotNull(settings.imgCustomizeThemeArrow)
+            assertEquals(0, ctx.resources.getIdentifier("switch_show_nav_labels", "id", ctx.packageName))
+            assertEquals(0, ctx.resources.getIdentifier("card_show_nav_labels", "id", ctx.packageName))
 
             val chats = FragmentChatsBinding.inflate(inflater)
             assertNotNull(chats.swipeRefreshChats)

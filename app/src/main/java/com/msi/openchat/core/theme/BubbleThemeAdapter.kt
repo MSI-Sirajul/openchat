@@ -2,6 +2,7 @@ package com.msi.openchat.core.theme
 
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
@@ -12,14 +13,31 @@ import com.msi.openchat.core.ui.AppBackgroundManager
 
 object BubbleThemeAdapter {
 
+    private data class RadiiCacheKey(
+        val cornerStyle: BubbleCornerStyle,
+        val radiusBits: Int,
+        val densityBits: Int,
+        val isOutgoing: Boolean
+    )
+
+    private val radiiCache = object : LruCache<RadiiCacheKey, FloatArray>(16) {}
+
     fun buildCornerRadii(
         cornerStyle: BubbleCornerStyle,
         cornerRadiusDp: Float,
         density: Float,
         isOutgoing: Boolean
     ): FloatArray {
+        val key = RadiiCacheKey(
+            cornerStyle = cornerStyle,
+            radiusBits = cornerRadiusDp.toRawBits(),
+            densityBits = density.toRawBits(),
+            isOutgoing = isOutgoing
+        )
+        radiiCache.get(key)?.let { return it }
+
         val radiusPx = cornerRadiusDp * density
-        return when (cornerStyle) {
+        val built = when (cornerStyle) {
             BubbleCornerStyle.ROUNDED_TAIL -> {
                 val tailPx = (cornerRadiusDp * 0.25f).coerceIn(2f, 8f) * density
                 if (isOutgoing) {
@@ -40,6 +58,8 @@ object BubbleThemeAdapter {
                 floatArrayOf(sharpPx, sharpPx, sharpPx, sharpPx, sharpPx, sharpPx, sharpPx, sharpPx)
             }
         }
+        radiiCache.put(key, built)
+        return built
     }
 
     fun applyBubbleDrawable(

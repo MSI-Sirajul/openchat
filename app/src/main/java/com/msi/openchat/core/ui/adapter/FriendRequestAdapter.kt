@@ -18,13 +18,24 @@ class FriendRequestAdapter(
     private val onCancel: (FriendRequest) -> Unit
 ) : ListAdapter<FriendRequest, FriendRequestAdapter.FriendRequestViewHolder>(DiffCallback) {
 
+    private var resolvedTheme: com.msi.openchat.core.theme.ResolvedTheme? = null
+
+    fun updateTheme(resolved: com.msi.openchat.core.theme.ResolvedTheme) {
+        if (resolvedTheme == resolved) return
+        resolvedTheme = resolved
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FriendRequestViewHolder {
         val binding = ItemFriendRequestBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return FriendRequestViewHolder(binding, isReceivedTab, onAccept, onDecline, onCancel)
     }
 
     override fun onBindViewHolder(holder: FriendRequestViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        val theme = resolvedTheme ?: com.msi.openchat.core.theme.ThemeRuntime.current(holder.itemView.context)
+        holder.bind(getItem(position), theme)
     }
 
     class FriendRequestViewHolder(
@@ -35,15 +46,39 @@ class FriendRequestAdapter(
         private val onCancel: (FriendRequest) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(request: FriendRequest) {
+        private var boundRequest: FriendRequest? = null
+        private var lastThemeKey: Int = Int.MIN_VALUE
+
+        init {
+            if (isReceivedTab) {
+                binding.layoutReceivedActions.visibility = View.VISIBLE
+                binding.btnCancelRequest.visibility = View.GONE
+                binding.btnAcceptRequest.setOnClickListener { boundRequest?.let(onAccept) }
+                binding.btnDeclineRequest.setOnClickListener { boundRequest?.let(onDecline) }
+            } else {
+                binding.layoutReceivedActions.visibility = View.GONE
+                binding.btnCancelRequest.visibility = View.VISIBLE
+                binding.btnCancelRequest.setOnClickListener { boundRequest?.let(onCancel) }
+            }
+        }
+
+        fun bind(
+            request: FriendRequest,
+            resolved: com.msi.openchat.core.theme.ResolvedTheme =
+                com.msi.openchat.core.theme.ThemeRuntime.current(binding.root.context)
+        ) {
+            boundRequest = request
             val context = binding.root.context
-            val resolved = com.msi.openchat.core.theme.ThemeRuntime.current(context)
-            com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
-                card = binding.root,
-                resolved = resolved
-            )
-            binding.textRequestName.setTextColor(resolved.global.primaryText)
-            binding.textRequestTime.setTextColor(resolved.global.secondaryText)
+            val themeKey = resolved.configHash * 31 + (if (resolved.isDark) 1 else 0) * 2 + (if (resolved.isAmoled) 1 else 0)
+            if (lastThemeKey != themeKey) {
+                lastThemeKey = themeKey
+                com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
+                    card = binding.root,
+                    resolved = resolved
+                )
+                binding.textRequestName.setTextColor(resolved.global.primaryText)
+                binding.textRequestTime.setTextColor(resolved.global.secondaryText)
+            }
             val user = if (isReceivedTab) request.sender else request.receiver
             val defaultUser = context.getString(R.string.common_user)
             val displayName = user?.displayName?.ifBlank { user.username ?: defaultUser } ?: defaultUser
@@ -51,22 +86,10 @@ class FriendRequestAdapter(
             com.msi.openchat.core.ui.AvatarHelper.loadAvatar(
                 imageView = binding.imgRequestAvatar,
                 letterTextView = binding.textRequestAvatar,
-                avatarUrl = user?.avatarUrl ?: user?.avatar,
+                avatarUrl = com.msi.openchat.core.ui.AvatarHelper.resolveAvatarUrl(user),
                 displayName = displayName
             )
             binding.textRequestTime.text = DateTimeUtils.formatRelativeTime(request.createdAt)
-
-            if (isReceivedTab) {
-                binding.layoutReceivedActions.visibility = View.VISIBLE
-                binding.btnCancelRequest.visibility = View.GONE
-
-                binding.btnAcceptRequest.setOnClickListener { onAccept(request) }
-                binding.btnDeclineRequest.setOnClickListener { onDecline(request) }
-            } else {
-                binding.layoutReceivedActions.visibility = View.GONE
-                binding.btnCancelRequest.visibility = View.VISIBLE
-                binding.btnCancelRequest.setOnClickListener { onCancel(request) }
-            }
         }
     }
 

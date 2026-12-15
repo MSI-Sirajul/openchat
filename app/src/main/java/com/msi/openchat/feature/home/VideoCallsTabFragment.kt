@@ -30,6 +30,9 @@ class VideoCallsTabFragment : Fragment() {
     private lateinit var callHistoryAdapter: CallHistoryAdapter
     private var latestAccentColor: Int? = null
     private var isEmptyVisible: Boolean = false
+    private var lastRenderedCallHistory: List<com.msi.openchat.data.model.CallSession>? = null
+    private var lastRenderedCallHistorySize: Int = -1
+    private var lastRenderedQuery: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -105,6 +108,16 @@ class VideoCallsTabFragment : Fragment() {
                 launch {
                     viewModel.uiState.collect { state ->
                         val query = state.searchQuery.trim().lowercase()
+                        if (lastRenderedCallHistory === state.callHistory &&
+                            lastRenderedCallHistorySize == state.callHistory.size &&
+                            lastRenderedQuery == query
+                        ) {
+                            return@collect
+                        }
+                        lastRenderedCallHistory = state.callHistory
+                        lastRenderedCallHistorySize = state.callHistory.size
+                        lastRenderedQuery = query
+
                         val videoCalls = state.callHistory.filter {
                             it.callType == "video" || it.id.startsWith("vid_")
                         }
@@ -123,9 +136,15 @@ class VideoCallsTabFragment : Fragment() {
 
                         val isEmpty = filteredVideoCalls.isEmpty()
                         isEmptyVisible = isEmpty
-                        binding.layoutEmptyVideoCallsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                        binding.textEmptyVideoCalls.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                        binding.fabClearVideoCalls.visibility = if (videoCalls.isEmpty()) View.GONE else View.VISIBLE
+                        val emptyVis = if (isEmpty) View.VISIBLE else View.GONE
+                        if (binding.layoutEmptyVideoCallsContainer.visibility != emptyVis) {
+                            binding.layoutEmptyVideoCallsContainer.visibility = emptyVis
+                            binding.textEmptyVideoCalls.visibility = emptyVis
+                        }
+                        val clearVis = if (videoCalls.isEmpty()) View.GONE else View.VISIBLE
+                        if (binding.fabClearVideoCalls.visibility != clearVis) {
+                            binding.fabClearVideoCalls.visibility = clearVis
+                        }
                         syncEmptyStateLottie()
                     }
                 }
@@ -166,7 +185,8 @@ class VideoCallsTabFragment : Fragment() {
             fallbackView = b.cardEmptyVideoCalls,
             rawRes = R.raw.lottie_call_wave,
             visible = isEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 
@@ -182,6 +202,10 @@ class VideoCallsTabFragment : Fragment() {
 
     override fun onDestroyView() {
         com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyVideoCalls)
+        _binding?.swipeRefreshVideoCalls?.setOnRefreshListener(null)
+        lastRenderedCallHistory = null
+        lastRenderedCallHistorySize = -1
+        lastRenderedQuery = null
         super.onDestroyView()
         _binding = null
     }

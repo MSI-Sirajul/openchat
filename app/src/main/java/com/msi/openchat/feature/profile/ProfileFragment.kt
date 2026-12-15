@@ -46,6 +46,7 @@ class ProfileFragment : Fragment() {
 
     private lateinit var userId: String
     private var lastRenderedEditMode: Boolean = false
+    private var lastRenderedAvatarKey: Any? = null
 
     private val profileViewModel: ProfileViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -328,7 +329,10 @@ class ProfileFragment : Fragment() {
     private fun renderProfileData(profile: Profile, state: ProfileUiState) {
         if (!state.isSelf && profile.isDeleted) {
             lastRenderedEditMode = false
-            binding.imgProfileAvatar.setImageResource(R.drawable.ic_profile_avatar_placeholder)
+            if (lastRenderedAvatarKey != R.drawable.ic_profile_avatar_placeholder || binding.imgProfileAvatar.drawable == null) {
+                lastRenderedAvatarKey = R.drawable.ic_profile_avatar_placeholder
+                binding.imgProfileAvatar.setImageResource(R.drawable.ic_profile_avatar_placeholder)
+            }
             binding.txtProfileName.text = getString(R.string.home_openchat_user)
             binding.txtProfileUsername.visibility = View.GONE
             binding.profileDetailsCard.visibility = View.GONE
@@ -354,24 +358,28 @@ class ProfileFragment : Fragment() {
 
         // Avatar rendering: pending local URI -> remote avatar URL -> placeholder icon
         val remoteAvatarUrl = AvatarHelper.resolveAvatarUrl(profile)
-        if (state.pendingAvatarUri != null) {
-            binding.imgProfileAvatar.load(state.pendingAvatarUri) {
-                crossfade(true)
-                placeholder(R.drawable.ic_profile_avatar_placeholder)
-                error(R.drawable.ic_profile_avatar_placeholder)
-                fallback(R.drawable.ic_profile_avatar_placeholder)
-                transformations(CircleCropTransformation())
+        val avatarKey: Any = state.pendingAvatarUri ?: remoteAvatarUrl ?: R.drawable.ic_profile_avatar_placeholder
+        if (lastRenderedAvatarKey != avatarKey || binding.imgProfileAvatar.drawable == null) {
+            lastRenderedAvatarKey = avatarKey
+            if (state.pendingAvatarUri != null) {
+                binding.imgProfileAvatar.load(state.pendingAvatarUri) {
+                    crossfade(true)
+                    placeholder(R.drawable.ic_profile_avatar_placeholder)
+                    error(R.drawable.ic_profile_avatar_placeholder)
+                    fallback(R.drawable.ic_profile_avatar_placeholder)
+                    transformations(CircleCropTransformation())
+                }
+            } else if (!remoteAvatarUrl.isNullOrBlank()) {
+                binding.imgProfileAvatar.load(remoteAvatarUrl) {
+                    crossfade(true)
+                    placeholder(R.drawable.ic_profile_avatar_placeholder)
+                    error(R.drawable.ic_profile_avatar_placeholder)
+                    fallback(R.drawable.ic_profile_avatar_placeholder)
+                    transformations(CircleCropTransformation())
+                }
+            } else {
+                binding.imgProfileAvatar.setImageResource(R.drawable.ic_profile_avatar_placeholder)
             }
-        } else if (!remoteAvatarUrl.isNullOrBlank()) {
-            binding.imgProfileAvatar.load(remoteAvatarUrl) {
-                crossfade(true)
-                placeholder(R.drawable.ic_profile_avatar_placeholder)
-                error(R.drawable.ic_profile_avatar_placeholder)
-                fallback(R.drawable.ic_profile_avatar_placeholder)
-                transformations(CircleCropTransformation())
-            }
-        } else {
-            binding.imgProfileAvatar.setImageResource(R.drawable.ic_profile_avatar_placeholder)
         }
 
         // Top hero name & username
@@ -492,6 +500,7 @@ class ProfileFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         lastRenderedEditMode = false
+        lastRenderedAvatarKey = null
         _binding = null
     }
 

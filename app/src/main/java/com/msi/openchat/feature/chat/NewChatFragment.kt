@@ -36,6 +36,7 @@ class NewChatFragment : Fragment() {
 
     private lateinit var friendAdapter: FriendAdapter
     private var allFriends: List<Friendship> = emptyList()
+    private var lastSubmittedFriends: List<Friendship>? = null
     private var searchQuery: String = ""
     private var latestAccentColor: Int? = null
     private var isEmptyVisible: Boolean = false
@@ -156,6 +157,8 @@ class NewChatFragment : Fragment() {
                 }
                 launch {
                     homeViewModel.uiState.collect { state ->
+                        if (lastSubmittedFriends === state.friends) return@collect
+                        lastSubmittedFriends = state.friends
                         allFriends = state.friends
                         filterList()
                     }
@@ -189,6 +192,7 @@ class NewChatFragment : Fragment() {
             customBg = g.surfaceVariant,
             cornerRadiusDp = 36f
         )
+        friendAdapter.updateTheme(resolved)
         latestAccentColor = g.primary
         syncEmptyStateLottie()
     }
@@ -215,8 +219,12 @@ class NewChatFragment : Fragment() {
 
         val isEmpty = filtered.isEmpty()
         isEmptyVisible = isEmpty
-        binding.layoutEmptyContacts.visibility = if (isEmpty) View.VISIBLE else View.GONE
-        binding.recyclerNewChatContacts.visibility = if (isEmpty) View.GONE else View.VISIBLE
+        val emptyVis = if (isEmpty) View.VISIBLE else View.GONE
+        val listVis = if (isEmpty) View.GONE else View.VISIBLE
+        if (binding.layoutEmptyContacts.visibility != emptyVis) {
+            binding.layoutEmptyContacts.visibility = emptyVis
+            binding.recyclerNewChatContacts.visibility = listVis
+        }
         syncEmptyStateLottie()
     }
 
@@ -227,7 +235,8 @@ class NewChatFragment : Fragment() {
             fallbackView = b.cardEmptyContacts,
             rawRes = R.raw.lottie_empty_chats,
             visible = isEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 
@@ -243,6 +252,7 @@ class NewChatFragment : Fragment() {
 
     override fun onDestroyView() {
         com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyContacts)
+        lastSubmittedFriends = null
         super.onDestroyView()
         _binding = null
     }

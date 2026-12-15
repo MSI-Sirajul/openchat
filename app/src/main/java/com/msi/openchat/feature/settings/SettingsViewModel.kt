@@ -34,7 +34,6 @@ data class SettingsUiState(
     val currentThemeMode: com.msi.openchat.core.theme.AppThemeMode = com.msi.openchat.core.theme.AppThemeMode.SYSTEM,
     val isAmoledMode: Boolean = false,
     val customThemeCount: Int = 0,
-    val showNavLabels: Boolean = true,
     val bubbleCornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
     val bubbleSizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
     val bubbleTransparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,
@@ -66,7 +65,6 @@ class SettingsViewModel(
             isAmoledMode = themeManager.config.value.mode == com.msi.openchat.core.theme.AppThemeMode.DARK &&
                 themeManager.config.value.global.amoledPureBlack,
             customThemeCount = themeManager.config.value.countCustomOverrides(),
-            showNavLabels = sessionManager.isShowNavLabelsEnabled(),
             bubbleCornerRadiusDp = sessionManager.getBubbleCornerRadiusDp(),
             bubbleSizeScale = sessionManager.getBubbleSizeScale(),
             bubbleTransparencyPercent = sessionManager.getBubbleTransparencyPercent(),
@@ -80,7 +78,6 @@ class SettingsViewModel(
         loadCurrentProfile()
         observeTheme()
         observeOpenChatAiPreference()
-        observeShowNavLabelsPreference()
         observeBubblePreferences()
     }
 
@@ -101,14 +98,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             sessionManager.openChatAiEnabled.collect { enabled ->
                 _uiState.value = _uiState.value.copy(isOpenChatAiEnabled = enabled)
-            }
-        }
-    }
-
-    private fun observeShowNavLabelsPreference() {
-        viewModelScope.launch {
-            sessionManager.showNavLabels.collect { enabled ->
-                _uiState.value = _uiState.value.copy(showNavLabels = enabled)
             }
         }
     }
@@ -138,16 +127,6 @@ class SettingsViewModel(
 
     fun selectThemeMode(mode: com.msi.openchat.core.theme.AppThemeMode, activity: android.app.Activity? = null) {
         themeManager.setThemeMode(mode, activity)
-    }
-
-    fun onToggleShowNavLabels(enabled: Boolean) {
-        sessionManager.setShowNavLabelsEnabled(enabled)
-        _uiState.value = _uiState.value.copy(
-            showNavLabels = enabled,
-            message = ServiceLocator.getString(
-                if (enabled) R.string.settings_nav_labels_shown_toast else R.string.settings_nav_labels_hidden_toast
-            )
-        )
     }
 
     fun onBubbleCornerRadiusChanged(radiusDp: Float) {

@@ -33,7 +33,14 @@ class FriendRequestsViewModel(
     }
 
     fun selectTab(index: Int) {
+        if (_uiState.value.selectedTab == index) return
         _uiState.value = _uiState.value.copy(selectedTab = index)
+    }
+
+    fun clearMessage() {
+        if (_uiState.value.message != null) {
+            _uiState.value = _uiState.value.copy(message = null)
+        }
     }
 
     fun loadRequests() {

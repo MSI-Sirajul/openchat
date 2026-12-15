@@ -329,17 +329,29 @@ class HomeFragment : Fragment() {
                         selectionBackCallback.isEnabled = isSelecting
                         if (isSelecting) {
                             dismissOverflowMenu()
+                            binding.textSelectionCount.text = getString(R.string.home_selection_count, selectedCount)
                         }
-                        binding.layoutHomeToolbarNormal.visibility = if (isSelecting) View.GONE else View.VISIBLE
-                        binding.layoutHomeToolbarSelection.visibility = if (isSelecting) View.VISIBLE else View.GONE
-                        binding.layoutSearchBox.visibility = if (isSelecting) View.GONE else View.VISIBLE
-                        binding.textSelectionCount.text = getString(R.string.home_selection_count, selectedCount)
-                        binding.btnSelectionDelete.isEnabled = !state.isDeletingConversations
+                        val normalVis = if (isSelecting) View.GONE else View.VISIBLE
+                        val selVis = if (isSelecting) View.VISIBLE else View.GONE
+                        if (binding.layoutHomeToolbarNormal.visibility != normalVis) {
+                            binding.layoutHomeToolbarNormal.visibility = normalVis
+                            binding.layoutHomeToolbarSelection.visibility = selVis
+                            binding.layoutSearchBox.visibility = normalVis
+                        }
+                        val canDelete = !state.isDeletingConversations
+                        if (binding.btnSelectionDelete.isEnabled != canDelete) {
+                            binding.btnSelectionDelete.isEnabled = canDelete
+                        }
 
                         if (state.pendingRequestCount > 0) {
-                            binding.badgeRequestCount.text = state.pendingRequestCount.toString()
-                            binding.badgeRequestCount.visibility = View.VISIBLE
-                        } else {
+                            val badgeText = state.pendingRequestCount.toString()
+                            if (binding.badgeRequestCount.text?.toString() != badgeText) {
+                                binding.badgeRequestCount.text = badgeText
+                            }
+                            if (binding.badgeRequestCount.visibility != View.VISIBLE) {
+                                binding.badgeRequestCount.visibility = View.VISIBLE
+                            }
+                        } else if (binding.badgeRequestCount.visibility != View.GONE) {
                             binding.badgeRequestCount.visibility = View.GONE
                         }
                         overflowBinding?.let { syncOverflowBadge(it, state.pendingRequestCount) }

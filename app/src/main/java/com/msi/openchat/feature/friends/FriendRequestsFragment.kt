@@ -103,7 +103,14 @@ class FriendRequestsFragment : Fragment() {
                 }
                 launch {
                     friendRequestsViewModel.uiState.collect { state ->
-                        binding.progressFriendRequests.visibility = if (state.isLoading) View.VISIBLE else View.GONE
+                        val progVis = if (state.isLoading) View.VISIBLE else View.GONE
+                        if (binding.progressFriendRequests.visibility != progVis) {
+                            binding.progressFriendRequests.visibility = progVis
+                        }
+
+                        if (binding.tabsFriendRequests.selectedTabPosition != state.selectedTab) {
+                            binding.tabsFriendRequests.getTabAt(state.selectedTab)?.select()
+                        }
 
                         val isReceived = state.selectedTab == 0
                         val currentList = if (isReceived) state.receivedRequests else state.sentRequests
@@ -125,6 +132,7 @@ class FriendRequestsFragment : Fragment() {
                                 onDecline = { req -> friendRequestsViewModel.declineRequest(req.id) },
                                 onCancel = { req -> friendRequestsViewModel.cancelRequest(req.id) }
                             ).also {
+                                it.updateTheme(ServiceLocator.themeRuntime.resolvedTheme.value)
                                 activeAdapter = it
                                 activeAdapterIsReceived = isReceived
                                 binding.recyclerFriendRequests.adapter = it
@@ -134,12 +142,16 @@ class FriendRequestsFragment : Fragment() {
 
                         val isEmpty = !state.isLoading && currentList.isEmpty()
                         isEmptyVisible = isEmpty
-                        binding.layoutEmptyRequests.visibility = if (isEmpty) View.VISIBLE else View.GONE
-                        binding.textEmptyRequests.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                        val emptyVis = if (isEmpty) View.VISIBLE else View.GONE
+                        if (binding.layoutEmptyRequests.visibility != emptyVis) {
+                            binding.layoutEmptyRequests.visibility = emptyVis
+                            binding.textEmptyRequests.visibility = emptyVis
+                        }
                         syncEmptyStateLottie()
 
                         state.message?.let { msg ->
                             Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                            friendRequestsViewModel.clearMessage()
                         }
                     }
                 }
@@ -171,6 +183,7 @@ class FriendRequestsFragment : Fragment() {
             customBg = g.surfaceVariant,
             cornerRadiusDp = 36f
         )
+        activeAdapter?.updateTheme(resolved)
         latestAccentColor = g.primary
         syncEmptyStateLottie()
     }
@@ -182,7 +195,8 @@ class FriendRequestsFragment : Fragment() {
             fallbackView = b.cardEmptyRequests,
             rawRes = R.raw.lottie_empty_friends,
             visible = isEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 

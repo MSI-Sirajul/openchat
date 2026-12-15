@@ -36,7 +36,6 @@ class SettingsFragment : ThemedFragment() {
     private val binding get() = _binding!!
 
     private val settingsViewModel: SettingsViewModel by viewModels()
-    private var isSyncingNavLabelsSwitch = false
 
     override val themeDomains: Set<ThemeDomain> = setOf(
         ThemeDomain.GLOBAL,
@@ -63,7 +62,6 @@ class SettingsFragment : ThemedFragment() {
         setupInsets()
         setupProfileSection()
         setupCustomizeThemeSection()
-        setupNavLabelsSection()
         setupSoundsNotificationsSection()
         setupAiSection()
         setupSecuritySection()
@@ -137,21 +135,6 @@ class SettingsFragment : ThemedFragment() {
                 requireContext(),
                 Intent(requireContext(), CustomizeThemeActivity::class.java)
             )
-        }
-    }
-
-    private fun setupNavLabelsSection() {
-        isSyncingNavLabelsSwitch = true
-        binding.switchShowNavLabels.isChecked = settingsViewModel.uiState.value.showNavLabels
-        isSyncingNavLabelsSwitch = false
-
-        binding.switchShowNavLabels.setOnCheckedChangeListener { _, isChecked ->
-            if (!isSyncingNavLabelsSwitch) {
-                settingsViewModel.onToggleShowNavLabels(isChecked)
-            }
-        }
-        binding.cardShowNavLabels.setOnClickListener {
-            binding.switchShowNavLabels.toggle()
         }
     }
 
@@ -256,15 +239,16 @@ class SettingsFragment : ThemedFragment() {
         updateCacheSizeDisplay()
 
         binding.btnClearCache.setOnClickListener {
+            val appCtx = context?.applicationContext ?: return@setOnClickListener
             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    requireContext().cacheDir?.deleteRecursively()
-                    val mediaDir = OfflineMediaManager.getMediaDirectory(requireContext())
+                    appCtx.cacheDir?.deleteRecursively()
+                    val mediaDir = OfflineMediaManager.getMediaDirectory(appCtx)
                     mediaDir.listFiles()?.forEach { file -> file.delete() }
                 } catch (_: Exception) {}
                 withContext(Dispatchers.Main) {
                     if (!isAdded) return@withContext
-                    Toast.makeText(requireContext(), getString(R.string.settings_cache_cleared), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appCtx, getString(R.string.settings_cache_cleared), Toast.LENGTH_SHORT).show()
                     updateCacheSizeDisplay()
                 }
             }
@@ -272,6 +256,7 @@ class SettingsFragment : ThemedFragment() {
     }
 
     private fun updateCacheSizeDisplay() {
+        val appCtx = context?.applicationContext ?: return
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             var totalBytes = 0L
             try {
@@ -283,12 +268,13 @@ class SettingsFragment : ThemedFragment() {
                     }
                     return size
                 }
-                totalBytes += getDirSize(requireContext().cacheDir)
-                totalBytes += getDirSize(OfflineMediaManager.getMediaDirectory(requireContext()))
+                totalBytes += getDirSize(appCtx.cacheDir)
+                totalBytes += getDirSize(OfflineMediaManager.getMediaDirectory(appCtx))
             } catch (_: Exception) {}
 
             val mb = totalBytes / (1024.0 * 1024.0)
             withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
                 _binding?.textCacheSize?.text = getString(R.string.common_storage_used_mb, mb)
             }
         }
@@ -345,12 +331,6 @@ class SettingsFragment : ThemedFragment() {
             getString(R.string.settings_customize_theme_desc_custom, effectiveModeLabel, state.customThemeCount)
         } else {
             getString(R.string.settings_customize_theme_desc_default, effectiveModeLabel)
-        }
-
-        if (binding.switchShowNavLabels.isChecked != state.showNavLabels) {
-            isSyncingNavLabelsSwitch = true
-            binding.switchShowNavLabels.isChecked = state.showNavLabels
-            isSyncingNavLabelsSwitch = false
         }
 
         // Refresh AI Customization & Privacy entry summaries

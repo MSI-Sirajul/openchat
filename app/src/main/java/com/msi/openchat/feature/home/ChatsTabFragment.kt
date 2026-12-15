@@ -41,6 +41,11 @@ class ChatsTabFragment : Fragment() {
     private var latestAiIconColor: Int? = null
     private var isEmptyVisible: Boolean = false
     private var isOpenChatAiEnabled: Boolean = true
+    private var lastRenderedConversations: List<com.msi.openchat.data.model.Conversation>? = null
+    private var lastRenderedConversationsSize: Int = -1
+    private var lastRenderedQuery: String? = null
+    private var lastRenderedSelection: Set<String>? = null
+    private var forceRecomputeChats: Boolean = true
 
     private val openHiddenChatLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -205,53 +210,78 @@ class ChatsTabFragment : Fragment() {
     private fun renderChatList(state: HomeUiState) {
         val ctx = context ?: return
         val query = state.searchQuery.trim().lowercase()
-        val nonHiddenChats = state.conversations.filterNot { conv ->
-            ChatPrivacyManager.isHidden(ctx, conv.id)
-        }
-        val hiddenCount = state.conversations.count { conv ->
-            ChatPrivacyManager.isHidden(ctx, conv.id)
-        }.coerceAtLeast(ChatPrivacyManager.getHiddenCount(ctx))
+        val listChanged = forceRecomputeChats ||
+            lastRenderedConversations !== state.conversations ||
+            lastRenderedConversationsSize != state.conversations.size ||
+            lastRenderedQuery != query
 
-        val showHiddenRow = hiddenCount > 0 && query.isBlank()
-        binding.rowHiddenChatsEntry.visibility = if (showHiddenRow) View.VISIBLE else View.GONE
-        binding.dividerHiddenChatsEntry.visibility = if (showHiddenRow) View.VISIBLE else View.GONE
-        if (showHiddenRow) {
-            binding.textHiddenChatsEntrySubtitle.text =
-                getString(R.string.privacy_hidden_chats_entry_subtitle, hiddenCount)
-        }
+        if (listChanged) {
+            forceRecomputeChats = false
+            lastRenderedConversations = state.conversations
+            lastRenderedConversationsSize = state.conversations.size
+            lastRenderedQuery = query
 
-        val filteredChats = if (query.isBlank()) {
-            nonHiddenChats
-        } else {
-            nonHiddenChats.filter { conv ->
-                val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
-                val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
-                val name = conv.otherUser?.name.orEmpty().lowercase()
-                val user = conv.otherUser?.username.orEmpty().lowercase()
-                val redactSnippet = ChatPrivacyManager.shouldRedactPreview(ctx, conv.id)
-                val text = if (redactSnippet) "" else conv.lastMessageText.orEmpty().lowercase()
-                resolved.contains(query) ||
-                    displayName.contains(query) ||
-                    name.contains(query) ||
-                    user.contains(query) ||
-                    text.contains(query)
+            val nonHiddenChats = state.conversations.filterNot { conv ->
+                ChatPrivacyManager.isHidden(ctx, conv.id)
             }
+            val hiddenCount = state.conversations.count { conv ->
+                ChatPrivacyManager.isHidden(ctx, conv.id)
+            }.coerceAtLeast(ChatPrivacyManager.getHiddenCount(ctx))
+
+            val showHiddenRow = hiddenCount > 0 && query.isBlank()
+            val hiddenVis = if (showHiddenRow) View.VISIBLE else View.GONE
+            if (binding.rowHiddenChatsEntry.visibility != hiddenVis) {
+                binding.rowHiddenChatsEntry.visibility = hiddenVis
+                binding.dividerHiddenChatsEntry.visibility = hiddenVis
+            }
+            if (showHiddenRow) {
+                binding.textHiddenChatsEntrySubtitle.text =
+                    getString(R.string.privacy_hidden_chats_entry_subtitle, hiddenCount)
+            }
+
+            val filteredChats = if (query.isBlank()) {
+                nonHiddenChats
+            } else {
+                nonHiddenChats.filter { conv ->
+                    val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
+                    val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
+                    val name = conv.otherUser?.name.orEmpty().lowercase()
+                    val user = conv.otherUser?.username.orEmpty().lowercase()
+                    val redactSnippet = ChatPrivacyManager.shouldRedactPreview(ctx, conv.id)
+                    val text = if (redactSnippet) "" else conv.lastMessageText.orEmpty().lowercase()
+                    resolved.contains(query) ||
+                        displayName.contains(query) ||
+                        name.contains(query) ||
+                        user.contains(query) ||
+                        text.contains(query)
+                }
+            }
+
+            conversationAdapter.submitList(filteredChats)
+
+            val isEmpty = filteredChats.isEmpty()
+            isEmptyVisible = isEmpty
+            val emptyVis = if (isEmpty) View.VISIBLE else View.GONE
+            if (binding.layoutEmptyChatsContainer.visibility != emptyVis) {
+                binding.layoutEmptyChatsContainer.visibility = emptyVis
+                binding.textEmptyChats.visibility = emptyVis
+            }
+            syncEmptyStateLottie()
         }
 
-        conversationAdapter.submitList(filteredChats)
-        conversationAdapter.submitSelection(state.selectedConversationIds)
+        if (lastRenderedSelection != state.selectedConversationIds) {
+            lastRenderedSelection = state.selectedConversationIds
+            conversationAdapter.submitSelection(state.selectedConversationIds)
+            val isNotSelecting = state.selectedConversationIds.isEmpty()
+            if (binding.swipeRefreshChats.isEnabled != isNotSelecting) {
+                binding.swipeRefreshChats.isEnabled = isNotSelecting
+            }
+            syncFloatingAiLottie()
+        }
 
-        val isEmpty = filteredChats.isEmpty()
-        isEmptyVisible = isEmpty
-        binding.layoutEmptyChatsContainer.visibility = if (isEmpty) View.VISIBLE else View.GONE
-        binding.textEmptyChats.visibility = if (isEmpty) View.VISIBLE else View.GONE
-        syncEmptyStateLottie()
-
-        binding.swipeRefreshChats.isEnabled = state.selectedConversationIds.isEmpty()
         if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
             binding.swipeRefreshChats.isRefreshing = state.isRefreshingChats
         }
-        syncFloatingAiLottie()
     }
 
     private fun syncEmptyStateLottie() {
@@ -261,28 +291,35 @@ class ChatsTabFragment : Fragment() {
             fallbackView = b.cardEmptyChats,
             rawRes = R.raw.lottie_empty_chats,
             visible = isEmptyVisible,
-            accentColor = latestAccentColor
+            accentColor = latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 
     private fun syncFloatingAiLottie() {
         val b = _binding ?: return
         val showAi = isOpenChatAiEnabled && (latestUiState?.selectedConversationIds?.isEmpty() != false)
-        b.btnFloatingAi.visibility = if (showAi) View.VISIBLE else View.GONE
+        val aiVis = if (showAi) View.VISIBLE else View.GONE
+        if (b.btnFloatingAi.visibility != aiVis) {
+            b.btnFloatingAi.visibility = aiVis
+        }
         AppMotion.bindEmptyStateLottie(
             lottieView = b.lottieFloatingAi,
             fallbackView = b.imgFloatingAiFallback,
             rawRes = R.raw.lottie_ai_sparkle,
             visible = showAi,
-            accentColor = latestAiIconColor ?: latestAccentColor
+            accentColor = latestAiIconColor ?: latestAccentColor,
+            playWhenVisible = isResumed
         )
     }
 
     override fun onResume() {
         super.onResume()
         if (_binding != null && ::conversationAdapter.isInitialized) {
+            forceRecomputeChats = true
             latestUiState?.let { renderChatList(it) }
             context?.let { conversationAdapter.refreshMetadataIfChanged(it) }
+            syncEmptyStateLottie()
             syncFloatingAiLottie()
         }
     }
