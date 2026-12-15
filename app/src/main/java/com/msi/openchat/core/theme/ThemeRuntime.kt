@@ -216,7 +216,7 @@ class ThemeRuntime(
                 )
                 ThemeCategory.BOTTOM_NAV -> config.copy(
                     home = config.home.copy(
-                        showNavLabels = false,
+                        showNavLabels = true,
                         bottomNavBgColor = null,
                         bottomNavSelectedIconColor = null,
                         bottomNavUnselectedIconColor = null,

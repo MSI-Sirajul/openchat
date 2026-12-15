@@ -116,12 +116,17 @@ class HomeUiIntegrationTest {
             assertEquals(androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID, bgLp.bottomToBottom)
             assertEquals(androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID, bgLp.startToStart)
             assertEquals(androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID, bgLp.endToEnd)
+            assertNotNull(home.btnHomeOverflow)
+            assertNotNull(home.imgHomeOverflowIcon)
             assertNotNull(home.homePager)
             assertNotNull(home.homeBottomNavigation)
-            assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, home.homeBottomNavigation.labelVisibilityMode)
+            assertEquals(NavigationBarView.LABEL_VISIBILITY_LABELED, home.homeBottomNavigation.labelVisibilityMode)
 
             val settings = FragmentSettingsBinding.inflate(inflater)
             assertNotNull(settings.cardCustomizeTheme)
+            assertNotNull(settings.cardShowNavLabels)
+            assertNotNull(settings.switchShowNavLabels)
+            assertTrue(settings.switchShowNavLabels.isChecked)
             assertNotNull(settings.textCustomizeThemeSummary)
             assertNotNull(settings.imgCustomizeThemeIcon)
             assertNotNull(settings.imgCustomizeThemeArrow)
@@ -130,6 +135,8 @@ class HomeUiIntegrationTest {
             assertNotNull(chats.swipeRefreshChats)
             assertNotNull(chats.chatRecyclerView)
             assertNotNull(chats.layoutEmptyChatsContainer)
+            assertNotNull(chats.btnFloatingAi)
+            assertNotNull(chats.lottieFloatingAi)
             assertNotNull(chats.fabNewMessage)
 
             val calls = FragmentCallsBinding.inflate(inflater)
@@ -171,13 +178,13 @@ class HomeUiIntegrationTest {
     fun testTabMappingHelpersCoverAllFourTabs() {
         assertEquals(0, HomeFragment.tabIndexForMenu(R.id.nav_chats))
         assertEquals(1, HomeFragment.tabIndexForMenu(R.id.nav_calls))
-        assertEquals(2, HomeFragment.tabIndexForMenu(R.id.nav_friends))
-        assertEquals(3, HomeFragment.tabIndexForMenu(R.id.nav_video_calls))
+        assertEquals(2, HomeFragment.tabIndexForMenu(R.id.nav_video_calls))
+        assertEquals(3, HomeFragment.tabIndexForMenu(R.id.nav_friends))
 
         assertEquals(R.id.nav_chats, HomeFragment.menuIdForTab(0))
         assertEquals(R.id.nav_calls, HomeFragment.menuIdForTab(1))
-        assertEquals(R.id.nav_friends, HomeFragment.menuIdForTab(2))
-        assertEquals(R.id.nav_video_calls, HomeFragment.menuIdForTab(3))
+        assertEquals(R.id.nav_video_calls, HomeFragment.menuIdForTab(2))
+        assertEquals(R.id.nav_friends, HomeFragment.menuIdForTab(3))
     }
 
     @Test
@@ -317,7 +324,7 @@ class HomeUiIntegrationTest {
         ServiceLocator.initialize(context)
         val sessionManager = ServiceLocator.sessionManager
         val uid = "home_ui_test_user"
-        sessionManager.setShowNavLabelsEnabled(false)
+        ServiceLocator.themeRuntime.resetAll()
         sessionManager.saveSession("tok_home", "ref_home", uid, "home@openchat.app")
         ServiceLocator.onUserLoggedIn(uid)
 
@@ -335,35 +342,36 @@ class HomeUiIntegrationTest {
 
         val homeBinding = FragmentHomeBinding.bind(homeFragment.requireView())
 
-        // Verify 4 bottom nav items & unlabeled by default
+        // Verify 4 bottom nav items & labeled by default + overflow icon present
         assertEquals(4, homeBinding.homeBottomNavigation.menu.size())
-        assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
+        assertEquals(NavigationBarView.LABEL_VISIBILITY_LABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
+        assertEquals(View.VISIBLE, homeBinding.btnHomeOverflow.visibility)
         assertEquals(View.VISIBLE, homeBinding.layoutSearchBox.visibility)
 
-        // Toggle Show Navigation Text ON via CustomizeThemeViewModel + Apply and verify live update without recreate
+        // Toggle Show Navigation Text OFF then ON via CustomizeThemeViewModel + Apply and verify live update without recreate
         val customizeThemeVm = CustomizeThemeViewModel()
-        assertFalse(customizeThemeVm.draftConfig.value.home.showNavLabels)
-        customizeThemeVm.setShowNavLabels(true)
+        assertTrue(customizeThemeVm.draftConfig.value.home.showNavLabels)
+        customizeThemeVm.setShowNavLabels(false)
+        assertTrue(sessionManager.isShowNavLabelsEnabled())
+        customizeThemeVm.applyTheme()
+        shadowOf(Looper.getMainLooper()).idle()
         assertFalse(sessionManager.isShowNavLabelsEnabled())
+        assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
+
+        customizeThemeVm.setShowNavLabels(true)
         customizeThemeVm.applyTheme()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(sessionManager.isShowNavLabelsEnabled())
         assertEquals(NavigationBarView.LABEL_VISIBILITY_LABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
 
-        customizeThemeVm.setShowNavLabels(false)
-        customizeThemeVm.applyTheme()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(sessionManager.isShowNavLabelsEnabled())
-        assertEquals(NavigationBarView.LABEL_VISIBILITY_UNLABELED, homeBinding.homeBottomNavigation.labelVisibilityMode)
-
-        // Selecting BottomNavigationView syncs ViewPager2
+        // Selecting BottomNavigationView syncs ViewPager2 in Messages, Calls, Video Calls, Friends order
         homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_video_calls
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(3, homeBinding.homePager.currentItem)
+        assertEquals(2, homeBinding.homePager.currentItem)
 
         homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_friends
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(2, homeBinding.homePager.currentItem)
+        assertEquals(3, homeBinding.homePager.currentItem)
 
         // Return to Chats tab and test contextual selection toolbar + permanent search bar visibility
         homeBinding.homeBottomNavigation.selectedItemId = R.id.nav_chats

@@ -32,7 +32,7 @@ class SessionManager(val context: Context) {
     private val _globalAiEnabled = MutableStateFlow(isGlobalAiEnabled())
     val globalAiEnabled: StateFlow<Boolean> = _globalAiEnabled.asStateFlow()
 
-    private val _showNavLabels = MutableStateFlow(prefs.getBoolean(KEY_SHOW_NAV_LABELS, false))
+    private val _showNavLabels = MutableStateFlow(prefs.getBoolean(KEY_SHOW_NAV_LABELS, true))
     val showNavLabels: StateFlow<Boolean> = _showNavLabels.asStateFlow()
 
     private val _bubbleCornerRadiusDp = MutableStateFlow(getBubbleCornerRadiusDp())
@@ -240,7 +240,7 @@ class SessionManager(val context: Context) {
     }
 
     fun isShowNavLabelsEnabled(): Boolean {
-        return prefs.getBoolean(KEY_SHOW_NAV_LABELS, false)
+        return prefs.getBoolean(KEY_SHOW_NAV_LABELS, true)
     }
 
     fun setShowNavLabelsEnabled(enabled: Boolean) {

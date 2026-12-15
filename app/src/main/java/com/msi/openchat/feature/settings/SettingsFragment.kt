@@ -36,6 +36,7 @@ class SettingsFragment : ThemedFragment() {
     private val binding get() = _binding!!
 
     private val settingsViewModel: SettingsViewModel by viewModels()
+    private var isSyncingNavLabelsSwitch = false
 
     override val themeDomains: Set<ThemeDomain> = setOf(
         ThemeDomain.GLOBAL,
@@ -62,6 +63,7 @@ class SettingsFragment : ThemedFragment() {
         setupInsets()
         setupProfileSection()
         setupCustomizeThemeSection()
+        setupNavLabelsSection()
         setupSoundsNotificationsSection()
         setupAiSection()
         setupSecuritySection()
@@ -135,6 +137,21 @@ class SettingsFragment : ThemedFragment() {
                 requireContext(),
                 Intent(requireContext(), CustomizeThemeActivity::class.java)
             )
+        }
+    }
+
+    private fun setupNavLabelsSection() {
+        isSyncingNavLabelsSwitch = true
+        binding.switchShowNavLabels.isChecked = settingsViewModel.uiState.value.showNavLabels
+        isSyncingNavLabelsSwitch = false
+
+        binding.switchShowNavLabels.setOnCheckedChangeListener { _, isChecked ->
+            if (!isSyncingNavLabelsSwitch) {
+                settingsViewModel.onToggleShowNavLabels(isChecked)
+            }
+        }
+        binding.cardShowNavLabels.setOnClickListener {
+            binding.switchShowNavLabels.toggle()
         }
     }
 
@@ -328,6 +345,12 @@ class SettingsFragment : ThemedFragment() {
             getString(R.string.settings_customize_theme_desc_custom, effectiveModeLabel, state.customThemeCount)
         } else {
             getString(R.string.settings_customize_theme_desc_default, effectiveModeLabel)
+        }
+
+        if (binding.switchShowNavLabels.isChecked != state.showNavLabels) {
+            isSyncingNavLabelsSwitch = true
+            binding.switchShowNavLabels.isChecked = state.showNavLabels
+            isSyncingNavLabelsSwitch = false
         }
 
         // Refresh AI Customization & Privacy entry summaries

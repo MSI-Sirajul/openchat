@@ -306,6 +306,8 @@ class ThemeEngineAndCustomizationTest {
             assertEquals(customOutgoing, runtime.resolvedTheme.value.bubbles.outgoingBg)
 
             // Mutate showNavLabels via ThemeRuntime -> SessionManager mirrors automatically
+            runtime.updateConfig { it.copy(home = it.home.copy(showNavLabels = false)) }
+            assertFalse(ServiceLocator.sessionManager.isShowNavLabelsEnabled())
             runtime.updateConfig { it.copy(home = it.home.copy(showNavLabels = true)) }
             assertTrue(ServiceLocator.sessionManager.isShowNavLabelsEnabled())
 
@@ -347,9 +349,18 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(6)
 
             val binding = FragmentSettingsBinding.bind(settingsFragment.requireView())
-            // Duplicate legacy theme/bubble/wallpaper/nav-label views must no longer exist in fragment_settings
-            assertEquals(0, settingsFragment.requireView().resources.getIdentifier("switch_show_nav_labels", "id", context.packageName))
+            // Duplicate legacy bubble/wallpaper views must no longer exist in fragment_settings
             assertEquals(0, settingsFragment.requireView().resources.getIdentifier("slider_bubble_corner_radius", "id", context.packageName))
+            // Nav labels toggle defaults ON in Settings and updates SessionManager + ThemeRuntime live
+            assertTrue(binding.switchShowNavLabels.isChecked)
+            binding.switchShowNavLabels.performClick()
+            pumpMainLooper(3)
+            assertFalse(ServiceLocator.sessionManager.isShowNavLabelsEnabled())
+            assertFalse(ServiceLocator.themeRuntime.config.value.home.showNavLabels)
+            binding.switchShowNavLabels.performClick()
+            pumpMainLooper(3)
+            assertTrue(ServiceLocator.sessionManager.isShowNavLabelsEnabled())
+            assertTrue(ServiceLocator.themeRuntime.config.value.home.showNavLabels)
 
             val summary = binding.textCustomizeThemeSummary.text.toString()
             assertTrue("Expected AMOLED tag in summary, got: $summary", summary.contains("AMOLED"))

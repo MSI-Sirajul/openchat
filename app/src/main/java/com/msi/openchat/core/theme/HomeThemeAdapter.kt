@@ -71,10 +71,8 @@ object HomeThemeAdapter {
         binding.textHomeProfileAvatar.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.textHomeProfileAvatar.setTextColor(g.avatarText)
 
-        // Individual Toolbar Icons
-        binding.btnHomeOpenchatAi.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
-        binding.imgHomeFriendRequestsIcon.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
-        binding.btnHomeSettings.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
+        // Toolbar Overflow & Selection Icons
+        binding.imgHomeOverflowIcon.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
         binding.btnSelectionClose.imageTintList = ColorStateList.valueOf(h.toolbarSelectionIcon)
         binding.btnSelectionDelete.imageTintList = ColorStateList.valueOf(h.toolbarSelectionIcon)
         binding.textSelectionCount.setTextColor(h.toolbarTitle)

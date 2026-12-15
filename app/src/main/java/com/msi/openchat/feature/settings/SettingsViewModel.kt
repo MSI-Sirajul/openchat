@@ -34,7 +34,7 @@ data class SettingsUiState(
     val currentThemeMode: com.msi.openchat.core.theme.AppThemeMode = com.msi.openchat.core.theme.AppThemeMode.SYSTEM,
     val isAmoledMode: Boolean = false,
     val customThemeCount: Int = 0,
-    val showNavLabels: Boolean = false,
+    val showNavLabels: Boolean = true,
     val bubbleCornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
     val bubbleSizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
     val bubbleTransparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,

@@ -1,6 +1,7 @@
 package com.msi.openchat.feature.auth
 
 import android.app.Activity
+import android.os.Build
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.credentials.ClearCredentialStateRequest
@@ -14,6 +15,7 @@ import com.example.R
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed class GoogleCredentialResult {
     data class Success(val idToken: String) : GoogleCredentialResult()
@@ -96,10 +98,15 @@ object GoogleSignInHelper {
     }
 
     suspend fun clearCredentialState(context: Context) {
+        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
         try {
             val credentialManager = CredentialManager.create(context.applicationContext)
-            credentialManager.clearCredentialState(ClearCredentialStateRequest())
-        } catch (_: Exception) {
+            withTimeoutOrNull(1500L) {
+                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
         }
     }
 }

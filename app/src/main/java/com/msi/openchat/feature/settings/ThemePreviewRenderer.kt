@@ -108,9 +108,7 @@ object ThemePreviewRenderer {
             }
             binding.previewHomeTitlebarAvatarText.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
             binding.previewHomeTitlebarAvatarText.setTextColor(g.avatarText)
-            binding.previewHomeTitlebarIconAi.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
-            binding.previewHomeTitlebarIconRequests.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
-            binding.previewHomeTitlebarIconSettings.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
+            binding.previewHomeTitlebarIconOverflow.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
 
             val searchBg = if (hasHomeWp && resolved.glass.enabled) {
                 GlassEffectStyler.computeGlassPanelColor(h.searchBg, resolved)
@@ -138,6 +136,13 @@ object ThemePreviewRenderer {
             binding.previewHomeNavSampleName.setTextColor(g.primaryText)
             binding.previewHomeNavSampleMsg.setTextColor(g.secondaryText)
 
+            binding.previewHomeNavAiFab.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(g.surface)
+                setStroke((1f * density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(g.primary, 100))
+            }
+            binding.previewHomeNavAiIcon.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
+
             binding.previewHomeNavFab.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(h.fabBg)
@@ -155,13 +160,16 @@ object ThemePreviewRenderer {
             binding.previewHomeNavSelectedLabel.setTextColor(h.bottomNavSelectedText)
             binding.previewHomeNavUnselectedIcon1.imageTintList = ColorStateList.valueOf(h.bottomNavUnselectedIcon)
             binding.previewHomeNavUnselectedIcon2.imageTintList = ColorStateList.valueOf(h.bottomNavUnselectedIcon)
+            binding.previewHomeNavUnselectedIcon3.imageTintList = ColorStateList.valueOf(h.bottomNavUnselectedIcon)
             binding.previewHomeNavUnselectedLabel1.setTextColor(h.bottomNavUnselectedText)
             binding.previewHomeNavUnselectedLabel2.setTextColor(h.bottomNavUnselectedText)
+            binding.previewHomeNavUnselectedLabel3.setTextColor(h.bottomNavUnselectedText)
 
             val labelVis = if (h.showNavLabels) View.VISIBLE else View.GONE
             binding.previewHomeNavSelectedLabel.visibility = labelVis
             binding.previewHomeNavUnselectedLabel1.visibility = labelVis
             binding.previewHomeNavUnselectedLabel2.visibility = labelVis
+            binding.previewHomeNavUnselectedLabel3.visibility = labelVis
         }
 
         if (previewMode == PreviewMode.HOME_SCREEN) {
@@ -181,9 +189,7 @@ object ThemePreviewRenderer {
             }
             binding.previewHomeAvatarText.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
             binding.previewHomeAvatarText.setTextColor(g.avatarText)
-            binding.previewHomeIconAi.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
-            binding.previewHomeIconRequests.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
-            binding.previewHomeIconSettings.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
+            binding.previewHomeIconOverflow.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
 
             val searchBg = if (hasHomeWp && resolved.glass.enabled) {
                 GlassEffectStyler.computeGlassPanelColor(h.searchBg, resolved)
@@ -210,6 +216,13 @@ object ThemePreviewRenderer {
             binding.previewHomeRowMsg.setTextColor(g.secondaryText)
             binding.previewHomeRowTime.setTextColor(g.secondaryText)
 
+            binding.previewHomeAiFab.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(g.surface)
+                setStroke((1f * density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(g.primary, 100))
+            }
+            binding.previewHomeAiFabIcon.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
+
             binding.previewHomeFab.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(h.fabBg)
@@ -227,13 +240,16 @@ object ThemePreviewRenderer {
             binding.previewNavSelectedLabel.setTextColor(h.bottomNavSelectedText)
             binding.previewNavUnselectedIcon1.imageTintList = ColorStateList.valueOf(h.bottomNavUnselectedIcon)
             binding.previewNavUnselectedIcon2.imageTintList = ColorStateList.valueOf(h.bottomNavUnselectedIcon)
+            binding.previewNavUnselectedIcon3.imageTintList = ColorStateList.valueOf(h.bottomNavUnselectedIcon)
             binding.previewNavUnselectedLabel1.setTextColor(h.bottomNavUnselectedText)
             binding.previewNavUnselectedLabel2.setTextColor(h.bottomNavUnselectedText)
+            binding.previewNavUnselectedLabel3.setTextColor(h.bottomNavUnselectedText)
 
             val labelVis = if (h.showNavLabels) View.VISIBLE else View.GONE
             binding.previewNavSelectedLabel.visibility = labelVis
             binding.previewNavUnselectedLabel1.visibility = labelVis
             binding.previewNavUnselectedLabel2.visibility = labelVis
+            binding.previewNavUnselectedLabel3.visibility = labelVis
         }
     }
 

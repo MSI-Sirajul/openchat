@@ -94,7 +94,7 @@ data class GlobalThemeTokens(
 }
 
 data class HomeThemeTokens(
-    val showNavLabels: Boolean = false,
+    val showNavLabels: Boolean = true,
     val toolbarSubtitleText: String? = null,
     @ColorInt val toolbarBackgroundColor: Int? = null,
     @ColorInt val toolbarTitleColor: Int? = null,
@@ -382,7 +382,7 @@ data class ThemeConfig(
             count++
         }
 
-        if (home.showNavLabels) count++
+        if (!home.showNavLabels) count++
         if (!home.toolbarSubtitleText.isNullOrBlank()) count++
         listOf(
             home.toolbarBackgroundColor, home.toolbarTitleColor, home.toolbarSubtitleColor,

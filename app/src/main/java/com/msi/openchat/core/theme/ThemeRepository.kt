@@ -112,7 +112,7 @@ class ThemeRepository(private val context: Context) {
             AppThemeMode.values().firstOrNull { it.storageKey == savedModeKey } ?: AppThemeMode.SYSTEM
         }
 
-        val showNavLabels = appPrefs.getBoolean(KEY_SHOW_NAV_LABELS, false)
+        val showNavLabels = appPrefs.getBoolean(KEY_SHOW_NAV_LABELS, true)
         val cornerRadius = appPrefs.getFloat(
             KEY_BUBBLE_CORNER_RADIUS_DP,
             SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP

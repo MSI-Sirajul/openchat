@@ -1,13 +1,19 @@
 package com.msi.openchat.feature.home
 
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
@@ -20,10 +26,12 @@ import androidx.viewpager2.widget.ViewPager2
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentHomeBinding
+import com.example.databinding.PopupHomeOverflowBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.navigation.NavigationBarView
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.HomeThemeAdapter
+import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.ui.AvatarHelper
 import kotlinx.coroutines.launch
 
@@ -34,6 +42,8 @@ class HomeFragment : Fragment() {
     private val viewModel: HomeViewModel by activityViewModels()
 
     private var isSyncingTabSelection = false
+    private var overflowPopup: PopupWindow? = null
+    private var overflowBinding: PopupHomeOverflowBinding? = null
 
     private val selectionBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -81,6 +91,11 @@ class HomeFragment : Fragment() {
         super.onResume()
         (activity as? MainActivity)?.syncStatusBarColor()
         refreshHomeProfileAvatar()
+    }
+
+    override fun onPause() {
+        dismissOverflowMenu()
+        super.onPause()
     }
 
     private fun setupInsets() {
@@ -153,10 +168,6 @@ class HomeFragment : Fragment() {
             (activity as? MainActivity)?.navigateToProfile(currentUid)
         }
 
-        binding.btnHomeOpenchatAi.setOnClickListener {
-            (activity as? MainActivity)?.navigateToOpenChatAi()
-        }
-
         binding.etSearchFilter.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -165,12 +176,8 @@ class HomeFragment : Fragment() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        binding.btnHomeFriendRequests.setOnClickListener {
-            (activity as? MainActivity)?.navigateToFriendRequests()
-        }
-
-        binding.btnHomeSettings.setOnClickListener {
-            (activity as? MainActivity)?.navigateToSettings()
+        binding.btnHomeOverflow.setOnClickListener { anchor ->
+            showOverflowMenu(anchor)
         }
 
         binding.btnSelectionClose.setOnClickListener {
@@ -180,6 +187,93 @@ class HomeFragment : Fragment() {
         binding.btnSelectionDelete.setOnClickListener {
             showDeleteConversationsConfirmDialog()
         }
+    }
+
+    private fun showOverflowMenu(anchor: View) {
+        if (overflowPopup?.isShowing == true) {
+            dismissOverflowMenu()
+            return
+        }
+        val ctx = context ?: return
+        val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
+        val popupB = PopupHomeOverflowBinding.inflate(LayoutInflater.from(ctx))
+        overflowBinding = popupB
+
+        styleOverflowPopup(popupB, resolved)
+        syncOverflowBadge(popupB, viewModel.uiState.value.pendingRequestCount)
+
+        popupB.rowHomeOverflowRequests.setOnClickListener {
+            dismissOverflowMenu()
+            (activity as? MainActivity)?.navigateToFriendRequests()
+        }
+        popupB.rowHomeOverflowSettings.setOnClickListener {
+            dismissOverflowMenu()
+            (activity as? MainActivity)?.navigateToSettings()
+        }
+
+        val density = ctx.resources.displayMetrics.density
+        popupB.root.measure(
+            View.MeasureSpec.makeMeasureSpec((236f * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val popupWidth = popupB.root.measuredWidth.coerceAtLeast((224f * density).toInt())
+        val popup = PopupWindow(
+            popupB.root,
+            popupWidth,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            elevation = 10f * density
+            setOnDismissListener {
+                if (overflowPopup === this) {
+                    overflowPopup = null
+                    overflowBinding = null
+                }
+            }
+        }
+        overflowPopup = popup
+
+        val xOffset = anchor.width - popupWidth - (4f * density).toInt()
+        val yOffset = (4f * density).toInt()
+        popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.TOP or Gravity.START)
+    }
+
+    private fun styleOverflowPopup(popupB: PopupHomeOverflowBinding, resolved: ResolvedTheme) {
+        val g = resolved.global
+        val h = resolved.home
+        val cardBg = ColorUtils.setAlphaComponent(g.surface, if (resolved.glass.enabled) 244 else 255)
+        GlassEffectStyler.styleCard(
+            card = popupB.cardHomeOverflowMenu,
+            resolved = resolved,
+            customBg = cardBg,
+            customBorder = g.divider,
+            cornerRadiusDp = 18f,
+            preserveExactBg = true
+        )
+        popupB.dividerHomeOverflow.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
+        popupB.labelHomeOverflowRequests.setTextColor(g.primaryText)
+        popupB.labelHomeOverflowSettings.setTextColor(g.primaryText)
+        popupB.iconHomeOverflowRequests.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
+        popupB.iconHomeOverflowSettings.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
+        popupB.badgeHomeOverflowRequests.backgroundTintList = ColorStateList.valueOf(h.badgeBg)
+        popupB.badgeHomeOverflowRequests.setTextColor(h.badgeText)
+    }
+
+    private fun syncOverflowBadge(popupB: PopupHomeOverflowBinding, pendingCount: Int) {
+        if (pendingCount > 0) {
+            popupB.badgeHomeOverflowRequests.text = pendingCount.toString()
+            popupB.badgeHomeOverflowRequests.visibility = View.VISIBLE
+        } else {
+            popupB.badgeHomeOverflowRequests.visibility = View.GONE
+        }
+    }
+
+    private fun dismissOverflowMenu() {
+        overflowPopup?.dismiss()
+        overflowPopup = null
+        overflowBinding = null
     }
 
     private fun showDeleteConversationsConfirmDialog() {
@@ -207,20 +301,16 @@ class HomeFragment : Fragment() {
             .create()
         dlg.window?.attributes?.windowAnimations = R.style.Style_OpenChat_DialogAnimations
         dlg.show()
-        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
+        GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    ServiceLocator.sessionManager.openChatAiEnabled.collect { enabled ->
-                        binding.btnHomeOpenchatAi.visibility = if (enabled) View.VISIBLE else View.GONE
-                    }
-                }
-                launch {
                     ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
                         HomeThemeAdapter.apply(binding, resolved)
+                        overflowBinding?.let { styleOverflowPopup(it, resolved) }
                         (activity as? MainActivity)?.syncStatusBarColor()
                     }
                 }
@@ -237,6 +327,9 @@ class HomeFragment : Fragment() {
                         val selectedCount = state.selectedConversationIds.size
                         val isSelecting = selectedCount > 0 && state.selectedTab == 0
                         selectionBackCallback.isEnabled = isSelecting
+                        if (isSelecting) {
+                            dismissOverflowMenu()
+                        }
                         binding.layoutHomeToolbarNormal.visibility = if (isSelecting) View.GONE else View.VISIBLE
                         binding.layoutHomeToolbarSelection.visibility = if (isSelecting) View.VISIBLE else View.GONE
                         binding.layoutSearchBox.visibility = if (isSelecting) View.GONE else View.VISIBLE
@@ -249,6 +342,7 @@ class HomeFragment : Fragment() {
                         } else {
                             binding.badgeRequestCount.visibility = View.GONE
                         }
+                        overflowBinding?.let { syncOverflowBadge(it, state.pendingRequestCount) }
 
                         state.actionMessage?.let { msg ->
                             Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
@@ -262,11 +356,6 @@ class HomeFragment : Fragment() {
                 }
             }
         }
-    }
-
-    private fun applyCurrentHomeTheme() {
-        val b = _binding ?: return
-        HomeThemeAdapter.apply(b, ServiceLocator.themeRuntime.resolvedTheme.value)
     }
 
     private fun observeCurrentUserProfile() {
@@ -313,6 +402,7 @@ class HomeFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        dismissOverflowMenu()
         binding.homePager.unregisterOnPageChangeCallback(pageChangeCallback)
         super.onDestroyView()
         _binding = null
@@ -325,8 +415,8 @@ class HomeFragment : Fragment() {
             return when (position) {
                 0 -> ChatsTabFragment()
                 1 -> CallsTabFragment()
-                2 -> FriendsTabFragment()
-                3 -> VideoCallsTabFragment()
+                2 -> VideoCallsTabFragment()
+                3 -> FriendsTabFragment()
                 else -> ChatsTabFragment()
             }
         }
@@ -339,8 +429,8 @@ class HomeFragment : Fragment() {
             return when (itemId) {
                 R.id.nav_chats -> 0
                 R.id.nav_calls -> 1
-                R.id.nav_friends -> 2
-                R.id.nav_video_calls -> 3
+                R.id.nav_video_calls -> 2
+                R.id.nav_friends -> 3
                 else -> 0
             }
         }
@@ -349,8 +439,8 @@ class HomeFragment : Fragment() {
             return when (position) {
                 0 -> R.id.nav_chats
                 1 -> R.id.nav_calls
-                2 -> R.id.nav_friends
-                3 -> R.id.nav_video_calls
+                2 -> R.id.nav_video_calls
+                3 -> R.id.nav_friends
                 else -> R.id.nav_chats
             }
         }

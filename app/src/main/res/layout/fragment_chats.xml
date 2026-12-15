@@ -93,7 +93,7 @@
                 android:overScrollMode="ifContentScrolls"
                 android:paddingHorizontal="@dimen/oc_list_padding_h"
                 android:paddingTop="4dp"
-                android:paddingBottom="96dp"
+                android:paddingBottom="156dp"
                 android:scrollbars="vertical"
                 app:layout_constraintTop_toBottomOf="@id/dividerHiddenChatsEntry"
                 app:layout_constraintBottom_toBottomOf="parent"
@@ -154,17 +154,63 @@
         </androidx.constraintlayout.widget.ConstraintLayout>
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fabNewMessage"
+    <LinearLayout
+        android:id="@+id/layoutChatsFabs"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="@dimen/oc_fab_margin"
         android:layout_marginBottom="@dimen/oc_fab_margin"
-        android:contentDescription="@string/oc_new_message"
-        android:src="@drawable/ic_add_comment_24"
-        app:backgroundTint="@color/oc_blue"
-        app:elevation="6dp"
-        app:tint="@android:color/white"
-        app:useCompatPadding="true" />
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="4dp">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/btnFloatingAi"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginBottom="12dp"
+            android:clickable="true"
+            android:contentDescription="@string/openchat_ai_open_cd"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            app:cardBackgroundColor="@color/oc_surface"
+            app:cardCornerRadius="26dp"
+            app:cardElevation="5dp"
+            app:strokeColor="@color/oc_divider"
+            app:strokeWidth="1dp">
+
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/lottieFloatingAi"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                app:lottie_autoPlay="false"
+                app:lottie_loop="true" />
+
+            <ImageView
+                android:id="@+id/imgFloatingAiFallback"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_sparkles_24"
+                android:visibility="gone"
+                app:tint="@color/oc_blue" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fabNewMessage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/oc_new_message"
+            android:src="@drawable/ic_add_comment_24"
+            app:backgroundTint="@color/oc_blue"
+            app:elevation="6dp"
+            app:tint="@android:color/white"
+            app:useCompatPadding="false" />
+    </LinearLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

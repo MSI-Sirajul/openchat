@@ -1092,6 +1092,9 @@ class OpenChatUnitTest {
         assertNotNull(homeBinding.btnSelectionDelete)
         assertNotNull(homeBinding.layoutSearchBox)
         assertNotNull(homeBinding.etSearchFilter)
+        assertNotNull(homeBinding.btnHomeOverflow)
+        assertNotNull(homeBinding.imgHomeOverflowIcon)
+        assertNotNull(homeBinding.badgeRequestCount)
         assertNotNull(homeBinding.homePager)
         assertNotNull(homeBinding.homeBottomNavigation)
 
@@ -1118,6 +1121,9 @@ class OpenChatUnitTest {
         assertNotNull(chatsBinding.chatRecyclerView)
         assertNotNull(chatsBinding.layoutEmptyChatsContainer)
         assertNotNull(chatsBinding.textEmptyChats)
+        assertNotNull(chatsBinding.btnFloatingAi)
+        assertNotNull(chatsBinding.lottieFloatingAi)
+        assertNotNull(chatsBinding.imgFloatingAiFallback)
         assertNotNull(chatsBinding.fabNewMessage)
         // Verify SwipeRefreshLayout directly wraps a container containing both RecyclerView and empty container
         assertTrue(chatsBinding.swipeRefreshChats.childCount >= 1)

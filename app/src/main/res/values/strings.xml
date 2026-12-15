@@ -1584,4 +1584,5 @@
     <string name="ai_providers_sync_title">Sync Active Provider &amp; API Keys</string>
     <string name="settings_ai_sync_title">Sync AI Settings &amp; Keys</string>
     <string name="settings_ai_sync_btn">Sync</string>
+    <string name="home_more_options_cd">More options</string>
 </resources>

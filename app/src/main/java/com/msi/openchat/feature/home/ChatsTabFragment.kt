@@ -18,13 +18,16 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentChatsBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.motion.AppMotion
 import com.msi.openchat.core.privacy.ChatPrivacyManager
 import com.msi.openchat.core.privacy.PrivacyPinManager
 import com.msi.openchat.core.privacy.PrivacyRepository
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.HomeThemeAdapter
 import com.msi.openchat.core.ui.adapter.ConversationAdapter
 import com.msi.openchat.feature.privacy.PrivacyAuthActivity
 import com.msi.openchat.feature.privacy.ProtectedChatsActivity
+import androidx.core.graphics.ColorUtils
 import kotlinx.coroutines.launch
 
 class ChatsTabFragment : Fragment() {
@@ -35,7 +38,9 @@ class ChatsTabFragment : Fragment() {
     private lateinit var conversationAdapter: ConversationAdapter
     private var latestUiState: HomeUiState? = null
     private var latestAccentColor: Int? = null
+    private var latestAiIconColor: Int? = null
     private var isEmptyVisible: Boolean = false
+    private var isOpenChatAiEnabled: Boolean = true
 
     private val openHiddenChatLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -139,12 +144,22 @@ class ChatsTabFragment : Fragment() {
             }
         }
 
+        binding.btnFloatingAi.setOnClickListener {
+            (activity as? MainActivity)?.navigateToOpenChatAi()
+        }
+
         binding.fabNewMessage.setOnClickListener {
             (activity as? MainActivity)?.navigateToNewChat()
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    ServiceLocator.sessionManager.openChatAiEnabled.collect { enabled ->
+                        isOpenChatAiEnabled = enabled
+                        syncFloatingAiLottie()
+                    }
+                }
                 launch {
                     ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
                         HomeThemeAdapter.applyTabChrome(
@@ -156,13 +171,24 @@ class ChatsTabFragment : Fragment() {
                             emptyTitle = binding.textEmptyChats
                         )
                         val g = resolved.global
+                        val h = resolved.home
                         binding.textHiddenChatsEntryTitle.setTextColor(g.primaryText)
                         binding.textHiddenChatsEntrySubtitle.setTextColor(g.secondaryText)
                         binding.imgHiddenChatsEntryIcon.imageTintList = ColorStateList.valueOf(g.primary)
                         binding.imgHiddenChatsEntryArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
                         binding.dividerHiddenChatsEntry.setBackgroundColor(g.divider)
+                        GlassEffectStyler.styleCard(
+                            card = binding.btnFloatingAi,
+                            resolved = resolved,
+                            customBg = g.surface,
+                            customBorder = ColorUtils.setAlphaComponent(g.primary, 100),
+                            cornerRadiusDp = 26f
+                        )
+                        binding.imgFloatingAiFallback.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
                         latestAccentColor = g.primary
+                        latestAiIconColor = h.toolbarAiIcon
                         syncEmptyStateLottie()
+                        syncFloatingAiLottie()
                         conversationAdapter.updateTheme(resolved)
                     }
                 }
@@ -225,11 +251,12 @@ class ChatsTabFragment : Fragment() {
         if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {
             binding.swipeRefreshChats.isRefreshing = state.isRefreshingChats
         }
+        syncFloatingAiLottie()
     }
 
     private fun syncEmptyStateLottie() {
         val b = _binding ?: return
-        com.msi.openchat.core.motion.AppMotion.bindEmptyStateLottie(
+        AppMotion.bindEmptyStateLottie(
             lottieView = b.lottieEmptyChats,
             fallbackView = b.cardEmptyChats,
             rawRes = R.raw.lottie_empty_chats,
@@ -238,21 +265,37 @@ class ChatsTabFragment : Fragment() {
         )
     }
 
+    private fun syncFloatingAiLottie() {
+        val b = _binding ?: return
+        val showAi = isOpenChatAiEnabled && (latestUiState?.selectedConversationIds?.isEmpty() != false)
+        b.btnFloatingAi.visibility = if (showAi) View.VISIBLE else View.GONE
+        AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieFloatingAi,
+            fallbackView = b.imgFloatingAiFallback,
+            rawRes = R.raw.lottie_ai_sparkle,
+            visible = showAi,
+            accentColor = latestAiIconColor ?: latestAccentColor
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         if (_binding != null && ::conversationAdapter.isInitialized) {
             latestUiState?.let { renderChatList(it) }
             context?.let { conversationAdapter.refreshMetadataIfChanged(it) }
+            syncFloatingAiLottie()
         }
     }
 
     override fun onPause() {
         super.onPause()
-        com.msi.openchat.core.motion.AppMotion.pauseLottie(_binding?.lottieEmptyChats)
+        AppMotion.pauseLottie(_binding?.lottieEmptyChats)
+        AppMotion.pauseLottie(_binding?.lottieFloatingAi)
     }
 
     override fun onDestroyView() {
-        com.msi.openchat.core.motion.AppMotion.releaseLottie(_binding?.lottieEmptyChats)
+        AppMotion.releaseLottie(_binding?.lottieEmptyChats)
+        AppMotion.releaseLottie(_binding?.lottieFloatingAi)
         _binding?.swipeRefreshChats?.setOnRefreshListener(null)
         _binding?.swipeRefreshChats?.setOnChildScrollUpCallback(null)
         super.onDestroyView()
