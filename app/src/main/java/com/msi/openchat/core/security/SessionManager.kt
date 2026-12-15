@@ -141,7 +141,7 @@ class SessionManager(val context: Context) {
     fun clearUserScopedPrefs(userId: String) {
         val safeId = userId.replace("[^a-zA-Z0-9_]".toRegex(), "_")
         try {
-            context.getSharedPreferences("openchat_user_${safeId}_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences("openchat_user_${safeId}_prefs", Context.MODE_PRIVATE).edit().clear().apply()
         } catch (_: Exception) {}
     }
 

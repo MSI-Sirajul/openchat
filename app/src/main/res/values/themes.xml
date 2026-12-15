@@ -120,15 +120,30 @@
 
     <style name="Theme.OpenChat.CallScreen" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowAnimationStyle">@style/Style.OpenChat.CallWindowAnimations</item>
-        <item name="android:windowBackground">@color/color_background</item>
+        <item name="android:windowBackground">@color/color_call_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="colorPrimary">@color/color_primary</item>
+        <item name="colorOnPrimary">@color/color_on_primary</item>
+        <item name="colorPrimaryContainer">@color/color_call_surface_pill</item>
+        <item name="colorOnPrimaryContainer">@color/color_call_text_primary</item>
         <item name="colorSecondary">@color/color_primary_accent</item>
-        <item name="colorSurface">@color/color_surface</item>
+        <item name="colorSurface">@color/color_call_surface_card</item>
+        <item name="colorOnSurface">@color/color_call_text_primary</item>
+        <item name="colorSurfaceVariant">@color/color_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/color_call_text_secondary</item>
+        <item name="colorSurfaceContainer">@color/color_call_surface_pill</item>
+        <item name="colorSurfaceContainerHigh">@color/color_call_control_dock</item>
+        <item name="colorOutline">@color/color_call_surface_pill_stroke</item>
+        <item name="colorOutlineVariant">@color/color_call_control_dock_stroke</item>
+        <item name="colorError">@color/color_error</item>
+        <item name="colorErrorContainer">@color/color_call_control_muted_bg</item>
+        <item name="colorOnErrorContainer">@color/color_call_control_muted_icon</item>
     </style>
 
     <style name="Style.OpenChat.WindowAnimations" parent="@android:style/Animation.Activity">

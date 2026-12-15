@@ -991,7 +991,6 @@ class ChatViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
         com.msi.openchat.core.common.ActiveChatTracker.clearActiveConversation(conversationId)
         markReadJob?.cancel()
         contactTypingTimeoutJob?.cancel()

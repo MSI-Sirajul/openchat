@@ -1,4 +1,11 @@
 <resources>
+    <!-- Missing string resources referenced by layouts -->
+    <string name="call_hd_voice_caption">HD Voice active</string>
+    <string name="call_video_e2ee_subtitle">End-to-end encrypted video call</string>
+    <string name="home_more_options_cd">More options</string>
+    <string name="chat_file_tap_to_open">Tap to open file</string>
+    <string name="chat_file_open_cd">Open file</string>
+
     <!-- App & Common -->
     <string name="app_name">OpenChat</string>
     <string name="common_user">User</string>
@@ -425,6 +432,8 @@
     <string name="call_unmute_mic_cd">Unmute microphone</string>
     <string name="call_mute_mic_cd">Mute microphone</string>
     <string name="call_toggle_speaker_cd">Toggle Speaker</string>
+    <string name="call_switch_to_earpiece_cd">Switch to earpiece</string>
+    <string name="call_switch_to_speaker_cd">Switch to speaker</string>
     <string name="call_earpiece">Earpiece</string>
     <string name="call_speakerphone_cd">Speakerphone</string>
     <string name="call_voice_label">Voice Call</string>
@@ -481,6 +490,8 @@
     <string name="call_video_camera_off">Camera Off</string>
     <string name="call_reconnecting_ellipsis">Reconnecting call...</string>
     <string name="call_video_toggle_camera_cd">Toggle Camera</string>
+    <string name="call_disable_camera_cd">Turn off camera</string>
+    <string name="call_enable_camera_cd">Turn on camera</string>
     <string name="call_video_switch_camera_cd">Switch Camera</string>
     <string name="call_video_end_cd">End Video Call</string>
     <string name="call_video_incoming_title">Incoming Video Call</string>
@@ -1584,5 +1595,5 @@
     <string name="ai_providers_sync_title">Sync Active Provider &amp; API Keys</string>
     <string name="settings_ai_sync_title">Sync AI Settings &amp; Keys</string>
     <string name="settings_ai_sync_btn">Sync</string>
-    <string name="home_more_options_cd">More options</string>
+    <string name="default_web_client_id">25829883247-a5l9202jpf1g6pqj6uvmlincehj69q0m.apps.googleusercontent.com</string>
 </resources>

@@ -10,31 +10,41 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.example.databinding.ActivityAudioCallBinding
+import com.google.android.material.color.DynamicColors
+import com.google.firebase.FirebaseApp
 import com.msi.openchat.core.common.Resource
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.service.AppServiceManager
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeManager
 import com.msi.openchat.core.ui.AppBackgroundManager
+import com.msi.openchat.core.ui.AvatarHelper
+import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import com.msi.openchat.feature.videocall.VideoCallManager
 import com.msi.openchat.service.call.AudioCallSessionState
@@ -58,6 +68,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -93,7 +105,11 @@ class AudioCallActivity : AppCompatActivity() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var sessionWatchJob: Job? = null
     private var timeoutJob: Job? = null
+    private var peerProfileJob: Job? = null
     private var lastRenderedPhase: CallPhase? = null
+    private var latestResolvedTheme: ResolvedTheme? = null
+    private var hasCustomWallpaper: Boolean = false
+    private var latestToggleState: Pair<Boolean, Boolean> = false to false
 
     private val _uiState = MutableStateFlow<CallUiState>(
         CallUiState.OutgoingRinging(
@@ -246,7 +262,13 @@ class AudioCallActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applySavedTheme(this)
         super.onCreate(savedInstanceState)
+        ServiceLocator.initialize(applicationContext)
+        DynamicColors.applyToActivityIfAvailable(this)
+        if (ServiceLocator.themeManager.isAmoledMode(this)) {
+            theme.applyStyle(R.style.ThemeOverlay_OpenChat_Amoled, true)
+        }
         setupWindowAndLockScreen()
 
         parseExtras(intent)
@@ -365,12 +387,20 @@ class AudioCallActivity : AppCompatActivity() {
     }
 
     private fun setupEdgeToEdge() {
-        val baseTop = binding.layoutTopCapsule.paddingTop
-        val baseBottom = binding.layoutBottomContainer.paddingBottom
+        val topLp = binding.layoutTopCapsule.layoutParams as? ViewGroup.MarginLayoutParams
+        val bottomLp = binding.layoutBottomContainer.layoutParams as? ViewGroup.MarginLayoutParams
+        val baseTopMargin = topLp?.topMargin ?: 0
+        val baseBottomMargin = bottomLp?.bottomMargin ?: 0
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootAudioCall) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.layoutTopCapsule.updatePadding(top = systemBars.top + baseTop)
-            binding.layoutBottomContainer.updatePadding(bottom = systemBars.bottom + baseBottom)
+            (binding.layoutTopCapsule.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.topMargin = baseTopMargin + systemBars.top
+                binding.layoutTopCapsule.layoutParams = lp
+            }
+            (binding.layoutBottomContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.bottomMargin = baseBottomMargin + systemBars.bottom
+                binding.layoutBottomContainer.layoutParams = lp
+            }
             insets
         }
     }
@@ -764,24 +794,7 @@ class AudioCallActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
-                        val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
-                        if (wpCfg.isCustom) {
-                            binding.rootAudioCall.setBackgroundColor(resolved.global.background)
-                            AppBackgroundManager.applyBackground(
-                                imageView = binding.imgAudioCallBackground,
-                                scrimView = null,
-                                config = wpCfg,
-                                isDark = true,
-                                forHome = false
-                            )
-                            binding.viewAudioCallScrim.visibility =
-                                if (binding.imgAudioCallBackground.visibility == View.VISIBLE) View.VISIBLE else View.GONE
-                        } else {
-                            binding.imgAudioCallBackground.setImageDrawable(null)
-                            binding.imgAudioCallBackground.visibility = View.GONE
-                            binding.viewAudioCallScrim.visibility = View.GONE
-                            binding.rootAudioCall.setBackgroundColor(0xFF101820.toInt())
-                        }
+                        applyDynamicTheme(resolved)
                     }
                 }
 
@@ -795,15 +808,16 @@ class AudioCallActivity : AppCompatActivity() {
                         }
                 }
 
-                // 2. Peer identity updates
+                // 2. Peer identity & profile avatar updates
                 launch {
                     uiState
-                        .map { it.peerName }
+                        .map { it.peerId to it.peerName }
                         .distinctUntilChanged()
-                        .collect { name ->
+                        .collect { (peerId, name) ->
                             val displayName = name.ifBlank { getString(R.string.call_voice_label) }
                             binding.textContactName.text = displayName
                             binding.textContactInitial.text = displayName.take(1).uppercase()
+                            loadAndObservePeerProfile(peerId, displayName)
                         }
                 }
 
@@ -839,26 +853,183 @@ class AudioCallActivity : AppCompatActivity() {
                         }
                         .distinctUntilChanged()
                         .collect { (muted, speakerOn) ->
-                            if (muted) {
-                                binding.btnMute.setImageResource(R.drawable.ic_mic_off_24)
-                                binding.btnMute.setColorFilter(0xFFFF8A80.toInt())
-                                binding.textMuteLabel.text = getString(R.string.call_unmute)
-                            } else {
-                                binding.btnMute.setImageResource(R.drawable.ic_mic_24)
-                                binding.btnMute.setColorFilter(0xFFFFFFFF.toInt())
-                                binding.textMuteLabel.text = getString(R.string.call_mute)
-                            }
-
-                            if (speakerOn) {
-                                binding.btnSpeaker.setImageResource(R.drawable.ic_volume_up_24)
-                                binding.btnSpeaker.setColorFilter(0xFF5DD69A.toInt())
-                            } else {
-                                binding.btnSpeaker.setImageResource(R.drawable.ic_volume_off_24)
-                                binding.btnSpeaker.setColorFilter(0xFFFFFFFF.toInt())
-                            }
+                            latestToggleState = muted to speakerOn
+                            renderControlToggleStates(muted, speakerOn)
                         }
                 }
             }
+        }
+    }
+
+    private fun applyDynamicTheme(resolved: ResolvedTheme) {
+        latestResolvedTheme = resolved
+        val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+        if (wpCfg.isCustom) {
+            binding.rootAudioCall.setBackgroundColor(resolved.global.background)
+            AppBackgroundManager.applyBackground(
+                imageView = binding.imgAudioCallBackground,
+                scrimView = null,
+                config = wpCfg,
+                isDark = resolved.isDark,
+                forHome = false
+            )
+            hasCustomWallpaper = binding.imgAudioCallBackground.visibility == View.VISIBLE
+            binding.viewAudioCallScrim.visibility = if (hasCustomWallpaper) View.VISIBLE else View.GONE
+        } else {
+            binding.imgAudioCallBackground.setImageDrawable(null)
+            binding.imgAudioCallBackground.visibility = View.GONE
+            binding.viewAudioCallScrim.visibility = View.GONE
+            hasCustomWallpaper = false
+            val stageBg = if (resolved.isAmoled) {
+                resolved.global.background
+            } else if (resolved.isDark) {
+                resolved.global.background
+            } else {
+                ColorUtils.blendARGB(resolved.global.background, resolved.global.primary, 0.06f)
+            }
+            binding.rootAudioCall.setBackgroundColor(stageBg)
+        }
+
+        val useLightForegrounds = resolved.isDark || hasCustomWallpaper
+        val insetsController = WindowCompat.getInsetsController(window, binding.rootAudioCall)
+        insetsController.isAppearanceLightStatusBars = !useLightForegrounds
+        insetsController.isAppearanceLightNavigationBars = !useLightForegrounds
+
+        val primaryText = if (hasCustomWallpaper) Color.WHITE else resolved.global.primaryText
+        val secondaryText = if (hasCustomWallpaper) 0xFFD0DCEB.toInt() else resolved.global.secondaryText
+        val pillBg = if (hasCustomWallpaper) {
+            0x80101824.toInt()
+        } else {
+            ColorUtils.blendARGB(resolved.global.surface, resolved.global.primary, if (resolved.isDark) 0.14f else 0.09f)
+        }
+        val pillStroke = if (hasCustomWallpaper) 0x4DFFFFFF else resolved.global.cardStroke
+        val dockBg = if (hasCustomWallpaper) {
+            0xD9121B28.toInt()
+        } else if (resolved.isAmoled) {
+            resolved.global.surface
+        } else {
+            ColorUtils.setAlphaComponent(resolved.global.surface, 244)
+        }
+        val dockStroke = if (hasCustomWallpaper) 0x33FFFFFF else resolved.global.cardStroke
+
+        binding.textContactName.setTextColor(primaryText)
+        binding.textCallStatus.setTextColor(primaryText)
+        binding.textAudioQualityCaption.setTextColor(secondaryText)
+        binding.textMuteLabel.setTextColor(secondaryText)
+        binding.textSpeakerLabel.setTextColor(secondaryText)
+
+        (binding.layoutStatusPill.background?.mutate() as? GradientDrawable)?.apply {
+            setColor(pillBg)
+            setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1), pillStroke)
+        }
+
+        (binding.ringPulse.background?.mutate() as? GradientDrawable)?.apply {
+            setColor(ColorUtils.setAlphaComponent(resolved.global.primary, if (resolved.isDark) 52 else 36))
+            setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(resolved.global.primary, 96))
+        }
+
+        binding.textContactInitial.backgroundTintList = ColorStateList.valueOf(resolved.global.primary)
+        binding.textContactInitial.setTextColor(resolved.global.onPrimary)
+        binding.imgContactAvatar.strokeColor = ColorStateList.valueOf(resolved.global.surface)
+
+        binding.cardAudioDock.setCardBackgroundColor(dockBg)
+        binding.cardAudioDock.strokeColor = dockStroke
+
+        renderControlToggleStates(latestToggleState.first, latestToggleState.second)
+    }
+
+    private fun renderControlToggleStates(muted: Boolean, speakerOn: Boolean) {
+        val resolved = latestResolvedTheme
+        val isDarkUi = (resolved?.isDark == true) || hasCustomWallpaper
+        val normalBg = when {
+            hasCustomWallpaper -> 0x4DFFFFFF
+            resolved != null -> ColorUtils.blendARGB(resolved.global.surfaceVariant, resolved.global.primary, if (resolved.isDark) 0.10f else 0.05f)
+            else -> ContextCompat.getColor(this, R.color.color_call_control_btn_bg)
+        }
+        val normalFg = when {
+            hasCustomWallpaper -> Color.WHITE
+            resolved != null -> resolved.global.primaryText
+            else -> ContextCompat.getColor(this, R.color.color_call_control_btn_icon)
+        }
+        val activeBg = resolved?.global?.primary ?: ContextCompat.getColor(this, R.color.color_call_control_btn_active_bg)
+        val activeFg = resolved?.global?.onPrimary ?: ContextCompat.getColor(this, R.color.color_call_control_btn_active_icon)
+        val mutedBg = if (isDarkUi) 0xFF4A1D21.toInt() else ContextCompat.getColor(this, R.color.color_call_control_muted_bg)
+        val mutedFg = if (isDarkUi) 0xFFFFB4AB.toInt() else ContextCompat.getColor(this, R.color.color_call_control_muted_icon)
+
+        if (muted) {
+            binding.btnMute.setImageResource(R.drawable.ic_mic_off_24)
+            binding.btnMute.backgroundTintList = ColorStateList.valueOf(mutedBg)
+            binding.btnMute.imageTintList = ColorStateList.valueOf(mutedFg)
+            binding.btnMute.contentDescription = getString(R.string.call_unmute_mic_cd)
+            binding.textMuteLabel.text = getString(R.string.call_unmute)
+        } else {
+            binding.btnMute.setImageResource(R.drawable.ic_mic_24)
+            binding.btnMute.backgroundTintList = ColorStateList.valueOf(normalBg)
+            binding.btnMute.imageTintList = ColorStateList.valueOf(normalFg)
+            binding.btnMute.contentDescription = getString(R.string.call_mute_mic_cd)
+            binding.textMuteLabel.text = getString(R.string.call_mute)
+        }
+
+        if (speakerOn) {
+            binding.btnSpeaker.setImageResource(R.drawable.ic_volume_up_24)
+            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(activeBg)
+            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(activeFg)
+            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_earpiece_cd)
+            binding.textSpeakerLabel.text = getString(R.string.call_speaker)
+        } else {
+            binding.btnSpeaker.setImageResource(R.drawable.ic_earpiece_24)
+            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(normalBg)
+            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(normalFg)
+            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_speaker_cd)
+            binding.textSpeakerLabel.text = getString(R.string.call_earpiece)
+        }
+    }
+
+    private fun loadAndObservePeerProfile(peerId: String, fallbackName: String) {
+        peerProfileJob?.cancel()
+        val cached = runCatching {
+            if (peerId.isNotBlank()) ServiceLocator.userRepository.getCachedProfile(peerId) else null
+        }.getOrNull()
+        renderPeerAvatar(cached, fallbackName)
+
+        if (peerId.isBlank()) return
+        if (runCatching { FirebaseApp.getApps(this).isEmpty() }.getOrDefault(true)) return
+
+        peerProfileJob = lifecycleScope.launch {
+            runCatching {
+                ServiceLocator.userRepository.observeUserProfile(peerId)
+                    .catch { }
+                    .collectLatest { profile ->
+                        if (profile != null) {
+                            renderPeerAvatar(profile, fallbackName)
+                        }
+                    }
+            }
+        }
+    }
+
+    private fun renderPeerAvatar(profile: Profile?, fallbackName: String) {
+        val resolvedName = when {
+            profile?.isDeleted == true -> profile.getResolvedName()
+            profile != null -> listOfNotNull(profile.name, profile.displayName, profile.username)
+                .firstOrNull { it.isNotBlank() } ?: fallbackName
+            else -> fallbackName
+        }
+        val avatarUrl = AvatarHelper.resolveAvatarUrl(profile)
+        binding.textContactName.text = resolvedName
+        binding.textContactInitial.text = resolvedName.take(1).uppercase()
+
+        if (!avatarUrl.isNullOrBlank()) {
+            AvatarHelper.loadAvatar(
+                imageView = binding.imgContactAvatar,
+                letterTextView = binding.textContactInitial,
+                avatarUrl = avatarUrl,
+                displayName = resolvedName,
+                fallbackDrawable = R.drawable.ic_call_avatar_placeholder
+            )
+        } else {
+            binding.imgContactAvatar.visibility = View.GONE
+            binding.textContactInitial.visibility = View.VISIBLE
         }
     }
 
@@ -1022,6 +1193,7 @@ class AudioCallActivity : AppCompatActivity() {
         pulseAnimator = null
         timeoutJob?.cancel()
         sessionWatchJob?.cancel()
+        peerProfileJob?.cancel()
         dismissReceiver?.let {
             try { unregisterReceiver(it) } catch (_: Exception) {}
             dismissReceiver = null

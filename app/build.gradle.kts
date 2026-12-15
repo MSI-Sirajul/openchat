@@ -131,6 +131,7 @@ dependencies {
   implementation(libs.androidx.swiperefreshlayout)
   implementation(libs.androidx.viewpager2)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation("androidx.exifinterface:exifinterface:1.3.7")
   implementation(libs.coil)
   implementation(libs.lottie)
   implementation(libs.markwon.core)

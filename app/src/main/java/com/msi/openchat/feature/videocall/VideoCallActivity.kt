@@ -11,7 +11,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -24,12 +27,14 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -39,9 +44,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.example.databinding.ActivityVideoCallBinding
+import com.google.android.material.color.DynamicColors
 import com.google.firebase.FirebaseApp
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.service.AppServiceManager
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeManager
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.service.call.CallMediaType
@@ -124,6 +132,14 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
     private var localRendererAttached = false
     private var remoteRendererAttached = false
     private var lastRenderedPhase: CallPhase? = null
+    private var latestResolvedTheme: ResolvedTheme? = null
+    private var isRemoteVideoShowing: Boolean = false
+    private var latestControlVisualKey: ControlVisualKey = ControlVisualKey(
+        isMuted = false,
+        isCameraEnabled = true,
+        isSpeakerOn = true,
+        isReconnecting = false
+    )
 
     private val _uiState = MutableStateFlow<CallUiState>(
         CallUiState.OutgoingRinging(
@@ -252,7 +268,13 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applySavedTheme(this)
         super.onCreate(savedInstanceState)
+        ServiceLocator.initialize(applicationContext)
+        DynamicColors.applyToActivityIfAvailable(this)
+        if (ServiceLocator.themeManager.isAmoledMode(this)) {
+            theme.applyStyle(R.style.ThemeOverlay_OpenChat_Amoled, true)
+        }
         setupWindowAndLockScreen()
 
         parseIntentExtras(intent)
@@ -395,11 +417,15 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
     private fun setupEdgeToEdge() {
         val topBase = binding.layoutTopBar.paddingTop
-        val bottomBase = binding.layoutBottomControls.paddingBottom
+        val bottomLp = binding.layoutBottomControls.layoutParams as? ViewGroup.MarginLayoutParams
+        val baseBottomMargin = bottomLp?.bottomMargin ?: 0
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootVideoCall) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             binding.layoutTopBar.updatePadding(top = systemBars.top + (topBase / 3))
-            binding.layoutBottomControls.updatePadding(bottom = systemBars.bottom + (bottomBase / 2))
+            (binding.layoutBottomControls.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.bottomMargin = baseBottomMargin + systemBars.bottom
+                binding.layoutBottomControls.layoutParams = lp
+            }
             insets
         }
     }
@@ -898,6 +924,13 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
     private fun observeReactiveUi() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
+                        latestResolvedTheme = resolved
+                        applyDynamicVideoTheme()
+                    }
+                }
+
                 // 1. Animate ONLY on CallPhase change via distinctUntilChanged
                 launch {
                     uiState
@@ -943,26 +976,39 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                                 }
                                 is CallUiState.Ended -> state.reason
                             }
-                            timerLabel to stageLabel
+                            val indicatorState = when {
+                                state is CallUiState.Connected && state.isReconnecting -> 2
+                                state is CallUiState.Connected && !state.isConnecting -> 1
+                                else -> 0
+                            }
+                            Triple(timerLabel, stageLabel, indicatorState)
                         }
                         .distinctUntilChanged()
-                        .collect { (timerLabel, stageLabel) ->
+                        .collect { (timerLabel, stageLabel, indicatorState) ->
                             binding.textCallTimer.text = timerLabel
                             binding.textPlaceholderStatus.text = stageLabel
+                            val indicatorColor = when (indicatorState) {
+                                1 -> latestResolvedTheme?.global?.online ?: ContextCompat.getColor(this@VideoCallActivity, R.color.color_status_online)
+                                2 -> 0xFFF59E0B.toInt()
+                                else -> latestResolvedTheme?.global?.primary ?: ContextCompat.getColor(this@VideoCallActivity, R.color.color_primary)
+                            }
+                            binding.viewNetworkIndicator.backgroundTintList = ColorStateList.valueOf(indicatorColor)
                         }
                 }
 
-                // 4. Remote video stage fade-in / fade-out
+                // 4. Remote video stage fade-in / fade-out + adaptive overlay polarity
                 launch {
                     uiState
                         .map { state -> state is CallUiState.Connected && state.hasRemoteVideo }
                         .distinctUntilChanged()
                         .collect { hasRemoteVideo ->
+                            isRemoteVideoShowing = hasRemoteVideo
                             CallUiAnimator.fadeVisibility(
                                 view = binding.layoutRemotePlaceholder,
                                 visible = !hasRemoteVideo,
                                 animate = lastRenderedPhase != null
                             )
+                            applyDynamicVideoTheme()
                         }
                 }
 
@@ -988,33 +1034,10 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                         }
                         .distinctUntilChanged()
                         .collect { key ->
+                            latestControlVisualKey = key
+                            renderVideoControls(key)
+
                             val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
-                            if (key.isMuted) {
-                                binding.btnMute.setImageResource(R.drawable.ic_mic_off_24)
-                                binding.btnMute.setColorFilter(0xFFFF8A80.toInt())
-                            } else {
-                                binding.btnMute.setImageResource(R.drawable.ic_mic_24)
-                                binding.btnMute.setColorFilter(0xFFFFFFFF.toInt())
-                            }
-
-                            if (key.isCameraEnabled) {
-                                binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_24)
-                                binding.btnCameraToggle.setColorFilter(0xFFFFFFFF.toInt())
-                                binding.layoutLocalCameraOff.visibility = View.GONE
-                            } else {
-                                binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_off_24)
-                                binding.btnCameraToggle.setColorFilter(0xFFFF8A80.toInt())
-                                binding.layoutLocalCameraOff.visibility = View.VISIBLE
-                            }
-
-                            if (key.isSpeakerOn) {
-                                binding.btnSpeaker.setImageResource(R.drawable.ic_volume_up_24)
-                                binding.btnSpeaker.setColorFilter(0xFFFFFFFF.toInt())
-                            } else {
-                                binding.btnSpeaker.setImageResource(R.drawable.ic_volume_off_24)
-                                binding.btnSpeaker.setColorFilter(0xFFB0BEC5.toInt())
-                            }
-
                             binding.textReconnectingBanner.visibility =
                                 if (!inPip && key.isReconnecting) View.VISIBLE else View.GONE
 
@@ -1024,6 +1047,140 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                         }
                 }
             }
+        }
+    }
+
+    private fun applyDynamicVideoTheme() {
+        val resolved = latestResolvedTheme ?: return
+        val stageBg = if (resolved.isAmoled || resolved.isDark) {
+            resolved.global.background
+        } else {
+            ColorUtils.blendARGB(resolved.global.background, resolved.global.primary, 0.06f)
+        }
+        binding.rootVideoCall.setBackgroundColor(stageBg)
+
+        val overlayDark = resolved.isDark || isRemoteVideoShowing
+        val insetsController = WindowCompat.getInsetsController(window, binding.rootVideoCall)
+        insetsController.isAppearanceLightStatusBars = !overlayDark
+        insetsController.isAppearanceLightNavigationBars = !overlayDark
+
+        // Stage placeholder (visible when remote video is not active)
+        binding.textStageName.setTextColor(resolved.global.primaryText)
+        binding.textPlaceholderStatus.setTextColor(resolved.global.primaryText)
+        (binding.textPlaceholderStatus.background?.mutate() as? GradientDrawable)?.apply {
+            val pillFill = ColorUtils.blendARGB(resolved.global.surface, resolved.global.primary, if (resolved.isDark) 0.14f else 0.09f)
+            setColor(pillFill)
+            setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1), resolved.global.cardStroke)
+        }
+        (binding.ringPulse.background?.mutate() as? GradientDrawable)?.apply {
+            setColor(ColorUtils.setAlphaComponent(resolved.global.primary, if (resolved.isDark) 52 else 36))
+            setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(resolved.global.primary, 96))
+        }
+        binding.textRemoteAvatarInitial.backgroundTintList = ColorStateList.valueOf(resolved.global.primary)
+        binding.textRemoteAvatarInitial.setTextColor(resolved.global.onPrimary)
+        binding.imgRemoteAvatar.strokeColor = ColorStateList.valueOf(resolved.global.surface)
+
+        // Adaptive Top Bar & Dock surfaces (Daylight Material 3 when waiting; protective scrim during live video)
+        val topBarBg = if (isRemoteVideoShowing) {
+            ContextCompat.getColor(this, R.color.color_call_video_scrim_top)
+        } else {
+            Color.TRANSPARENT
+        }
+        val topFg = if (isRemoteVideoShowing) Color.WHITE else resolved.global.primaryText
+        val topSubFg = if (isRemoteVideoShowing) 0xFFD9E2EC.toInt() else resolved.global.secondaryText
+        val timerPillBg = if (isRemoteVideoShowing) {
+            0x73000000
+        } else {
+            ColorUtils.blendARGB(resolved.global.surface, resolved.global.primary, if (resolved.isDark) 0.14f else 0.09f)
+        }
+        val timerPillStroke = if (isRemoteVideoShowing) 0x40FFFFFF else resolved.global.cardStroke
+
+        binding.layoutTopBar.setBackgroundColor(topBarBg)
+        binding.btnBack.imageTintList = ColorStateList.valueOf(topFg)
+        binding.textPeerName.setTextColor(topFg)
+        binding.textPeerSubtitle.setTextColor(topSubFg)
+        binding.textCallTimer.setTextColor(topFg)
+        (binding.layoutTimerPill.background?.mutate() as? GradientDrawable)?.apply {
+            setColor(timerPillBg)
+            setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1), timerPillStroke)
+        }
+
+        val dockBg = when {
+            isRemoteVideoShowing -> ContextCompat.getColor(this, R.color.color_call_video_dock_overlay)
+            resolved.isAmoled -> resolved.global.surface
+            else -> ColorUtils.setAlphaComponent(resolved.global.surface, 244)
+        }
+        val dockStroke = if (isRemoteVideoShowing) 0x33FFFFFF else resolved.global.cardStroke
+        binding.cardVideoDock.setCardBackgroundColor(dockBg)
+        binding.cardVideoDock.strokeColor = dockStroke
+
+        renderVideoControls(latestControlVisualKey)
+    }
+
+    private fun renderVideoControls(key: ControlVisualKey) {
+        val resolved = latestResolvedTheme
+        val darkDock = isRemoteVideoShowing || (resolved?.isDark == true)
+        val normalBg = when {
+            isRemoteVideoShowing -> 0x4DFFFFFF
+            resolved != null -> ColorUtils.blendARGB(resolved.global.surfaceVariant, resolved.global.primary, if (resolved.isDark) 0.10f else 0.05f)
+            else -> ContextCompat.getColor(this, R.color.color_call_control_btn_bg)
+        }
+        val normalFg = when {
+            isRemoteVideoShowing -> Color.WHITE
+            resolved != null -> resolved.global.primaryText
+            else -> ContextCompat.getColor(this, R.color.color_call_control_btn_icon)
+        }
+        val activeBg = resolved?.global?.primary ?: ContextCompat.getColor(this, R.color.color_call_control_btn_active_bg)
+        val activeFg = resolved?.global?.onPrimary ?: ContextCompat.getColor(this, R.color.color_call_control_btn_active_icon)
+        val mutedBg = if (darkDock) 0xFF4A1D21.toInt() else ContextCompat.getColor(this, R.color.color_call_control_muted_bg)
+        val mutedFg = if (darkDock) 0xFFFFB4AB.toInt() else ContextCompat.getColor(this, R.color.color_call_control_muted_icon)
+
+        if (key.isMuted) {
+            binding.btnMute.setImageResource(R.drawable.ic_mic_off_24)
+            binding.btnMute.backgroundTintList = ColorStateList.valueOf(mutedBg)
+            binding.btnMute.imageTintList = ColorStateList.valueOf(mutedFg)
+            binding.btnMute.contentDescription = getString(R.string.call_unmute_mic_cd)
+        } else {
+            binding.btnMute.setImageResource(R.drawable.ic_mic_24)
+            binding.btnMute.backgroundTintList = ColorStateList.valueOf(normalBg)
+            binding.btnMute.imageTintList = ColorStateList.valueOf(normalFg)
+            binding.btnMute.contentDescription = getString(R.string.call_mute_mic_cd)
+        }
+
+        if (key.isCameraEnabled) {
+            binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_24)
+            binding.btnCameraToggle.backgroundTintList = ColorStateList.valueOf(normalBg)
+            binding.btnCameraToggle.imageTintList = ColorStateList.valueOf(normalFg)
+            binding.btnCameraToggle.contentDescription = getString(R.string.call_disable_camera_cd)
+            binding.layoutLocalCameraOff.visibility = View.GONE
+        } else {
+            binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_off_24)
+            binding.btnCameraToggle.backgroundTintList = ColorStateList.valueOf(mutedBg)
+            binding.btnCameraToggle.imageTintList = ColorStateList.valueOf(mutedFg)
+            binding.btnCameraToggle.contentDescription = getString(R.string.call_enable_camera_cd)
+            binding.layoutLocalCameraOff.visibility = View.VISIBLE
+        }
+
+        binding.btnSwitchCamera.backgroundTintList = ColorStateList.valueOf(normalBg)
+        binding.btnSwitchCamera.imageTintList = ColorStateList.valueOf(normalFg)
+        if (lastRenderedPhase == CallPhase.CONNECTED) {
+            CallUiAnimator.setControlEnabledInPlace(
+                clickableView = binding.btnSwitchCamera,
+                enabled = key.isCameraEnabled,
+                animate = false
+            )
+        }
+
+        if (key.isSpeakerOn) {
+            binding.btnSpeaker.setImageResource(R.drawable.ic_volume_up_24)
+            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(activeBg)
+            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(activeFg)
+            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_earpiece_cd)
+        } else {
+            binding.btnSpeaker.setImageResource(R.drawable.ic_earpiece_24)
+            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(normalBg)
+            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(normalFg)
+            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_speaker_cd)
         }
     }
 
@@ -1103,7 +1260,11 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                     CallUiAnimator.setControlEnabledInPlace(binding.btnEndCall, enabled = true, animate = false)
                     CallUiAnimator.setControlEnabledInPlace(binding.btnMute, enabled = true, animate = animate)
                     CallUiAnimator.setControlEnabledInPlace(binding.btnCameraToggle, enabled = true, animate = animate)
-                    CallUiAnimator.setControlEnabledInPlace(binding.btnSwitchCamera, enabled = true, animate = animate)
+                    CallUiAnimator.setControlEnabledInPlace(
+                        binding.btnSwitchCamera,
+                        enabled = latestControlVisualKey.isCameraEnabled,
+                        animate = animate
+                    )
                     CallUiAnimator.setControlEnabledInPlace(binding.btnSpeaker, enabled = true, animate = animate)
                 }
             }

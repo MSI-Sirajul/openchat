@@ -285,7 +285,7 @@ class SecureStorageManager(context: Context) {
             .remove("auto_login")
             .putBoolean("remember_me_enabled", false)
             .putBoolean("auto_login", false)
-            .commit()
+            .apply()
         sessionAppUnlocked = false
         Log.i(tag, "Cleared cached user credentials and auto-login / remember-me flags")
     }

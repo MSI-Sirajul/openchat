@@ -162,6 +162,38 @@
     <color name="amoled_avatar_ring">#4DFFFFFF</color>
     <color name="amoled_error">#FFFF6B6B</color>
 
+    <!-- Dynamic Daylight Material 3 Call & Chat Tokens -->
+    <color name="color_call_bg">#F3F7FD</color>
+    <color name="color_call_surface_card">#FFFFFF</color>
+    <color name="color_call_surface_pill">#E7F0FC</color>
+    <color name="color_call_surface_pill_stroke">#CEDEF4</color>
+    <color name="color_call_control_dock">#F2FFFFFF</color>
+    <color name="color_call_control_dock_stroke">#D7E3F3</color>
+    <color name="color_call_control_btn_bg">#ECF2FA</color>
+    <color name="color_call_control_btn_icon">#142338</color>
+    <color name="color_call_control_btn_active_bg">#0866F5</color>
+    <color name="color_call_control_btn_active_icon">#FFFFFF</color>
+    <color name="color_call_control_muted_bg">#FDECEC</color>
+    <color name="color_call_control_muted_icon">#B3261E</color>
+    <color name="color_call_text_primary">#0F1B2D</color>
+    <color name="color_call_text_secondary">#4C5E78</color>
+    <color name="color_call_security_bg">#E6F5ED</color>
+    <color name="color_call_security_stroke">#BDE6D0</color>
+    <color name="color_call_security_fg">#0D7A45</color>
+    <color name="color_call_accept_bg">#128A4E</color>
+    <color name="color_call_accept_label">#0D7A45</color>
+    <color name="color_call_decline_bg">#D93025</color>
+    <color name="color_call_decline_label">#B3261E</color>
+    <color name="color_call_pulse_ring">#2E0866F5</color>
+    <color name="color_call_video_scrim_top">#8A09121F</color>
+    <color name="color_call_video_dock_overlay">#CC101826</color>
+    <color name="color_call_local_off_bg">#E7EFFA</color>
+    <color name="color_call_local_off_fg">#3A4C66</color>
+    <color name="color_call_reconnecting_bg">#D93025</color>
+    <color name="color_chat_file_card_bg">#120866F5</color>
+    <color name="color_chat_file_card_stroke">#260866F5</color>
+    <color name="color_chat_voice_play_bg">#1A00A884</color>
+
     <!-- Generic palette aliases -->
     <color name="white">#FFFFFFFF</color>
     <color name="openchat_tittle_bar">#637394</color>
