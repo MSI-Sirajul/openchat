@@ -605,6 +605,10 @@
     <string name="openchat_ai_model_r1">Fast</string>
     <string name="openchat_ai_open_cd">Open OpenChat AI</string>
     <string name="openchat_ai_overflow_cd">More AI options</string>
+    <string name="home_overflow_cd">More options</string>
+    <string name="home_overflow_requests_desc">Review incoming friend requests</string>
+    <string name="home_overflow_requests_pending_count">%1$d pending</string>
+    <string name="home_overflow_settings_desc">Account, theme, privacy &amp; AI preferences</string>
     <string name="openchat_ai_reset_cd">New OpenChat AI conversation</string>
     <string name="openchat_ai_menu_mode">Mode</string>
     <string name="openchat_ai_menu_mode_fast">Fast</string>
