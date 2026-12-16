@@ -209,7 +209,7 @@ class CallNotificationIsolationTest {
             userId = "user_me",
             email = "me@openchat.test"
         )
-        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.sessionManager.setNotificationSetupPrompted(true)
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
@@ -375,7 +375,7 @@ class CallNotificationIsolationTest {
             userId = "user_me",
             email = "me@openchat.test"
         )
-        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.sessionManager.setNotificationSetupPrompted(true)
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {

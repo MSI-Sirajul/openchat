@@ -41,6 +41,34 @@ object DevicePerformanceTier {
     fun isLowEnd(context: Context?): Boolean = getTier(context) == Tier.LOW
 
     @JvmStatic
+    fun isRobolectric(): Boolean = Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+
+    @JvmStatic
+    fun isEmulator(): Boolean {
+        if (isRobolectric()) return false
+        return (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
+            || Build.FINGERPRINT.startsWith("generic")
+            || Build.FINGERPRINT.startsWith("unknown")
+            || Build.HARDWARE.contains("goldfish")
+            || Build.HARDWARE.contains("ranchu")
+            || Build.HARDWARE.contains("vsoc")
+            || Build.HARDWARE.contains("cutf")
+            || Build.DEVICE.contains("vsoc")
+            || Build.DEVICE.contains("emu64")
+            || Build.MODEL.contains("google_sdk")
+            || Build.MODEL.contains("Emulator")
+            || Build.MODEL.contains("Cuttlefish")
+            || Build.MODEL.contains("Android SDK built for")
+            || Build.MANUFACTURER.contains("Genymotion")
+            || Build.PRODUCT.contains("sdk")
+            || Build.PRODUCT.contains("vbox86p")
+            || Build.PRODUCT.contains("cf_")
+            || Build.PRODUCT.contains("emu64")
+            || Build.PRODUCT.contains("emulator")
+            || Build.PRODUCT.contains("simulator")
+    }
+
+    @JvmStatic
     fun recommendedViewCacheSize(context: Context?): Int {
         return when (getTier(context)) {
             Tier.LOW -> 4

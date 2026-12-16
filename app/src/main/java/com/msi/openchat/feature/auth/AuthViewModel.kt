@@ -48,11 +48,14 @@ class AuthViewModel(
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
     val authState: StateFlow<com.msi.openchat.core.security.AuthState> = authRepository.authState
 
+    private var hadAuthenticatedState = authRepository.isUserLoggedIn()
+
     init {
         viewModelScope.launch {
             authRepository.authState.collect { state ->
                 when (state) {
                     is com.msi.openchat.core.security.AuthState.SessionExpired -> {
+                        hadAuthenticatedState = false
                         _uiState.value = _uiState.value.copy(
                             errorMessage = ServiceLocator.getString(R.string.auth_session_expired),
                             isAuthenticated = false,
@@ -60,6 +63,7 @@ class AuthViewModel(
                         )
                     }
                     is com.msi.openchat.core.security.AuthState.Authenticated -> {
+                        hadAuthenticatedState = true
                         val hasPendingEmailVerify = ServiceLocator.sessionManager.secureStorage.getPendingSignup() != null
                         if (!_uiState.value.isLoading &&
                             !_uiState.value.showEmailConfirmDialog &&
@@ -69,20 +73,30 @@ class AuthViewModel(
                         }
                     }
                     is com.msi.openchat.core.security.AuthState.LoggedOut -> {
-                        _uiState.value = AuthUiState(
-                            isLogin = true,
-                            email = "",
-                            password = "",
-                            confirmPassword = "",
-                            username = "",
-                            displayName = "",
-                            phoneNumber = "",
-                            rememberMe = false,
-                            isAuthenticated = false,
-                            hasOfflineCachedSession = false
-                        )
+                        val current = _uiState.value
+                        if (hadAuthenticatedState || current.isAuthenticated) {
+                            hadAuthenticatedState = false
+                            _uiState.value = AuthUiState(
+                                isLogin = true,
+                                email = "",
+                                password = "",
+                                confirmPassword = "",
+                                username = "",
+                                displayName = "",
+                                phoneNumber = "",
+                                rememberMe = false,
+                                isAuthenticated = false,
+                                hasOfflineCachedSession = false
+                            )
+                        } else {
+                            _uiState.value = current.copy(
+                                isAuthenticated = false,
+                                hasOfflineCachedSession = false
+                            )
+                        }
                     }
                     is com.msi.openchat.core.security.AuthState.Unauthenticated -> {
+                        hadAuthenticatedState = false
                         _uiState.value = _uiState.value.copy(
                             isAuthenticated = false,
                             isLogin = true
@@ -97,6 +111,7 @@ class AuthViewModel(
     fun logout() {
         viewModelScope.launch {
             authRepository.logout()
+            resetForm()
         }
     }
 
@@ -170,6 +185,10 @@ class AuthViewModel(
 
     fun dismissEmailNotConfirmedAlert() {
         _uiState.value = _uiState.value.copy(showEmailNotConfirmedAlert = false)
+    }
+
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(errorMessage = null)
     }
 
     fun loginOffline() {

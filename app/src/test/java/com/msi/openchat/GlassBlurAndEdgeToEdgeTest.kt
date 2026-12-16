@@ -267,6 +267,10 @@ class GlassBlurAndEdgeToEdgeTest {
 
     @Test
     fun `AppBlurHelper and smoother AppMotion helpers execute cleanly without errors`() {
+        assertTrue(com.msi.openchat.core.performance.DevicePerformanceTier.isRobolectric())
+        assertFalse(AppBlurHelper.canUseGpuRenderEffect(context))
+        assertFalse(AppBlurHelper.canUseCrossWindowBlur(null))
+
         val iv = ImageView(context)
         val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(Color.parseColor("#FF0EA5E9"))
@@ -283,6 +287,8 @@ class GlassBlurAndEdgeToEdgeTest {
         val activity = controller.get()
         try {
             pumpMainLooper(4)
+            assertFalse(AppBlurHelper.canUseCrossWindowBlur(activity.window))
+            AppBlurHelper.applyDialogWindowBlur(activity.window, 24)
             AppMotion.animateThemeCrossfade(activity)
             pumpMainLooper(3)
         } finally {

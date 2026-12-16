@@ -157,80 +157,50 @@ class OpenChatUnitTest {
     }
 
     @Test
-    fun testPermissionOnboardingFlow() {
+    fun testPostSyncNavigatesDirectlyToHomeAndTracksNotificationPrompt() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         com.msi.openchat.core.di.ServiceLocator.initialize(context)
 
         val sessionManager = com.msi.openchat.core.di.ServiceLocator.sessionManager
-        sessionManager.setPermissionOnboardingCompleted(false)
-        assertFalse(sessionManager.isPermissionOnboardingCompleted())
+        sessionManager.setNotificationSetupPrompted(false)
+        assertFalse(sessionManager.hasPromptedNotificationSetup())
 
-        // Should show onboarding because not yet completed
-        assertTrue(com.msi.openchat.core.permission.PermissionManager.shouldShowOnboarding(context))
+        val uid = "post_sync_home_uid"
+        sessionManager.saveSession("tok_post", "ref_post", uid, "post@openchat.app")
+        com.msi.openchat.core.di.ServiceLocator.onUserLoggedIn(uid)
+        com.msi.openchat.core.di.ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(uid)
 
-        val permissions = com.msi.openchat.core.permission.PermissionManager.getOnboardingPermissions(context)
-        assertTrue(permissions.isNotEmpty())
-        assertTrue(permissions.any { it.permission == android.Manifest.permission.RECORD_AUDIO })
+        val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            activity.onUserEnvironmentSyncCompleted()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
 
-        // Test ViewModel
-        val viewModel = com.msi.openchat.feature.permission.PermissionOnboardingViewModel()
-        viewModel.loadPermissions(context)
-
-        val initialState = viewModel.uiState.value
-        assertEquals(permissions.size, initialState.items.size)
-        assertFalse(initialState.isCompleted)
-
-        // Tapping a checkbox updates the permission
-        viewModel.onPermissionResult(android.Manifest.permission.RECORD_AUDIO, true)
-        val updatedState = viewModel.uiState.value
-        assertTrue(updatedState.isDoneEnabled)
-        assertTrue(updatedState.hasInteracted)
-        val micItem = updatedState.items.find { it.permission == android.Manifest.permission.RECORD_AUDIO }
-        assertNotNull(micItem)
-        assertTrue(micItem!!.isGranted)
-
-        // Done finishes onboarding and marks persisted
-        viewModel.onDoneClicked()
-        assertTrue(viewModel.uiState.value.isCompleted)
-        assertTrue(sessionManager.isPermissionOnboardingCompleted())
+            val current = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
+            assertTrue(current is com.msi.openchat.feature.home.HomeFragment)
+        } finally {
+            controller.pause().stop().destroy()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            sessionManager.clearSession()
+        }
     }
 
     @Test
-    fun testPermissionItemInflation() {
+    fun testAuthStatusDialogInflation() {
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
         val themedContext = androidx.appcompat.view.ContextThemeWrapper(baseContext, com.example.R.style.Theme_MyApplication)
         val inflater = android.view.LayoutInflater.from(themedContext)
 
-        val itemBinding = com.example.databinding.ItemPermissionOnboardingBinding.inflate(inflater)
-        assertNotNull(itemBinding.root)
-        assertNotNull(itemBinding.textPermissionTitle)
-        assertNotNull(itemBinding.textPermissionDesc)
-        assertNotNull(itemBinding.imgPermissionIcon)
-        assertNotNull(itemBinding.imgPermissionGranted)
-        assertNotNull(itemBinding.layoutPermissionRow)
-
-        val fragmentBinding = com.example.databinding.FragmentPermissionOnboardingBinding.inflate(inflater)
-        assertNotNull(fragmentBinding.root)
-        assertNotNull(fragmentBinding.recyclerPermissions)
-        assertNotNull(fragmentBinding.btnAllowPermissions)
-        assertNotNull(fragmentBinding.btnSkipPermissions)
-    }
-
-    @Test
-    fun testPermissionOnboardingSkip() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        com.msi.openchat.core.di.ServiceLocator.initialize(context)
-
-        val sessionManager = com.msi.openchat.core.di.ServiceLocator.sessionManager
-        sessionManager.setPermissionOnboardingCompleted(false)
-
-        val viewModel = com.msi.openchat.feature.permission.PermissionOnboardingViewModel()
-        viewModel.loadPermissions(context)
-
-        // Skip immediately proceeds without granting
-        viewModel.onSkipClicked()
-        assertTrue(viewModel.uiState.value.isCompleted)
-        assertTrue(sessionManager.isPermissionOnboardingCompleted())
+        val dialogBinding = com.example.databinding.DialogAuthStatusBinding.inflate(inflater)
+        assertNotNull(dialogBinding.root)
+        assertNotNull(dialogBinding.layoutAuthStatusLoading)
+        assertNotNull(dialogBinding.progressAuthStatus)
+        assertNotNull(dialogBinding.textAuthStatusLoadingTitle)
+        assertNotNull(dialogBinding.layoutAuthStatusError)
+        assertNotNull(dialogBinding.textAuthStatusErrorTitle)
+        assertNotNull(dialogBinding.textAuthStatusErrorMessage)
+        assertNotNull(dialogBinding.buttonAuthStatusDismiss)
     }
 
     @Test

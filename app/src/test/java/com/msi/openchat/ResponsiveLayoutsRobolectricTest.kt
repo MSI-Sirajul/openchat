@@ -153,7 +153,6 @@ class ResponsiveLayoutsRobolectricTest {
             R.layout.activity_signup,
             R.layout.fragment_auth,
             R.layout.fragment_app_lock,
-            R.layout.fragment_permission_onboarding,
             R.layout.fragment_post_login_sync,
             R.layout.fragment_home,
             R.layout.fragment_chats,
@@ -180,6 +179,7 @@ class ResponsiveLayoutsRobolectricTest {
         }
 
         val dialogAndItemLayouts = listOf(
+            R.layout.dialog_auth_status,
             R.layout.dialog_color_picker,
             R.layout.dialog_edit_profile,
             R.layout.dialog_mute_duration,
@@ -192,7 +192,6 @@ class ResponsiveLayoutsRobolectricTest {
             R.layout.item_friend,
             R.layout.item_friend_request,
             R.layout.item_openchat_ai_message,
-            R.layout.item_permission_onboarding,
             R.layout.item_profile_bio,
             R.layout.item_profile_email,
             R.layout.item_profile_name,

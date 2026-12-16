@@ -569,23 +569,14 @@
     <string name="notif_keepalive_connecting">Connecting...</string>
     <string name="notif_keepalive_active">Syncing messages &amp; calls...</string>
 
-    <!-- Permission Onboarding -->
-    <string name="permissions_onboarding_title">App Permissions</string>
-    <string name="permissions_onboarding_subtitle">Allow access for voice &amp; video calls, media sharing, and notifications.</string>
-    <string name="permissions_btn_allow">Allow</string>
-    <string name="permissions_btn_continue">Continue</string>
-    <string name="permissions_btn_skip">Skip</string>
-    <string name="permissions_notifications_title">Notifications</string>
-    <string name="permissions_notifications_desc">Alerts for incoming messages and calls.</string>
-    <string name="permissions_microphone_title">Microphone</string>
-    <string name="permissions_microphone_desc">Voice messages and audio/video calls.</string>
-    <string name="permissions_camera_title">Camera</string>
-    <string name="permissions_camera_desc">Capture photos and make video calls.</string>
-    <string name="permissions_media_title">Photos &amp; Media</string>
-    <string name="permissions_media_desc">Share photos and media in chats.</string>
-    <string name="permissions_denied_toast">Permission denied. Tap Allow again or Skip to continue.</string>
-    <string name="permissions_already_enabled_toast">%1$s is already allowed.</string>
-    <string name="permissions_open_settings_toast">Enable remaining permissions in App Settings.</string>
+    <!-- Auth Status Dialog -->
+    <string name="auth_dialog_signing_in">Signing in…</string>
+    <string name="auth_dialog_signing_in_desc">Verifying your credentials and unlocking your workspace.</string>
+    <string name="auth_dialog_creating_account">Creating account…</string>
+    <string name="auth_dialog_creating_account_desc">Checking availability and setting up your account.</string>
+    <string name="auth_dialog_login_failed">Sign in failed</string>
+    <string name="auth_dialog_signup_failed">Sign up error</string>
+    <string name="auth_dialog_try_again">OK</string>
 
     <!-- Settings OpenChat AI Toggle -->
     <string name="settings_ai_header">OpenChat Intelligence</string>

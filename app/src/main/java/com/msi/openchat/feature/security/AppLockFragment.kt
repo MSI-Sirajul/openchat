@@ -34,7 +34,6 @@ import com.google.android.material.shape.RelativeCornerSize
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.msi.openchat.core.di.ServiceLocator
-import com.msi.openchat.core.permission.PermissionManager
 import com.msi.openchat.core.security.BiometricAuthHelper
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
@@ -384,8 +383,6 @@ class AppLockFragment : Fragment() {
                                     val uid = ServiceLocator.sessionManager.getUserId()
                                     if (!ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)) {
                                         (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = false)
-                                    } else if (PermissionManager.shouldShowOnboarding(requireContext())) {
-                                        (activity as? MainActivity)?.navigateToPermissionOnboarding()
                                     } else {
                                         (activity as? MainActivity)?.navigateToHome()
                                     }

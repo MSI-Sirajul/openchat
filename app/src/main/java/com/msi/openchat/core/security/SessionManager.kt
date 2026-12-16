@@ -150,14 +150,14 @@ class SessionManager(val context: Context) {
         if (!uid.isNullOrBlank()) {
             clearUserScopedPrefs(uid)
         }
-        val onboardingCompleted = isPermissionOnboardingCompleted()
+        val notificationSetupPrompted = hasPromptedNotificationSetup()
         prefs.edit()
             .remove(Constants.KEY_ACCESS_TOKEN)
             .remove(Constants.KEY_REFRESH_TOKEN)
             .remove(Constants.KEY_USER_ID)
             .remove(Constants.KEY_USER_EMAIL)
             .remove(KEY_GLOBAL_AI_ENABLED)
-            .putBoolean(Constants.KEY_PERMISSION_ONBOARDING_COMPLETED, onboardingCompleted)
+            .putBoolean(Constants.KEY_NOTIFICATION_SETUP_PROMPTED, notificationSetupPrompted)
             .commit()
         secureStorage.clearAllAuthData()
         _accessToken.value = null
@@ -178,12 +178,12 @@ class SessionManager(val context: Context) {
 
     fun hasSecureCredentials(): Boolean = secureStorage.hasCachedCredentials()
 
-    fun isPermissionOnboardingCompleted(): Boolean {
-        return prefs.getBoolean(Constants.KEY_PERMISSION_ONBOARDING_COMPLETED, false)
+    fun hasPromptedNotificationSetup(): Boolean {
+        return prefs.getBoolean(Constants.KEY_NOTIFICATION_SETUP_PROMPTED, false)
     }
 
-    fun setPermissionOnboardingCompleted(completed: Boolean) {
-        prefs.edit().putBoolean(Constants.KEY_PERMISSION_ONBOARDING_COMPLETED, completed).apply()
+    fun setNotificationSetupPrompted(prompted: Boolean) {
+        prefs.edit().putBoolean(Constants.KEY_NOTIFICATION_SETUP_PROMPTED, prompted).apply()
     }
 
     fun isOpenChatAiEnabled(): Boolean {

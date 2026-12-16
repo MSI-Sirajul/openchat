@@ -73,11 +73,8 @@ class AuthUiIntegrationTest {
         assertNotNull(binding.viewLogin.textForgotPassword)
         assertNotNull(binding.viewLogin.buttonLogin)
         assertNotNull(binding.viewLogin.textLoginSwitch)
-        assertNotNull(binding.viewLogin.cardLoginError)
-        assertNotNull(binding.viewLogin.textLoginError)
         assertNotNull(binding.viewLogin.cardLoginSuccess)
         assertNotNull(binding.viewLogin.textLoginSuccess)
-        assertNotNull(binding.viewLogin.progressLogin)
 
         // Signup views
         assertNotNull(binding.viewSignup.buttonSignupBack)
@@ -89,15 +86,12 @@ class AuthUiIntegrationTest {
         assertNotNull(binding.viewSignup.inputSignupConfirmPassword)
         assertNotNull(binding.viewSignup.buttonCreateAccount)
         assertNotNull(binding.viewSignup.textSignupSwitch)
-        assertNotNull(binding.viewSignup.cardSignupError)
-        assertNotNull(binding.viewSignup.textSignupError)
         assertNotNull(binding.viewSignup.cardSignupSuccess)
         assertNotNull(binding.viewSignup.textSignupSuccess)
-        assertNotNull(binding.viewSignup.progressSignup)
     }
 
     @Test
-    fun `AuthFragment toggles between login and signup and shows validation errors`() {
+    fun `AuthFragment toggles between login and signup and shows error in modal dialog`() {
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
         activity.setTheme(R.style.Theme_MyApplication)
 
@@ -113,9 +107,37 @@ class AuthUiIntegrationTest {
         assertEquals(View.VISIBLE, loginRoot.visibility)
         assertEquals(View.GONE, signupRoot.visibility)
 
-        // Empty login submit shows error on login card
-        root.findViewById<View>(R.id.buttonLogin).performClick()
-        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.cardLoginError).visibility)
+        // Empty login submit shows error inside the blurred modal dialog
+        val vm = androidx.lifecycle.ViewModelProvider(activity)[AuthViewModel::class.java]
+        val clicked = root.findViewById<View>(R.id.buttonLogin).performClick()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(
+            "clicked=$clicked state=${vm.uiState.value}",
+            activity.getString(R.string.auth_error_enter_identifier),
+            vm.uiState.value.errorMessage
+        )
+        assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED, fragment.viewLifecycleOwner.lifecycle.currentState)
+        val errorDialog = fragment.getAuthStatusDialogForTesting()
+        assertNotNull("Expected authStatusDialog to be shown when errorMessage=${vm.uiState.value.errorMessage}, isAdded=${fragment.isAdded}", errorDialog)
+        org.junit.Assert.assertTrue(errorDialog!!.isShowing)
+        assertEquals(
+            View.VISIBLE,
+            errorDialog.findViewById<View>(R.id.layoutAuthStatusError)?.visibility
+        )
+        assertEquals(
+            View.GONE,
+            errorDialog.findViewById<View>(R.id.layoutAuthStatusLoading)?.visibility
+        )
+        assertEquals(
+            activity.getString(R.string.auth_error_enter_identifier),
+            errorDialog.findViewById<android.widget.TextView>(R.id.textAuthStatusErrorMessage)?.text?.toString()
+        )
+
+        // Dismissing error dialog clears the error cleanly
+        errorDialog.findViewById<View>(R.id.buttonAuthStatusDismiss)?.performClick()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        org.junit.Assert.assertFalse(errorDialog.isShowing)
 
         // Verify Sign Up text is highlighted in blue
         val switchText = root.findViewById<android.widget.TextView>(R.id.textLoginSwitch)
@@ -128,9 +150,22 @@ class AuthUiIntegrationTest {
 
         // Switch to signup via textLoginSwitch
         switchText.performClick()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(View.GONE, loginRoot.visibility)
         assertEquals(View.VISIBLE, signupRoot.visibility)
-        assertEquals(View.GONE, root.findViewById<View>(R.id.cardLoginError).visibility)
+
+        // Empty signup submit also shows error inside modal dialog
+        root.findViewById<View>(R.id.buttonCreateAccount).performClick()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val signupErrorDialog = fragment.getAuthStatusDialogForTesting()
+        assertNotNull(signupErrorDialog)
+        org.junit.Assert.assertTrue(signupErrorDialog!!.isShowing)
+        assertEquals(
+            activity.getString(R.string.auth_dialog_signup_failed),
+            signupErrorDialog.findViewById<android.widget.TextView>(R.id.textAuthStatusErrorTitle)?.text?.toString()
+        )
+        signupErrorDialog.findViewById<View>(R.id.buttonAuthStatusDismiss)?.performClick()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
 
         // Switch back to login via buttonSignupBack
         root.findViewById<View>(R.id.buttonSignupBack).performClick()

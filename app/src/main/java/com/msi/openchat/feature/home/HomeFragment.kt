@@ -1,8 +1,11 @@
 package com.msi.openchat.feature.home
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -13,6 +16,8 @@ import android.view.ViewGroup
 import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -44,6 +49,13 @@ class HomeFragment : Fragment() {
     private var isSyncingTabSelection = false
     private var overflowPopup: PopupWindow? = null
     private var overflowBinding: PopupHomeOverflowBinding? = null
+    private var hasTriggeredNotificationPromptThisEntry = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Setup flow is complete once notification prompt resolves.
+    }
 
     private val selectionBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -85,6 +97,35 @@ class HomeFragment : Fragment() {
         setupActions()
         observeState()
         observeCurrentUserProfile()
+        maybeRequestNotificationPermissionOnEntry()
+    }
+
+    private fun maybeRequestNotificationPermissionOnEntry() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val ctx = context ?: return
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            ServiceLocator.sessionManager.setNotificationSetupPrompted(true)
+            return
+        }
+        val requestedAfterSync = arguments?.getBoolean(ARG_REQUEST_NOTIFICATION_SETUP, false) == true
+        val shouldPromptFirstTime = !ServiceLocator.sessionManager.hasPromptedNotificationSetup()
+        if ((requestedAfterSync && !hasTriggeredNotificationPromptThisEntry) || shouldPromptFirstTime) {
+            hasTriggeredNotificationPromptThisEntry = true
+            arguments?.putBoolean(ARG_REQUEST_NOTIFICATION_SETUP, false)
+            ServiceLocator.sessionManager.setNotificationSetupPrompted(true)
+            view?.post {
+                if (!isAdded) return@post
+                if (ContextCompat.checkSelfPermission(
+                        requireContext(),
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -436,7 +477,15 @@ class HomeFragment : Fragment() {
     }
 
     companion object {
-        fun newInstance(): HomeFragment = HomeFragment()
+        private const val ARG_REQUEST_NOTIFICATION_SETUP = "arg_request_notification_setup"
+
+        fun newInstance(requestNotificationSetup: Boolean = false): HomeFragment {
+            return HomeFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_REQUEST_NOTIFICATION_SETUP, requestNotificationSetup)
+                }
+            }
+        }
 
         internal fun tabIndexForMenu(itemId: Int): Int {
             return when (itemId) {

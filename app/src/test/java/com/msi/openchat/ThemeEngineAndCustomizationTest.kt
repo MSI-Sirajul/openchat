@@ -379,7 +379,7 @@ class ThemeEngineAndCustomizationTest {
         val peerId = "theme_live_peer"
         val convId = "direct_${peerId}_${uid}"
         ServiceLocator.sessionManager.saveSession("tok_th", "ref_th", uid, "th@openchat.app")
-        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.sessionManager.setNotificationSetupPrompted(true)
         ServiceLocator.onUserLoggedIn(uid)
         ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(uid)
 

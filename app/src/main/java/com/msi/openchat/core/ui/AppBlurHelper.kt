@@ -1,5 +1,6 @@
 package com.msi.openchat.core.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -10,6 +11,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.ImageView
 import com.example.R
+import com.msi.openchat.core.performance.DevicePerformanceTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,8 +23,8 @@ import kotlin.math.roundToInt
 
 /**
  * Hardware-accelerated subtle blur coordinator for wallpapers and modal backdrops.
- * - API 31+ (Android 12+): Zero-copy GPU RenderEffect blur + window blur-behind for dialogs.
- * - API 26–30: Fast asynchronous 1/8th-resolution LRU-cached StackBlur fallback on Dispatchers.Default.
+ * - Physical API 31+ (Android 12+): GPU RenderEffect blur + checked cross-window blur-behind.
+ * - Emulators / API 26–30 / Low-end / Blur disabled: Safe 1/8th-resolution CPU StackBlur & dimmed scrims.
  */
 object AppBlurHelper {
 
@@ -31,10 +33,32 @@ object AppBlurHelper {
     private val appliedRenderEffectDp = java.util.WeakHashMap<ImageView, Float>()
 
     @JvmStatic
+    fun canUseGpuRenderEffect(context: Context?): Boolean {
+        if (DevicePerformanceTier.isRobolectric()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        if (DevicePerformanceTier.isEmulator()) return false
+        if (DevicePerformanceTier.isLowEnd(context)) return false
+        return true
+    }
+
+    @JvmStatic
+    fun canUseCrossWindowBlur(window: Window?): Boolean {
+        if (window == null) return false
+        if (DevicePerformanceTier.isRobolectric()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        if (DevicePerformanceTier.isEmulator()) return false
+        return try {
+            window.windowManager?.isCrossWindowBlurEnabled == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @JvmStatic
     fun applyWallpaperBlur(imageView: ImageView?, blurRadiusDp: Float) {
         if (imageView == null) return
         val clampedDp = blurRadiusDp.coerceIn(0f, 18f)
-        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+        if (DevicePerformanceTier.isRobolectric()) {
             appliedRenderEffectDp.remove(imageView)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 imageView.setRenderEffect(null)
@@ -42,7 +66,7 @@ object AppBlurHelper {
             return
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (canUseGpuRenderEffect(imageView.context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (imageView.getTag(R.id.tag_blur_job) as? Job)?.cancel()
             imageView.setTag(R.id.tag_blur_job, null)
             val effectiveDp = if (clampedDp <= 0.25f) 0f else (clampedDp * 10f).roundToInt() / 10f
@@ -61,7 +85,13 @@ object AppBlurHelper {
             return
         }
 
-        // Legacy (< API 31) fallback for BitmapDrawable wallpapers
+        // Ensure no stale GPU RenderEffect remains on emulators / low-end devices
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            appliedRenderEffectDp.remove(imageView)
+            imageView.setRenderEffect(null)
+        }
+
+        // Software fallback for BitmapDrawable wallpapers (< API 31, emulators, low-end devices)
         (imageView.getTag(R.id.tag_blur_job) as? Job)?.cancel()
         if (clampedDp <= 0.25f) {
             appliedRenderEffectDp.remove(imageView)
@@ -97,10 +127,10 @@ object AppBlurHelper {
     @JvmStatic
     fun applyDialogWindowBlur(window: Window?, blurRadiusPx: Int) {
         if (window == null) return
-        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
+        if (DevicePerformanceTier.isRobolectric()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                if (blurRadiusPx > 0) {
+                if (blurRadiusPx > 0 && canUseCrossWindowBlur(window)) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                     val lp = window.attributes
                     lp.blurBehindRadius = blurRadiusPx.coerceIn(4, 48)
@@ -108,8 +138,10 @@ object AppBlurHelper {
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                     val lp = window.attributes
-                    lp.blurBehindRadius = 0
-                    window.attributes = lp
+                    if (lp.blurBehindRadius != 0) {
+                        lp.blurBehindRadius = 0
+                        window.attributes = lp
+                    }
                 }
             } catch (_: Throwable) {}
         }

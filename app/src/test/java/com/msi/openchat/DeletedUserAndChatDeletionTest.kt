@@ -206,7 +206,7 @@ class DeletedUserAndChatDeletionTest {
         val convId = "direct_${currentUid}_${deletedPeerId}"
 
         ServiceLocator.sessionManager.saveSession("tok_nav", "ref_nav", currentUid, "nav@openchat.app")
-        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.sessionManager.setNotificationSetupPrompted(true)
         ServiceLocator.onUserLoggedIn(currentUid)
         ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(currentUid)
         ServiceLocator.userRepository.cacheProfile(

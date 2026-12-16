@@ -194,7 +194,15 @@ object GlassEffectStyler {
             )
             w.setWindowAnimations(R.style.Style_OpenChat_DialogAnimations)
             AppBlurHelper.applyDialogWindowBlur(w, resolved.glass.dialogBlurPx)
-            w.setDimAmount(if (resolved.isDark) 0.56f else 0.36f)
+            val blurActive = resolved.glass.dialogBlurPx > 0 && AppBlurHelper.canUseCrossWindowBlur(w)
+            w.setDimAmount(
+                when {
+                    blurActive && resolved.isDark -> 0.56f
+                    blurActive -> 0.36f
+                    resolved.isDark -> 0.68f
+                    else -> 0.48f
+                }
+            )
         }
 
         val titleView = dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)

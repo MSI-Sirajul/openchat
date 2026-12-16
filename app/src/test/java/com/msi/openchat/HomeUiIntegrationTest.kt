@@ -416,7 +416,7 @@ class HomeUiIntegrationTest {
         ServiceLocator.initialize(baseContext)
         val uid = "sync_bars_test_uid"
         ServiceLocator.sessionManager.saveSession("tok_sync", "ref_sync", uid, "sync@openchat.app")
-        ServiceLocator.sessionManager.setPermissionOnboardingCompleted(true)
+        ServiceLocator.sessionManager.setNotificationSetupPrompted(true)
         ServiceLocator.onUserLoggedIn(uid)
         ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(uid)
 

@@ -163,25 +163,8 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         }
     }
 
-    private fun isEmulatorDevice(): Boolean {
-        return (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic")) ||
-            Build.FINGERPRINT.startsWith("generic") ||
-            Build.FINGERPRINT.startsWith("unknown") ||
-            Build.HARDWARE.contains("goldfish") ||
-            Build.HARDWARE.contains("ranchu") ||
-            Build.HARDWARE.contains("vsoc") ||
-            Build.HARDWARE.contains("cutf") ||
-            Build.DEVICE.contains("vsoc") ||
-            Build.DEVICE.contains("emu64") ||
-            Build.MODEL.contains("google_sdk") ||
-            Build.MODEL.contains("Emulator") ||
-            Build.MODEL.contains("Cuttlefish") ||
-            Build.MODEL.contains("Android SDK built for") ||
-            Build.MANUFACTURER.contains("Genymotion") ||
-            Build.PRODUCT.contains("sdk") ||
-            Build.PRODUCT.contains("emulator") ||
-            Build.PRODUCT.contains("simulator")
-    }
+    private fun isEmulatorDevice(): Boolean =
+        com.msi.openchat.core.performance.DevicePerformanceTier.isEmulator()
 
     override fun newImageLoader(): ImageLoader {
         val isLowEnd = com.msi.openchat.core.performance.DevicePerformanceTier.isLowEnd(this)

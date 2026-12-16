@@ -874,11 +874,9 @@ class VideoCallActivity : AppCompatActivity() {
         if (hasCameraAndMicPermissions()) {
             proceedWithCall()
         } else {
-            val needed = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                needed.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionLauncher.launch(needed.toTypedArray())
+            permissionLauncher.launch(
+                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            )
         }
     }
 
@@ -938,11 +936,9 @@ class VideoCallActivity : AppCompatActivity() {
         if (!hasCameraAndMicPermissions()) {
             hasAcceptedIncoming = true
             hasHandledCallStart = false
-            val needed = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                needed.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionLauncher.launch(needed.toTypedArray())
+            permissionLauncher.launch(
+                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            )
             return
         }
 

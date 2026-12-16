@@ -561,7 +561,11 @@ object AppMotion {
 
             if (state.rawRes != rawRes) {
                 lottieView.setCacheComposition(true)
-                lottieView.setRenderMode(RenderMode.AUTOMATIC)
+                val useSoftwareLottie = DevicePerformanceTier.isEmulator() ||
+                    DevicePerformanceTier.isLowEnd(lottieView.context)
+                lottieView.setRenderMode(
+                    if (useSoftwareLottie) RenderMode.SOFTWARE else RenderMode.AUTOMATIC
+                )
                 lottieView.setFailureListener {
                     lottieView.cancelAnimation()
                     lottieView.visibility = View.GONE

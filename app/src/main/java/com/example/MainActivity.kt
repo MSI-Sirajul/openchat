@@ -28,14 +28,12 @@ import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.theme.SystemBarsThemeAdapter
 import com.msi.openchat.core.theme.ThemeResolver
 import com.msi.openchat.core.ui.AppBackgroundManager
-import com.msi.openchat.core.permission.PermissionManager
 import com.msi.openchat.feature.auth.AuthFragment
 import com.msi.openchat.feature.calls.AudioCallActivity
 import com.msi.openchat.feature.chat.ChatFragment
 import com.msi.openchat.feature.friends.AddFriendFragment
 import com.msi.openchat.feature.friends.FriendRequestsFragment
 import com.msi.openchat.feature.home.HomeFragment
-import com.msi.openchat.feature.permission.PermissionOnboardingFragment
 import com.msi.openchat.feature.profile.ProfileFragment
 import com.msi.openchat.feature.security.AppLockFragment
 import com.msi.openchat.feature.settings.SettingsFragment
@@ -510,7 +508,6 @@ class MainActivity : AppCompatActivity(),
                     !ServiceLocator.sessionManager.secureStorage.isAppUnlocked() -> AppLockFragment.newInstance()
             !ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid) ->
                 PostLoginSyncFragment.newInstance(forceRefresh = false)
-            PermissionManager.shouldShowOnboarding(this) -> PermissionOnboardingFragment.newInstance()
             else -> HomeFragment.newInstance()
         }
 
@@ -541,29 +538,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     fun onUserEnvironmentSyncCompleted() {
-        if (PermissionManager.shouldShowOnboarding(this)) {
-            navigateToPermissionOnboarding()
-        } else {
-            navigateToHome()
-        }
-    }
-
-    fun navigateToPermissionOnboarding() {
-        try {
-            while (supportFragmentManager.backStackEntryCount > 0) {
-                supportFragmentManager.popBackStackImmediate()
-            }
-        } catch (_: Exception) {
-            supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
-        }
-        supportFragmentManager.commit {
-            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
-                this,
-                this@MainActivity,
-                com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
-            )
-            replace(R.id.fragment_container, PermissionOnboardingFragment.newInstance())
-        }
+        navigateToHome(requestNotificationSetup = true)
     }
 
     override fun onResumeFragments() {
@@ -617,7 +592,7 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
-    fun navigateToHome() {
+    fun navigateToHome(requestNotificationSetup: Boolean = false) {
         try {
             while (supportFragmentManager.backStackEntryCount > 0) {
                 supportFragmentManager.popBackStackImmediate()
@@ -631,7 +606,10 @@ class MainActivity : AppCompatActivity(),
                 this@MainActivity,
                 com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
             )
-            replace(R.id.fragment_container, HomeFragment.newInstance())
+            replace(
+                R.id.fragment_container,
+                HomeFragment.newInstance(requestNotificationSetup = requestNotificationSetup)
+            )
         }
         val uid = ServiceLocator.sessionManager.getUserId()
         val deferred = pendingPostSyncIntent

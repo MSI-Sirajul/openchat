@@ -1,7 +1,10 @@
 package com.msi.openchat.feature.auth
 
 import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.SpannableString
@@ -27,10 +30,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
+import com.example.databinding.DialogAuthStatusBinding
 import com.example.databinding.DialogConfirmEmailBinding
 import com.example.databinding.FragmentAuthBinding
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.ui.AppBlurHelper
 import kotlinx.coroutines.launch
 
 class AuthFragment : Fragment() {
@@ -41,6 +46,9 @@ class AuthFragment : Fragment() {
 
     private var confirmEmailDialog: AlertDialog? = null
     private var confirmEmailDialogBinding: DialogConfirmEmailBinding? = null
+    private var authStatusDialog: AlertDialog? = null
+    private var authStatusDialogBinding: DialogAuthStatusBinding? = null
+    private var isBackdropBlurred: Boolean = false
 
     private val backToLoginCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -310,12 +318,15 @@ class AuthFragment : Fragment() {
                 launch {
                     viewModel.uiState.collect { state ->
                         if (state.isAuthenticated) {
+                            dismissAuthStatusDialogIfShowing()
                             dismissConfirmEmailDialogIfShowing()
+                            setAuthBackdropBlurred(false)
                             (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = true)
                             return@collect
                         }
 
                         if (state.showEmailConfirmDialog) {
+                            dismissAuthStatusDialogIfShowing()
                             showOrUpdateConfirmEmailDialog(state)
                         } else {
                             dismissConfirmEmailDialogIfShowing()
@@ -330,51 +341,30 @@ class AuthFragment : Fragment() {
                             binding.viewLogin.checkRememberMe.isChecked = state.rememberMe
                         }
 
-                        // Loading State
-                        binding.viewLogin.progressLogin.visibility =
-                            if (state.isLoading && state.isLogin) View.VISIBLE else View.GONE
                         binding.viewLogin.buttonLogin.isEnabled = !state.isLoading
                         binding.viewLogin.buttonGoogleLogin.isEnabled = !state.isLoading
-
-                        binding.viewSignup.progressSignup.visibility =
-                            if (state.isLoading && !state.isLogin) View.VISIBLE else View.GONE
                         binding.viewSignup.buttonCreateAccount.isEnabled = !state.isLoading
                         binding.viewSignup.buttonGoogleSignup.isEnabled = !state.isLoading
 
-                        // Error & Success Feedback on the currently visible form
+                        // Modal Blurred Loading / Error Dialog (instead of inline spinner or form error box)
                         val hasError = !state.errorMessage.isNullOrBlank()
+                        if (!state.showEmailConfirmDialog && (state.isLoading || hasError)) {
+                            showOrUpdateAuthStatusDialog(state)
+                        } else {
+                            dismissAuthStatusDialogIfShowing()
+                        }
+                        setAuthBackdropBlurred(
+                            state.showEmailConfirmDialog || state.isLoading || hasError
+                        )
+
+                        // Inline Success Banner (e.g., password reset confirmation)
                         val hasSuccess = !state.successMessage.isNullOrBlank()
-
                         if (state.isLogin) {
-                            binding.viewSignup.cardSignupError.visibility = View.GONE
                             binding.viewSignup.cardSignupSuccess.visibility = View.GONE
-
-                            binding.viewLogin.cardLoginError.visibility = if (hasError) View.VISIBLE else View.GONE
-                            binding.viewLogin.textLoginError.text = state.errorMessage.orEmpty()
-                            if (hasError) {
-                                binding.viewLogin.scrollLogin.post {
-                                    _binding?.viewLogin?.let { loginBinding ->
-                                        loginBinding.scrollLogin.smoothScrollTo(0, loginBinding.cardLoginError.top)
-                                    }
-                                }
-                            }
-
                             binding.viewLogin.cardLoginSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
                             binding.viewLogin.textLoginSuccess.text = state.successMessage.orEmpty()
                         } else {
-                            binding.viewLogin.cardLoginError.visibility = View.GONE
                             binding.viewLogin.cardLoginSuccess.visibility = View.GONE
-
-                            binding.viewSignup.cardSignupError.visibility = if (hasError) View.VISIBLE else View.GONE
-                            binding.viewSignup.textSignupError.text = state.errorMessage.orEmpty()
-                            if (hasError) {
-                                binding.viewSignup.scrollSignup.post {
-                                    _binding?.viewSignup?.let { signupBinding ->
-                                        signupBinding.scrollSignup.smoothScrollTo(0, signupBinding.cardSignupError.top)
-                                    }
-                                }
-                            }
-
                             binding.viewSignup.cardSignupSuccess.visibility = if (hasSuccess) View.VISIBLE else View.GONE
                             binding.viewSignup.textSignupSuccess.text = state.successMessage.orEmpty()
                         }
@@ -383,6 +373,92 @@ class AuthFragment : Fragment() {
             }
         }
     }
+
+    private fun showOrUpdateAuthStatusDialog(state: AuthUiState) {
+        if (!isAdded) return
+        if (authStatusDialog == null || authStatusDialog?.isShowing != true || authStatusDialogBinding == null) {
+            val dlgBinding = DialogAuthStatusBinding.inflate(layoutInflater)
+            authStatusDialogBinding = dlgBinding
+
+            dlgBinding.buttonAuthStatusDismiss.setOnClickListener {
+                viewModel.clearError()
+            }
+
+            val dialog = AlertDialog.Builder(requireContext())
+                .setView(dlgBinding.root)
+                .setCancelable(false)
+                .create()
+            dialog.show()
+            com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dialog)
+            AppBlurHelper.applyDialogWindowBlur(dialog.window, 24)
+            val hasVisualBlur = AppBlurHelper.canUseCrossWindowBlur(dialog.window) ||
+                AppBlurHelper.canUseGpuRenderEffect(requireContext())
+            dialog.window?.setDimAmount(if (hasVisualBlur) 0.45f else 0.62f)
+            authStatusDialog = dialog
+        }
+
+        val dialog = authStatusDialog ?: return
+        val dlgBinding = authStatusDialogBinding ?: return
+
+        if (state.isLoading) {
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
+            dialog.setOnCancelListener(null)
+
+            dlgBinding.layoutAuthStatusLoading.visibility = View.VISIBLE
+            dlgBinding.layoutAuthStatusError.visibility = View.GONE
+            dlgBinding.textAuthStatusLoadingTitle.text = getString(
+                if (state.isLogin) R.string.auth_dialog_signing_in
+                else R.string.auth_dialog_creating_account
+            )
+            dlgBinding.textAuthStatusLoadingDesc.text = getString(
+                if (state.isLogin) R.string.auth_dialog_signing_in_desc
+                else R.string.auth_dialog_creating_account_desc
+            )
+        } else if (!state.errorMessage.isNullOrBlank()) {
+            dialog.setCancelable(true)
+            dialog.setCanceledOnTouchOutside(true)
+            dialog.setOnCancelListener {
+                viewModel.clearError()
+            }
+
+            dlgBinding.layoutAuthStatusLoading.visibility = View.GONE
+            dlgBinding.layoutAuthStatusError.visibility = View.VISIBLE
+            dlgBinding.textAuthStatusErrorTitle.text = getString(
+                if (state.isLogin) R.string.auth_dialog_login_failed
+                else R.string.auth_dialog_signup_failed
+            )
+            dlgBinding.textAuthStatusErrorMessage.text = state.errorMessage
+        }
+    }
+
+    private fun dismissAuthStatusDialogIfShowing() {
+        try {
+            authStatusDialog?.setOnCancelListener(null)
+            if (authStatusDialog?.isShowing == true) {
+                authStatusDialog?.dismiss()
+            }
+        } catch (_: Exception) {}
+        authStatusDialog = null
+        authStatusDialogBinding = null
+    }
+
+    private fun setAuthBackdropBlurred(blurred: Boolean) {
+        if (isBackdropBlurred == blurred) return
+        isBackdropBlurred = blurred
+        val root = _binding?.authRoot ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (blurred && AppBlurHelper.canUseGpuRenderEffect(root.context)) {
+                root.setRenderEffect(
+                    RenderEffect.createBlurEffect(22f, 22f, Shader.TileMode.CLAMP)
+                )
+            } else {
+                root.setRenderEffect(null)
+            }
+        }
+    }
+
+    fun getAuthStatusDialogForTesting(): AlertDialog? = authStatusDialog
 
     private fun showOrUpdateConfirmEmailDialog(state: AuthUiState) {
         if (!isAdded) return
@@ -491,7 +567,9 @@ class AuthFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        dismissAuthStatusDialogIfShowing()
         dismissConfirmEmailDialogIfShowing()
+        setAuthBackdropBlurred(false)
         super.onDestroyView()
         _binding = null
     }
