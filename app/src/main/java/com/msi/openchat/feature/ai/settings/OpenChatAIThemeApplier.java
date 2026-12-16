@@ -22,8 +22,8 @@ import androidx.core.graphics.ColorUtils;
 import com.example.R;
 import com.example.databinding.ActivityOpenchatAiSettingsBinding;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
+import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.textfield.TextInputLayout;
@@ -106,7 +106,7 @@ public final class OpenChatAIThemeApplier {
             b.toolbarAiSettings.setNavigationIcon(wrapped);
         }
         b.toolbarAiSettings.setNavigationIconTint(g.getPrimaryText());
-        b.viewAiToolbarDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.getDivider(), 150));
+        b.viewAiToolbarDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.getDivider(), 130));
 
         styleTabChips(b.chipGroupAiSections, resolved);
         themedSections.clear();
@@ -136,18 +136,18 @@ public final class OpenChatAIThemeApplier {
     }
 
     public static void applyActiveCardHighlight(
-            @NonNull MaterialCardView card,
+            @NonNull View surface,
             @NonNull ResolvedTheme resolved,
             boolean active
     ) {
         if (active) {
-            int green = resolveActiveGreen(card.getContext(), resolved);
+            int green = resolveActiveGreen(surface.getContext(), resolved);
+            int bg = ColorUtils.setAlphaComponent(green, resolved.isDark() ? 14 : 10);
             int stroke = ColorUtils.setAlphaComponent(green, resolved.isDark() ? 195 : 165);
-            GlassEffectStyler.styleCard(card, resolved, null, stroke, null, false);
-            float density = card.getResources().getDisplayMetrics().density;
-            card.setStrokeWidth(Math.max(1, Math.round(1.5f * density)));
+            GlassEffectStyler.styleSurface(surface, resolved, bg, stroke, 12f, 1.5f, false);
         } else {
-            GlassEffectStyler.styleCard(card, resolved);
+            surface.setBackgroundColor(Color.TRANSPARENT);
+            surface.setClipToOutline(false);
         }
     }
 
@@ -280,8 +280,14 @@ public final class OpenChatAIThemeApplier {
             return;
         }
         ResolvedGlobalTheme g = resolved.getGlobal();
-        if (view instanceof MaterialCardView) {
-            GlassEffectStyler.styleCard((MaterialCardView) view, resolved);
+        int softDivider = ColorUtils.setAlphaComponent(g.getDivider(), 130);
+        if (view instanceof MaterialDivider) {
+            ((MaterialDivider) view).setDividerColor(softDivider);
+        } else if ("ai_surface_section".equals(view.getTag()) || "ai_surface_row".equals(view.getTag())) {
+            view.setBackgroundColor(Color.TRANSPARENT);
+            view.setClipToOutline(false);
+        } else if ("ai_divider".equals(view.getTag())) {
+            view.setBackgroundColor(softDivider);
         } else if (view instanceof TextInputLayout) {
             styleTextInputLayout((TextInputLayout) view, g, resolved);
         } else if (view instanceof EditText) {
@@ -347,8 +353,7 @@ public final class OpenChatAIThemeApplier {
         til.setHintTextColor(ColorStateList.valueOf(g.getPrimary()));
         til.setDefaultHintTextColor(ColorStateList.valueOf(g.getSecondaryText()));
         til.setEndIconTintList(ColorStateList.valueOf(g.getSecondaryText()));
-        int boxFill = GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false);
-        til.setBoxBackgroundColor(boxFill);
+        til.setBoxBackgroundColor(Color.TRANSPARENT);
     }
 
     private static void styleCapsuleButton(@NonNull MaterialButton btn, @NonNull ResolvedTheme resolved) {

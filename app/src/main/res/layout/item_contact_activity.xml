@@ -5,14 +5,19 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="@dimen/oc_row_min_height"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:background="?attr/selectableItemBackground"
-    android:paddingStart="@dimen/oc_row_horizontal_padding"
-    android:paddingEnd="@dimen/oc_row_horizontal_padding"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:orientation="vertical"
+    android:background="?attr/selectableItemBackground">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/oc_row_min_height"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="@dimen/oc_row_horizontal_padding"
+        android:paddingEnd="@dimen/oc_row_horizontal_padding"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
 
     <FrameLayout
         android:id="@+id/avatarContainer"
@@ -107,4 +112,13 @@
         android:src="@drawable/outline_call_24"
         android:contentDescription="@string/oc_row_action"
         app:tint="@color/oc_blue_dark" />
+    </LinearLayout>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerInsetStart="76dp"
+        app:dividerThickness="0.75dp" />
 </LinearLayout>

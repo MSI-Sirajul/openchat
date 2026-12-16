@@ -9,7 +9,6 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.databinding.FragmentHomeBinding
-import com.google.android.material.card.MaterialCardView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.navigation.NavigationBarView
 import com.msi.openchat.core.ui.AppBackgroundManager
@@ -135,7 +134,7 @@ object HomeThemeAdapter {
         resolved: ResolvedTheme,
         swipeRefresh: SwipeRefreshLayout? = null,
         fab: FloatingActionButton? = null,
-        emptyCard: MaterialCardView? = null,
+        emptyCard: View? = null,
         emptyIconBg: View? = null,
         emptyIcon: ImageView? = null,
         emptyTitle: TextView? = null,
@@ -154,12 +153,13 @@ object HomeThemeAdapter {
         }
 
         emptyCard?.let {
-            GlassEffectStyler.styleCard(
-                card = it,
+            GlassEffectStyler.styleSurface(
+                view = it,
                 resolved = resolved,
                 customBg = cardTheme.backgroundColor,
-                customBorder = cardTheme.borderColor,
-                cornerRadiusDp = cardTheme.cornerRadiusDp
+                customBorder = g.divider,
+                cornerRadiusDp = 24f,
+                strokeWidthDp = 0f
             )
         }
         emptyIconBg?.backgroundTintList = ColorStateList.valueOf(g.avatarBg)

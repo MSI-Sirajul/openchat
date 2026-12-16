@@ -70,19 +70,14 @@ public final class PrivacySecurityThemeApplier {
                 resolved.getGlass().getWallpaperBlurDp()
         );
 
-        int pageBg = hasWallpaper
-                ? ColorUtils.setAlphaComponent(g.getBackground(), resolved.getGlass().getEnabled() ? 168 : (resolved.isDark() ? 190 : 215))
-                : g.getBackground();
         b.scrollPrivacySecurity.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
-        b.layoutPrivacyContent.setBackgroundColor(hasWallpaper ? pageBg : Color.TRANSPARENT);
+        b.layoutPrivacyContent.setBackgroundColor(Color.TRANSPARENT);
 
         styleToolbar(b.layoutPrivacyHeader, b.toolbarPrivacySecurity, b.viewPrivacyToolbarDivider, barBg, g);
 
-        // Status header strip
+        // Status header strip (transparent over main background)
         float density = b.getRoot().getResources().getDisplayMetrics().density;
-        b.layoutStatusBanner.setBackgroundColor(
-                com.msi.openchat.core.theme.GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false)
-        );
+        b.layoutStatusBanner.setBackgroundColor(Color.TRANSPARENT);
         GradientDrawable shieldBg = new GradientDrawable();
         shieldBg.setShape(GradientDrawable.OVAL);
         shieldBg.setColor(ColorUtils.setAlphaComponent(g.getPrimary(), 32));
@@ -192,12 +187,13 @@ public final class PrivacySecurityThemeApplier {
         }
 
         // Dividers
+        int softDivider = ColorUtils.setAlphaComponent(g.getDivider(), 130);
         View[] dividers = new View[]{
                 b.divStatusBottom, b.divSec1, b.divSec2,
                 b.divSec3, b.divSec4, b.divSec5, b.divSec6
         };
         for (View v : dividers) {
-            v.setBackgroundColor(g.getDivider());
+            v.setBackgroundColor(softDivider);
         }
 
         // Switches
@@ -348,14 +344,12 @@ public final class PrivacySecurityThemeApplier {
                 resolved.getGlass().getWallpaperBlurDp()
         );
 
-        b.protectedChatsRoot.setBackgroundColor(g.getBackground());
+        b.protectedChatsRoot.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
         styleToolbar(b.layoutProtectedChatsHeader, b.toolbarProtectedChats, b.viewProtectedToolbarDivider, barBg, g);
-        b.layoutProtectedNotice.setBackgroundColor(
-                com.msi.openchat.core.theme.GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false)
-        );
+        b.layoutProtectedNotice.setBackgroundColor(Color.TRANSPARENT);
         b.imgProtectedNotice.setImageTintList(ColorStateList.valueOf(g.getSecondaryText()));
         b.textProtectedNotice.setTextColor(g.getSecondaryText());
-        b.viewProtectedNoticeDivider.setBackgroundColor(g.getDivider());
+        b.viewProtectedNoticeDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.getDivider(), 130));
         b.textProtectedChatsEmpty.setTextColor(g.getSecondaryText());
     }
 
@@ -399,14 +393,12 @@ public final class PrivacySecurityThemeApplier {
                 resolved.getGlass().getWallpaperBlurDp()
         );
 
-        b.privateVaultRoot.setBackgroundColor(g.getBackground());
+        b.privateVaultRoot.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
         styleToolbar(b.layoutPrivateVaultHeader, b.toolbarPrivateVault, b.viewVaultToolbarDivider, barBg, g);
-        b.layoutVaultNotice.setBackgroundColor(
-                com.msi.openchat.core.theme.GlassEffectStyler.computeGlassPanelColor(g.getSurfaceVariant(), resolved, false)
-        );
+        b.layoutVaultNotice.setBackgroundColor(Color.TRANSPARENT);
         b.imgVaultNotice.setImageTintList(ColorStateList.valueOf(g.getPrimary()));
         b.textVaultNotice.setTextColor(g.getSecondaryText());
-        b.viewVaultNoticeDivider.setBackgroundColor(g.getDivider());
+        b.viewVaultNoticeDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.getDivider(), 130));
         b.imgVaultEmpty.setImageTintList(ColorStateList.valueOf(g.getSecondaryText()));
         b.textVaultEmptyTitle.setTextColor(g.getPrimaryText());
         b.textVaultEmptyDesc.setTextColor(g.getSecondaryText());
@@ -432,7 +424,7 @@ public final class PrivacySecurityThemeApplier {
             toolbar.setNavigationIcon(wrapped);
         }
         toolbar.setNavigationIconTint(g.getPrimaryText());
-        divider.setBackgroundColor(g.getDivider());
+        divider.setBackgroundColor(ColorUtils.setAlphaComponent(g.getDivider(), 130));
     }
 
     private static void styleSwitches(@NonNull ResolvedGlobalTheme g, @NonNull MaterialSwitch[] switches) {

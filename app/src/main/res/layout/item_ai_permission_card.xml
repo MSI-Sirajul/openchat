@@ -1,21 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/card_ai_permission_item"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
-    app:cardBackgroundColor="@color/color_surface"
-    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-    app:cardElevation="0.5dp"
-    app:strokeColor="@color/color_divider"
-    app:strokeWidth="1dp">
+    android:background="@android:color/transparent"
+    android:orientation="vertical"
+    android:tag="ai_surface_row">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="@dimen/oc_card_padding">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
 
         <TextView
             android:id="@+id/text_perm_item_title"
@@ -58,4 +56,11 @@
                 android:text="@string/ai_perm_confirm_label" />
         </LinearLayout>
     </LinearLayout>
-</com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
+</LinearLayout>

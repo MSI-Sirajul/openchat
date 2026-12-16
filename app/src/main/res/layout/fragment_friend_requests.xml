@@ -4,6 +4,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:animateLayoutChanges="true"
     android:orientation="vertical"
     android:background="@color/color_background">
 
@@ -35,6 +36,12 @@
         app:tabMode="fixed"
         app:tabGravity="fill" />
 
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.75dp" />
+
     <!-- Content Area -->
     <FrameLayout
         android:layout_width="match_parent"
@@ -46,8 +53,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingHorizontal="@dimen/oc_page_padding_h"
-            android:paddingVertical="10dp" />
+            android:paddingHorizontal="0dp"
+            android:paddingVertical="4dp" />
 
         <ProgressBar
             android:id="@+id/progress_friend_requests"
@@ -82,14 +89,13 @@
                     app:lottie_autoPlay="false"
                     app:lottie_loop="true" />
 
-                <com.google.android.material.card.MaterialCardView
+                <FrameLayout
                     android:id="@+id/card_empty_requests"
                     android:layout_width="@dimen/oc_empty_icon_size"
                     android:layout_height="@dimen/oc_empty_icon_size"
                     android:layout_gravity="center"
-                    app:cardCornerRadius="36dp"
-                    app:cardElevation="0dp"
-                    app:cardBackgroundColor="@color/color_surface_variant">
+                    android:background="@drawable/bg_avatar_circle"
+                    android:backgroundTint="@color/color_surface_variant">
 
                     <ImageView
                         android:layout_width="30dp"
@@ -98,7 +104,7 @@
                         android:src="@drawable/ic_group_24"
                         app:tint="@color/color_primary"
                         android:contentDescription="@string/friends_requests_cd" />
-                </com.google.android.material.card.MaterialCardView>
+                </FrameLayout>
             </FrameLayout>
 
             <TextView

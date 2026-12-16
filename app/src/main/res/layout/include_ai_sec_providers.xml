@@ -6,365 +6,360 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <!-- Gemini Provider Card -->
-    <com.google.android.material.card.MaterialCardView
+    <!-- Gemini Provider Row -->
+    <LinearLayout
         android:id="@+id/card_provider_gemini"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:tag="ai_surface_section">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/oc_card_padding">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/title_provider_gemini"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-bold"
+                android:text="@string/ai_provider_gemini_title"
+                android:textColor="@color/color_primary_text"
+                android:textSize="15.5sp" />
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:id="@+id/badge_provider_gemini_pill"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_ai_active_pill"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingHorizontal="9dp"
+                android:paddingVertical="3dp"
+                android:tag="keep_tint"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_ai_active_dot"
+                    android:tag="keep_tint" />
 
                 <TextView
-                    android:id="@+id/title_provider_gemini"
-                    android:layout_width="0dp"
+                    android:id="@+id/badge_provider_gemini"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:fontFamily="sans-serif-bold"
-                    android:text="@string/ai_provider_gemini_title"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="15.5sp" />
-
-                <LinearLayout
-                    android:id="@+id/badge_provider_gemini_pill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_ai_active_pill"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="9dp"
-                    android:paddingVertical="3dp"
-                    android:tag="keep_tint"
-                    android:visibility="gone">
-
-                    <View
-                        android:layout_width="7dp"
-                        android:layout_height="7dp"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/bg_ai_active_dot"
-                        android:tag="keep_tint" />
-
-                    <TextView
-                        android:id="@+id/badge_provider_gemini"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-bold"
-                        android:text="@string/ai_provider_active_badge"
-                        android:textColor="@color/oc_ai_active_green"
-                        android:textSize="11sp"
-                        android:tag="keep_tint" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/desc_provider_gemini"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/ai_provider_gemini_desc"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="12.5sp" />
-
-            <TextView
-                android:id="@+id/status_provider_gemini"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:textColor="@color/color_primary"
-                android:textSize="12sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_gemini"
-                    style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/ai_provider_select_btn"
-                    app:icon="@drawable/ic_check_24" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_test_gemini"
-                    style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
-                    android:contentDescription="@string/ai_provider_test_btn"
-                    app:icon="@drawable/ic_sync_24" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_key_gemini"
-                    style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
-                    android:layout_marginStart="4dp"
-                    android:contentDescription="@string/ai_provider_set_key_btn"
-                    app:icon="@drawable/ic_key_24" />
+                    android:text="@string/ai_provider_active_badge"
+                    android:textColor="@color/oc_ai_active_green"
+                    android:textSize="11sp"
+                    android:tag="keep_tint" />
             </LinearLayout>
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
 
-    <!-- OpenRouter Provider Card -->
-    <com.google.android.material.card.MaterialCardView
+        <TextView
+            android:id="@+id/desc_provider_gemini"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/ai_provider_gemini_desc"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/status_provider_gemini"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/color_primary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_select_gemini"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_provider_select_btn"
+                app:icon="@drawable/ic_check_24" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_gemini"
+                style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
+                android:contentDescription="@string/ai_provider_test_btn"
+                app:icon="@drawable/ic_sync_24" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_key_gemini"
+                style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/ai_provider_set_key_btn"
+                app:icon="@drawable/ic_key_24" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
+
+    <!-- OpenRouter Provider Row -->
+    <LinearLayout
         android:id="@+id/card_provider_openrouter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:tag="ai_surface_section">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/oc_card_padding">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/title_provider_openrouter"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-bold"
+                android:text="@string/ai_provider_openrouter_title"
+                android:textColor="@color/color_primary_text"
+                android:textSize="15.5sp" />
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:id="@+id/badge_provider_openrouter_pill"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_ai_active_pill"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingHorizontal="9dp"
+                android:paddingVertical="3dp"
+                android:tag="keep_tint"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_ai_active_dot"
+                    android:tag="keep_tint" />
 
                 <TextView
-                    android:id="@+id/title_provider_openrouter"
-                    android:layout_width="0dp"
+                    android:id="@+id/badge_provider_openrouter"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:fontFamily="sans-serif-bold"
-                    android:text="@string/ai_provider_openrouter_title"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="15.5sp" />
-
-                <LinearLayout
-                    android:id="@+id/badge_provider_openrouter_pill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_ai_active_pill"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="9dp"
-                    android:paddingVertical="3dp"
-                    android:tag="keep_tint"
-                    android:visibility="gone">
-
-                    <View
-                        android:layout_width="7dp"
-                        android:layout_height="7dp"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/bg_ai_active_dot"
-                        android:tag="keep_tint" />
-
-                    <TextView
-                        android:id="@+id/badge_provider_openrouter"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-bold"
-                        android:text="@string/ai_provider_active_badge"
-                        android:textColor="@color/oc_ai_active_green"
-                        android:textSize="11sp"
-                        android:tag="keep_tint" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/desc_provider_openrouter"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/ai_provider_openrouter_desc"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="12.5sp" />
-
-            <TextView
-                android:id="@+id/status_provider_openrouter"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:textColor="@color/color_primary"
-                android:textSize="12sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_openrouter"
-                    style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/ai_provider_select_btn"
-                    app:icon="@drawable/ic_check_24" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_test_openrouter"
-                    style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
-                    android:contentDescription="@string/ai_provider_test_btn"
-                    app:icon="@drawable/ic_sync_24" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_key_openrouter"
-                    style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
-                    android:layout_marginStart="4dp"
-                    android:contentDescription="@string/ai_provider_set_key_btn"
-                    app:icon="@drawable/ic_key_24" />
+                    android:text="@string/ai_provider_active_badge"
+                    android:textColor="@color/oc_ai_active_green"
+                    android:textSize="11sp"
+                    android:tag="keep_tint" />
             </LinearLayout>
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
 
-    <!-- Custom OpenAI-Compatible Provider Card -->
-    <com.google.android.material.card.MaterialCardView
+        <TextView
+            android:id="@+id/desc_provider_openrouter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/ai_provider_openrouter_desc"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/status_provider_openrouter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/color_primary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_select_openrouter"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_provider_select_btn"
+                app:icon="@drawable/ic_check_24" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_openrouter"
+                style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
+                android:contentDescription="@string/ai_provider_test_btn"
+                app:icon="@drawable/ic_sync_24" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_key_openrouter"
+                style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/ai_provider_set_key_btn"
+                app:icon="@drawable/ic_key_24" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
+
+    <!-- Custom OpenAI-Compatible Provider Row -->
+    <LinearLayout
         android:id="@+id/card_provider_custom"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:tag="ai_surface_section">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/oc_card_padding">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/title_provider_custom"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-bold"
+                android:text="@string/ai_provider_custom_title"
+                android:textColor="@color/color_primary_text"
+                android:textSize="15.5sp" />
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:id="@+id/badge_provider_custom_pill"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_ai_active_pill"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingHorizontal="9dp"
+                android:paddingVertical="3dp"
+                android:tag="keep_tint"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_ai_active_dot"
+                    android:tag="keep_tint" />
 
                 <TextView
-                    android:id="@+id/title_provider_custom"
-                    android:layout_width="0dp"
+                    android:id="@+id/badge_provider_custom"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:fontFamily="sans-serif-bold"
-                    android:text="@string/ai_provider_custom_title"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="15.5sp" />
-
-                <LinearLayout
-                    android:id="@+id/badge_provider_custom_pill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_ai_active_pill"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="9dp"
-                    android:paddingVertical="3dp"
-                    android:tag="keep_tint"
-                    android:visibility="gone">
-
-                    <View
-                        android:layout_width="7dp"
-                        android:layout_height="7dp"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/bg_ai_active_dot"
-                        android:tag="keep_tint" />
-
-                    <TextView
-                        android:id="@+id/badge_provider_custom"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-bold"
-                        android:text="@string/ai_provider_active_badge"
-                        android:textColor="@color/oc_ai_active_green"
-                        android:textSize="11sp"
-                        android:tag="keep_tint" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/desc_provider_custom"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/ai_provider_custom_desc"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="12.5sp" />
-
-            <TextView
-                android:id="@+id/status_provider_custom"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:textColor="@color/color_primary"
-                android:textSize="12sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_custom"
-                    style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/ai_provider_select_btn"
-                    app:icon="@drawable/ic_check_24" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_configure_custom"
-                    style="@style/Widget.OpenChat.AI.CapsuleButton.Outlined"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/ai_provider_configure_btn"
-                    app:icon="@drawable/ic_settings_24" />
+                    android:text="@string/ai_provider_active_badge"
+                    android:textColor="@color/oc_ai_active_green"
+                    android:textSize="11sp"
+                    android:tag="keep_tint" />
             </LinearLayout>
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
 
-    <!-- Fallback Toggle Card -->
-    <com.google.android.material.card.MaterialCardView
+        <TextView
+            android:id="@+id/desc_provider_custom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/ai_provider_custom_desc"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/status_provider_custom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/color_primary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_select_custom"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_provider_select_btn"
+                app:icon="@drawable/ic_check_24" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_configure_custom"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_provider_configure_btn"
+                app:icon="@drawable/ic_settings_24" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
+
+    <!-- Fallback Toggle Row -->
+    <LinearLayout
         android:id="@+id/card_provider_fallback"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:tag="ai_surface_section">
 
         <LinearLayout
             android:id="@+id/row_provider_fallback"
@@ -373,7 +368,8 @@
             android:gravity="center_vertical"
             android:minHeight="@dimen/oc_row_min_height"
             android:orientation="horizontal"
-            android:padding="@dimen/oc_card_padding">
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -408,69 +404,76 @@
                 android:contentDescription="@string/ai_provider_fallback_title"
                 android:minHeight="@dimen/oc_min_touch_target" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
 
-    <!-- Cloud Sync Provider & Keys Card -->
-    <com.google.android.material.card.MaterialCardView
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
+
+    <!-- Cloud Sync Provider & Keys Row -->
+    <LinearLayout
         android:id="@+id/card_providers_cloud_sync"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/oc_row_min_height"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:tag="ai_surface_section">
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:minHeight="@dimen/oc_row_min_height"
-            android:orientation="horizontal"
-            android:padding="@dimen/oc_card_padding">
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-            <LinearLayout
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/title_providers_cloud_sync"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/ai_providers_sync_title"
+                android:textColor="@color/color_primary_text"
+                android:textSize="14.5sp" />
 
-                <TextView
-                    android:id="@+id/title_providers_cloud_sync"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/ai_providers_sync_title"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="14.5sp" />
-
-                <TextView
-                    android:id="@+id/text_providers_cloud_sync_status"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_providers_cloud_sync"
-                style="@style/Widget.OpenChat.AI.CapsuleButton.Filled"
-                android:layout_width="wrap_content"
+            <TextView
+                android:id="@+id/text_providers_cloud_sync_status"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:text="@string/ai_cloud_sync_now_btn"
-                app:icon="@drawable/ic_sync_24" />
+                android:layout_marginTop="2dp"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_providers_cloud_sync"
+            style="@style/Widget.OpenChat.AI.CapsuleButton.Filled"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:text="@string/ai_cloud_sync_now_btn"
+            app:icon="@drawable/ic_sync_24" />
+    </LinearLayout>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
 
     <TextView
         android:id="@+id/text_provider_test_output"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp"
         android:textColor="@color/color_secondary_text"
         android:textSize="13sp"
         android:visibility="gone" />

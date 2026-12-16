@@ -493,16 +493,36 @@ class OpenChatAiFragment : Fragment() {
             binding.cardSuggestDraft,
             binding.cardSuggestTranslate,
             binding.cardSuggestSummarize,
-            binding.cardSuggestBrainstorm,
-            binding.cardOpenchatAiError
-        ).forEach { card ->
-            GlassEffectStyler.styleCard(
-                card = card,
+            binding.cardSuggestBrainstorm
+        ).forEach { row ->
+            GlassEffectStyler.styleSurface(
+                view = row,
                 resolved = resolved,
                 customBg = cardTheme.backgroundColor,
-                customBorder = if (card === binding.cardOpenchatAiError) g.error else cardTheme.borderColor,
-                cornerRadiusDp = cardTheme.cornerRadiusDp
+                customBorder = g.divider,
+                cornerRadiusDp = 0f,
+                strokeWidthDp = 0f
             )
+        }
+        GlassEffectStyler.styleSurface(
+            view = binding.cardOpenchatAiError,
+            resolved = resolved,
+            customBg = ColorUtils.setAlphaComponent(g.error, 20),
+            customBorder = g.error,
+            cornerRadiusDp = 12f,
+            strokeWidthDp = 1f,
+            preserveExactBg = true
+        )
+        val suggestParent = binding.cardSuggestDraft.parent as? ViewGroup
+        if (suggestParent != null) {
+            for (i in 0 until suggestParent.childCount) {
+                val child = suggestParent.getChildAt(i)
+                if (child is com.google.android.material.divider.MaterialDivider) {
+                    child.dividerColor = g.divider
+                } else if (child.javaClass == View::class.java) {
+                    child.setBackgroundColor(g.divider)
+                }
+            }
         }
         styleSuggestionCardChildren(binding.cardSuggestDraft, g.primary, g.primaryText, g.secondaryText)
         styleSuggestionCardChildren(binding.cardSuggestTranslate, g.primary, g.primaryText, g.secondaryText)
@@ -517,15 +537,24 @@ class OpenChatAiFragment : Fragment() {
     }
 
     private fun styleSuggestionCardChildren(
-        card: com.google.android.material.card.MaterialCardView,
+        row: ViewGroup,
         accentColor: Int,
         primaryTextColor: Int,
         secondaryTextColor: Int
     ) {
-        val inner = card.getChildAt(0) as? ViewGroup ?: return
-        (inner.getChildAt(0) as? android.widget.ImageView)?.imageTintList = ColorStateList.valueOf(accentColor)
-        (inner.getChildAt(1) as? android.widget.TextView)?.setTextColor(primaryTextColor)
-        (inner.getChildAt(2) as? android.widget.TextView)?.setTextColor(secondaryTextColor)
+        val textViews = mutableListOf<android.widget.TextView>()
+        fun collect(vg: ViewGroup) {
+            for (i in 0 until vg.childCount) {
+                when (val child = vg.getChildAt(i)) {
+                    is android.widget.ImageView -> child.imageTintList = ColorStateList.valueOf(accentColor)
+                    is android.widget.TextView -> textViews.add(child)
+                    is ViewGroup -> collect(child)
+                }
+            }
+        }
+        collect(row)
+        textViews.getOrNull(0)?.setTextColor(primaryTextColor)
+        textViews.getOrNull(1)?.setTextColor(secondaryTextColor)
     }
 
     private fun syncEmptyStateLottie() {

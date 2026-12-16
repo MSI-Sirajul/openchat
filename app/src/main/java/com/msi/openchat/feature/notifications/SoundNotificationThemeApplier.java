@@ -13,7 +13,6 @@ import androidx.core.graphics.ColorUtils;
 
 import com.example.databinding.ActivitySoundNotificationBinding;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 import com.msi.openchat.core.theme.ResolvedComponentTheme;
@@ -83,23 +82,18 @@ public final class SoundNotificationThemeApplier {
             binding.toolbarSoundNotification.setNavigationIcon(wrapped);
         }
         binding.toolbarSoundNotification.setNavigationIconTint(g.getPrimaryText());
-        binding.viewSoundNotifToolbarDivider.setBackgroundColor(g.getDivider());
+        int softDivider = ColorUtils.setAlphaComponent(g.getDivider(), 130);
+        binding.viewSoundNotifToolbarDivider.setBackgroundColor(softDivider);
 
-        // Cards
-        MaterialCardView[] cards = new MaterialCardView[]{
+        // Pure Flat List Sections (transparent over main background)
+        View[] sections = new View[]{
                 binding.cardCallSound,
                 binding.cardGeneralSound,
                 binding.cardBackgroundSync
         };
-        for (MaterialCardView card : cards) {
-            com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
-                    card,
-                    resolved,
-                    cardTheme.getBackgroundColor(),
-                    cardTheme.getBorderColor(),
-                    cardTheme.getCornerRadiusDp(),
-                    false
-            );
+        for (View section : sections) {
+            section.setBackgroundColor(Color.TRANSPARENT);
+            section.setClipToOutline(false);
         }
 
         // Section Headers
@@ -108,10 +102,10 @@ public final class SoundNotificationThemeApplier {
                 binding.textHeaderGeneralSound
         };
         for (TextView tv : headers) {
-            tv.setTextColor(g.getSecondaryText());
+            tv.setTextColor(g.getPrimary());
         }
 
-        // Primary labels inside cards
+        // Primary labels matched directly to main background
         TextView[] titles = new TextView[]{
                 binding.textCallRingtoneToggleTitle,
                 binding.textCallRingtoneLabel,
@@ -127,10 +121,10 @@ public final class SoundNotificationThemeApplier {
                 binding.textSyncReconnectingTitle
         };
         for (TextView tv : titles) {
-            tv.setTextColor(cardTheme.getTextColor());
+            tv.setTextColor(g.getPrimaryText());
         }
 
-        // Secondary subtitles inside cards
+        // Secondary subtitles matched directly to main background
         TextView[] subtitles = new TextView[]{
                 binding.textCallRingtoneToggleDesc,
                 binding.textCallRingtoneValue,
@@ -146,7 +140,7 @@ public final class SoundNotificationThemeApplier {
                 binding.textSyncReconnectingDesc
         };
         for (TextView tv : subtitles) {
-            tv.setTextColor(cardTheme.getSecondaryTextColor());
+            tv.setTextColor(g.getSecondaryText());
         }
 
         // Accent values
@@ -170,7 +164,7 @@ public final class SoundNotificationThemeApplier {
             iv.setImageTintList(primaryTint);
         }
 
-        ColorStateList arrowTint = ColorStateList.valueOf(cardTheme.getSecondaryTextColor());
+        ColorStateList arrowTint = ColorStateList.valueOf(g.getSecondaryText());
         binding.imgCallRingtoneArrow.setImageTintList(arrowTint);
         binding.imgCallVibArrow.setImageTintList(arrowTint);
         binding.imgGeneralSoundArrow.setImageTintList(arrowTint);
@@ -189,7 +183,7 @@ public final class SoundNotificationThemeApplier {
                 binding.dividerGeneral4
         };
         for (View div : dividers) {
-            div.setBackgroundColor(g.getDivider());
+            div.setBackgroundColor(softDivider);
         }
 
         // MaterialSwitches
@@ -258,8 +252,15 @@ public final class SoundNotificationThemeApplier {
         // Custom Audio Warning Banner
         int warnBg = ColorUtils.setAlphaComponent(g.getError(), 24);
         int warnStroke = ColorUtils.setAlphaComponent(g.getError(), 90);
-        binding.cardCustomAudioWarning.setCardBackgroundColor(warnBg);
-        binding.cardCustomAudioWarning.setStrokeColor(warnStroke);
+        com.msi.openchat.core.theme.GlassEffectStyler.styleSurface(
+                binding.cardCustomAudioWarning,
+                resolved,
+                warnBg,
+                warnStroke,
+                12f,
+                1f,
+                true
+        );
         binding.imgCustomAudioWarning.setImageTintList(ColorStateList.valueOf(g.getError()));
         binding.textCustomAudioWarning.setTextColor(g.getError());
     }

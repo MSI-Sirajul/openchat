@@ -77,18 +77,19 @@ object ProfileThemeAdapter {
         binding.txtProfileUnavailableTitle.setTextColor(p.nameText)
         binding.txtProfileUnavailableSubtitle.setTextColor(p.usernameText)
 
-        // 5. Cards (Details, Edit Form, Unavailable)
+        // 5. Flat List Sections (Details, Edit Form, Unavailable)
         listOf(
             binding.profileDetailsCard,
             binding.cardProfileEditForm,
             binding.cardProfileUnavailable
-        ).forEach { card ->
-            GlassEffectStyler.styleCard(
-                card = card,
+        ).forEach { section ->
+            GlassEffectStyler.styleSurface(
+                view = section,
                 resolved = resolved,
                 customBg = p.cardBg,
                 customBorder = p.cardStroke,
-                cornerRadiusDp = p.cardCornerRadiusDp,
+                cornerRadiusDp = 0f,
+                strokeWidthDp = 0f,
                 preserveExactBg = p.hasExplicitCardBg
             )
         }
@@ -105,11 +106,16 @@ object ProfileThemeAdapter {
             valueColor = null
         )
 
-        val detailsCol = binding.profileDetailsCard.getChildAt(0) as? ViewGroup
-        if (detailsCol != null) {
-            for (i in 0 until detailsCol.childCount) {
-                val child = detailsCol.getChildAt(i)
-                if (child.javaClass == View::class.java) {
+        val detailsContainers = listOfNotNull(
+            binding.profileDetailsCard as? ViewGroup,
+            (binding.profileDetailsCard as? ViewGroup)?.getChildAt(0) as? ViewGroup
+        )
+        detailsContainers.forEach { col ->
+            for (i in 0 until col.childCount) {
+                val child = col.getChildAt(i)
+                if (child is com.google.android.material.divider.MaterialDivider) {
+                    child.dividerColor = p.divider
+                } else if (child.javaClass == View::class.java) {
                     child.setBackgroundColor(p.divider)
                 }
             }

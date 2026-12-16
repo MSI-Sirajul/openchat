@@ -186,11 +186,12 @@ class NewChatFragment : Fragment() {
         binding.textSectionHeader.setTextColor(g.secondaryText)
         binding.etSearchContacts.setTextColor(g.primaryText)
         binding.etSearchContacts.setHintTextColor(g.secondaryText)
-        com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
-            card = binding.cardEmptyContacts,
+        com.msi.openchat.core.theme.GlassEffectStyler.styleSurface(
+            view = binding.cardEmptyContacts,
             resolved = resolved,
             customBg = g.surfaceVariant,
-            cornerRadiusDp = 36f
+            cornerRadiusDp = 36f,
+            strokeWidthDp = 0f
         )
         friendAdapter.updateTheme(resolved)
         latestAccentColor = g.primary

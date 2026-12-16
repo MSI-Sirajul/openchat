@@ -107,6 +107,47 @@ object GlassEffectStyler {
 
     @JvmOverloads
     @JvmStatic
+    fun styleSurface(
+        view: View,
+        resolved: ResolvedTheme,
+        @ColorInt customBg: Int? = null,
+        @ColorInt customBorder: Int? = null,
+        cornerRadiusDp: Float = 0f,
+        strokeWidthDp: Float = 0f,
+        preserveExactBg: Boolean = false
+    ) {
+        val comp = resolved.component(ThemeConfig.COMPONENT_CARD)
+        val baseBg = customBg ?: comp.backgroundColor
+        val fillColor = computeGlassSurfaceColor(
+            baseColor = baseBg,
+            resolved = resolved,
+            isDialog = false,
+            preserveExact = preserveExactBg
+        )
+        if (cornerRadiusDp <= 0f && strokeWidthDp <= 0f) {
+            view.background = android.graphics.drawable.ColorDrawable(fillColor)
+            view.clipToOutline = false
+            return
+        }
+        val density = view.resources.displayMetrics.density
+        val radiusPx = (cornerRadiusDp.coerceAtLeast(0f)) * density
+        val strokePx = if (strokeWidthDp > 0f) dpToPx(view.context, strokeWidthDp) else 0
+        val baseBorder = customBorder ?: comp.borderColor
+        val strokeColor = if (preserveExactBg) baseBorder else computeGlassBorderColor(baseBorder, resolved)
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(fillColor)
+            if (strokePx > 0) {
+                setStroke(strokePx, strokeColor)
+            }
+        }
+        view.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        view.clipToOutline = cornerRadiusDp > 0f
+    }
+
+    @JvmOverloads
+    @JvmStatic
     fun styleContainer(
         view: View,
         resolved: ResolvedTheme,
@@ -124,6 +165,8 @@ object GlassEffectStyler {
             setColor(fillColor)
             setStroke(strokePx, strokeColor)
         }
+        view.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        view.clipToOutline = cornerRadiusDp > 0f
     }
 
     @JvmOverloads

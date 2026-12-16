@@ -169,11 +169,12 @@ class AddFriendFragment : Fragment() {
         binding.etSearchUsers.setTextColor(g.primaryText)
         binding.etSearchUsers.setHintTextColor(g.secondaryText)
         binding.textEmptySearch.setTextColor(g.secondaryText)
-        com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
-            card = binding.cardEmptySearch,
+        com.msi.openchat.core.theme.GlassEffectStyler.styleSurface(
+            view = binding.cardEmptySearch,
             resolved = resolved,
             customBg = g.surfaceVariant,
-            cornerRadiusDp = 36f
+            cornerRadiusDp = 36f,
+            strokeWidthDp = 0f
         )
         searchAdapter.updateTheme(resolved)
         latestAccentColor = g.primary

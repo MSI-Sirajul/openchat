@@ -72,9 +72,11 @@ class FriendRequestAdapter(
             val themeKey = resolved.configHash * 31 + (if (resolved.isDark) 1 else 0) * 2 + (if (resolved.isAmoled) 1 else 0)
             if (lastThemeKey != themeKey) {
                 lastThemeKey = themeKey
-                com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
-                    card = binding.root,
-                    resolved = resolved
+                com.msi.openchat.core.theme.GlassEffectStyler.styleSurface(
+                    view = binding.root,
+                    resolved = resolved,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 0f
                 )
                 binding.textRequestName.setTextColor(resolved.global.primaryText)
                 binding.textRequestTime.setTextColor(resolved.global.secondaryText)

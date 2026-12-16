@@ -7,295 +7,296 @@
     android:orientation="vertical">
 
     <!-- Execution Mode -->
-    <com.google.android.material.card.MaterialCardView
+    <LinearLayout
         android:id="@+id/card_personal_mode"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:tag="ai_surface_section">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/header_personal_mode"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/oc_card_padding">
+            android:fontFamily="sans-serif-bold"
+            android:text="@string/ai_personal_mode_header"
+            android:textColor="@color/color_primary"
+            android:textSize="13sp" />
+
+        <RadioGroup
+            android:id="@+id/rg_execution_mode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp">
+
+            <RadioButton
+                android:id="@+id/rb_mode_fast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:text="@string/ai_mode_fast_title"
+                android:textColor="@color/color_primary_text" />
 
             <TextView
-                android:id="@+id/header_personal_mode"
+                android:id="@+id/desc_mode_fast"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-bold"
-                android:text="@string/ai_personal_mode_header"
-                android:textColor="@color/color_primary"
-                android:textSize="13sp" />
+                android:layout_marginStart="32dp"
+                android:layout_marginBottom="4dp"
+                android:text="@string/ai_mode_fast_desc"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp" />
 
-            <RadioGroup
-                android:id="@+id/rg_execution_mode"
+            <RadioButton
+                android:id="@+id/rb_mode_balanced"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp">
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:text="@string/ai_mode_balanced_title"
+                android:textColor="@color/color_primary_text" />
 
-                <RadioButton
-                    android:id="@+id/rb_mode_fast"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="@dimen/oc_min_touch_target"
-                    android:text="@string/ai_mode_fast_title"
-                    android:textColor="@color/color_primary_text" />
+            <TextView
+                android:id="@+id/desc_mode_balanced"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="32dp"
+                android:layout_marginBottom="4dp"
+                android:text="@string/ai_mode_balanced_desc"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp" />
 
-                <TextView
-                    android:id="@+id/desc_mode_fast"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:layout_marginBottom="6dp"
-                    android:text="@string/ai_mode_fast_desc"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="12sp" />
+            <RadioButton
+                android:id="@+id/rb_mode_advanced"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/oc_min_touch_target"
+                android:text="@string/ai_mode_advanced_title"
+                android:textColor="@color/color_primary_text" />
 
-                <RadioButton
-                    android:id="@+id/rb_mode_balanced"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="@dimen/oc_min_touch_target"
-                    android:text="@string/ai_mode_balanced_title"
-                    android:textColor="@color/color_primary_text" />
+            <TextView
+                android:id="@+id/desc_mode_advanced"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="32dp"
+                android:text="@string/ai_mode_advanced_desc"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp" />
+        </RadioGroup>
+    </LinearLayout>
 
-                <TextView
-                    android:id="@+id/desc_mode_balanced"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:layout_marginBottom="6dp"
-                    android:text="@string/ai_mode_balanced_desc"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="12sp" />
-
-                <RadioButton
-                    android:id="@+id/rb_mode_advanced"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="@dimen/oc_min_touch_target"
-                    android:text="@string/ai_mode_advanced_title"
-                    android:textColor="@color/color_primary_text" />
-
-                <TextView
-                    android:id="@+id/desc_mode_advanced"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:text="@string/ai_mode_advanced_desc"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="12sp" />
-            </RadioGroup>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
 
     <!-- Personality, Length & Language -->
-    <com.google.android.material.card.MaterialCardView
+    <LinearLayout
         android:id="@+id/card_personal_style"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:tag="ai_surface_section">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/header_personal_style"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/oc_card_padding">
+            android:fontFamily="sans-serif-bold"
+            android:text="@string/ai_personal_personality_header"
+            android:textColor="@color/color_primary"
+            android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/header_personal_style"
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chip_group_personality"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_pers_helpful"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Helpful"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_pers_professional"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Professional"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_pers_concise"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Concise"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_pers_friendly"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Friendly"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_pers_creative"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Creative"
+                app:chipCornerRadius="999dp" />
+        </com.google.android.material.chip.ChipGroup>
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chip_group_response_length"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_len_short"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Short"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_len_balanced"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Balanced"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_len_detailed"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Detailed"
+                app:chipCornerRadius="999dp" />
+        </com.google.android.material.chip.ChipGroup>
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/ai_personal_lang_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/et_personal_language"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-bold"
-                android:text="@string/ai_personal_personality_header"
-                android:textColor="@color/color_primary"
-                android:textSize="13sp" />
+                android:inputType="text"
+                android:minHeight="@dimen/oc_min_touch_target" />
+        </com.google.android.material.textfield.TextInputLayout>
+    </LinearLayout>
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chip_group_personality"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                app:selectionRequired="true"
-                app:singleSelection="true">
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_pers_helpful"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Helpful"
-                    app:chipCornerRadius="999dp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_pers_professional"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Professional"
-                    app:chipCornerRadius="999dp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_pers_concise"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Concise"
-                    app:chipCornerRadius="999dp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_pers_friendly"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Friendly"
-                    app:chipCornerRadius="999dp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_pers_creative"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Creative"
-                    app:chipCornerRadius="999dp" />
-            </com.google.android.material.chip.ChipGroup>
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chip_group_response_length"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                app:selectionRequired="true"
-                app:singleSelection="true">
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_len_short"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Short"
-                    app:chipCornerRadius="999dp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_len_balanced"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Balanced"
-                    app:chipCornerRadius="999dp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_len_detailed"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Detailed"
-                    app:chipCornerRadius="999dp" />
-            </com.google.android.material.chip.ChipGroup>
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="@string/ai_personal_lang_hint">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/et_personal_language"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="text"
-                    android:minHeight="@dimen/oc_min_touch_target" />
-            </com.google.android.material.textfield.TextInputLayout>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
 
     <!-- Feature Toggles -->
-    <com.google.android.material.card.MaterialCardView
+    <LinearLayout
         android:id="@+id/card_personal_toggles"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        app:cardBackgroundColor="@color/color_surface"
-        app:cardCornerRadius="@dimen/oc_card_corner_radius"
-        app:cardElevation="0.5dp"
-        app:strokeColor="@color/color_divider"
-        app:strokeWidth="1dp">
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp"
+        android:tag="ai_surface_section">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/header_personal_features"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/oc_card_padding">
+            android:paddingBottom="4dp"
+            android:fontFamily="sans-serif-bold"
+            android:text="@string/ai_personal_features_header"
+            android:textColor="@color/color_primary"
+            android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/header_personal_features"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-bold"
-                android:text="@string/ai_personal_features_header"
-                android:textColor="@color/color_primary"
-                android:textSize="13sp" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_feat_streaming"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:text="@string/ai_feat_streaming" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_feat_streaming"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:text="@string/ai_feat_streaming" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_feat_smart_replies"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:text="@string/ai_feat_smart_replies" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_feat_smart_replies"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:text="@string/ai_feat_smart_replies" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_feat_message_assist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:text="@string/ai_feat_message_assist" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_feat_message_assist"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:text="@string/ai_feat_message_assist" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_feat_friend_search"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:text="@string/ai_feat_friend_search" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_feat_friend_search"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:text="@string/ai_feat_friend_search" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_feat_theme_assist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:text="@string/ai_feat_theme_assist" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_feat_theme_assist"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:text="@string/ai_feat_theme_assist" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_feat_automation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:text="@string/ai_feat_automation" />
+    </LinearLayout>
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_feat_automation"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:text="@string/ai_feat_automation" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_personal_cancel"

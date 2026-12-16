@@ -864,8 +864,15 @@ class AudioCallActivity : AppCompatActivity() {
     private fun applyDynamicTheme(resolved: ResolvedTheme) {
         latestResolvedTheme = resolved
         val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+        val stageBg = if (wpCfg.isCustom || resolved.isAmoled || resolved.isDark) {
+            resolved.global.background
+        } else {
+            ColorUtils.blendARGB(resolved.global.background, resolved.global.primary, 0.06f)
+        }
+        window.decorView.setBackgroundColor(stageBg)
+        binding.rootAudioCall.setBackgroundColor(stageBg)
+
         if (wpCfg.isCustom) {
-            binding.rootAudioCall.setBackgroundColor(resolved.global.background)
             AppBackgroundManager.applyBackground(
                 imageView = binding.imgAudioCallBackground,
                 scrimView = null,
@@ -880,14 +887,6 @@ class AudioCallActivity : AppCompatActivity() {
             binding.imgAudioCallBackground.visibility = View.GONE
             binding.viewAudioCallScrim.visibility = View.GONE
             hasCustomWallpaper = false
-            val stageBg = if (resolved.isAmoled) {
-                resolved.global.background
-            } else if (resolved.isDark) {
-                resolved.global.background
-            } else {
-                ColorUtils.blendARGB(resolved.global.background, resolved.global.primary, 0.06f)
-            }
-            binding.rootAudioCall.setBackgroundColor(stageBg)
         }
 
         val useLightForegrounds = resolved.isDark || hasCustomWallpaper
@@ -932,8 +931,12 @@ class AudioCallActivity : AppCompatActivity() {
         binding.textContactInitial.setTextColor(resolved.global.onPrimary)
         binding.imgContactAvatar.strokeColor = ColorStateList.valueOf(resolved.global.surface)
 
+        val density = resources.displayMetrics.density
         binding.cardAudioDock.setCardBackgroundColor(dockBg)
         binding.cardAudioDock.strokeColor = dockStroke
+        binding.cardAudioDock.strokeWidth = (1f * density).toInt().coerceAtLeast(1)
+        binding.cardAudioDock.radius = 28f * density
+        binding.cardAudioDock.cardElevation = if (resolved.isAmoled) 0f else 6f * density
 
         renderControlToggleStates(latestToggleState.first, latestToggleState.second)
     }

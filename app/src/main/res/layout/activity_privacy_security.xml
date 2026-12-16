@@ -53,8 +53,8 @@
         <View
             android:id="@+id/view_privacy_toolbar_divider"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:alpha="0.55"
+            android:layout_height="0.5dp"
+            android:alpha="0.45"
             android:background="@color/color_divider" />
 
         <ScrollView
@@ -163,8 +163,8 @@
                     <View
                         android:id="@+id/div_status_bottom"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:alpha="0.5"
+                        android:layout_height="0.5dp"
+                        android:alpha="0.45"
                         android:background="@color/color_divider" />
 
                     <!-- ========================================================= -->
@@ -617,7 +617,7 @@
                     <View
                         android:id="@+id/div_sec_1"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
+                        android:layout_height="0.5dp"
                         android:layout_marginTop="8dp"
                         android:alpha="0.45"
                         android:background="@color/color_divider" />
@@ -958,7 +958,7 @@
                     <View
                         android:id="@+id/div_sec_2"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
+                        android:layout_height="0.5dp"
                         android:layout_marginTop="4dp"
                         android:alpha="0.45"
                         android:background="@color/color_divider" />
@@ -1258,7 +1258,7 @@
                     <View
                         android:id="@+id/div_sec_3"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
+                        android:layout_height="0.5dp"
                         android:layout_marginTop="4dp"
                         android:alpha="0.45"
                         android:background="@color/color_divider" />
@@ -1692,7 +1692,7 @@
                     <View
                         android:id="@+id/div_sec_4"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
+                        android:layout_height="0.5dp"
                         android:layout_marginTop="8dp"
                         android:alpha="0.45"
                         android:background="@color/color_divider" />
@@ -2129,7 +2129,7 @@
                     <View
                         android:id="@+id/div_sec_5"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
+                        android:layout_height="0.5dp"
                         android:layout_marginTop="8dp"
                         android:alpha="0.45"
                         android:background="@color/color_divider" />
@@ -2360,7 +2360,7 @@
                     <View
                         android:id="@+id/div_sec_6"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
+                        android:layout_height="0.5dp"
                         android:layout_marginTop="8dp"
                         android:alpha="0.45"
                         android:background="@color/color_divider" />

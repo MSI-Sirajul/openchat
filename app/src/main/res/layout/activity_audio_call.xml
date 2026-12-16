@@ -200,6 +200,8 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginBottom="@dimen/oc_call_bottom_margin"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:paddingHorizontal="@dimen/oc_page_padding_h"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -211,8 +213,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             app:cardBackgroundColor="@color/color_call_control_dock"
-            app:cardCornerRadius="32dp"
-            app:cardElevation="3dp"
+            app:cardCornerRadius="28dp"
+            app:cardElevation="6dp"
+            app:cardPreventCornerOverlap="false"
             app:strokeColor="@color/color_call_control_dock_stroke"
             app:strokeWidth="1dp">
 
@@ -220,7 +223,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="16dp"
-                android:background="#00000000"
                 android:paddingVertical="16dp">
 
                 <!-- Active / Outgoing Controls Row (Mute + Audio Route + End Call) -->

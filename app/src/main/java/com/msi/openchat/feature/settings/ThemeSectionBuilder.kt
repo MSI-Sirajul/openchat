@@ -1818,21 +1818,18 @@ class ThemeSectionBuilder(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-            cardElevation = 1f * density
-            setContentPadding(dp(16), dp(14), dp(16), dp(14))
+            ).apply { bottomMargin = dp(6) }
+            cardElevation = 0f
+            radius = 0f
+            strokeWidth = 0
+            setCardBackgroundColor(Color.TRANSPARENT)
+            setContentPadding(0, dp(4), 0, dp(4))
         }
-        updaters.add { cfg, res ->
-            val comp = res.component(ThemeConfig.COMPONENT_CARD)
-            val hasCustomCardRadius = cfg.componentOverrides[ThemeConfig.COMPONENT_CARD]?.cornerRadiusDp != null
-            val radiusDp = if (hasCustomCardRadius) comp.cornerRadiusDp.coerceIn(0f, 32f) else 22f
-            GlassEffectStyler.styleCard(
-                card = card,
-                resolved = res,
-                customBg = comp.backgroundColor,
-                customBorder = comp.borderColor,
-                cornerRadiusDp = radiusDp
-            )
+        updaters.add { _, _ ->
+            card.cardElevation = 0f
+            card.radius = 0f
+            card.strokeWidth = 0
+            card.setCardBackgroundColor(Color.TRANSPARENT)
         }
         return card
     }
@@ -1850,18 +1847,21 @@ class ThemeSectionBuilder(
             letterSpacing = 0.03f
             setPadding(dp(4), dp(8), dp(4), dp(5))
         }
-        updaters.add { _, res -> tv.setTextColor(res.global.secondaryText) }
+        updaters.add { _, res -> tv.setTextColor(res.global.primary) }
         return tv
     }
 
     private fun divider(): View {
         val v = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpF(0.5f).toInt().coerceAtLeast(1)
+            ).apply {
                 topMargin = dp(4)
                 bottomMargin = dp(4)
             }
         }
-        updaters.add { _, res -> v.setBackgroundColor(ColorUtils.setAlphaComponent(res.global.divider, 145)) }
+        updaters.add { _, res -> v.setBackgroundColor(ColorUtils.setAlphaComponent(res.global.divider, 130)) }
         return v
     }
 

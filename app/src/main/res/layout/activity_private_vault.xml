@@ -51,8 +51,8 @@
         <View
             android:id="@+id/view_vault_toolbar_divider"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:alpha="0.55"
+            android:layout_height="0.5dp"
+            android:alpha="0.45"
             android:background="@color/color_divider" />
 
         <!-- Subtle vault info & actions bar -->
@@ -87,8 +87,8 @@
         <View
             android:id="@+id/view_vault_notice_divider"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:alpha="0.4"
+            android:layout_height="0.5dp"
+            android:alpha="0.45"
             android:background="@color/color_divider" />
 
         <FrameLayout

@@ -1,116 +1,110 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/card_home_overflow_menu"
     android:layout_width="236dp"
     android:layout_height="wrap_content"
-    app:cardBackgroundColor="@color/color_surface"
-    app:cardCornerRadius="18dp"
-    app:cardElevation="8dp"
-    app:strokeColor="@color/color_divider"
-    app:strokeWidth="1dp">
+    android:background="@color/color_surface"
+    android:elevation="8dp"
+    android:orientation="vertical"
+    android:paddingVertical="6dp">
 
+    <!-- 1. Friend Requests -->
     <LinearLayout
+        android:id="@+id/row_home_overflow_requests"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingVertical="6dp">
+        android:minHeight="@dimen/oc_min_touch_target"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
 
-        <!-- 1. Friend Requests -->
-        <LinearLayout
-            android:id="@+id/row_home_overflow_requests"
-            android:layout_width="match_parent"
+        <ImageView
+            android:id="@+id/icon_home_overflow_requests"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_group_24"
+            app:tint="@color/color_primary" />
+
+        <TextView
+            android:id="@+id/label_home_overflow_requests"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:minHeight="@dimen/oc_min_touch_target"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp">
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="8dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="@string/nav_friend_requests"
+            android:textColor="@color/color_primary_text"
+            android:textSize="14.5sp" />
 
-            <ImageView
-                android:id="@+id/icon_home_overflow_requests"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_group_24"
-                app:tint="@color/color_primary" />
-
-            <TextView
-                android:id="@+id/label_home_overflow_requests"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="8dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
-                android:text="@string/nav_friend_requests"
-                android:textColor="@color/color_primary_text"
-                android:textSize="14.5sp" />
-
-            <TextView
-                android:id="@+id/badge_home_overflow_requests"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="20dp"
-                android:minHeight="20dp"
-                android:paddingHorizontal="6dp"
-                android:background="@drawable/bg_avatar_circle"
-                android:backgroundTint="@color/color_error"
-                android:gravity="center"
-                android:textColor="@android:color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <View
-            android:id="@+id/divider_home_overflow"
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginHorizontal="14dp"
-            android:layout_marginVertical="2dp"
-            android:background="@color/color_divider" />
-
-        <!-- 2. Settings -->
-        <LinearLayout
-            android:id="@+id/row_home_overflow_settings"
-            android:layout_width="match_parent"
+        <TextView
+            android:id="@+id/badge_home_overflow_requests"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minHeight="@dimen/oc_min_touch_target"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp">
-
-            <ImageView
-                android:id="@+id/icon_home_overflow_settings"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_settings_24"
-                app:tint="@color/color_primary" />
-
-            <TextView
-                android:id="@+id/label_home_overflow_settings"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="12dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
-                android:text="@string/nav_settings"
-                android:textColor="@color/color_primary_text"
-                android:textSize="14.5sp" />
-        </LinearLayout>
+            android:minWidth="20dp"
+            android:minHeight="20dp"
+            android:paddingHorizontal="6dp"
+            android:background="@drawable/bg_avatar_circle"
+            android:backgroundTint="@color/color_error"
+            android:gravity="center"
+            android:textColor="@android:color/white"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
-</com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:id="@+id/divider_home_overflow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginVertical="2dp"
+        app:dividerColor="@color/color_divider"
+        app:dividerInsetStart="16dp"
+        app:dividerInsetEnd="16dp"
+        app:dividerThickness="0.75dp" />
+
+    <!-- 2. Settings -->
+    <LinearLayout
+        android:id="@+id/row_home_overflow_settings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/oc_min_touch_target"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
+
+        <ImageView
+            android:id="@+id/icon_home_overflow_settings"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_settings_24"
+            app:tint="@color/color_primary" />
+
+        <TextView
+            android:id="@+id/label_home_overflow_settings"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="@string/nav_settings"
+            android:textColor="@color/color_primary_text"
+            android:textSize="14.5sp" />
+    </LinearLayout>
+</LinearLayout>

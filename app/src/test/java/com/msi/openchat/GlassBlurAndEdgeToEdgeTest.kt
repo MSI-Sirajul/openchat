@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.View
@@ -252,10 +253,11 @@ class GlassBlurAndEdgeToEdgeTest {
                 toolbarSettings.paddingTop >= 112
             )
 
-            val cardCustomizeTheme = activity.findViewById<MaterialCardView>(R.id.card_customize_theme)!!
+            val cardCustomizeTheme = activity.findViewById<View>(R.id.card_customize_theme)!!
+            val rowBg = cardCustomizeTheme.background as ColorDrawable
             assertTrue(
-                "Settings card should receive translucent frosted glass alpha (< 255) over custom wallpaper",
-                Color.alpha(cardCustomizeTheme.cardBackgroundColor.defaultColor) < 255
+                "Settings row should receive translucent frosted glass alpha (< 255) over custom wallpaper",
+                Color.alpha(rowBg.color) < 255
             )
         } finally {
             controller.pause().stop().destroy()

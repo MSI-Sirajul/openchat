@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/card_preview_stage"
     android:layout_width="match_parent"
     android:layout_height="@dimen/oc_dialog_preview_height"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="0dp"
-    app:strokeColor="@color/color_divider"
-    app:strokeWidth="1dp">
+    android:background="@color/color_surface">
 
     <FrameLayout
         android:id="@+id/frame_preview_stage"
@@ -1071,54 +1068,46 @@
                     android:layout_weight="1"
                     android:orientation="vertical">
 
-                    <com.google.android.material.card.MaterialCardView
+                    <LinearLayout
                         android:id="@+id/preview_profile_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        app:cardCornerRadius="10dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="1dp">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="9dp"
+                        android:paddingVertical="6dp">
+
+                        <ImageView
+                            android:id="@+id/preview_profile_detail_icon"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_person_24" />
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingHorizontal="9dp"
-                            android:paddingVertical="6dp">
+                            android:layout_marginStart="7dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-                            <ImageView
-                                android:id="@+id/preview_profile_detail_icon"
-                                android:layout_width="13dp"
-                                android:layout_height="13dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_person_24" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/preview_profile_detail_label"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="7dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
+                                android:text="Bio"
+                                android:textSize="8.5sp" />
 
-                                <TextView
-                                    android:id="@+id/preview_profile_detail_label"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Bio"
-                                    android:textSize="8.5sp" />
-
-                                <TextView
-                                    android:id="@+id/preview_profile_detail_value"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:maxLines="1"
-                                    android:text="OpenChat Studio"
-                                    android:textSize="10.5sp" />
-                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/preview_profile_detail_value"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:maxLines="1"
+                                android:text="OpenChat Studio"
+                                android:textSize="10.5sp" />
                         </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/preview_profile_action_btn"
@@ -1160,99 +1149,91 @@
             android:paddingVertical="8dp"
             android:visibility="gone">
 
-            <com.google.android.material.card.MaterialCardView
+            <LinearLayout
                 android:id="@+id/preview_comp_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="1dp">
+                android:orientation="vertical"
+                android:padding="10dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="10dp">
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/preview_comp_icon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_widgets_24" />
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:id="@+id/preview_comp_icon"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_widgets_24" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:id="@+id/preview_comp_title"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-bold"
-                                android:maxLines="1"
-                                android:text="@string/theme_preview_component_sample_title"
-                                android:textSize="12sp" />
-
-                            <TextView
-                                android:id="@+id/preview_comp_subtitle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:maxLines="1"
-                                android:text="@string/theme_preview_component_sample_subtitle"
-                                android:textSize="9.5sp" />
-                        </LinearLayout>
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/preview_comp_badge"
+                            android:id="@+id/preview_comp_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-bold"
-                            android:paddingHorizontal="7dp"
-                            android:paddingVertical="2dp"
-                            android:text="@string/theme_preview_component_badge"
-                            android:textSize="9sp" />
+                            android:maxLines="1"
+                            android:text="@string/theme_preview_component_sample_title"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/preview_comp_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/theme_preview_component_sample_subtitle"
+                            android:textSize="9.5sp" />
                     </LinearLayout>
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:id="@+id/preview_comp_badge"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/preview_comp_primary_btn"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-bold"
-                            android:gravity="center"
-                            android:text="@string/theme_preview_component_primary_btn"
-                            android:textSize="10.5sp" />
-
-                        <TextView
-                            android:id="@+id/preview_comp_tonal_btn"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-bold"
-                            android:gravity="center"
-                            android:text="@string/theme_preview_component_tonal_btn"
-                            android:textSize="10.5sp" />
-                    </LinearLayout>
+                        android:fontFamily="sans-serif-bold"
+                        android:paddingHorizontal="7dp"
+                        android:paddingVertical="2dp"
+                        android:text="@string/theme_preview_component_badge"
+                        android:textSize="9sp" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/preview_comp_primary_btn"
+                        android:layout_width="0dp"
+                        android:layout_height="26dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-bold"
+                        android:gravity="center"
+                        android:text="@string/theme_preview_component_primary_btn"
+                        android:textSize="10.5sp" />
+
+                    <TextView
+                        android:id="@+id/preview_comp_tonal_btn"
+                        android:layout_width="0dp"
+                        android:layout_height="26dp"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-bold"
+                        android:gravity="center"
+                        android:text="@string/theme_preview_component_tonal_btn"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
-</com.google.android.material.card.MaterialCardView>
+</FrameLayout>

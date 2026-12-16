@@ -984,11 +984,11 @@ class ThemeEngineAndCustomizationTest {
             val profileDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
             val previewStage = profileDialog.findViewById<View>(R.id.layout_preview_profile)!!
             val previewWave = profileDialog.findViewById<View>(R.id.preview_profile_wave)!!
-            val previewCard = profileDialog.findViewById<MaterialCardView>(R.id.preview_profile_card)!!
+            val previewCard = profileDialog.findViewById<View>(R.id.preview_profile_card)!!
             val previewActionText = profileDialog.findViewById<TextView>(R.id.preview_profile_action_text)!!
             assertEquals(customScreenBg, (previewStage.background as ColorDrawable).color)
             assertEquals(View.GONE, previewWave.visibility)
-            assertEquals(customCardBg, previewCard.cardBackgroundColor.defaultColor)
+            assertEquals(customCardBg, (previewCard.background as ColorDrawable).color)
             assertEquals(customBtnText, previewActionText.currentTextColor)
             profileDialog.dismiss()
             pumpMainLooper(2)
@@ -1011,8 +1011,8 @@ class ThemeEngineAndCustomizationTest {
                 val pBinding = FragmentProfileBinding.bind(profileFragment.requireView())
                 assertEquals(customScreenBg, (pBinding.root.background as ColorDrawable).color)
                 assertEquals(View.GONE, pBinding.imgProfileHeaderWave.visibility)
-                assertEquals(customCardBg, pBinding.profileDetailsCard.cardBackgroundColor.defaultColor)
-                assertEquals(28f * context.resources.displayMetrics.density, pBinding.profileDetailsCard.radius, 0.5f)
+                assertEquals(customCardBg, (pBinding.profileDetailsCard.background as ColorDrawable).color)
+                assertEquals(28f, vm.draftResolved.value.profile.cardCornerRadiusDp, 0.01f)
                 assertEquals(customBtnBg, (pBinding.btnEditProfile.background as GradientDrawable).color?.defaultColor)
                 assertEquals(customBtnText, pBinding.btnEditProfile.currentTextColor)
             } finally {

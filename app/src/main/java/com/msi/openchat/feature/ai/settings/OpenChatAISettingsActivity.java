@@ -211,7 +211,7 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
         dash.containerAiDashNavCards.setColumnCount(cols);
 
         float density = getResources().getDisplayMetrics().density;
-        int gapPx = Math.round(10f * density);
+        int gapPx = cols > 1 ? Math.round(8f * density) : 0;
         int halfGapPx = gapPx / 2;
 
         LayoutInflater inflater = LayoutInflater.from(this);
@@ -244,7 +244,7 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
                 );
             } else {
                 lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                lp.setMargins(0, 0, 0, gapPx);
+                lp.setMargins(0, 0, 0, 0);
             }
             item.getRoot().setLayoutParams(lp);
             dash.containerAiDashNavCards.addView(item.getRoot());

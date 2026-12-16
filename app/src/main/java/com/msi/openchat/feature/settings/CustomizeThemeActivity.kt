@@ -118,8 +118,6 @@ class CustomizeThemeActivity : ThemedActivity() {
         )
 
         binding.includePinnedBubblesPreview.root.tag = "inline_bubbles_live_preview"
-        binding.includePinnedBubblesPreview.cardPreviewStage.strokeWidth =
-            (1f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
         viewModel.refreshPreviewResolution(this)
         setupEdgeToEdgeInsets()
@@ -448,15 +446,18 @@ class CustomizeThemeActivity : ThemedActivity() {
             return
         }
         binding.layoutPinnedBubblesPreviewContainer.visibility = View.VISIBLE
-        val density = resources.displayMetrics.density
         val comp = resolved.component(ThemeConfig.COMPONENT_CARD)
         val hasCustomCardRadius = config.componentOverrides[ThemeConfig.COMPONENT_CARD]?.cornerRadiusDp != null
-        binding.includePinnedBubblesPreview.cardPreviewStage.radius =
-            (if (hasCustomCardRadius) comp.cornerRadiusDp.coerceIn(8f, 28f) else 18f) * density
+        val stageRadiusDp = if (hasCustomCardRadius) comp.cornerRadiusDp.coerceIn(8f, 28f) else 18f
         ThemePreviewRenderer.render(
             binding = binding.includePinnedBubblesPreview,
             resolved = resolved,
             previewMode = PreviewMode.CHAT_BUBBLES
+        )
+        ThemePreviewRenderer.applyStageOutline(
+            stageView = binding.includePinnedBubblesPreview.cardPreviewStage,
+            resolved = resolved,
+            stageRadiusDp = stageRadiusDp
         )
     }
 

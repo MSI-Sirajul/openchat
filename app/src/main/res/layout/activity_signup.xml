@@ -4,8 +4,8 @@
     android:id="@+id/scrollSignup"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:background="@color/openchat_screen_bg">
+    android:background="@color/openchat_screen_bg"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,8 +15,8 @@
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="@dimen/oc_signup_header_min_height"
-            android:background="@drawable/bg_signup_header">
+            android:background="@drawable/bg_signup_header"
+            android:minHeight="@dimen/oc_signup_header_min_height">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -25,27 +25,26 @@
                 android:orientation="vertical"
                 android:paddingHorizontal="@dimen/oc_page_padding_h"
                 android:paddingTop="@dimen/oc_signup_header_pad_v"
-                android:paddingBottom="40dp">
+                android:paddingBottom="34dp">
 
-                <com.google.android.material.card.MaterialCardView
+                <FrameLayout
                     android:id="@+id/cardSignupLogo"
                     android:layout_width="@dimen/oc_auth_logo_size"
-                    android:layout_height="@dimen/oc_auth_logo_size"
-                    app:cardCornerRadius="42dp"
-                    app:cardElevation="4dp"
-                    app:cardBackgroundColor="@color/openchat_surface"
-                    app:strokeWidth="2dp"
-                    app:strokeColor="@color/openchat_logo_ring">
+                    android:layout_height="@dimen/oc_auth_logo_size">
 
-                    <ImageView
+                    <com.google.android.material.imageview.ShapeableImageView
                         android:id="@+id/imgSignupLogo"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:padding="1dp"
-                        android:scaleType="fitCenter"
+                        android:background="@color/openchat_surface"
                         android:contentDescription="@string/auth_logo_cd"
-                        android:src="@drawable/ic_launcher_round_foreground_inset" />
-                </com.google.android.material.card.MaterialCardView>
+                        android:padding="2dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_launcher_round_foreground_inset"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+                        app:strokeColor="@color/openchat_logo_ring"
+                        app:strokeWidth="2dp" />
+                </FrameLayout>
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -60,7 +59,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center"
                     android:text="@string/auth_signup_subtitle"
                     android:textColor="@android:color/white"
@@ -83,65 +82,72 @@
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="-24dp"
+            android:layout_marginTop="-20dp"
             android:background="@drawable/bg_signup_form"
             android:elevation="2dp"
-            android:paddingHorizontal="@dimen/oc_page_padding_h"
-            android:paddingTop="24dp"
-            android:paddingBottom="28dp">
+            android:paddingHorizontal="20dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="24dp">
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:animateLayoutChanges="true"
                 android:orientation="vertical"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintWidth_max="@dimen/oc_auth_max_width">
 
-                <com.google.android.material.card.MaterialCardView
+                <LinearLayout
                     android:id="@+id/cardSignupError"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="1dp"
-                    app:strokeColor="@color/openchat_error_stroke"
-                    app:cardBackgroundColor="@color/openchat_error_bg"
+                    android:layout_marginBottom="10dp"
+                    android:background="@color/openchat_error_bg"
+                    android:orientation="vertical"
                     android:visibility="gone">
 
                     <TextView
                         android:id="@+id/textSignupError"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:padding="@dimen/oc_card_padding"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp"
                         android:textColor="@color/openchat_error_text"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium" />
-                </com.google.android.material.card.MaterialCardView>
+                        android:textSize="13sp" />
 
-                <com.google.android.material.card.MaterialCardView
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/openchat_error_stroke" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/cardSignupSuccess"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="1dp"
-                    app:strokeColor="@color/openchat_success_stroke"
-                    app:cardBackgroundColor="@color/openchat_success_bg"
+                    android:layout_marginBottom="10dp"
+                    android:background="@color/openchat_success_bg"
+                    android:orientation="vertical"
                     android:visibility="gone">
 
                     <TextView
                         android:id="@+id/textSignupSuccess"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:padding="@dimen/oc_card_padding"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp"
                         android:textColor="@color/openchat_success_text"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium" />
-                </com.google.android.material.card.MaterialCardView>
+                        android:textSize="13sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/openchat_success_stroke" />
+                </LinearLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilSignupName"
@@ -153,8 +159,8 @@
                         android:id="@+id/inputSignupName"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="textPersonName"
                         android:imeOptions="actionNext"
+                        android:inputType="textPersonName"
                         android:maxLines="1"
                         android:textColor="@color/openchat_navy" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -170,8 +176,8 @@
                         android:id="@+id/inputSignupUsername"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="textNoSuggestions"
                         android:imeOptions="actionNext"
+                        android:inputType="textNoSuggestions"
                         android:maxLines="1"
                         android:textColor="@color/openchat_navy" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -187,8 +193,8 @@
                         android:id="@+id/inputSignupEmail"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="textEmailAddress"
                         android:imeOptions="actionNext"
+                        android:inputType="textEmailAddress"
                         android:maxLines="1"
                         android:textColor="@color/openchat_navy" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -204,8 +210,8 @@
                         android:id="@+id/inputSignupPhone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="phone"
                         android:imeOptions="actionNext"
+                        android:inputType="phone"
                         android:maxLines="1"
                         android:textColor="@color/openchat_navy" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -215,15 +221,15 @@
                     style="@style/OpenChat.Input"
                     android:layout_marginTop="10dp"
                     android:hint="@string/auth_password"
-                    app:startIconDrawable="@drawable/outline_password_24"
-                    app:endIconMode="password_toggle">
+                    app:endIconMode="password_toggle"
+                    app:startIconDrawable="@drawable/outline_password_24">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputSignupPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="textPassword"
                         android:imeOptions="actionNext"
+                        android:inputType="textPassword"
                         android:maxLines="1"
                         android:textColor="@color/openchat_navy" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -233,15 +239,15 @@
                     style="@style/OpenChat.Input"
                     android:layout_marginTop="10dp"
                     android:hint="@string/auth_confirm_password"
-                    app:startIconDrawable="@drawable/outline_password_24"
-                    app:endIconMode="password_toggle">
+                    app:endIconMode="password_toggle"
+                    app:startIconDrawable="@drawable/outline_password_24">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputSignupConfirmPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="textPassword"
                         android:imeOptions="actionDone"
+                        android:inputType="textPassword"
                         android:maxLines="1"
                         android:textColor="@color/openchat_navy" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -249,7 +255,7 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/buttonCreateAccount"
                     style="@style/OpenChat.PrimaryButton"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="14dp"
                     android:text="@string/auth_create_account"
                     app:icon="@drawable/baseline_person_add_alt_1_24"
                     app:iconGravity="textEnd"
@@ -260,14 +266,14 @@
                     android:layout_width="36dp"
                     android:layout_height="36dp"
                     android:layout_gravity="center"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:indeterminateTint="@color/openchat_blue"
                     android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="14dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -297,7 +303,7 @@
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:minHeight="@dimen/oc_primary_btn_min_height"
                     android:text="@string/auth_google_signup"
                     android:textAllCaps="false"
@@ -316,10 +322,10 @@
                     android:id="@+id/textSignupSwitch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center"
                     android:minHeight="@dimen/oc_min_touch_target"
                     android:padding="12dp"
-                    android:gravity="center"
                     android:text="@string/auth_already_have_account"
                     android:textColor="@color/openchat_secondary"
                     android:textSize="14sp" />

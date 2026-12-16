@@ -109,8 +109,8 @@
         <View
             android:id="@+id/view_protected_toolbar_divider"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:alpha="0.55"
+            android:layout_height="0.5dp"
+            android:alpha="0.45"
             android:background="@color/color_divider" />
 
         <!-- Subtle local-only notice strip -->
@@ -145,8 +145,8 @@
         <View
             android:id="@+id/view_protected_notice_divider"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:alpha="0.4"
+            android:layout_height="0.5dp"
+            android:alpha="0.45"
             android:background="@color/color_divider" />
 
         <FrameLayout

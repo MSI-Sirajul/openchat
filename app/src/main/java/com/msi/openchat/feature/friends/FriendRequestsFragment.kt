@@ -177,11 +177,12 @@ class FriendRequestsFragment : Fragment() {
         binding.tabsFriendRequests.setSelectedTabIndicatorColor(g.primary)
         binding.tabsFriendRequests.setTabTextColors(g.secondaryText, g.primary)
         binding.textEmptyRequests.setTextColor(g.secondaryText)
-        com.msi.openchat.core.theme.GlassEffectStyler.styleCard(
-            card = binding.cardEmptyRequests,
+        com.msi.openchat.core.theme.GlassEffectStyler.styleSurface(
+            view = binding.cardEmptyRequests,
             resolved = resolved,
             customBg = g.surfaceVariant,
-            cornerRadiusDp = 36f
+            cornerRadiusDp = 36f,
+            strokeWidthDp = 0f
         )
         activeAdapter?.updateTheme(resolved)
         latestAccentColor = g.primary

@@ -52,7 +52,7 @@ object ThemePreviewRenderer {
         binding.layoutPreviewChatComposer.visibility =
             if (previewMode == PreviewMode.CHAT_COMPOSER) View.VISIBLE else View.GONE
 
-        binding.cardPreviewStage.strokeColor = resolved.global.divider
+        applyStageOutline(binding.cardPreviewStage, resolved, stageRadiusDp = 18f)
 
         when {
             isHomeCanvas -> renderHomeStages(binding, resolved, previewMode, density)
@@ -60,6 +60,18 @@ object ThemePreviewRenderer {
             isProfile -> renderProfileStage(binding, resolved, density)
             else -> renderComponentStage(binding, resolved, componentId, density)
         }
+    }
+
+    fun applyStageOutline(stageView: View, resolved: ResolvedTheme, stageRadiusDp: Float) {
+        val density = stageView.resources.displayMetrics.density
+        stageView.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = stageRadiusDp * density
+            setColor(resolved.global.surface)
+            setStroke((1f * density).toInt().coerceAtLeast(1), resolved.global.divider)
+        }
+        stageView.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        stageView.clipToOutline = true
     }
 
     private fun renderHomeStages(
@@ -389,12 +401,13 @@ object ThemePreviewRenderer {
         binding.previewProfileName.setTextColor(p.nameText)
         binding.previewProfileUsername.setTextColor(p.usernameText)
 
-        GlassEffectStyler.styleCard(
-            card = binding.previewProfileCard,
+        GlassEffectStyler.styleSurface(
+            view = binding.previewProfileCard,
             resolved = resolved,
             customBg = p.cardBg,
             customBorder = p.cardStroke,
-            cornerRadiusDp = (p.cardCornerRadiusDp * 0.6f).coerceIn(5f, 18f),
+            cornerRadiusDp = 0f,
+            strokeWidthDp = 0f,
             preserveExactBg = p.hasExplicitCardBg
         )
         binding.previewProfileDetailIcon.imageTintList = ColorStateList.valueOf(p.detailIcon)
@@ -442,12 +455,13 @@ object ThemePreviewRenderer {
 
         binding.layoutPreviewComponent.setBackgroundColor(resolved.global.background)
 
-        GlassEffectStyler.styleCard(
-            card = binding.previewCompCard,
+        GlassEffectStyler.styleSurface(
+            view = binding.previewCompCard,
             resolved = resolved,
             customBg = containerTheme.backgroundColor,
             customBorder = containerTheme.borderColor,
-            cornerRadiusDp = containerTheme.cornerRadiusDp.coerceIn(4f, 20f)
+            cornerRadiusDp = 0f,
+            strokeWidthDp = 0f
         )
         binding.previewCompIcon.imageTintList = ColorStateList.valueOf(containerTheme.iconColor)
         binding.previewCompTitle.setTextColor(containerTheme.textColor)

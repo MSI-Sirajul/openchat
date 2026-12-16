@@ -26,82 +26,75 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-    <!-- Top Edge-to-Edge Header Container -->
-    <LinearLayout
-        android:id="@+id/layout_sound_notif_header"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/color_surface"
-        android:orientation="vertical">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar_sound_notification"
+        <!-- Top Edge-to-Edge Header Container -->
+        <LinearLayout
+            android:id="@+id/layout_sound_notif_header"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/oc_toolbar_height"
-            android:background="@android:color/transparent"
-            android:minHeight="@dimen/oc_toolbar_height"
-            app:contentInsetStartWithNavigation="0dp"
-            app:elevation="0dp"
-            app:navigationContentDescription="@string/common_back"
-            app:navigationIcon="@drawable/ic_arrow_back_24"
-            app:navigationIconTint="@color/color_primary_text"
-            app:title="@string/sound_notif_screen_title"
-            app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge"
-            app:titleTextColor="@color/color_primary_text" />
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:background="@color/color_surface"
+            android:orientation="vertical">
 
-    <View
-        android:id="@+id/view_sound_notif_toolbar_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:alpha="0.55"
-        android:background="@color/color_divider" />
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_sound_notification"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/oc_toolbar_height"
+                android:background="@android:color/transparent"
+                android:minHeight="@dimen/oc_toolbar_height"
+                app:contentInsetStartWithNavigation="0dp"
+                app:elevation="0dp"
+                app:navigationContentDescription="@string/common_back"
+                app:navigationIcon="@drawable/ic_arrow_back_24"
+                app:navigationIconTint="@color/color_primary_text"
+                app:title="@string/sound_notif_screen_title"
+                app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge"
+                app:titleTextColor="@color/color_primary_text" />
+        </LinearLayout>
 
-    <ScrollView
-        android:id="@+id/scroll_sound_notification"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:fillViewport="true"
-        android:scrollbars="none">
-
-        <androidx.constraintlayout.widget.ConstraintLayout
+        <View
+            android:id="@+id/view_sound_notif_toolbar_divider"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="0.5dp"
+            android:alpha="0.45"
+            android:background="@color/color_divider" />
 
-            <LinearLayout
-                android:id="@+id/layout_sound_notif_content"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="@dimen/oc_page_padding_h"
-                android:paddingVertical="16dp"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintWidth_max="@dimen/oc_content_max_width">
+        <ScrollView
+            android:id="@+id/scroll_sound_notification"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
 
-                <!-- Missing Custom Audio Recovery Banner -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_custom_audio_warning"
-                    android:layout_width="match_parent"
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:id="@+id/layout_sound_notif_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
-                    android:visibility="gone"
-                    app:cardBackgroundColor="@color/color_danger_container"
-                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/color_danger_stroke"
-                    app:strokeWidth="1dp"
-                    tools:visibility="visible">
+                    android:animateLayoutChanges="true"
+                    android:orientation="vertical"
+                    android:paddingBottom="24dp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintWidth_max="@dimen/oc_content_max_width">
 
+                    <!-- Missing Custom Audio Recovery Banner -->
                     <LinearLayout
+                        android:id="@+id/card_custom_audio_warning"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@color/color_danger_container"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="@dimen/oc_card_padding">
+                        android:padding="12dp"
+                        android:visibility="gone"
+                        tools:visibility="visible">
 
                         <ImageView
                             android:id="@+id/img_custom_audio_warning"
@@ -121,34 +114,26 @@
                             android:textColor="@color/color_on_danger"
                             android:textSize="13sp" />
                     </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
-                <!-- SECTION 1: CALL SOUND & VIBRATION -->
-                <TextView
-                    android:id="@+id/text_header_call_sound"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.02"
-                    android:text="@string/sound_notif_section_calls"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="12.5sp" />
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_call_sound"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/color_surface"
-                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/color_divider"
-                    app:strokeWidth="0.75dp">
-
-                    <LinearLayout
+                    <!-- SECTION 1: CALL SOUND & VIBRATION -->
+                    <TextView
+                        android:id="@+id/text_header_call_sound"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/sound_notif_section_calls"
+                        android:textColor="@color/color_secondary_text"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/card_call_sound"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
                         android:orientation="vertical">
 
                         <!-- Call Ringtone On/Off -->
@@ -157,10 +142,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="60dp"
+                            android:minHeight="58dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <ImageView
                                 android:id="@+id/img_call_ringtone_toggle"
@@ -207,9 +192,8 @@
                         <View
                             android:id="@+id/divider_call_1"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -222,10 +206,10 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="60dp"
+                            android:minHeight="58dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <ImageView
                                 android:id="@+id/img_call_ringtone_picker"
@@ -276,9 +260,8 @@
                         <View
                             android:id="@+id/divider_call_2"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -288,8 +271,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="14dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="12dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -375,9 +358,8 @@
                         <View
                             android:id="@+id/divider_call_3"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -387,10 +369,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="60dp"
+                            android:minHeight="58dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -429,9 +411,8 @@
                         <View
                             android:id="@+id/divider_call_4"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -441,10 +422,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="60dp"
+                            android:minHeight="58dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <ImageView
                                 android:id="@+id/img_call_vibration"
@@ -491,9 +472,8 @@
                         <View
                             android:id="@+id/divider_call_5"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -506,10 +486,10 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="58dp"
+                            android:minHeight="56dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -547,35 +527,33 @@
                                 app:tint="@color/color_secondary_text" />
                         </LinearLayout>
                     </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
-                <!-- SECTION 2: NOTIFICATION SOUND & VIBRATION -->
-                <TextView
-                    android:id="@+id/text_header_general_sound"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginTop="20dp"
-                    android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.02"
-                    android:text="@string/sound_notif_section_general"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="12.5sp" />
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_general_sound"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/color_surface"
-                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/color_divider"
-                    app:strokeWidth="0.75dp">
-
-                    <LinearLayout
+                    <com.google.android.material.divider.MaterialDivider
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:alpha="0.45"
+                        app:dividerColor="@color/color_divider"
+                        app:dividerThickness="0.5dp" />
+
+                    <!-- SECTION 2: NOTIFICATION SOUND & VIBRATION -->
+                    <TextView
+                        android:id="@+id/text_header_general_sound"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/sound_notif_section_general"
+                        android:textColor="@color/color_secondary_text"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/card_general_sound"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
                         android:orientation="vertical">
 
                         <!-- Notification Sound On/Off -->
@@ -584,10 +562,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="60dp"
+                            android:minHeight="58dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <ImageView
                                 android:id="@+id/img_master_sound"
@@ -634,9 +612,8 @@
                         <View
                             android:id="@+id/divider_general_1"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -646,10 +623,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
-                            android:minHeight="60dp"
+                            android:minHeight="58dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <ImageView
                                 android:id="@+id/img_master_vibration"
@@ -696,9 +673,8 @@
                         <View
                             android:id="@+id/divider_general_2"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -711,10 +687,10 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="60dp"
+                            android:minHeight="58dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <ImageView
                                 android:id="@+id/img_general_sound_picker"
@@ -765,9 +741,8 @@
                         <View
                             android:id="@+id/divider_general_3"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -777,8 +752,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="14dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="12dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -864,9 +839,8 @@
                         <View
                             android:id="@+id/divider_general_4"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                            android:layout_height="0.5dp"
                             android:layout_marginStart="52dp"
-                            android:layout_marginEnd="@dimen/oc_row_horizontal_padding"
                             android:alpha="0.45"
                             android:background="@color/color_divider" />
 
@@ -879,10 +853,10 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="58dp"
+                            android:minHeight="56dp"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -920,106 +894,116 @@
                                 app:tint="@color/color_secondary_text" />
                         </LinearLayout>
                     </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
-                <!-- SECTION 3: SYNC & RECONNECTING NOTIFICATION -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_background_sync"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    app:cardBackgroundColor="@color/color_surface"
-                    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/color_divider"
-                    app:strokeWidth="0.75dp">
-
-                    <LinearLayout
-                        android:id="@+id/row_sync_reconnecting_notif"
+                    <com.google.android.material.divider.MaterialDivider
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:minHeight="62dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-                        android:paddingVertical="12dp">
+                        android:alpha="0.45"
+                        app:dividerColor="@color/color_divider"
+                        app:dividerThickness="0.5dp" />
 
-                        <ImageView
-                            android:id="@+id/img_sync_reconnecting_notif"
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:layout_marginEnd="14dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_sync_24"
-                            app:tint="@color/color_primary" />
+                    <!-- SECTION 3: SYNC & RECONNECTING NOTIFICATION -->
+                    <LinearLayout
+                        android:id="@+id/card_background_sync"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
+                        android:orientation="vertical">
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:id="@+id/row_sync_reconnecting_notif"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
-                            <TextView
-                                android:id="@+id/text_sync_reconnecting_title"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="@string/sound_notif_sync_reconn_title"
-                                android:textColor="@color/color_primary_text"
-                                android:textSize="15sp" />
+                            <ImageView
+                                android:id="@+id/img_sync_reconnecting_notif"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_sync_24"
+                                app:tint="@color/color_primary" />
 
-                            <TextView
-                                android:id="@+id/text_sync_reconnecting_desc"
-                                android:layout_width="match_parent"
+                            <LinearLayout
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/sound_notif_sync_reconn_desc"
-                                android:textColor="@color/color_secondary_text"
-                                android:textSize="12.5sp" />
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/text_sync_reconnecting_title"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/sound_notif_sync_reconn_title"
+                                    android:textColor="@color/color_primary_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/text_sync_reconnecting_desc"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/sound_notif_sync_reconn_desc"
+                                    android:textColor="@color/color_secondary_text"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_sync_reconnecting_notif"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="@dimen/oc_min_touch_target" />
                         </LinearLayout>
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switch_sync_reconnecting_notif"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minHeight="@dimen/oc_min_touch_target" />
                     </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
-                <!-- SECTION 4: ACTION BUTTONS -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_notification_settings"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="22dp"
-                    android:minHeight="@dimen/oc_primary_btn_min_height"
-                    android:paddingVertical="10dp"
-                    android:text="@string/sound_notif_open_os_settings"
-                    android:textSize="14.5sp"
-                    app:cornerRadius="@dimen/oc_card_corner_radius"
-                    app:icon="@drawable/ic_settings_24" />
+                    <com.google.android.material.divider.MaterialDivider
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:alpha="0.45"
+                        app:dividerColor="@color/color_divider"
+                        app:dividerThickness="0.5dp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_restore_notification_defaults"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:layout_marginBottom="24dp"
-                    android:minHeight="@dimen/oc_min_touch_target"
-                    android:paddingVertical="10dp"
-                    android:text="@string/sound_notif_restore_button"
-                    android:textColor="@color/color_error"
-                    android:textSize="14sp"
-                    app:cornerRadius="@dimen/oc_card_corner_radius"
-                    app:icon="@drawable/baseline_reset_alt_24"
-                    app:iconGravity="textStart"
-                    app:iconTint="@color/color_error"
-                    app:strokeColor="@color/color_danger_stroke" />
-            </LinearLayout>
-        </androidx.constraintlayout.widget.ConstraintLayout>
-    </ScrollView>
+                    <!-- SECTION 4: ACTION BUTTONS -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_notification_settings"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="18dp"
+                        android:minHeight="@dimen/oc_primary_btn_min_height"
+                        android:paddingVertical="10dp"
+                        android:text="@string/sound_notif_open_os_settings"
+                        android:textSize="14.5sp"
+                        app:cornerRadius="999dp"
+                        app:icon="@drawable/ic_settings_24" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_restore_notification_defaults"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="10dp"
+                        android:minHeight="@dimen/oc_min_touch_target"
+                        android:paddingVertical="10dp"
+                        android:text="@string/sound_notif_restore_button"
+                        android:textColor="@color/color_error"
+                        android:textSize="14sp"
+                        app:cornerRadius="999dp"
+                        app:icon="@drawable/baseline_reset_alt_24"
+                        app:iconGravity="textStart"
+                        app:iconTint="@color/color_error"
+                        app:strokeColor="@color/color_danger_stroke" />
+                </LinearLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </ScrollView>
     </LinearLayout>
 </FrameLayout>

@@ -13,7 +13,8 @@
 
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:animateLayoutChanges="true">
 
             <LinearLayout
                 android:id="@+id/rowHiddenChatsEntry"
@@ -75,12 +76,13 @@
                     app:tint="@color/oc_text_secondary" />
             </LinearLayout>
 
-            <View
+            <com.google.android.material.divider.MaterialDivider
                 android:id="@+id/dividerHiddenChatsEntry"
                 android:layout_width="0dp"
-                android:layout_height="0.75dp"
-                android:background="@color/oc_divider"
+                android:layout_height="wrap_content"
                 android:visibility="gone"
+                app:dividerColor="@color/oc_divider"
+                app:dividerThickness="0.75dp"
                 app:layout_constraintTop_toBottomOf="@id/rowHiddenChatsEntry"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toEndOf="parent" />
@@ -91,7 +93,7 @@
                 android:layout_height="0dp"
                 android:clipToPadding="false"
                 android:overScrollMode="ifContentScrolls"
-                android:paddingHorizontal="@dimen/oc_list_padding_h"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="4dp"
                 android:paddingBottom="156dp"
                 android:scrollbars="vertical"
@@ -122,13 +124,12 @@
                     app:lottie_autoPlay="false"
                     app:lottie_loop="true" />
 
-                <com.google.android.material.card.MaterialCardView
+                <FrameLayout
                     android:id="@+id/cardEmptyChats"
                     android:layout_width="@dimen/oc_empty_icon_size"
                     android:layout_height="@dimen/oc_empty_icon_size"
-                    app:cardBackgroundColor="@color/oc_friend_button"
-                    app:cardCornerRadius="34dp"
-                    app:cardElevation="0dp">
+                    android:background="@drawable/bg_avatar_circle"
+                    android:backgroundTint="@color/oc_friend_button">
 
                     <ImageView
                         android:id="@+id/imgEmptyChats"
@@ -138,7 +139,7 @@
                         android:contentDescription="@string/home_empty_chats_cd"
                         android:src="@drawable/ic_chat_24"
                         app:tint="@color/oc_blue_dark" />
-                </com.google.android.material.card.MaterialCardView>
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/textEmptyChats"
@@ -161,26 +162,25 @@
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="@dimen/oc_fab_margin"
         android:layout_marginBottom="@dimen/oc_fab_margin"
+        android:animateLayoutChanges="true"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:gravity="center_horizontal"
         android:orientation="vertical"
         android:padding="4dp">
 
-        <com.google.android.material.card.MaterialCardView
+        <FrameLayout
             android:id="@+id/btnFloatingAi"
             android:layout_width="52dp"
             android:layout_height="52dp"
             android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_avatar_circle"
+            android:backgroundTint="@color/oc_surface"
             android:clickable="true"
             android:contentDescription="@string/openchat_ai_open_cd"
+            android:elevation="5dp"
             android:focusable="true"
-            android:foreground="?attr/selectableItemBackgroundBorderless"
-            app:cardBackgroundColor="@color/oc_surface"
-            app:cardCornerRadius="26dp"
-            app:cardElevation="5dp"
-            app:strokeColor="@color/oc_divider"
-            app:strokeWidth="1dp">
+            android:foreground="?attr/selectableItemBackgroundBorderless">
 
             <com.airbnb.lottie.LottieAnimationView
                 android:id="@+id/lottieFloatingAi"
@@ -200,7 +200,7 @@
                 android:src="@drawable/ic_sparkles_24"
                 android:visibility="gone"
                 app:tint="@color/oc_blue" />
-        </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/fabNewMessage"

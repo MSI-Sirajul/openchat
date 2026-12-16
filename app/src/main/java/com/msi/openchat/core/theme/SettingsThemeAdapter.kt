@@ -28,7 +28,7 @@ object SettingsThemeAdapter {
             binding.toolbarSettings.navigationIcon = wrapped
         }
         binding.toolbarSettings.setNavigationIconTint(g.primaryText)
-        binding.viewSettingsToolbarDivider.setBackgroundColor(g.divider)
+        binding.viewSettingsToolbarDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 130))
 
         listOf(
             binding.cardSettingsProfile,
@@ -38,17 +38,24 @@ object SettingsThemeAdapter {
             binding.cardSettingsAiSync,
             binding.cardPrivacySecurity,
             binding.cardSettingsStorage
-        ).forEach { card ->
-            GlassEffectStyler.styleCard(
-                card = card,
-                resolved = resolved,
-                customBg = cardTheme.backgroundColor,
-                customBorder = cardTheme.borderColor,
-                cornerRadiusDp = cardTheme.cornerRadiusDp
-            )
+        ).forEach { row ->
+            row.setBackgroundColor(Color.TRANSPARENT)
+            row.clipToOutline = false
+        }
+        val softDivider = ColorUtils.setAlphaComponent(g.divider, 130)
+        val rowsParent = binding.cardCustomizeTheme.parent as? android.view.ViewGroup
+        if (rowsParent != null) {
+            for (i in 0 until rowsParent.childCount) {
+                val child = rowsParent.getChildAt(i)
+                if (child is com.google.android.material.divider.MaterialDivider) {
+                    child.dividerColor = softDivider
+                } else if (child.javaClass == android.view.View::class.java) {
+                    child.setBackgroundColor(softDivider)
+                }
+            }
         }
 
-        // Primary labels
+        // Primary labels matched directly to main background
         listOf(
             binding.textSettingsName,
             binding.textCustomizeThemeTitle,
@@ -57,9 +64,9 @@ object SettingsThemeAdapter {
             binding.textSettingsAiSyncTitle,
             binding.textPrivacySecurityTitle,
             binding.textSettingsOfflineCacheTitle
-        ).forEach { it.setTextColor(cardTheme.textColor) }
+        ).forEach { it.setTextColor(g.primaryText) }
 
-        // Secondary subtitles
+        // Secondary subtitles matched directly to main background
         listOf(
             binding.textSettingsUsername,
             binding.textCustomizeThemeSummary,
@@ -68,7 +75,7 @@ object SettingsThemeAdapter {
             binding.textSettingsAiSyncStatus,
             binding.textPrivacySecuritySummary,
             binding.textCacheSize
-        ).forEach { it.setTextColor(cardTheme.secondaryTextColor) }
+        ).forEach { it.setTextColor(g.secondaryText) }
 
         // Icons & Avatar badge
         binding.textSettingsAvatar.backgroundTintList = ColorStateList.valueOf(g.avatarBg)

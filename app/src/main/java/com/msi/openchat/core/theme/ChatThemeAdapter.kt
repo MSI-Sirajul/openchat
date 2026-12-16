@@ -102,12 +102,13 @@ object ChatThemeAdapter {
         binding.textAiSmartRepliesStatus.setTextColor(g.secondaryText)
         binding.btnDismissSmartReplies.imageTintList = ColorStateList.valueOf(g.secondaryText)
 
-        GlassEffectStyler.styleCard(
-            card = binding.cardChatEmptyState,
+        GlassEffectStyler.styleSurface(
+            view = binding.cardChatEmptyState,
             resolved = resolved,
             customBg = cardTheme.backgroundColor,
-            customBorder = cardTheme.borderColor,
-            cornerRadiusDp = cardTheme.cornerRadiusDp
+            customBorder = g.divider,
+            cornerRadiusDp = 20f,
+            strokeWidthDp = 0f
         )
         binding.layoutChatEmptyIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgChatEmptyIcon.imageTintList = ColorStateList.valueOf(g.primary)

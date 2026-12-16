@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="@dimen/oc_page_padding_h"
-    android:layout_marginVertical="4dp"
-    app:cardCornerRadius="14dp"
-    app:cardElevation="0.5dp"
-    app:strokeWidth="1dp"
-    app:strokeColor="@color/color_divider"
-    app:cardBackgroundColor="@color/color_surface">
+    android:background="@color/color_surface"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:minHeight="68dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="@dimen/oc_card_padding">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
 
         <FrameLayout
             android:layout_width="@dimen/oc_avatar_size"
@@ -50,7 +50,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="14dp"
             android:layout_marginEnd="8dp"
             android:orientation="vertical">
 
@@ -62,8 +62,8 @@
                 android:maxLines="1"
                 android:text="@string/profile_default_name"
                 android:textColor="@color/color_primary_text"
-                android:textSize="15sp"
-                android:fontFamily="sans-serif-bold" />
+                android:textSize="15.5sp"
+                android:fontFamily="sans-serif-medium" />
 
             <TextView
                 android:id="@+id/text_request_time"
@@ -74,7 +74,7 @@
                 android:maxLines="1"
                 android:text="@string/common_just_now"
                 android:textColor="@color/color_secondary_text"
-                android:textSize="12sp" />
+                android:textSize="12.5sp" />
         </LinearLayout>
 
         <!-- Action Buttons for Received Requests -->
@@ -90,14 +90,14 @@
                 android:layout_height="wrap_content"
                 android:minHeight="@dimen/oc_compact_btn_min_height"
                 android:minWidth="0dp"
-                android:paddingHorizontal="10dp"
+                android:paddingHorizontal="12dp"
                 android:insetTop="2dp"
                 android:insetBottom="2dp"
                 android:maxLines="1"
                 android:text="@string/friends_accept_button"
                 android:textSize="12sp"
                 android:textColor="#FFFFFF"
-                app:cornerRadius="10dp"
+                app:cornerRadius="18dp"
                 app:backgroundTint="@color/color_status_online" />
 
             <com.google.android.material.button.MaterialButton
@@ -106,7 +106,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="@dimen/oc_compact_btn_min_height"
                 android:minWidth="0dp"
-                android:paddingHorizontal="10dp"
+                android:paddingHorizontal="12dp"
                 android:insetTop="2dp"
                 android:insetBottom="2dp"
                 android:maxLines="1"
@@ -115,7 +115,7 @@
                 android:textSize="12sp"
                 android:textColor="@color/color_error"
                 style="@style/Widget.Material3.Button.OutlinedButton"
-                app:cornerRadius="10dp" />
+                app:cornerRadius="18dp" />
         </LinearLayout>
 
         <!-- Action Button for Sent Requests -->
@@ -125,7 +125,7 @@
             android:layout_height="wrap_content"
             android:minHeight="@dimen/oc_compact_btn_min_height"
             android:minWidth="0dp"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="12dp"
             android:insetTop="2dp"
             android:insetBottom="2dp"
             android:maxLines="1"
@@ -133,9 +133,16 @@
             android:textSize="12sp"
             android:textColor="@color/color_error"
             style="@style/Widget.Material3.Button.OutlinedButton"
-            app:cornerRadius="10dp"
+            app:cornerRadius="18dp"
             android:visibility="gone" />
 
     </LinearLayout>
 
-</com.google.android.material.card.MaterialCardView>
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:dividerColor="@color/color_divider"
+        app:dividerInsetStart="76dp"
+        app:dividerThickness="0.75dp" />
+
+</LinearLayout>

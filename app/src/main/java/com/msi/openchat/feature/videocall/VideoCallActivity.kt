@@ -15,10 +15,6 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -27,8 +23,10 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +68,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Single unified Activity for ALL video call states:
@@ -79,7 +79,7 @@ import kotlinx.coroutines.launch
  * zero layout swaps, zero `setContentView` re-calls, PiP support, and 200-300ms animations
  * triggered strictly on [CallPhase] changes via `distinctUntilChanged()`.
  */
-class VideoCallActivity : AppCompatActivity(), SensorEventListener {
+class VideoCallActivity : AppCompatActivity() {
 
     private val tag = "OpenChat_VideoCallUI"
 
@@ -103,18 +103,12 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    private var sensorManager: SensorManager? = null
-    private var proximitySensor: Sensor? = null
-    private var proximityWakeLock: PowerManager.WakeLock? = null
-    private var incomingWakeLock: PowerManager.WakeLock? = null
+    private var activeCallWakeLock: PowerManager.WakeLock? = null
     private var pulseAnimator: ObjectAnimator? = null
     private var dismissReceiver: BroadcastReceiver? = null
     private var incomingSessionJob: Job? = null
     private var peerProfileJob: Job? = null
 
-    private var activePointerId = MotionEvent.INVALID_POINTER_ID
-    private var lastTouchScreenX = 0f
-    private var lastTouchScreenY = 0f
     private var hasDraggedPreview = false
     private var pendingResizeCenterX: Float? = null
     private var pendingResizeCenterY: Float? = null
@@ -289,12 +283,13 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
         binding = ActivityVideoCallBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ensureKeepScreenOn()
+        acquireCallWakeLock(causeWakeUp = isIncoming)
 
         VideoCallManager.initialize(applicationContext)
         VideoCallManager.resumeActivityClassName = VideoCallActivity::class.java.name
 
         setupEdgeToEdge()
-        setupSensors()
         setupViews()
         setupDraggablePreview()
         setupBackNavigation()
@@ -412,7 +407,16 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                     WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
             )
         }
+        ensureKeepScreenOn()
+    }
+
+    private fun ensureKeepScreenOn() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (::binding.isInitialized) {
+            binding.rootVideoCall.keepScreenOn = true
+            binding.remoteVideoView.keepScreenOn = true
+            binding.localVideoView.keepScreenOn = true
+        }
     }
 
     private fun setupEdgeToEdge() {
@@ -468,37 +472,37 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    private fun setupSensors() {
+    private fun acquireCallWakeLock(causeWakeUp: Boolean = false) {
         try {
-            sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-            proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
-            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && powerManager != null) {
-                if (powerManager.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
-                    proximityWakeLock = powerManager.newWakeLock(
-                        PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
-                        "OpenChat:VideoProximityLock"
-                    )
+            if (activeCallWakeLock?.isHeld == true) return
+            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            @Suppress("DEPRECATION")
+            val flags = if (causeWakeUp) {
+                PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP
+            } else {
+                PowerManager.PARTIAL_WAKE_LOCK
+            }
+            activeCallWakeLock = (activeCallWakeLock ?: powerManager.newWakeLock(
+                flags,
+                "OpenChat:VideoCallWakeLock"
+            )).apply {
+                setReferenceCounted(false)
+                if (!isHeld) {
+                    acquire(60 * 60 * 1000L)
                 }
             }
         } catch (e: Exception) {
-            Log.w(tag, "Proximity setup error: ${e.message}")
+            Log.w(tag, "Video call WakeLock error: ${e.message}")
         }
     }
 
-    private fun acquireIncomingWakeLock() {
+    private fun releaseCallWakeLock() {
         try {
-            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-            incomingWakeLock = powerManager?.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "OpenChat:IncomingVideoWakeLock"
-            )?.apply {
-                setReferenceCounted(false)
-                acquire(40_000L)
+            if (activeCallWakeLock?.isHeld == true) {
+                activeCallWakeLock?.release()
             }
-        } catch (e: Exception) {
-            Log.w(tag, "Incoming WakeLock error: ${e.message}")
-        }
+        } catch (_: Exception) {}
+        activeCallWakeLock = null
     }
 
     private fun registerDismissReceiver() {
@@ -620,6 +624,7 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         isTerminating = true
         incomingSessionJob?.cancel()
         AppServiceManager.stopCallRinging(this)
+        releaseCallWakeLock()
         releaseRenderers()
         videoService?.endCall(reason) ?: VideoCallManager.endCall(reason)
         finish()
@@ -628,6 +633,23 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
     @SuppressLint("ClickableViewAccessibility")
     private fun setupDraggablePreview() {
         val density = resources.displayMetrics.density
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        val snapInterpolator = DecelerateInterpolator()
+
+        var isPinching = false
+        var justFinishedPinch = false
+        var needReanchorDrag = false
+        var downRawX = 0f
+        var downRawY = 0f
+        var lastRawX = 0f
+        var lastRawY = 0f
+
+        var pinchBaseWidthPx = 0
+        var pinchScaleFactor = 1f
+        var pinchMinScale = 0.5f
+        var pinchMaxScale = 2.2f
+        var pinchCenterX = 0f
+        var pinchCenterY = 0f
 
         binding.cardLocalPreview.addOnLayoutChangeListener { view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             val sizeChanged = (right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)
@@ -657,32 +679,90 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             this,
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                    binding.cardLocalPreview.animate().cancel()
+                    val view = binding.cardLocalPreview
+                    view.animate().cancel()
+                    isPinching = true
+                    justFinishedPinch = false
                     hasDraggedPreview = false
+                    pinchBaseWidthPx = (view.width.takeIf { it > 0 } ?: view.layoutParams.width).coerceAtLeast(1)
+                    val parentW = binding.rootVideoCall.width
+                    val parentH = binding.rootVideoCall.height
+                    val minSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
+                        currentWidthPx = pinchBaseWidthPx,
+                        scaleFactor = 0.01f,
+                        density = density,
+                        parentWidthPx = parentW,
+                        parentHeightPx = parentH
+                    )
+                    val maxSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
+                        currentWidthPx = pinchBaseWidthPx,
+                        scaleFactor = 100f,
+                        density = density,
+                        parentWidthPx = parentW,
+                        parentHeightPx = parentH
+                    )
+                    pinchMinScale = (minSize.widthPx.toFloat() / pinchBaseWidthPx).coerceAtMost(1f)
+                    pinchMaxScale = (maxSize.widthPx.toFloat() / pinchBaseWidthPx).coerceAtLeast(1f)
+                    pinchCenterX = view.x + (view.width / 2f)
+                    pinchCenterY = view.y + (view.height / 2f)
+                    pinchScaleFactor = 1f
+                    view.pivotX = view.width / 2f
+                    view.pivotY = view.height / 2f
                     return true
                 }
 
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     val view = binding.cardLocalPreview
-                    val currentWidth = view.width.takeIf { it > 0 } ?: view.layoutParams.width
-                    val nextSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
-                        currentWidthPx = currentWidth,
-                        scaleFactor = detector.scaleFactor,
-                        density = density,
-                        parentWidthPx = binding.rootVideoCall.width,
-                        parentHeightPx = binding.rootVideoCall.height
-                    )
-                    val lp = view.layoutParams
-                    if (lp.width != nextSize.widthPx || lp.height != nextSize.heightPx) {
-                        val centerX = view.x + (view.width / 2f)
-                        val centerY = view.y + (view.height / 2f)
-                        pendingResizeCenterX = centerX
-                        pendingResizeCenterY = centerY
-                        lp.width = nextSize.widthPx
-                        lp.height = nextSize.heightPx
-                        view.layoutParams = lp
+                    val step = detector.scaleFactor
+                    if (!step.isFinite() || step <= 0f) return false
+
+                    val nextScale = (pinchScaleFactor * step).coerceIn(pinchMinScale, pinchMaxScale)
+                    if (abs(nextScale - pinchScaleFactor) >= 0.001f) {
+                        pinchScaleFactor = nextScale
+                        view.scaleX = nextScale
+                        view.scaleY = nextScale
                     }
                     return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    val view = binding.cardLocalPreview
+                    val parentW = binding.rootVideoCall.width
+                    val parentH = binding.rootVideoCall.height
+                    val targetSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
+                        currentWidthPx = pinchBaseWidthPx.coerceAtLeast(1),
+                        scaleFactor = pinchScaleFactor,
+                        density = density,
+                        parentWidthPx = parentW,
+                        parentHeightPx = parentH
+                    )
+
+                    view.scaleX = 1f
+                    view.scaleY = 1f
+
+                    val lp = view.layoutParams
+                    if (lp.width != targetSize.widthPx || lp.height != targetSize.heightPx) {
+                        pendingResizeCenterX = pinchCenterX
+                        pendingResizeCenterY = pinchCenterY
+                        lp.width = targetSize.widthPx
+                        lp.height = targetSize.heightPx
+                        view.layoutParams = lp
+                    } else if (parentW > 0 && parentH > 0) {
+                        val pos = LocalVideoPreviewLayoutHelper.calculateCenteredPosition(
+                            centerX = pinchCenterX,
+                            centerY = pinchCenterY,
+                            widthPx = view.width,
+                            heightPx = view.height,
+                            parentWidthPx = parentW,
+                            parentHeightPx = parentH
+                        )
+                        view.x = pos.x
+                        view.y = pos.y
+                    }
+
+                    isPinching = false
+                    justFinishedPinch = true
+                    hasDraggedPreview = false
                 }
             }
         )
@@ -692,27 +772,39 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     view.animate().cancel()
-                    activePointerId = event.getPointerId(0)
-                    lastTouchScreenX = view.x + event.getX(0)
-                    lastTouchScreenY = view.y + event.getY(0)
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
                     hasDraggedPreview = false
+                    justFinishedPinch = false
+                    needReanchorDrag = false
                     true
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     view.animate().cancel()
                     hasDraggedPreview = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!scaleDetector.isInProgress && event.pointerCount == 1) {
-                        val pointerIndex = event.findPointerIndex(activePointerId)
-                        if (pointerIndex >= 0) {
-                            val currentScreenX = view.x + event.getX(pointerIndex)
-                            val currentScreenY = view.y + event.getY(pointerIndex)
-                            val dx = currentScreenX - lastTouchScreenX
-                            val dy = currentScreenY - lastTouchScreenY
+                    if (!isPinching && !scaleDetector.isInProgress && !justFinishedPinch && event.pointerCount == 1) {
+                        if (needReanchorDrag) {
+                            lastRawX = event.rawX
+                            lastRawY = event.rawY
+                            needReanchorDrag = false
+                        }
+                        val dx = event.rawX - lastRawX
+                        val dy = event.rawY - lastRawY
+                        val totalDist = hypot(
+                            (event.rawX - downRawX).toDouble(),
+                            (event.rawY - downRawY).toDouble()
+                        ).toFloat()
 
+                        if (hasDraggedPreview || totalDist > touchSlop) {
+                            hasDraggedPreview = true
                             val parentWidth = binding.rootVideoCall.width.toFloat()
                             val parentHeight = binding.rootVideoCall.height.toFloat()
                             val cardWidth = view.width.toFloat()
@@ -720,54 +812,52 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
                             view.x = (view.x + dx).coerceIn(0f, (parentWidth - cardWidth).coerceAtLeast(0f))
                             view.y = (view.y + dy).coerceIn(0f, (parentHeight - cardHeight).coerceAtLeast(0f))
-
-                            lastTouchScreenX = view.x + event.getX(pointerIndex)
-                            lastTouchScreenY = view.y + event.getY(pointerIndex)
-                            if (kotlin.math.abs(dx) > 1f || kotlin.math.abs(dy) > 1f) {
-                                hasDraggedPreview = true
-                            }
                         }
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
                     }
                     true
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
-                    val pointerIndex = event.actionIndex
-                    val pointerId = event.getPointerId(pointerIndex)
-                    if (pointerId == activePointerId) {
-                        val newPointerIndex = if (pointerIndex == 0) 1 else 0
-                        if (newPointerIndex < event.pointerCount) {
-                            activePointerId = event.getPointerId(newPointerIndex)
-                            lastTouchScreenX = view.x + event.getX(newPointerIndex)
-                            lastTouchScreenY = view.y + event.getY(newPointerIndex)
-                        }
+                    if (event.pointerCount <= 2 && !isPinching && !justFinishedPinch) {
+                        needReanchorDrag = true
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    activePointerId = MotionEvent.INVALID_POINTER_ID
-                    val parentWidth = binding.rootVideoCall.width.toFloat()
-                    val cardWidth = view.width.toFloat()
-                    if (parentWidth > 0f && cardWidth > 0f) {
-                        val margin = 16f * density
-                        val centerX = view.x + (cardWidth / 2f)
-                        val maxRightX = (parentWidth - cardWidth - margin).coerceAtLeast(0f)
-                        val targetX = if (hasDraggedPreview) {
-                            if (centerX < (parentWidth / 2f)) {
+                    if (hasDraggedPreview && !justFinishedPinch && !isPinching) {
+                        val parentWidth = binding.rootVideoCall.width.toFloat()
+                        val cardWidth = view.width.toFloat()
+                        if (parentWidth > 0f && cardWidth > 0f) {
+                            val margin = 16f * density
+                            val centerX = view.x + (cardWidth / 2f)
+                            val maxRightX = (parentWidth - cardWidth - margin).coerceAtLeast(0f)
+                            val targetX = if (centerX < (parentWidth / 2f)) {
                                 margin.coerceAtMost(maxRightX)
                             } else {
                                 maxRightX
                             }
-                        } else {
-                            view.x.coerceIn(0f, (parentWidth - cardWidth).coerceAtLeast(0f))
+                            view.animate()
+                                .x(targetX)
+                                .setDuration(220L)
+                                .setInterpolator(snapInterpolator)
+                                .start()
                         }
-                        view.animate().x(targetX).setDuration(200).start()
                     }
                     hasDraggedPreview = false
+                    justFinishedPinch = false
+                    needReanchorDrag = false
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                    if (isPinching) {
+                        view.scaleX = 1f
+                        view.scaleY = 1f
+                        isPinching = false
+                    }
                     hasDraggedPreview = false
+                    justFinishedPinch = false
+                    needReanchorDrag = false
                     true
                 }
                 else -> false
@@ -805,12 +895,13 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                 acceptIncomingCall()
             }
             isOutgoing && targetPeerId.isNotBlank() -> {
+                acquireCallWakeLock()
                 VideoCallService.startService(this, targetPeerName)
                 videoService?.startOutgoingCall(targetPeerId, targetPeerName)
                     ?: VideoCallManager.startOutgoingCall(applicationContext, targetPeerId, targetPeerName)
             }
             isIncoming && targetCallId.isNotBlank() -> {
-                acquireIncomingWakeLock()
+                acquireCallWakeLock(causeWakeUp = true)
                 AppServiceManager.startCallRinging(
                     this,
                     targetCallId,
@@ -856,6 +947,7 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         }
 
         hasAcceptedIncoming = true
+        acquireCallWakeLock()
         incomingSessionJob?.cancel()
         AppServiceManager.stopCallRinging(this)
         OpenChatNotificationManager.cancelIncomingVideoCallNotification(this)
@@ -886,6 +978,7 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         incomingSessionJob?.cancel()
         AppServiceManager.stopCallRinging(this)
         OpenChatNotificationManager.cancelIncomingVideoCallNotification(this)
+        releaseCallWakeLock()
         if (targetCallId.isNotBlank()) {
             VideoCallManager.declineIncomingCall(applicationContext, targetCallId, targetPeerId)
         }
@@ -1003,6 +1096,8 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
                         .distinctUntilChanged()
                         .collect { hasRemoteVideo ->
                             isRemoteVideoShowing = hasRemoteVideo
+                            binding.remoteVideoView.visibility =
+                                if (hasRemoteVideo) View.VISIBLE else View.INVISIBLE
                             CallUiAnimator.fadeVisibility(
                                 view = binding.layoutRemotePlaceholder,
                                 visible = !hasRemoteVideo,
@@ -1057,6 +1152,7 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
         } else {
             ColorUtils.blendARGB(resolved.global.background, resolved.global.primary, 0.06f)
         }
+        window.decorView.setBackgroundColor(stageBg)
         binding.rootVideoCall.setBackgroundColor(stageBg)
 
         val overlayDark = resolved.isDark || isRemoteVideoShowing
@@ -1111,8 +1207,12 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             else -> ColorUtils.setAlphaComponent(resolved.global.surface, 244)
         }
         val dockStroke = if (isRemoteVideoShowing) 0x33FFFFFF else resolved.global.cardStroke
+        val density = resources.displayMetrics.density
         binding.cardVideoDock.setCardBackgroundColor(dockBg)
         binding.cardVideoDock.strokeColor = dockStroke
+        binding.cardVideoDock.strokeWidth = (1f * density).toInt().coerceAtLeast(1)
+        binding.cardVideoDock.radius = 28f * density
+        binding.cardVideoDock.cardElevation = if (resolved.isAmoled && !isRemoteVideoShowing) 0f else 6f * density
 
         renderVideoControls(latestControlVisualKey)
     }
@@ -1328,50 +1428,15 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
-        proximitySensor?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+        ensureKeepScreenOn()
+        if (!isTerminating && !isFinishing) {
+            acquireCallWakeLock()
         }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        sensorManager?.unregisterListener(this)
-        releaseProximityLock()
     }
 
     override fun onStop() {
         releaseRenderers()
         super.onStop()
-    }
-
-    override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type == Sensor.TYPE_PROXIMITY) {
-            val distance = event.values[0]
-            val maxRange = proximitySensor?.maximumRange ?: 5f
-            if (distance < maxRange) {
-                acquireProximityLock()
-            } else {
-                releaseProximityLock()
-            }
-        }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-
-    private fun acquireProximityLock() {
-        try {
-            if (proximityWakeLock?.isHeld == false) {
-                proximityWakeLock?.acquire(30 * 60 * 1000L)
-            }
-        } catch (_: Exception) {}
-    }
-
-    private fun releaseProximityLock() {
-        try {
-            if (proximityWakeLock?.isHeld == true) {
-                proximityWakeLock?.release()
-            }
-        } catch (_: Exception) {}
     }
 
     private fun loadAndObservePeerProfile(peerId: String, fallbackName: String) {
@@ -1441,11 +1506,7 @@ class VideoCallActivity : AppCompatActivity(), SensorEventListener {
             try { unregisterReceiver(it) } catch (_: Exception) {}
             dismissReceiver = null
         }
-        incomingWakeLock?.let {
-            try { if (it.isHeld) it.release() } catch (_: Exception) {}
-            incomingWakeLock = null
-        }
-        releaseProximityLock()
+        releaseCallWakeLock()
         releaseRenderers()
         if (isServiceBound) {
             try { unbindService(serviceConnection) } catch (_: Exception) {}

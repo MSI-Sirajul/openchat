@@ -244,12 +244,13 @@ class HomeFragment : Fragment() {
         val g = resolved.global
         val h = resolved.home
         val cardBg = ColorUtils.setAlphaComponent(g.surface, if (resolved.glass.enabled) 244 else 255)
-        GlassEffectStyler.styleCard(
-            card = popupB.cardHomeOverflowMenu,
+        GlassEffectStyler.styleSurface(
+            view = popupB.cardHomeOverflowMenu,
             resolved = resolved,
             customBg = cardBg,
             customBorder = g.divider,
-            cornerRadiusDp = 18f,
+            cornerRadiusDp = 16f,
+            strokeWidthDp = 1f,
             preserveExactBg = true
         )
         popupB.dividerHomeOverflow.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))

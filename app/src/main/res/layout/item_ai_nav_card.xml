@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/card_ai_nav_item"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
+    android:background="@android:color/transparent"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="@color/color_surface"
-    app:cardCornerRadius="@dimen/oc_card_corner_radius"
-    app:cardElevation="0.5dp"
-    app:strokeColor="@color/color_divider"
-    app:strokeWidth="1dp">
+    android:orientation="vertical"
+    android:tag="ai_surface_row">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -20,7 +17,8 @@
         android:gravity="center_vertical"
         android:minHeight="@dimen/oc_row_min_height"
         android:orientation="horizontal"
-        android:padding="@dimen/oc_card_padding">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
 
         <ImageView
             android:id="@+id/img_ai_nav_icon"
@@ -42,7 +40,7 @@
                 android:id="@+id/text_ai_nav_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-bold"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="@color/color_primary_text"
                 android:textSize="15sp" />
 
@@ -57,10 +55,18 @@
 
         <ImageView
             android:id="@+id/img_ai_nav_chevron"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_chevron_right_24"
             app:tint="@color/color_secondary_text" />
     </LinearLayout>
-</com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerInsetStart="52dp"
+        app:dividerThickness="0.5dp" />
+</LinearLayout>

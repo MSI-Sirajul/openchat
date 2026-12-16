@@ -3,10 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:animateLayoutChanges="true"
     android:orientation="vertical"
-    android:paddingHorizontal="22dp"
-    android:paddingTop="20dp"
-    android:paddingBottom="16dp">
+    android:paddingHorizontal="20dp"
+    android:paddingTop="18dp"
+    android:paddingBottom="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,22 +15,20 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            app:cardBackgroundColor="@color/openchat_brand_end"
-            app:cardCornerRadius="21dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
+        <FrameLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_avatar_circle"
+            android:backgroundTint="@color/openchat_brand_end">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/auth_confirm_email_title"
                 android:src="@drawable/outline_mail_24"
                 app:tint="@color/openchat_blue" />
-        </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/textConfirmEmailTitle"
@@ -40,7 +39,7 @@
             android:fontFamily="sans-serif-medium"
             android:text="@string/auth_confirm_email_title"
             android:textColor="@color/openchat_navy"
-            android:textSize="19sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -48,23 +47,20 @@
         android:id="@+id/textConfirmEmailMessage"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         android:lineSpacingExtra="2dp"
         android:text="@string/auth_confirm_email_dialog_desc"
         android:textColor="@color/openchat_secondary"
         android:textSize="14sp" />
 
-    <com.google.android.material.card.MaterialCardView
+    <LinearLayout
         android:id="@+id/cardConfirmEmailStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:visibility="gone"
-        app:cardBackgroundColor="@color/openchat_success_bg"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="0dp"
-        app:strokeColor="@color/openchat_success_stroke"
-        app:strokeWidth="1dp">
+        android:layout_marginTop="10dp"
+        android:background="@color/openchat_success_bg"
+        android:orientation="vertical"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/textConfirmEmailStatus"
@@ -74,19 +70,21 @@
             android:padding="10dp"
             android:textColor="@color/openchat_success_text"
             android:textSize="13sp" />
-    </com.google.android.material.card.MaterialCardView>
 
-    <com.google.android.material.card.MaterialCardView
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/openchat_success_stroke" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/cardConfirmEmailError"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:visibility="gone"
-        app:cardBackgroundColor="@color/openchat_error_bg"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="0dp"
-        app:strokeColor="@color/openchat_error_stroke"
-        app:strokeWidth="1dp">
+        android:layout_marginTop="10dp"
+        android:background="@color/openchat_error_bg"
+        android:orientation="vertical"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/textConfirmEmailError"
@@ -96,12 +94,17 @@
             android:padding="10dp"
             android:textColor="@color/openchat_error_text"
             android:textSize="13sp" />
-    </com.google.android.material.card.MaterialCardView>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/openchat_error_stroke" />
+    </LinearLayout>
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/tilConfirmEmailLink"
         style="@style/OpenChat.Input"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         android:hint="@string/auth_confirm_email_paste_hint">
 
         <com.google.android.material.textfield.TextInputEditText
@@ -120,14 +123,14 @@
         android:layout_width="28dp"
         android:layout_height="28dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         android:indeterminateTint="@color/openchat_blue"
         android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="14dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -166,7 +169,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:minHeight="@dimen/oc_min_touch_target"
         android:text="@string/common_cancel"
         android:textAllCaps="false"

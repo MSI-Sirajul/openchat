@@ -67,12 +67,13 @@
             </HorizontalScrollView>
         </LinearLayout>
 
-        <View
+        <com.google.android.material.divider.MaterialDivider
             android:id="@+id/view_ai_toolbar_divider"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:alpha="0.55"
-            android:background="@color/color_divider" />
+            android:layout_height="wrap_content"
+            android:alpha="0.45"
+            app:dividerColor="@color/color_divider"
+            app:dividerThickness="0.5dp" />
 
         <ScrollView
             android:id="@+id/scroll_ai_settings"
@@ -86,14 +87,15 @@
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="@dimen/oc_page_padding_h"
-                android:paddingTop="14dp"
+                android:paddingHorizontal="0dp"
+                android:paddingTop="0dp"
                 android:paddingBottom="28dp">
 
                 <FrameLayout
                     android:id="@+id/layout_ai_section_container"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:animateLayoutChanges="true"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent"

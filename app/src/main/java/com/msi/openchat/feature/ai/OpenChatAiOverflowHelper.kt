@@ -192,12 +192,13 @@ internal class OpenChatAiOverflowHelper(
         val g = resolved.global
         val density = b.root.resources.displayMetrics.density
         val cardBg = ColorUtils.setAlphaComponent(g.surface, if (resolved.glass.enabled) 244 else 255)
-        GlassEffectStyler.styleCard(
-            card = b.cardOpenchatAiOverflow,
+        GlassEffectStyler.styleSurface(
+            view = b.cardOpenchatAiOverflow,
             resolved = resolved,
             customBg = cardBg,
             customBorder = g.divider,
-            cornerRadiusDp = 20f,
+            cornerRadiusDp = 16f,
+            strokeWidthDp = 1f,
             preserveExactBg = true
         )
 
@@ -429,13 +430,14 @@ internal class OpenChatAiOverflowHelper(
 
             if (item.isActive) {
                 val activeBorder = ColorUtils.setAlphaComponent(activeGreen, if (resolved.isDark) 195 else 165)
-                GlassEffectStyler.styleCard(
-                    card = row.cardModelOption,
+                GlassEffectStyler.styleSurface(
+                    view = row.cardModelOption,
                     resolved = resolved,
+                    customBg = ColorUtils.setAlphaComponent(activeGreen, if (resolved.isDark) 22 else 14),
                     customBorder = activeBorder,
-                    cornerRadiusDp = 14f
+                    cornerRadiusDp = 12f,
+                    strokeWidthDp = 1.5f
                 )
-                row.cardModelOption.strokeWidth = (1.5f * density).toInt().coerceAtLeast(1)
                 row.dotModelOptionActive.visibility = View.VISIBLE
                 row.dotModelOptionActive.backgroundTintList = ColorStateList.valueOf(activeGreen)
                 row.badgeModelOptionActive.visibility = View.VISIBLE
@@ -447,10 +449,12 @@ internal class OpenChatAiOverflowHelper(
                     setStroke((1f * density).toInt().coerceAtLeast(1), activeBorder)
                 }
             } else {
-                GlassEffectStyler.styleCard(
-                    card = row.cardModelOption,
+                GlassEffectStyler.styleSurface(
+                    view = row.cardModelOption,
                     resolved = resolved,
-                    cornerRadiusDp = 14f
+                    customBorder = g.divider,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 0f
                 )
                 row.dotModelOptionActive.visibility = View.GONE
                 row.badgeModelOptionActive.visibility = View.GONE

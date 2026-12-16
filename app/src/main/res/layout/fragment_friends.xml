@@ -17,7 +17,7 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:overScrollMode="ifContentScrolls"
-            android:paddingHorizontal="@dimen/oc_list_padding_h"
+            android:paddingHorizontal="0dp"
             android:paddingTop="4dp"
             android:paddingBottom="96dp"
             android:scrollbars="vertical" />
@@ -47,14 +47,13 @@
                 app:lottie_autoPlay="false"
                 app:lottie_loop="true" />
 
-            <com.google.android.material.card.MaterialCardView
+            <FrameLayout
                 android:id="@+id/cardEmptyFriends"
                 android:layout_width="@dimen/oc_empty_icon_size"
                 android:layout_height="@dimen/oc_empty_icon_size"
                 android:layout_gravity="center"
-                app:cardBackgroundColor="@color/oc_friend_button"
-                app:cardCornerRadius="34dp"
-                app:cardElevation="0dp">
+                android:background="@drawable/bg_avatar_circle"
+                android:backgroundTint="@color/oc_friend_button">
 
                 <ImageView
                     android:id="@+id/imgEmptyFriends"
@@ -64,7 +63,7 @@
                     android:contentDescription="@string/home_empty_friends_cd"
                     android:src="@drawable/ic_group_24"
                     app:tint="@color/oc_blue_dark" />
-            </com.google.android.material.card.MaterialCardView>
+            </FrameLayout>
         </FrameLayout>
 
         <TextView
