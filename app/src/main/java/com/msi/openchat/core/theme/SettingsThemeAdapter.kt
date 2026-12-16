@@ -91,12 +91,13 @@ object SettingsThemeAdapter {
         binding.imgOpenchatAiStudioArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
         binding.layoutSettingsAiSyncIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgSettingsAiSyncIcon.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.imgSettingsAiSyncArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
         binding.layoutPrivacySecurityIconBg.backgroundTintList = ColorStateList.valueOf(g.avatarBg)
         binding.imgPrivacySecurityIcon.imageTintList = ColorStateList.valueOf(g.primary)
         binding.imgPrivacySecurityArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
 
         // Buttons
-        listOf(binding.btnEditProfile, binding.btnClearCache, binding.btnSettingsAiSync).forEach { btn ->
+        listOf(binding.btnEditProfile, binding.btnClearCache).forEach { btn ->
             btn.backgroundTintList = ColorStateList.valueOf(tonalTheme.backgroundColor)
             btn.setTextColor(tonalTheme.textColor)
             btn.iconTint = ColorStateList.valueOf(tonalTheme.iconColor)

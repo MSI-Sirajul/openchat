@@ -7,6 +7,7 @@ import androidx.annotation.VisibleForTesting
 import com.example.R
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.ServerValue
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.msi.openchat.core.ai.provider.AIHttpClient
@@ -15,10 +16,11 @@ import com.msi.openchat.core.ai.provider.AIProviderType
 import com.msi.openchat.core.ai.request.AIExecutionMode
 import com.msi.openchat.core.ai.security.AIAuditLogger
 import com.msi.openchat.core.ai.security.AICredentialManager
-import com.msi.openchat.core.ai.storage.AIProviderConfigEntity
 import com.msi.openchat.core.ai.storage.AIPersonalSettingsEntity
 import com.msi.openchat.core.ai.storage.OpenChatAIDatabase
+import com.msi.openchat.core.backend.BackendManager
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.data.remote.firebase.FirebaseManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,11 +36,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
- * Manages bidirectional Cloud Firestore synchronization and cross-device restoration of:
+ * Manages bidirectional cloud backup & restoration (Realtime Database + Cloud Firestore) of:
  * - Master AI toggle, active provider, execution mode, personality, language & feature prefs
- * - Global AI panel switches (global mode, external web search, website reader, external reasoning, auto-sync)
+ * - Global AI panel switches (global mode, external web search, website reader, external reasoning, auto-backup)
  * - Per-provider settings (selectedModelId, autoSelectFree, custom HTTPS endpoints/paths/headers)
  * - User-entered API keys ONLY (never built-in C++ JNI credentials), persisted locally in Android Keystore
  */
@@ -73,15 +76,28 @@ class AICloudSyncManager(
         val message: String
     )
 
+    data class CloudBackupInfo(
+        val success: Boolean,
+        val found: Boolean,
+        val backedUpAtMs: Long,
+        val activeProvider: String?,
+        val configuredKeyCount: Int,
+        val autoBackupEnabled: Boolean,
+        val sourceLabel: String,
+        val message: String
+    )
+
     internal data class RemoteSnapshot(
         val exists: Boolean,
         val data: Map<String, Any?> = emptyMap(),
-        val updatedAtMs: Long = 0L
+        val updatedAtMs: Long = 0L,
+        val sourceLabel: String = "Cloud"
     )
 
     @VisibleForTesting
     internal interface CloudBackend {
         fun hasAuthenticatedSession(userId: String): Boolean
+        suspend fun ensureAuthenticatedSession(userId: String): Boolean = hasAuthenticatedSession(userId)
         suspend fun fetchDocument(userId: String): RemoteSnapshot
         suspend fun createDocument(userId: String, data: Map<String, Any?>)
         suspend fun updateDocument(userId: String, data: Map<String, Any?>)
@@ -104,69 +120,212 @@ class AICloudSyncManager(
     val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
 
     private val defaultBackend = object : CloudBackend {
-        private fun getFirestore(): FirebaseFirestore {
-            val dbId = appContext.getString(R.string.firestore_database_id).trim()
-            check(dbId.isNotEmpty()) {
-                "R.string.firestore_database_id must not be empty; Firebase database provisioning is required."
+        private fun getFirestoreOrNull(): FirebaseFirestore? {
+            return try {
+                val dbId = appContext.getString(R.string.firestore_database_id).trim()
+                if (dbId.isNotEmpty()) {
+                    FirebaseFirestore.getInstance(dbId)
+                } else {
+                    FirebaseFirestore.getInstance()
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Firestore instance unavailable, using Realtime Database: ${t.message}")
+                null
             }
-            return FirebaseFirestore.getInstance(dbId)
         }
 
-        private fun docRef(userId: String) = getFirestore()
-            .collection("users")
-            .document(userId)
-            .collection("ai_sync")
-            .document("config")
+        private fun docRef(userId: String) = getFirestoreOrNull()
+            ?.collection("users")
+            ?.document(userId)
+            ?.collection("ai_sync")
+            ?.document("config")
+
+        private fun rtdbRef(userId: String) =
+            FirebaseManager.getUserChatStatesRef().child(userId).child(RTDB_BACKUP_NODE)
 
         override fun hasAuthenticatedSession(userId: String): Boolean {
             return try {
-                val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                val currentUid = FirebaseManager.getAuth()?.currentUser?.uid
+                    ?: FirebaseAuth.getInstance().currentUser?.uid
                 !currentUid.isNullOrBlank() && currentUid == userId
             } catch (_: Throwable) {
                 false
             }
         }
 
-        override suspend fun fetchDocument(userId: String): RemoteSnapshot {
-            val path = docPath(userId)
-            return try {
-                val snap = docRef(userId).get().await()
-                if (!snap.exists()) {
-                    RemoteSnapshot(exists = false)
-                } else {
-                    val data = snap.data.orEmpty()
-                    val tsMs = extractRemoteTimestampMs(data)
-                    RemoteSnapshot(exists = true, data = data, updatedAtMs = tsMs)
+        override suspend fun ensureAuthenticatedSession(userId: String): Boolean {
+            if (!hasAuthenticatedSession(userId)) {
+                try {
+                    BackendManager.ensureAuthenticatedForBackgroundSync()
+                } catch (_: Throwable) {}
+            }
+            if (!hasAuthenticatedSession(userId)) {
+                return false
+            }
+            try {
+                val user = FirebaseManager.getAuth()?.currentUser ?: FirebaseAuth.getInstance().currentUser
+                withTimeout(4_000L) {
+                    user?.getIdToken(false)?.await()
                 }
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (_: Throwable) {}
+            return hasAuthenticatedSession(userId)
+        }
+
+        private suspend fun fetchFromRtdb(userId: String): RemoteSnapshot {
+            val snap = withTimeout(NETWORK_TIMEOUT_MS) {
+                rtdbRef(userId).get().await()
+            }
+            if (!snap.exists() || snap.value == null) {
+                return RemoteSnapshot(exists = false, sourceLabel = SOURCE_RTDB)
+            }
+            @Suppress("UNCHECKED_CAST")
+            val rawMap = normalizeRtdbValue(snap.value) as? Map<String, Any?> ?: emptyMap()
+            if (rawMap.isEmpty()) {
+                return RemoteSnapshot(exists = false, sourceLabel = SOURCE_RTDB)
+            }
+            val tsMs = extractRemoteTimestampMs(rawMap)
+            return RemoteSnapshot(
+                exists = true,
+                data = rawMap,
+                updatedAtMs = tsMs,
+                sourceLabel = SOURCE_RTDB
+            )
+        }
+
+        private suspend fun fetchFromFirestore(userId: String): RemoteSnapshot {
+            val ref = docRef(userId)
+                ?: throw IllegalStateException("Firestore unavailable")
+            val snap = withTimeout(NETWORK_TIMEOUT_MS) {
+                ref.get().await()
+            }
+            if (!snap.exists()) {
+                return RemoteSnapshot(exists = false, sourceLabel = SOURCE_FIRESTORE)
+            }
+            val data = snap.data.orEmpty()
+            val tsMs = extractRemoteTimestampMs(data)
+            return RemoteSnapshot(
+                exists = true,
+                data = data,
+                updatedAtMs = tsMs,
+                sourceLabel = SOURCE_FIRESTORE
+            )
+        }
+
+        override suspend fun fetchDocument(userId: String): RemoteSnapshot {
+            var rtdbResult: RemoteSnapshot? = null
+            var rtdbError: Throwable? = null
+            var fsResult: RemoteSnapshot? = null
+            var fsError: Throwable? = null
+
+            try {
+                rtdbResult = fetchFromRtdb(userId)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
-                handleFirestoreError(t, OperationType.GET, path)
-                throw t
+                rtdbError = t
+                Log.w(TAG, "RTDB fetch backup notice ($userId): ${t.message}")
+            }
+
+            try {
+                fsResult = fetchFromFirestore(userId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                fsError = t
+                handleFirestoreError(t, OperationType.GET, docPath(userId))
+            }
+
+            if (rtdbResult == null && fsResult == null) {
+                throw (rtdbError ?: fsError ?: IllegalStateException("Cloud backup unreachable."))
+            }
+
+            return when {
+                rtdbResult != null && rtdbResult.exists && fsResult != null && fsResult.exists -> {
+                    if (fsResult.updatedAtMs > rtdbResult.updatedAtMs) fsResult else rtdbResult
+                }
+                rtdbResult != null && rtdbResult.exists -> rtdbResult
+                fsResult != null && fsResult.exists -> fsResult
+                else -> rtdbResult ?: fsResult ?: RemoteSnapshot(exists = false)
             }
         }
 
         override suspend fun createDocument(userId: String, data: Map<String, Any?>) {
-            val path = docPath(userId)
+            var rtdbOk = false
+            var fsOk = false
+            var rtdbError: Throwable? = null
+            var fsError: Throwable? = null
+
             try {
-                docRef(userId).set(data).await()
+                val rtdbMap = toRtdbPayload(userId, data, includeCreatedAt = true)
+                withTimeout(NETWORK_TIMEOUT_MS) {
+                    rtdbRef(userId).setValue(rtdbMap).await()
+                }
+                rtdbOk = true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                handleFirestoreError(t, OperationType.CREATE, path)
-                throw t
+                rtdbError = t
+                Log.w(TAG, "RTDB create backup failed ($userId): ${t.message}", t)
+            }
+
+            try {
+                val ref = docRef(userId)
+                if (ref != null) {
+                    withTimeout(NETWORK_TIMEOUT_MS) {
+                        ref.set(data).await()
+                    }
+                    fsOk = true
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                fsError = t
+                handleFirestoreError(t, OperationType.CREATE, docPath(userId))
+            }
+
+            if (!rtdbOk && !fsOk) {
+                throw (rtdbError ?: fsError ?: IllegalStateException("Failed saving cloud backup."))
             }
         }
 
         override suspend fun updateDocument(userId: String, data: Map<String, Any?>) {
-            val path = docPath(userId)
+            var rtdbOk = false
+            var fsOk = false
+            var rtdbError: Throwable? = null
+            var fsError: Throwable? = null
+
             try {
-                docRef(userId).update(data).await()
+                val rtdbMap = toRtdbPayload(userId, data, includeCreatedAt = false)
+                withTimeout(NETWORK_TIMEOUT_MS) {
+                    rtdbRef(userId).updateChildren(rtdbMap).await()
+                }
+                rtdbOk = true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                handleFirestoreError(t, OperationType.UPDATE, path)
-                throw t
+                rtdbError = t
+                Log.w(TAG, "RTDB update backup failed ($userId): ${t.message}", t)
+            }
+
+            try {
+                val ref = docRef(userId)
+                if (ref != null) {
+                    withTimeout(NETWORK_TIMEOUT_MS) {
+                        ref.update(data).await()
+                    }
+                    fsOk = true
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                fsError = t
+                handleFirestoreError(t, OperationType.UPDATE, docPath(userId))
+            }
+
+            if (!rtdbOk && !fsOk) {
+                throw (rtdbError ?: fsError ?: IllegalStateException("Failed updating cloud backup."))
             }
         }
     }
@@ -208,28 +367,64 @@ class AICloudSyncManager(
         return metaPrefs.getLong(keyLastSyncMs(userId), 0L)
     }
 
+    fun getLastKnownCloudBackupMs(userId: String): Long {
+        if (userId.isBlank()) return 0L
+        return metaPrefs.getLong(keyLastKnownCloudMs(userId), getLastSyncTimestampMs(userId))
+    }
+
+    fun isAutoBackupEnabled(userId: String): Boolean {
+        val clean = userId.trim()
+        if (clean.isEmpty()) return true
+        return database.settingsDao().getPersonalSettings(clean)?.autoCloudSyncEnabled ?: true
+    }
+
+    suspend fun setAutoBackupEnabled(userId: String, enabled: Boolean): SyncResult? =
+        withContext(Dispatchers.IO) {
+            val cleanUid = userId.trim()
+            if (cleanUid.isEmpty() || cleanUid == "guest") return@withContext null
+
+            val settings = providerManager.getOrCreatePersonalSettings(cleanUid)
+            settings.autoCloudSyncEnabled = enabled
+            settings.updatedAtMs = System.currentTimeMillis()
+            database.settingsDao().upsertPersonalSettings(settings)
+            auditLogger.log(
+                cleanUid,
+                "AI_AUTO_BACKUP_TOGGLED",
+                "Auto Backup ${if (enabled) "enabled" else "disabled"}",
+                true
+            )
+
+            if (!enabled) {
+                debounceJob?.cancel()
+                debounceJob = null
+                return@withContext null
+            }
+
+            backupNow(cleanUid)
+        }
+
     fun getCurrentSyncSummary(userId: String): String {
         if (userId.isBlank() || userId == "guest") {
-            return "Sign in to sync AI settings & keys across devices"
+            return "Sign in to back up & restore AI settings across devices"
         }
         val state = _uiState.value
         if (state is SyncUiState.Syncing && state.userId == userId) {
-            return "Syncing AI configuration & keys..."
+            return "Backing up AI configuration & keys…"
         }
         if (state is SyncUiState.Error && state.userId == userId) {
-            return "Sync error: ${state.message}"
+            return "Backup error: ${state.message}"
         }
-        val lastMs = getLastSyncTimestampMs(userId)
+        val lastMs = getLastKnownCloudBackupMs(userId)
         val status = metaPrefs.getString(keyLastSyncStatus(userId), "").orEmpty()
         return if (lastMs > 0L) {
-            val formatted = android.text.format.DateFormat.format("MMM d, HH:mm", lastMs).toString()
+            val formatted = android.text.format.DateFormat.format("MMM d, yyyy • h:mm a", lastMs).toString()
             if (status == STATUS_RESTORED) {
-                "Restored from cloud • $formatted"
+                "Last restored • $formatted"
             } else {
-                "Synced with cloud • $formatted"
+                "Last backup • $formatted"
             }
         } else {
-            "Ready to sync AI settings & keys to cloud"
+            "No cloud backup yet • Tap to back up or restore"
         }
     }
 
@@ -243,7 +438,7 @@ class AICloudSyncManager(
         debounceJob?.cancel()
         debounceJob = syncScope.launch {
             delay(AUTO_SYNC_DEBOUNCE_MS)
-            syncNow(userId, forceUpload = false)
+            uploadNow(userId)
         }
     }
 
@@ -257,8 +452,182 @@ class AICloudSyncManager(
         }
     }
 
+    suspend fun backupNow(userId: String): SyncResult {
+        return syncNow(userId, forceUpload = true)
+    }
+
     suspend fun uploadNow(userId: String): SyncResult {
         return syncNow(userId, forceUpload = true)
+    }
+
+    suspend fun checkCloudBackup(userId: String): CloudBackupInfo = withContext(Dispatchers.IO) {
+        val cleanUid = userId.trim()
+        val autoEnabled = isAutoBackupEnabled(cleanUid)
+        if (cleanUid.isEmpty() || cleanUid == "guest") {
+            return@withContext CloudBackupInfo(
+                success = false,
+                found = false,
+                backedUpAtMs = 0L,
+                activeProvider = null,
+                configuredKeyCount = 0,
+                autoBackupEnabled = autoEnabled,
+                sourceLabel = "Cloud",
+                message = "Please sign in with your account to check cloud backups."
+            )
+        }
+
+        val backend = backendOverride ?: defaultBackend
+        if (!backend.ensureAuthenticatedSession(cleanUid)) {
+            return@withContext CloudBackupInfo(
+                success = false,
+                found = false,
+                backedUpAtMs = 0L,
+                activeProvider = null,
+                configuredKeyCount = 0,
+                autoBackupEnabled = autoEnabled,
+                sourceLabel = "Cloud",
+                message = "Sign in to your account before checking cloud backups."
+            )
+        }
+
+        return@withContext try {
+            val remote = backend.fetchDocument(cleanUid)
+            if (!remote.exists) {
+                metaPrefs.edit().putLong(keyLastKnownCloudMs(cleanUid), 0L).apply()
+                CloudBackupInfo(
+                    success = true,
+                    found = false,
+                    backedUpAtMs = 0L,
+                    activeProvider = null,
+                    configuredKeyCount = 0,
+                    autoBackupEnabled = autoEnabled,
+                    sourceLabel = remote.sourceLabel,
+                    message = "No cloud backup found for this account yet."
+                )
+            } else {
+                val remoteTs = remote.updatedAtMs
+                val activeKey = remote.data["activeProvider"] as? String
+                val activeDisplay = activeKey?.let { AIProviderType.fromKey(it).displayName }
+                val providersMap = remote.data["providers"] as? Map<*, *>
+                var keyCount = 0
+                providersMap?.values?.forEach { rawEntry ->
+                    val entry = rawEntry as? Map<*, *>
+                    val apiKey = (entry?.get("apiKey") as? String)?.trim()
+                    if (!apiKey.isNullOrEmpty()) keyCount++
+                }
+                if (remoteTs > 0L) {
+                    metaPrefs.edit().putLong(keyLastKnownCloudMs(cleanUid), remoteTs).apply()
+                }
+                val dateLabel = if (remoteTs > 0L) {
+                    formatDateTime(remoteTs)
+                } else {
+                    "Date unavailable"
+                }
+                CloudBackupInfo(
+                    success = true,
+                    found = true,
+                    backedUpAtMs = remoteTs,
+                    activeProvider = activeDisplay,
+                    configuredKeyCount = keyCount,
+                    autoBackupEnabled = autoEnabled,
+                    sourceLabel = remote.sourceLabel,
+                    message = "Last backup: $dateLabel"
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val friendly = mapFriendlyError(t, "Unable to check cloud backup.")
+            Log.w(TAG, "checkCloudBackup failed for $cleanUid: $friendly", t)
+            CloudBackupInfo(
+                success = false,
+                found = false,
+                backedUpAtMs = 0L,
+                activeProvider = null,
+                configuredKeyCount = 0,
+                autoBackupEnabled = autoEnabled,
+                sourceLabel = "Cloud",
+                message = friendly
+            )
+        }
+    }
+
+    suspend fun restoreFromCloud(userId: String): SyncResult = withContext(Dispatchers.IO) {
+        val cleanUid = userId.trim()
+        if (cleanUid.isEmpty() || cleanUid == "guest") {
+            return@withContext SyncResult(
+                success = false,
+                restoredFromCloud = false,
+                uploadedToCloud = false,
+                syncedAtMs = 0L,
+                message = "Please sign in with your account to restore AI settings."
+            )
+        }
+
+        val backend = backendOverride ?: defaultBackend
+        if (!backend.ensureAuthenticatedSession(cleanUid)) {
+            val msg = "Sign in to your account before restoring AI settings."
+            _uiState.value = SyncUiState.Error(cleanUid, msg)
+            return@withContext SyncResult(
+                success = false,
+                restoredFromCloud = false,
+                uploadedToCloud = false,
+                syncedAtMs = 0L,
+                message = msg
+            )
+        }
+
+        syncMutex.withLock {
+            _uiState.value = SyncUiState.Syncing(cleanUid)
+            try {
+                val remote = backend.fetchDocument(cleanUid)
+                if (!remote.exists) {
+                    val msg = "No cloud backup found to restore."
+                    _uiState.value = SyncUiState.Idle
+                    return@withLock SyncResult(
+                        success = false,
+                        restoredFromCloud = false,
+                        uploadedToCloud = false,
+                        syncedAtMs = 0L,
+                        message = msg
+                    )
+                }
+
+                val remoteTs = remote.updatedAtMs
+                applyRemoteSnapshot(cleanUid, remote.data, remoteTs)
+                val restoredAt = System.currentTimeMillis()
+                saveSyncMeta(cleanUid, restoredAt, STATUS_RESTORED, remoteTs.takeIf { it > 0L } ?: restoredAt)
+                val msg = "Restored AI settings & API keys from cloud backup."
+                _uiState.value = SyncUiState.Synced(cleanUid, restoredAt, restoredFromCloud = true, message = msg)
+                auditLogger.log(
+                    cleanUid,
+                    "AI_CLOUD_RESTORED",
+                    "Restored AI settings and user keys from ${remote.sourceLabel}",
+                    true
+                )
+                SyncResult(
+                    success = true,
+                    restoredFromCloud = true,
+                    uploadedToCloud = false,
+                    syncedAtMs = restoredAt,
+                    message = msg
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val friendly = mapFriendlyError(t, "Cloud restore failed.")
+                Log.w(TAG, "restoreFromCloud failed for $cleanUid: $friendly", t)
+                _uiState.value = SyncUiState.Error(cleanUid, friendly)
+                auditLogger.log(cleanUid, "AI_CLOUD_RESTORE_ERROR", friendly, false)
+                SyncResult(
+                    success = false,
+                    restoredFromCloud = false,
+                    uploadedToCloud = false,
+                    syncedAtMs = 0L,
+                    message = friendly
+                )
+            }
+        }
     }
 
     suspend fun syncNow(userId: String, forceUpload: Boolean = false): SyncResult = withContext(Dispatchers.IO) {
@@ -274,8 +643,8 @@ class AICloudSyncManager(
         }
 
         val backend = backendOverride ?: defaultBackend
-        if (!backend.hasAuthenticatedSession(cleanUid)) {
-            val msg = "Sign in to your account before syncing AI settings."
+        if (!backend.ensureAuthenticatedSession(cleanUid)) {
+            val msg = "Sign in to your account before backing up AI settings."
             _uiState.value = SyncUiState.Error(cleanUid, msg)
             return@withContext SyncResult(
                 success = false,
@@ -300,10 +669,10 @@ class AICloudSyncManager(
                     if (shouldRestore) {
                         applyRemoteSnapshot(cleanUid, remote.data, remoteTs)
                         val syncedAt = System.currentTimeMillis()
-                        saveSyncMeta(cleanUid, syncedAt, STATUS_RESTORED)
+                        saveSyncMeta(cleanUid, syncedAt, STATUS_RESTORED, remoteTs.takeIf { it > 0L } ?: syncedAt)
                         val msg = "Restored AI settings & API keys from cloud."
                         _uiState.value = SyncUiState.Synced(cleanUid, syncedAt, restoredFromCloud = true, message = msg)
-                        auditLogger.log(cleanUid, "AI_CLOUD_RESTORED", "Restored AI settings and user keys from Firestore", true)
+                        auditLogger.log(cleanUid, "AI_CLOUD_RESTORED", "Restored AI settings and user keys from ${remote.sourceLabel}", true)
                         return@withLock SyncResult(
                             success = true,
                             restoredFromCloud = true,
@@ -324,10 +693,10 @@ class AICloudSyncManager(
                             backend.updateDocument(cleanUid, updatePayload)
                         }
                         val syncedAt = System.currentTimeMillis()
-                        saveSyncMeta(cleanUid, syncedAt, STATUS_SYNCED)
-                        val msg = "Synced AI settings & API keys to cloud."
+                        saveSyncMeta(cleanUid, syncedAt, STATUS_SYNCED, syncedAt)
+                        val msg = "Backed up AI settings & API keys to cloud."
                         _uiState.value = SyncUiState.Synced(cleanUid, syncedAt, restoredFromCloud = false, message = msg)
-                        auditLogger.log(cleanUid, "AI_CLOUD_SYNCED", "Uploaded AI settings and user keys to Firestore", true)
+                        auditLogger.log(cleanUid, "AI_CLOUD_SYNCED", "Uploaded AI settings and user keys to cloud", true)
                         return@withLock SyncResult(
                             success = true,
                             restoredFromCloud = false,
@@ -340,10 +709,10 @@ class AICloudSyncManager(
                     val createPayload = buildPayload(cleanUid, settings, isCreate = true)
                     backend.createDocument(cleanUid, createPayload)
                     val syncedAt = System.currentTimeMillis()
-                    saveSyncMeta(cleanUid, syncedAt, STATUS_SYNCED)
+                    saveSyncMeta(cleanUid, syncedAt, STATUS_SYNCED, syncedAt)
                     val msg = "Saved AI settings & API keys to cloud."
                     _uiState.value = SyncUiState.Synced(cleanUid, syncedAt, restoredFromCloud = false, message = msg)
-                    auditLogger.log(cleanUid, "AI_CLOUD_CREATED", "Initialized cloud AI sync backup in Firestore", true)
+                    auditLogger.log(cleanUid, "AI_CLOUD_CREATED", "Initialized cloud AI backup", true)
                     return@withLock SyncResult(
                         success = true,
                         restoredFromCloud = false,
@@ -355,7 +724,7 @@ class AICloudSyncManager(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                val friendly = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Cloud sync failed."
+                val friendly = mapFriendlyError(t, "Cloud backup failed.")
                 Log.w(TAG, "syncNow failed for $cleanUid: $friendly", t)
                 _uiState.value = SyncUiState.Error(cleanUid, friendly)
                 auditLogger.log(cleanUid, "AI_CLOUD_SYNC_ERROR", friendly, false)
@@ -367,6 +736,17 @@ class AICloudSyncManager(
                     message = friendly
                 )
             }
+        }
+    }
+
+    private fun mapFriendlyError(t: Throwable, fallback: String): String {
+        val raw = t.localizedMessage?.takeIf { it.isNotBlank() } ?: return fallback
+        return if (raw.contains("PERMISSION_DENIED", ignoreCase = true) ||
+            raw.contains("Permission denied", ignoreCase = true)
+        ) {
+            "Cloud backup permission error. Please sign out and sign back in, then try again."
+        } else {
+            raw
         }
     }
 
@@ -593,9 +973,15 @@ class AICloudSyncManager(
         } catch (_: Throwable) {}
     }
 
-    private fun saveSyncMeta(userId: String, syncedAtMs: Long, status: String) {
+    private fun saveSyncMeta(
+        userId: String,
+        syncedAtMs: Long,
+        status: String,
+        cloudTsMs: Long = syncedAtMs
+    ) {
         metaPrefs.edit()
             .putLong(keyLastSyncMs(userId), syncedAtMs)
+            .putLong(keyLastKnownCloudMs(userId), cloudTsMs)
             .putString(keyLastSyncStatus(userId), status)
             .putBoolean(keyHasLocalEdits(userId), false)
             .apply()
@@ -603,6 +989,7 @@ class AICloudSyncManager(
 
     private fun keyHasLocalEdits(userId: String): String = "has_local_edits_${sanitize(userId)}"
     private fun keyLastSyncMs(userId: String): String = "last_sync_ms_${sanitize(userId)}"
+    private fun keyLastKnownCloudMs(userId: String): String = "last_cloud_ms_${sanitize(userId)}"
     private fun keyLastSyncStatus(userId: String): String = "last_sync_status_${sanitize(userId)}"
 
     private fun sanitize(userId: String): String {
@@ -616,12 +1003,21 @@ class AICloudSyncManager(
         private const val TAG = "AICloudSyncManager"
         private const val PREFS_META = "openchat_ai_cloud_sync_meta"
         private const val AUTO_SYNC_DEBOUNCE_MS = 800L
+        private const val NETWORK_TIMEOUT_MS = 12_000L
+        private const val RTDB_BACKUP_NODE = "_ai_backup"
+        private const val SOURCE_RTDB = "Firebase Cloud Database"
+        private const val SOURCE_FIRESTORE = "Cloud Firestore"
         private const val STATUS_SYNCED = "SYNCED"
         private const val STATUS_RESTORED = "RESTORED"
 
         @JvmStatic
         fun getInstance(@Suppress("UNUSED_PARAMETER") context: Context): AICloudSyncManager {
             return ServiceLocator.openChatAIEngine.cloudSyncManager
+        }
+
+        fun formatDateTime(timestampMs: Long): String {
+            if (timestampMs <= 0L) return ""
+            return android.text.format.DateFormat.format("MMM d, yyyy • h:mm a", timestampMs).toString()
         }
 
         private val ALLOWED_TOP_LEVEL_KEYS = setOf(
@@ -648,9 +1044,65 @@ class AICloudSyncManager(
             return false
         }
 
+        internal fun toRtdbPayload(
+            userId: String,
+            data: Map<String, Any?>,
+            includeCreatedAt: Boolean
+        ): Map<String, Any?> {
+            val out = linkedMapOf<String, Any?>()
+            for ((k, v) in data) {
+                if (k == "createdAt" || k == "updatedAt") continue
+                val converted = convertForRtdb(v)
+                if (converted != null) {
+                    out[k] = converted
+                }
+            }
+            out["userId"] = userId
+            out["serverUpdatedAtMs"] = ServerValue.TIMESTAMP
+            if (includeCreatedAt) {
+                out["createdAtMs"] = (data["updatedAtMs"] as? Number)?.toLong() ?: System.currentTimeMillis()
+            }
+            return out
+        }
+
+        private fun convertForRtdb(value: Any?): Any? {
+            return when (value) {
+                null -> null
+                is FieldValue -> ServerValue.TIMESTAMP
+                is Timestamp -> value.toDate().time
+                is Map<*, *> -> {
+                    val m = linkedMapOf<String, Any?>()
+                    for ((mk, mv) in value) {
+                        val keyStr = mk?.toString() ?: continue
+                        val conv = convertForRtdb(mv)
+                        if (conv != null) m[keyStr] = conv
+                    }
+                    m
+                }
+                is List<*> -> value.mapNotNull { convertForRtdb(it) }
+                else -> value
+            }
+        }
+
+        private fun normalizeRtdbValue(value: Any?): Any? {
+            return when (value) {
+                is Map<*, *> -> {
+                    val m = linkedMapOf<String, Any?>()
+                    for ((k, v) in value) {
+                        val ks = k?.toString() ?: continue
+                        m[ks] = normalizeRtdbValue(v)
+                    }
+                    m
+                }
+                else -> value
+            }
+        }
+
         internal fun extractRemoteTimestampMs(data: Map<String, Any?>): Long {
             val explicit = extractLong(data["updatedAtMs"])
-            if (explicit > 0L) return explicit
+            val serverRtdb = extractLong(data["serverUpdatedAtMs"])
+            val bestNumeric = maxOf(explicit, serverRtdb)
+            if (bestNumeric > 0L) return bestNumeric
             val ts = data["updatedAt"] as? Timestamp
             return ts?.toDate()?.time ?: 0L
         }

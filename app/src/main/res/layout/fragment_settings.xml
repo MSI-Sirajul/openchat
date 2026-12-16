@@ -367,12 +367,15 @@
                     app:dividerInsetStart="68dp"
                     app:dividerThickness="0.5dp" />
 
-                <!-- AI Cloud Sync Action Row -->
+                <!-- Backup & Restore Entry -->
                 <LinearLayout
                     android:id="@+id/card_settings_ai_sync"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     android:gravity="center_vertical"
                     android:minHeight="60dp"
                     android:orientation="horizontal"
@@ -392,15 +395,15 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:contentDescription="@string/settings_ai_sync_title"
-                            android:src="@drawable/ic_sync_24"
+                            android:contentDescription="@string/backup_restore_title"
+                            android:src="@drawable/ic_cloud_done_24"
                             app:tint="@color/color_primary" />
                     </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="10dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -409,7 +412,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/settings_ai_sync_title"
+                            android:text="@string/backup_restore_title"
                             android:textColor="@color/color_primary_text"
                             android:textSize="15sp" />
 
@@ -418,24 +421,18 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="@string/ai_cloud_sync_title"
+                            android:text="@string/backup_status_no_backup_yet"
                             android:textColor="@color/color_secondary_text"
-                            android:textSize="12sp" />
+                            android:textSize="12.5sp" />
                     </LinearLayout>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_settings_ai_sync"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:insetTop="2dp"
-                        android:insetBottom="2dp"
-                        android:minHeight="@dimen/oc_min_touch_target"
-                        android:text="@string/settings_ai_sync_btn"
-                        android:textSize="12sp"
-                        app:cornerRadius="999dp"
-                        app:icon="@drawable/ic_sync_24"
-                        app:iconSize="16dp" />
+                    <ImageView
+                        android:id="@+id/img_settings_ai_sync_arrow"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/color_secondary_text" />
                 </LinearLayout>
 
                 <com.google.android.material.divider.MaterialDivider

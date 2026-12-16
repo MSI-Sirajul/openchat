@@ -1,0 +1,458 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/backup_restore_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_background">
+
+    <ImageView
+        android:id="@+id/img_backup_restore_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/view_backup_restore_background_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Top Edge-to-Edge Header Container -->
+        <LinearLayout
+            android:id="@+id/layout_backup_restore_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/color_surface"
+            android:orientation="vertical">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_backup_restore"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/oc_toolbar_height"
+                android:background="@android:color/transparent"
+                android:minHeight="@dimen/oc_toolbar_height"
+                app:contentInsetStartWithNavigation="0dp"
+                app:elevation="0dp"
+                app:navigationContentDescription="@string/common_back"
+                app:navigationIcon="@drawable/ic_arrow_back_24"
+                app:navigationIconTint="@color/color_primary_text"
+                app:title="@string/backup_restore_title"
+                app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge"
+                app:titleTextColor="@color/color_primary_text" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/view_backup_restore_toolbar_divider"
+            android:layout_width="match_parent"
+            android:layout_height="0.5dp"
+            android:alpha="0.45"
+            android:background="@color/color_divider" />
+
+        <ScrollView
+            android:id="@+id/scroll_backup_restore"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:id="@+id/layout_backup_restore_content"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:animateLayoutChanges="true"
+                    android:background="@android:color/transparent"
+                    android:orientation="vertical"
+                    android:paddingBottom="28dp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintWidth_max="@dimen/oc_content_max_width">
+
+                    <!-- Status Header Row (Flat List Style) -->
+                    <LinearLayout
+                        android:id="@+id/layout_backup_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="16dp">
+
+                        <FrameLayout
+                            android:id="@+id/layout_backup_status_icon_bg"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="14dp"
+                            android:background="@drawable/bg_avatar_circle"
+                            android:backgroundTint="@color/color_avatar_bg">
+
+                            <ImageView
+                                android:id="@+id/img_backup_status_icon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_cloud_done_24"
+                                app:tint="@color/color_primary" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/text_backup_status_title"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/backup_status_ready_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:id="@+id/text_backup_status_subtitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/backup_status_no_backup_yet"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/progress_backup_restore"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:indeterminate="true"
+                            android:visibility="gone"
+                            app:indicatorSize="22dp"
+                            app:trackThickness="2.5dp"
+                            tools:visibility="visible" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_backup_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="0.5dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- Section Header -->
+                    <TextView
+                        android:id="@+id/text_header_backup_options"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.03"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/backup_restore_section_header"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12.5sp" />
+
+                    <!-- Row 1: Auto Backup Toggle -->
+                    <LinearLayout
+                        android:id="@+id/row_auto_backup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/oc_row_min_height"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp">
+
+                        <ImageView
+                            android:id="@+id/img_auto_backup"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="14dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_sync_24"
+                            app:tint="@color/color_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/title_auto_backup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/backup_auto_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/desc_auto_backup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/backup_auto_desc"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switch_auto_backup"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="@string/backup_auto_title"
+                            android:minHeight="@dimen/oc_min_touch_target" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_backup_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="0.5dp"
+                        android:layout_marginStart="52dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- Row 2: Backup Now -->
+                    <LinearLayout
+                        android:id="@+id/row_backup_now"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/oc_row_min_height"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp">
+
+                        <ImageView
+                            android:id="@+id/img_backup_now"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="14dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_cloud_upload_24"
+                            app:tint="@color/color_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/title_backup_now"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/backup_now_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/desc_backup_now"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/backup_now_desc"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_backup_now"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:insetTop="2dp"
+                            android:insetBottom="2dp"
+                            android:minHeight="@dimen/oc_min_touch_target"
+                            android:text="@string/backup_now_btn"
+                            android:textSize="12.5sp"
+                            app:cornerRadius="999dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_backup_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="0.5dp"
+                        android:layout_marginStart="52dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- Row 3: Check Cloud Backup (shows last backup date and time) -->
+                    <LinearLayout
+                        android:id="@+id/row_check_cloud_backup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/oc_row_min_height"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp">
+
+                        <ImageView
+                            android:id="@+id/img_check_cloud_backup"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="14dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_timer_24"
+                            app:tint="@color/color_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/title_check_cloud_backup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/backup_check_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/desc_check_cloud_backup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/backup_check_desc_default"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_check_cloud_backup"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:insetTop="2dp"
+                            android:insetBottom="2dp"
+                            android:minHeight="@dimen/oc_min_touch_target"
+                            android:text="@string/backup_check_btn"
+                            android:textSize="12.5sp"
+                            app:cornerRadius="999dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_backup_3"
+                        android:layout_width="match_parent"
+                        android:layout_height="0.5dp"
+                        android:layout_marginStart="52dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- Row 4: Restore Backup -->
+                    <LinearLayout
+                        android:id="@+id/row_restore_backup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@android:color/transparent"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/oc_row_min_height"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp">
+
+                        <ImageView
+                            android:id="@+id/img_restore_backup"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="14dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_restore_24"
+                            app:tint="@color/color_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/title_restore_backup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/backup_restore_row_title"
+                                android:textColor="@color/color_primary_text"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/desc_restore_backup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/backup_restore_row_desc"
+                                android:textColor="@color/color_secondary_text"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_restore_backup"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:insetTop="2dp"
+                            android:insetBottom="2dp"
+                            android:minHeight="@dimen/oc_min_touch_target"
+                            android:text="@string/backup_restore_btn"
+                            android:textSize="12.5sp"
+                            app:cornerRadius="999dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/div_backup_bottom"
+                        android:layout_width="match_parent"
+                        android:layout_height="0.5dp"
+                        android:alpha="0.45"
+                        android:background="@color/color_divider" />
+
+                    <!-- Clean Footer Explanation -->
+                    <TextView
+                        android:id="@+id/text_backup_restore_note"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingMultiplier="1.2"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="14dp"
+                        android:text="@string/backup_restore_footer_note"
+                        android:textColor="@color/color_secondary_text"
+                        android:textSize="12.5sp" />
+
+                </LinearLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </ScrollView>
+    </LinearLayout>
+</FrameLayout>

@@ -252,6 +252,7 @@ class ChatRepository(
         if (stateSnap != null) {
             for (convSnap in stateSnap.children) {
                 val convId = convSnap.key.orEmpty()
+                if (convId.startsWith("_")) continue
                 val clearedAt = (convSnap.child("cleared_at_ms").value as? Number)?.toLong() ?: 0L
                 val deletedAt = (convSnap.child("deleted_at_ms").value as? Number)?.toLong() ?: 0L
                 val watermark = maxOf(clearedAt, deletedAt)

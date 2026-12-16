@@ -411,7 +411,7 @@ class AICloudSyncAndGlobalTest {
         val themedContext = ContextThemeWrapper(context, R.style.Theme_MyApplication)
         val settingsBinding = FragmentSettingsBinding.inflate(LayoutInflater.from(themedContext))
         assertNotNull(settingsBinding.cardSettingsAiSync)
-        assertNotNull(settingsBinding.btnSettingsAiSync)
+        assertNotNull(settingsBinding.imgSettingsAiSyncArrow)
         assertEquals(View.VISIBLE, settingsBinding.cardSettingsAiSync.visibility)
 
         val controller = Robolectric.buildActivity(OpenChatAISettingsActivity::class.java).setup()
@@ -423,6 +423,148 @@ class AICloudSyncAndGlobalTest {
         assertEquals(OpenChatAISettingsSection.GLOBAL_AI, activity.getCurrentSection())
         assertNotNull(activity.findViewById<View>(R.id.switch_ai_global_master))
         assertNotNull(activity.findViewById<View>(R.id.btn_ai_global_sync_now))
+    }
+
+    @Test
+    fun `backupNow checkCloudBackup restoreFromCloud and autoBackup toggle work end to end`() = runBlocking {
+        val backend = FakeCloudBackend()
+        engine.cloudSyncManager.setBackendForTesting(backend)
+
+        // Initially nothing in cloud
+        val emptyCheck = engine.cloudSyncManager.checkCloudBackup(testUid)
+        assertTrue(emptyCheck.success)
+        assertFalse(emptyCheck.found)
+
+        // Configure OpenRouter + user key and run backupNow
+        engine.providerManager.setActiveProvider(testUid, AIProviderType.OPENROUTER)
+        engine.providerManager.saveProviderApiKey(testUid, AIProviderType.OPENROUTER, "sk-or-backup-now-123")
+
+        val backupRes = engine.cloudSyncManager.backupNow(testUid)
+        assertTrue(backupRes.success)
+        assertTrue(backupRes.uploadedToCloud)
+
+        // Mutate local provider to GEMINI, then call checkCloudBackup -> must NOT overwrite local state
+        engine.providerManager.setActiveProvider(testUid, AIProviderType.GEMINI)
+        val checkInfo = engine.cloudSyncManager.checkCloudBackup(testUid)
+        assertTrue(checkInfo.success)
+        assertTrue(checkInfo.found)
+        assertTrue(checkInfo.backedUpAtMs > 0L)
+        assertEquals("OpenRouter", checkInfo.activeProvider)
+        assertEquals(1, checkInfo.configuredKeyCount)
+        assertEquals(AIProviderType.GEMINI, engine.providerManager.getActiveProviderType(testUid))
+
+        // Restore -> brings back OPENROUTER + encrypted key
+        engine.credentialManager.clearUserApiKey(testUid, AIProviderType.OPENROUTER)
+        val restoreRes = engine.cloudSyncManager.restoreFromCloud(testUid)
+        assertTrue(restoreRes.success)
+        assertTrue(restoreRes.restoredFromCloud)
+        assertEquals(AIProviderType.OPENROUTER, engine.providerManager.getActiveProviderType(testUid))
+        assertTrue(engine.credentialManager.hasEncryptedUserKey(testUid, AIProviderType.OPENROUTER))
+
+        // Disable auto-backup -> persisted cleanly
+        engine.cloudSyncManager.setAutoBackupEnabled(testUid, false)
+        assertFalse(engine.cloudSyncManager.isAutoBackupEnabled(testUid))
+
+        // Re-enable auto-backup -> persists & uploads immediately
+        val reenableRes = engine.cloudSyncManager.setAutoBackupEnabled(testUid, true)
+        assertTrue(engine.cloudSyncManager.isAutoBackupEnabled(testUid))
+        assertNotNull(reenableRes)
+        assertTrue(reenableRes!!.success)
+    }
+
+    @Test
+    fun `rtdb payload converter strips firestore sentinels and extracts timestamp safely`() {
+        val sample = mapOf(
+            "userId" to testUid,
+            "activeProvider" to "gemini",
+            "updatedAtMs" to 1_750_000_000_000L,
+            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "providers" to mapOf(
+                "gemini" to mapOf("apiKey" to "sk-rtdb-test", "enabled" to true)
+            )
+        )
+        val rtdb = AICloudSyncManager.toRtdbPayload(testUid, sample, includeCreatedAt = true)
+        assertFalse(rtdb.containsKey("createdAt"))
+        assertFalse(rtdb.containsKey("updatedAt"))
+        assertEquals(testUid, rtdb["userId"])
+        assertEquals(1_750_000_000_000L, rtdb["createdAtMs"])
+        assertNotNull(rtdb["serverUpdatedAtMs"])
+
+        val extracted = AICloudSyncManager.extractRemoteTimestampMs(
+            mapOf("serverUpdatedAtMs" to 1_760_000_123_000L)
+        )
+        assertEquals(1_760_000_123_000L, extracted)
+    }
+
+    @Test
+    fun `backup restore activity uses flat list design without cardviews and supports all 4 actions`() {
+        val singletonSync = ServiceLocator.openChatAIEngine.cloudSyncManager
+        val backend = FakeCloudBackend()
+        singletonSync.setBackendForTesting(backend)
+        ServiceLocator.openChatAIEngine.providerManager.setActiveProvider(testUid, AIProviderType.OPENROUTER)
+        ServiceLocator.openChatAIEngine.providerManager.saveProviderApiKey(testUid, AIProviderType.OPENROUTER, "sk-ui-backup-test")
+
+        try {
+            val controller = Robolectric.buildActivity(com.msi.openchat.feature.backup.BackupRestoreActivity::class.java).setup()
+            val activity = controller.get()
+            activity.testUserIdOverride = testUid
+
+            // Verify zero CardView / MaterialCardView in hierarchy
+            fun hasAnyCardView(view: View): Boolean {
+                if (view is androidx.cardview.widget.CardView) return true
+                if (view is android.view.ViewGroup) {
+                    for (i in 0 until view.childCount) {
+                        if (hasAnyCardView(view.getChildAt(i))) return true
+                    }
+                }
+                return false
+            }
+            val root = activity.findViewById<View>(R.id.backup_restore_root)
+            assertFalse("Backup & Restore must use flat list rows without CardView", hasAnyCardView(root))
+
+            val switchAuto = activity.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.switch_auto_backup)
+            val btnBackupNow = activity.findViewById<View>(R.id.btn_backup_now)
+            val btnCheck = activity.findViewById<View>(R.id.btn_check_cloud_backup)
+            val btnRestore = activity.findViewById<View>(R.id.btn_restore_backup)
+            val descCheck = activity.findViewById<android.widget.TextView>(R.id.desc_check_cloud_backup)
+
+            assertNotNull(switchAuto)
+            assertNotNull(btnBackupNow)
+            assertNotNull(btnCheck)
+            assertNotNull(btnRestore)
+
+            fun waitUntil(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < deadline) {
+                    org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                    if (predicate()) return
+                    Thread.sleep(20L)
+                }
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
+
+            // 1. Trigger Backup Now
+            activity.runBackupNow()
+            waitUntil { backend.createCount >= 1 }
+            assertTrue(backend.createCount >= 1)
+
+            // 2. Trigger Check Cloud Backup -> displays formatted date & time
+            activity.runCheckCloudBackup()
+            waitUntil { descCheck.text.toString().contains("Last backup:") }
+            val checkText = descCheck.text.toString()
+            assertTrue("Expected formatted backup timestamp in check description, got: $checkText", checkText.contains("Last backup:"))
+
+            // 3. Mutate local state and restore via Restore action
+            ServiceLocator.openChatAIEngine.providerManager.setActiveProvider(testUid, AIProviderType.GEMINI)
+            activity.runRestoreBackup()
+            waitUntil {
+                ServiceLocator.openChatAIEngine.providerManager.getActiveProviderType(testUid) == AIProviderType.OPENROUTER
+            }
+            assertEquals(AIProviderType.OPENROUTER, ServiceLocator.openChatAIEngine.providerManager.getActiveProviderType(testUid))
+        } finally {
+            singletonSync.resetForTesting()
+        }
     }
 
     @Test

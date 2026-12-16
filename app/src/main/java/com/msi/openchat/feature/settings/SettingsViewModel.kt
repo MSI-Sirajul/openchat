@@ -181,7 +181,11 @@ class SettingsViewModel(
     }
 
     fun onToggleOpenChatAi(enabled: Boolean) {
-        sessionManager.setOpenChatAiEnabled(enabled)
+        try {
+            ServiceLocator.openChatAIEngine.setMasterAiEnabled(enabled, true)
+        } catch (_: Throwable) {
+            sessionManager.setOpenChatAiEnabled(enabled)
+        }
         _uiState.value = _uiState.value.copy(
             isOpenChatAiEnabled = enabled,
             message = ServiceLocator.getString(
