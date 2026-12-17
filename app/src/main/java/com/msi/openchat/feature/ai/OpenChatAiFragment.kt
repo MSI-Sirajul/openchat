@@ -335,7 +335,16 @@ class OpenChatAiFragment : Fragment() {
         val width = if (drawer.width > 0) {
             drawer.width.toFloat()
         } else {
-            284f * resources.displayMetrics.density
+            290f * resources.displayMetrics.density
+        }
+        latestResolvedTheme?.let { resolved ->
+            com.msi.openchat.core.ui.AppBlurHelper.applyDrawerRegionBlur(
+                drawerView = drawer,
+                hostWindow = activity?.window,
+                resolved = resolved,
+                drawerWidthPx = width.toInt(),
+                rightCornerRadiusDp = 20f
+            )
         }
         scrim.visibility = View.VISIBLE
         drawer.visibility = View.VISIBLE
@@ -381,7 +390,7 @@ class OpenChatAiFragment : Fragment() {
         val width = if (drawer.width > 0) {
             drawer.width.toFloat()
         } else {
-            284f * resources.displayMetrics.density
+            290f * resources.displayMetrics.density
         }
         scrim.animate()
             .alpha(0f)
@@ -593,19 +602,8 @@ class OpenChatAiFragment : Fragment() {
         binding.viewOpenchatAiActiveDot.backgroundTintList = ColorStateList.valueOf(activeGreen)
         binding.textOpenchatAiSubtitle.setTextColor(g.secondaryText)
 
-        // Hero welcome card with gradient + glass rim adapting to custom wallpapers & dark/AMOLED themes
-        val heroStart = ColorUtils.blendARGB(g.surface, g.primary, if (resolved.isDark) 0.18f else 0.12f)
-        val heroEnd = g.surface
-        val heroFillStart = GlassEffectStyler.computeGlassSurfaceColor(heroStart, resolved)
-        val heroFillEnd = GlassEffectStyler.computeGlassSurfaceColor(heroEnd, resolved)
-        val heroStroke = GlassEffectStyler.computeGlassBorderColor(cardTheme.borderColor, resolved)
-        binding.layoutOpenchatAiHero.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(heroFillStart, heroFillEnd)
-        ).apply {
-            cornerRadius = 22f * density
-            setStroke((1f * density).toInt().coerceAtLeast(1), heroStroke)
-        }
+        // Borderless hero sparkle & greeting directly over surface/wallpaper
+        binding.layoutOpenchatAiHero.background = null
         binding.layoutOpenchatAiEmptyIconFallback.backgroundTintList = ColorStateList.valueOf(g.primary)
         binding.imgOpenchatAiEmptyIcon.imageTintList = ColorStateList.valueOf(g.onPrimary)
         binding.textOpenchatAiEmptyHeading.setTextColor(g.primaryText)
@@ -636,20 +634,20 @@ class OpenChatAiFragment : Fragment() {
         binding.btnOpenchatAiSend.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
         binding.btnOpenchatAiSend.imageTintList = ColorStateList.valueOf(primaryBtn.iconColor)
 
+        val badgeTint = ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 44 else 24)
         listOf(
             binding.cardSuggestDraft,
             binding.cardSuggestTranslate,
             binding.cardSuggestSummarize,
             binding.cardSuggestBrainstorm
-        ).forEach { row ->
-            GlassEffectStyler.styleSurface(
-                view = row,
+        ).forEach { gridCard ->
+            com.msi.openchat.core.ui.AppBlurHelper.applyCardRegionBlur(
+                cardView = gridCard,
+                hostWindow = activity?.window,
                 resolved = resolved,
-                customBg = cardTheme.backgroundColor,
-                customBorder = g.divider,
-                cornerRadiusDp = 0f,
-                strokeWidthDp = 0f
+                cornerRadiusDp = 16f
             )
+            styleSuggestionCardChildren(gridCard, g.primary, badgeTint, g.primaryText, g.secondaryText)
         }
         GlassEffectStyler.styleSurface(
             view = binding.cardOpenchatAiError,
@@ -660,26 +658,11 @@ class OpenChatAiFragment : Fragment() {
             strokeWidthDp = 1f,
             preserveExactBg = true
         )
-        val suggestParent = binding.cardSuggestDraft.parent as? ViewGroup
-        if (suggestParent != null) {
-            for (i in 0 until suggestParent.childCount) {
-                val child = suggestParent.getChildAt(i)
-                if (child is com.google.android.material.divider.MaterialDivider) {
-                    child.dividerColor = g.divider
-                } else if (child.javaClass == View::class.java) {
-                    child.setBackgroundColor(g.divider)
-                }
-            }
-        }
-        styleSuggestionCardChildren(binding.cardSuggestDraft, g.primary, g.primaryText, g.secondaryText)
-        styleSuggestionCardChildren(binding.cardSuggestTranslate, g.primary, g.primaryText, g.secondaryText)
-        styleSuggestionCardChildren(binding.cardSuggestSummarize, g.primary, g.primaryText, g.secondaryText)
-        styleSuggestionCardChildren(binding.cardSuggestBrainstorm, g.primary, g.primaryText, g.secondaryText)
 
         binding.textOpenchatAiError.setTextColor(g.error)
         binding.btnOpenchatAiRetry.setTextColor(g.primary)
 
-        // Style floating 3-line history button & left sidebar drawer
+        // Style floating 3-line history button & blurred glass left sidebar drawer
         val pillBg = GlassEffectStyler.computeGlassSurfaceColor(g.surface, resolved)
         val pillStroke = GlassEffectStyler.computeGlassBorderColor(g.divider, resolved)
         binding.bgOpenchatAiHistoryDrawerPill.background = GradientDrawable().apply {
@@ -689,15 +672,44 @@ class OpenChatAiFragment : Fragment() {
         }
         binding.iconOpenchatAiHistoryDrawer.imageTintList = ColorStateList.valueOf(g.primaryText)
 
-        val drawerBg = GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
-        binding.layoutOpenchatAiHistoryDrawer.setBackgroundColor(drawerBg)
+        val drawerW = if (binding.layoutOpenchatAiHistoryDrawer.width > 0) {
+            binding.layoutOpenchatAiHistoryDrawer.width
+        } else {
+            (290f * density).toInt()
+        }
+        com.msi.openchat.core.ui.AppBlurHelper.applyDrawerRegionBlur(
+            drawerView = binding.layoutOpenchatAiHistoryDrawer,
+            hostWindow = activity?.window,
+            resolved = resolved,
+            drawerWidthPx = drawerW,
+            rightCornerRadiusDp = 20f
+        )
+        binding.badgeAiHistoryHeaderIcon.backgroundTintList = ColorStateList.valueOf(badgeTint)
+        binding.iconAiHistoryHeaderSparkle.imageTintList = ColorStateList.valueOf(g.primary)
         binding.textAiHistoryTitle.setTextColor(g.primaryText)
         binding.btnAiHistoryClose.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.dividerAiHistoryTop.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
         binding.dividerAiHistoryList.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
-        binding.iconAiHistoryNewChat.imageTintList = ColorStateList.valueOf(g.primary)
-        binding.textAiHistoryNewChat.setTextColor(g.primary)
         binding.textAiHistoryEmpty.setTextColor(g.secondaryText)
+
+        // Bottom capsule "New Chat" button
+        val capsuleRadiusPx = 999f * density
+        val capsuleStroke = ColorUtils.setAlphaComponent(primaryBtn.textColor, if (resolved.isDark) 36 else 24)
+        binding.btnAiHistoryNewChat.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = capsuleRadiusPx
+            setColor(primaryBtn.backgroundColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), capsuleStroke)
+        }
+        binding.btnAiHistoryNewChat.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                val r = (view.height / 2f).coerceAtLeast(capsuleRadiusPx)
+                outline.setRoundRect(0, 0, view.width, view.height, r)
+            }
+        }
+        binding.btnAiHistoryNewChat.clipToOutline = true
+        binding.iconAiHistoryNewChat.imageTintList = ColorStateList.valueOf(primaryBtn.iconColor)
+        binding.textAiHistoryNewChat.setTextColor(primaryBtn.textColor)
         historyAdapter.updateTheme(resolved)
 
         latestAccentColor = g.primary
@@ -708,6 +720,7 @@ class OpenChatAiFragment : Fragment() {
     private fun styleSuggestionCardChildren(
         row: ViewGroup,
         accentColor: Int,
+        badgeBgColor: Int,
         primaryTextColor: Int,
         secondaryTextColor: Int
     ) {
@@ -715,6 +728,10 @@ class OpenChatAiFragment : Fragment() {
         fun collect(vg: ViewGroup) {
             for (i in 0 until vg.childCount) {
                 when (val child = vg.getChildAt(i)) {
+                    is android.widget.FrameLayout -> {
+                        child.backgroundTintList = ColorStateList.valueOf(badgeBgColor)
+                        collect(child)
+                    }
                     is android.widget.ImageView -> child.imageTintList = ColorStateList.valueOf(accentColor)
                     is android.widget.TextView -> textViews.add(child)
                     is ViewGroup -> collect(child)

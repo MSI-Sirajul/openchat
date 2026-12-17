@@ -382,4 +382,128 @@ class OpenChatAiOverflowRedesignTest {
         assertEquals(View.GONE, drawerPanel.visibility)
         assertEquals(0, messagesRecycler.adapter?.itemCount)
     }
+
+    @Test
+    fun `AI welcome screen renders borderless hero, equal-size 2x2 frosted grid, and bottom capsule new chat button`() {
+        val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = activityController.get()
+        activity.setTheme(R.style.Theme_MyApplication)
+        val container = LinearLayout(activity).apply { id = android.R.id.content }
+        activity.setContentView(container)
+
+        val fragment = OpenChatAiFragment.newInstance()
+        activity.supportFragmentManager.beginTransaction()
+            .replace(android.R.id.content, fragment)
+            .commitNow()
+
+        drainMainAndIo(8)
+
+        val root = fragment.requireView()
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY)
+        root.measure(widthSpec, heightSpec)
+        root.layout(0, 0, 1080, 2200)
+
+        // 1. Hero sparkle & greeting has no card background
+        val hero = root.findViewById<View>(R.id.layout_openchat_ai_hero)
+        assertNotNull(hero)
+        assertEquals(null, hero.background)
+
+        // 2. All 4 prompt cards form an equal-size 2x2 frosted grid
+        val c1 = root.findViewById<View>(R.id.card_suggest_draft)
+        val c2 = root.findViewById<View>(R.id.card_suggest_translate)
+        val c3 = root.findViewById<View>(R.id.card_suggest_summarize)
+        val c4 = root.findViewById<View>(R.id.card_suggest_brainstorm)
+
+        assertTrue(c1.width > 0)
+        assertEquals(c1.width, c2.width)
+        assertEquals(c1.width, c3.width)
+        assertEquals(c1.width, c4.width)
+        assertEquals(c1.height, c2.height)
+        assertEquals(c1.height, c3.height)
+        assertEquals(c1.height, c4.height)
+        val row1 = root.findViewById<View>(R.id.row_openchat_ai_suggest_1)
+        val row2 = root.findViewById<View>(R.id.row_openchat_ai_suggest_2)
+        assertTrue(row2.top > row1.top)
+        assertTrue(c2.left > c1.left)
+        assertTrue(c1.background is android.graphics.drawable.GradientDrawable)
+
+        // 3. Left sidebar has bottom capsule New Chat button below RecyclerView container
+        val drawerBtn = root.findViewById<View>(R.id.btn_openchat_ai_history_drawer)
+        val drawerPanel = root.findViewById<LinearLayout>(R.id.layout_openchat_ai_history_drawer)
+        drawerBtn.performClick()
+        drainMainAndIo(8)
+        root.measure(widthSpec, heightSpec)
+        root.layout(0, 0, 1080, 2200)
+
+        val historyRecycler = root.findViewById<View>(R.id.recycler_ai_history_sessions)
+        val historyContainer = historyRecycler.parent as View
+        val newChatBtn = root.findViewById<View>(R.id.btn_ai_history_new_chat)
+        val footer = root.findViewById<View>(R.id.layout_ai_history_footer)
+        assertTrue(drawerPanel.background is android.graphics.drawable.GradientDrawable ||
+            drawerPanel.background is android.graphics.drawable.LayerDrawable)
+        assertTrue(footer.top >= historyContainer.bottom)
+        val newChatBg = newChatBtn.background as? android.graphics.drawable.GradientDrawable
+        assertNotNull(newChatBg)
+        assertTrue(newChatBg!!.cornerRadius >= 500f)
+        drainMainAndIo(4)
+    }
+
+    @Test
+    fun `AI message bubble shows only response text and displays clean main model name with sparkle icon above bubble`() {
+        assertEquals(
+            "Gemini",
+            com.msi.openchat.feature.ai.OpenChatAiMessageAdapter.extractMainModelName("Gemini • gemini-2.5-flash • In-App")
+        )
+        assertEquals(
+            "DeepSeek",
+            com.msi.openchat.feature.ai.OpenChatAiMessageAdapter.extractMainModelName("OpenRouter • deepseek/deepseek-chat-v3-0324:free • Global")
+        )
+        assertEquals(
+            "Meta",
+            com.msi.openchat.feature.ai.OpenChatAiMessageAdapter.extractMainModelName("OpenRouter • meta-llama/llama-3.3-70b-instruct:free")
+        )
+        assertEquals(
+            "Claude",
+            com.msi.openchat.feature.ai.OpenChatAiMessageAdapter.extractMainModelName("OpenRouter • anthropic/claude-3.7-sonnet")
+        )
+        assertEquals(
+            "GPT",
+            com.msi.openchat.feature.ai.OpenChatAiMessageAdapter.extractMainModelName("OpenRouter • openai/gpt-4o-mini")
+        )
+
+        val context = android.view.ContextThemeWrapper(
+            RuntimeEnvironment.getApplication(),
+            R.style.Theme_MyApplication
+        )
+        val adapter = com.msi.openchat.feature.ai.OpenChatAiMessageAdapter {}
+        val parent = LinearLayout(context)
+        val vh = adapter.onCreateViewHolder(parent, 0)
+        val msg = com.msi.openchat.feature.ai.OpenChatAiMessage(
+            id = "msg_ds",
+            isUser = false,
+            text = "Here is a clean response.",
+            resolvedAgentLabel = "OpenRouter • deepseek/deepseek-r1:free • In-App"
+        )
+        vh.bind(msg, com.msi.openchat.core.theme.ThemeRuntime.current(context))
+
+        vh.itemView.measure(
+            View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST)
+        )
+        vh.itemView.layout(0, 0, 1000, vh.itemView.measuredHeight)
+
+        val header = vh.itemView.findViewById<View>(R.id.layout_openchat_ai_msg_header)
+        val bubble = vh.itemView.findViewById<android.view.ViewGroup>(R.id.layout_openchat_ai_model_bubble)
+        val modelLabel = vh.itemView.findViewById<android.widget.TextView>(R.id.text_openchat_ai_model_badge)
+        val animatedIcon = vh.itemView.findViewById<View>(R.id.lottie_openchat_ai_msg_icon)
+        val fallbackIcon = vh.itemView.findViewById<View>(R.id.img_openchat_ai_badge_icon)
+
+        assertNotNull(animatedIcon)
+        assertNotNull(fallbackIcon)
+        assertEquals("DeepSeek", modelLabel.text.toString())
+        assertTrue(header.bottom <= bubble.top)
+        assertEquals(1, bubble.childCount)
+        assertEquals(R.id.text_openchat_ai_model_msg, bubble.getChildAt(0).id)
+    }
 }

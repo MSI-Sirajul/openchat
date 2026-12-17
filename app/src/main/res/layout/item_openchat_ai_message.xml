@@ -28,93 +28,106 @@
             android:lineSpacingExtra="3dp" />
     </LinearLayout>
 
-    <!-- OpenChat AI Response Card Bubble (Left) -->
+    <!-- OpenChat AI Response Container (Left) -->
     <LinearLayout
-        android:id="@+id/layout_openchat_ai_model_bubble"
+        android:id="@+id/layout_openchat_ai_model_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start"
         android:layout_marginEnd="@dimen/oc_ai_model_margin_end"
-        android:background="@drawable/bg_openchat_ai_assistant_bubble"
         android:orientation="vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="12dp"
         android:visibility="gone">
 
+        <!-- External Compact Header Above Bubble (Animated AI Icon + Main Model Name Only) -->
         <LinearLayout
+            android:id="@+id/layout_openchat_ai_msg_header"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
+            android:layout_marginBottom="4dp"
+            android:paddingHorizontal="2dp"
             android:gravity="center_vertical"
-            android:layout_marginBottom="6dp">
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/layout_openchat_ai_msg_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_openchat_ai_badge"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="4dp">
+            <FrameLayout
+                android:layout_width="18dp"
+                android:layout_height="18dp">
 
-                <View
-                    android:id="@+id/view_openchat_ai_msg_active_dot"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:layout_marginEnd="5dp"
-                    android:background="@drawable/bg_ai_active_dot" />
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/lottie_openchat_ai_msg_icon"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true" />
 
                 <ImageView
                     android:id="@+id/img_openchat_ai_badge_icon"
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_gravity="center"
                     android:src="@drawable/ic_sparkles_24"
                     android:contentDescription="@null"
-                    app:tint="@color/color_ai_pill_text" />
+                    app:tint="@color/color_primary" />
+            </FrameLayout>
 
-                <TextView
-                    android:id="@+id/text_openchat_ai_model_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:text="@string/openchat_ai_title"
-                    android:textColor="@color/color_ai_pill_text"
-                    android:textSize="11.5sp"
-                    android:fontFamily="sans-serif-bold" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/text_openchat_ai_model_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="@string/openchat_ai_title"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp" />
 
             <ProgressBar
                 android:id="@+id/progress_openchat_ai_streaming"
                 style="?android:attr/progressBarStyleSmall"
-                android:layout_width="14dp"
-                android:layout_height="14dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:layout_marginStart="6dp"
                 android:indeterminateTint="@color/color_primary"
-                android:visibility="gone" />
-
-            <ImageButton
-                android:id="@+id/btn_openchat_ai_copy"
-                android:layout_width="@dimen/oc_min_touch_target"
-                android:layout_height="@dimen/oc_min_touch_target"
-                android:layout_marginStart="2dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_copy_24"
-                android:padding="14dp"
-                android:contentDescription="@string/openchat_ai_copy_cd"
-                app:tint="@color/color_secondary_text"
                 android:visibility="gone" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/text_openchat_ai_model_msg"
+        <!-- Pure AI Response Bubble (Response Text Only) -->
+        <LinearLayout
+            android:id="@+id/layout_openchat_ai_model_bubble"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@color/color_primary_text"
-            android:textSize="15sp"
-            android:lineSpacingExtra="4dp"
-            android:linksClickable="true"
-            android:textIsSelectable="true" />
+            android:background="@drawable/bg_openchat_ai_assistant_bubble"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="12dp">
+
+            <TextView
+                android:id="@+id/text_openchat_ai_model_msg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/color_primary_text"
+                android:textSize="15sp"
+                android:lineSpacingExtra="4dp"
+                android:linksClickable="true"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_openchat_ai_copy"
+            android:layout_width="@dimen/oc_min_touch_target"
+            android:layout_height="@dimen/oc_min_touch_target"
+            android:layout_gravity="start"
+            android:layout_marginTop="-4dp"
+            android:layout_marginStart="-10dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_copy_24"
+            android:padding="15dp"
+            android:contentDescription="@string/openchat_ai_copy_cd"
+            app:tint="@color/color_secondary_text"
+            android:visibility="gone" />
     </LinearLayout>
 
 </FrameLayout>

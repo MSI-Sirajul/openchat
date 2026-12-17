@@ -294,6 +294,251 @@ object AppBlurHelper {
         cardView.clipToOutline = true
     }
 
+    /**
+     * Styles a card surface with frosted glass and, when a backdrop/wallpaper is visible beneath
+     * the card on a real device, captures and blurs strictly the card's exact underlying bounds.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun applyCardRegionBlur(
+        cardView: View?,
+        hostWindow: Window?,
+        resolved: ResolvedTheme,
+        cornerRadiusDp: Float = 16f
+    ) {
+        if (cardView == null) return
+        val g = resolved.global
+        val cardTheme = resolved.component(com.msi.openchat.core.theme.ThemeConfig.COMPONENT_CARD)
+        val density = cardView.resources.displayMetrics.density
+        val radiusPx = cornerRadiusDp * density
+        val borderColor = GlassEffectStyler.computeGlassBorderColor(cardTheme.borderColor, resolved)
+        val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
+
+        val applyGlassFallback: () -> Unit = {
+            val baseBg = GlassEffectStyler.computeGlassSurfaceColor(cardTheme.backgroundColor, resolved)
+            val tintTop = ColorUtils.blendARGB(baseBg, Color.WHITE, if (resolved.isDark) 0.07f else 0.20f)
+            val tintBottom = ColorUtils.blendARGB(baseBg, g.surface, if (resolved.isDark) 0.14f else 0.08f)
+            val alphaTop = if (resolved.isDark) 172 else 196
+            val alphaBottom = if (resolved.isDark) 152 else 176
+            cardView.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(tintTop, alphaTop),
+                    ColorUtils.setAlphaComponent(tintBottom, alphaBottom)
+                )
+            ).apply {
+                cornerRadius = radiusPx
+                setStroke(strokePx, borderColor)
+            }
+            cardView.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                }
+            }
+            cardView.clipToOutline = true
+        }
+
+        applyGlassFallback()
+        if (DevicePerformanceTier.isRobolectric()) return
+        if (!resolved.glass.enabled || resolved.glass.dialogBlurPx <= 0) return
+
+        val captureCardBackdrop = {
+            val decorView = hostWindow?.decorView
+            val wpView = decorView?.findViewById<View>(R.id.img_main_app_background)
+            val wpScrim = decorView?.findViewById<View>(R.id.view_main_app_background_scrim)
+            if (decorView != null &&
+                cardView.isAttachedToWindow &&
+                cardView.width > 0 &&
+                cardView.height > 0 &&
+                wpView != null &&
+                wpView.visibility == View.VISIBLE &&
+                wpView.width > 0 &&
+                wpView.height > 0 &&
+                !isCapturingPopupRegionBlur
+            ) {
+                val cardLoc = IntArray(2)
+                val wpLoc = IntArray(2)
+                cardView.getLocationOnScreen(cardLoc)
+                wpView.getLocationOnScreen(wpLoc)
+                val localLeft = cardLoc[0] - wpLoc[0]
+                val localTop = cardLoc[1] - wpLoc[1]
+                val blurredBmp = captureViewsAndBlurRect(
+                    rootWidth = wpView.width,
+                    rootHeight = wpView.height,
+                    views = listOfNotNull(wpView, wpScrim?.takeIf { it.visibility == View.VISIBLE }),
+                    localLeft = localLeft,
+                    localTop = localTop,
+                    widthPx = cardView.width,
+                    heightPx = cardView.height,
+                    blurRadius = (5 + 6 * resolved.glass.strengthFraction).roundToInt().coerceIn(5, 11)
+                )
+                if (blurredBmp != null) {
+                    val radii = FloatArray(8) { radiusPx }
+                    val blurLayer = createBlurredShaderDrawable(
+                        blurredBmp = blurredBmp,
+                        targetWidthPx = cardView.width,
+                        targetHeightPx = cardView.height,
+                        radii = radii
+                    )
+                    val blendedBase = ColorUtils.blendARGB(
+                        cardTheme.backgroundColor,
+                        Color.WHITE,
+                        if (resolved.isDark) 0.06f else 0.16f
+                    )
+                    val tintAlpha = if (resolved.isDark) 144 else 168
+                    val tintLayer = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = radiusPx
+                        setColor(ColorUtils.setAlphaComponent(blendedBase, tintAlpha))
+                        setStroke(strokePx, borderColor)
+                    }
+                    cardView.background = LayerDrawable(arrayOf(blurLayer, tintLayer))
+                }
+            }
+        }
+
+        if (cardView.width > 0 && cardView.height > 0) {
+            captureCardBackdrop()
+        } else {
+            cardView.post { captureCardBackdrop() }
+        }
+    }
+
+    /**
+     * Captures and blurs strictly the left drawer's underlying region BEFORE the drawer opens,
+     * layering a translucent frosted tint + right-side glass rim without touching FLAG_BLUR_BEHIND.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun applyDrawerRegionBlur(
+        drawerView: View?,
+        hostWindow: Window?,
+        resolved: ResolvedTheme,
+        drawerWidthPx: Int,
+        rightCornerRadiusDp: Float = 20f
+    ) {
+        if (drawerView == null) return
+        val g = resolved.global
+        val density = drawerView.resources.displayMetrics.density
+        val r = rightCornerRadiusDp * density
+        val radii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+        val borderColor = GlassEffectStyler.computeGlassBorderColor(g.divider, resolved)
+        val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
+
+        val panelTintColor = if (resolved.isDark) {
+            ColorUtils.setAlphaComponent(
+                ColorUtils.blendARGB(g.surface, Color.WHITE, 0.05f),
+                (186 + (28 * (1f - resolved.glass.strengthFraction))).roundToInt().coerceIn(172, 224)
+            )
+        } else {
+            ColorUtils.setAlphaComponent(
+                ColorUtils.blendARGB(g.surface, Color.WHITE, 0.16f),
+                (198 + (28 * (1f - resolved.glass.strengthFraction))).roundToInt().coerceIn(184, 232)
+            )
+        }
+
+        val overlayTintLayer = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = radii
+            setColor(panelTintColor)
+            setStroke(strokePx, borderColor)
+        }
+
+        drawerView.background = overlayTintLayer
+        drawerView.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                if (view.width > 0 && view.height > 0) {
+                    outline.setRoundRect(-r.roundToInt(), 0, view.width, view.height, r)
+                }
+            }
+        }
+        drawerView.clipToOutline = true
+
+        if (DevicePerformanceTier.isRobolectric()) return
+        if (!resolved.glass.enabled || resolved.glass.dialogBlurPx <= 0) return
+        if (isCapturingPopupRegionBlur) return
+        val decorView = hostWindow?.decorView ?: return
+        val targetW = drawerWidthPx.coerceAtLeast((280f * density).roundToInt())
+        val targetH = decorView.height
+        if (decorView.width <= 0 || targetH <= 0) return
+
+        // Capture strictly while drawer is still hidden so we blur the live AI chat / wallpaper underneath
+        val blurredBmp = captureAndBlurPopupRect(
+            decorView = decorView,
+            localLeft = 0,
+            localTop = 0,
+            widthPx = targetW.coerceAtMost(decorView.width),
+            heightPx = targetH,
+            blurRadius = (6 + 5 * resolved.glass.strengthFraction).roundToInt().coerceIn(5, 12)
+        ) ?: return
+
+        val blurLayer = createBlurredShaderDrawable(
+            blurredBmp = blurredBmp,
+            targetWidthPx = targetW.coerceAtMost(decorView.width),
+            targetHeightPx = targetH,
+            radii = radii
+        )
+        drawerView.background = LayerDrawable(arrayOf(blurLayer, overlayTintLayer))
+    }
+
+    private fun createBlurredShaderDrawable(
+        blurredBmp: Bitmap,
+        targetWidthPx: Int,
+        targetHeightPx: Int,
+        radii: FloatArray
+    ): ShapeDrawable {
+        return ShapeDrawable(RoundRectShape(radii, null, null)).apply {
+            val scaleMatrix = Matrix().apply {
+                setScale(
+                    targetWidthPx.toFloat() / blurredBmp.width.coerceAtLeast(1).toFloat(),
+                    targetHeightPx.toFloat() / blurredBmp.height.coerceAtLeast(1).toFloat()
+                )
+            }
+            paint.isAntiAlias = true
+            paint.isFilterBitmap = true
+            paint.shader = BitmapShader(blurredBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(scaleMatrix)
+            }
+        }
+    }
+
+    private fun captureViewsAndBlurRect(
+        rootWidth: Int,
+        rootHeight: Int,
+        views: List<View>,
+        localLeft: Int,
+        localTop: Int,
+        widthPx: Int,
+        heightPx: Int,
+        blurRadius: Int
+    ): Bitmap? {
+        isCapturingPopupRegionBlur = true
+        return try {
+            val scale = 0.20f
+            val bmpW = (widthPx * scale).roundToInt().coerceIn(24, 160)
+            val bmpH = (heightPx * scale).roundToInt().coerceIn(24, 220)
+            val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.save()
+            canvas.scale(bmpW.toFloat() / widthPx.toFloat(), bmpH.toFloat() / heightPx.toFloat())
+            canvas.translate(-localLeft.toFloat(), -localTop.toFloat())
+            canvas.clipRect(
+                localLeft.coerceAtLeast(0),
+                localTop.coerceAtLeast(0),
+                (localLeft + widthPx).coerceAtMost(rootWidth),
+                (localTop + heightPx).coerceAtMost(rootHeight)
+            )
+            views.forEach { it.draw(canvas) }
+            canvas.restore()
+            fastBoxBlurInPlace(bmp, blurRadius.coerceIn(2, 11))
+            bmp
+        } catch (_: Throwable) {
+            null
+        } finally {
+            isCapturingPopupRegionBlur = false
+        }
+    }
+
     private fun captureAndBlurPopupRect(
         decorView: View,
         localLeft: Int,

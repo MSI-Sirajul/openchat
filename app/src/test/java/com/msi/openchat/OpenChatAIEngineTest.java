@@ -860,9 +860,12 @@ public class OpenChatAIEngineTest {
         OpenChatAiMessageAdapter.ViewHolder vh = adapter.onCreateViewHolder(parent, 0);
         vh.bind(new OpenChatAiMessage("m1", false, "**Active** reply", DeepSeekModelOption.CHAT, false, "Gemini • gemini-2.5-flash"), darkTheme);
         TextView badge = vh.itemView.findViewById(R.id.text_openchat_ai_model_badge);
-        View dot = vh.itemView.findViewById(R.id.view_openchat_ai_msg_active_dot);
-        assertEquals("Gemini • gemini-2.5-flash", badge.getText().toString());
-        assertNotNull(dot.getBackgroundTintList());
+        View header = vh.itemView.findViewById(R.id.layout_openchat_ai_msg_header);
+        View bubble = vh.itemView.findViewById(R.id.layout_openchat_ai_model_bubble);
+        assertEquals("Gemini", badge.getText().toString());
+        assertNull(badge.getBackground());
+        assertNotNull(header);
+        assertNull(bubble.findViewById(R.id.text_openchat_ai_model_badge));
 
         // Settings Studio renders green active indicators cleanly across Dashboard, Providers, and Model Select
         engine.getProviderManager().setActiveProvider(TEST_UID, AIProviderType.GEMINI);

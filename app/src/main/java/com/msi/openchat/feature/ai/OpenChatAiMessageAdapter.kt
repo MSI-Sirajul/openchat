@@ -5,13 +5,13 @@ import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.databinding.ItemOpenchatAiMessageBinding
+import com.msi.openchat.core.motion.AppMotion
 import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeRuntime
@@ -35,12 +35,9 @@ class OpenChatAiMessageAdapter(
         val modelStroke: Int,
         val modelText: Int,
         val glassEnabled: Boolean,
-        val greenActiveTint: ColorStateList,
-        val badgeBg: Int,
-        val badgeStroke: Int,
-        val badgeTextColor: Int,
-        val badgeTextTint: ColorStateList,
+        val primaryColor: Int,
         val primaryTint: ColorStateList,
+        val headerTextColor: Int,
         val copyIconTint: ColorStateList
     )
 
@@ -71,18 +68,7 @@ class OpenChatAiMessageAdapter(
             preserveExact = false
         )
         val modelStroke = GlassEffectStyler.computeGlassBorderColor(g.cardStroke, theme)
-
-        val greenActive = ContextCompat.getColor(
-            context,
-            if (theme.isDark) R.color.oc_ai_active_green_dark else R.color.oc_ai_active_green
-        )
-        val badgeBg = ColorUtils.setAlphaComponent(greenActive, if (theme.isDark) 36 else 24)
-        val badgeStroke = ColorUtils.setAlphaComponent(greenActive, if (theme.isDark) 130 else 110)
-        val badgeTextColor = if (theme.isDark) {
-            ColorUtils.blendARGB(greenActive, android.graphics.Color.WHITE, 0.25f)
-        } else {
-            ColorUtils.blendARGB(greenActive, android.graphics.Color.BLACK, 0.20f)
-        }
+        val headerTextColor = ColorUtils.blendARGB(g.secondaryText, g.primaryText, 0.35f)
 
         return ThemePaintCache(
             themeKey = key,
@@ -96,12 +82,9 @@ class OpenChatAiMessageAdapter(
             modelStroke = modelStroke,
             modelText = bubbles.incomingText,
             glassEnabled = theme.glass.enabled,
-            greenActiveTint = ColorStateList.valueOf(greenActive),
-            badgeBg = badgeBg,
-            badgeStroke = badgeStroke,
-            badgeTextColor = badgeTextColor,
-            badgeTextTint = ColorStateList.valueOf(badgeTextColor),
+            primaryColor = g.primary,
             primaryTint = ColorStateList.valueOf(g.primary),
+            headerTextColor = headerTextColor,
             copyIconTint = ColorStateList.valueOf(g.secondaryText)
         ).also { paintCache = it }
     }
@@ -139,6 +122,11 @@ class OpenChatAiMessageAdapter(
         holder.bind(getItem(position), paints)
     }
 
+    override fun onViewRecycled(holder: ViewHolder) {
+        holder.onRecycled()
+        super.onViewRecycled(holder)
+    }
+
     class ViewHolder(
         private val binding: ItemOpenchatAiMessageBinding,
         private val onCopyClick: (String) -> Unit
@@ -159,20 +147,15 @@ class OpenChatAiMessageAdapter(
             }
         }
 
+        fun onRecycled() {
+            AppMotion.pauseLottie(binding.lottieOpenchatAiMsgIcon)
+        }
+
         fun bind(item: OpenChatAiMessage, resolved: ResolvedTheme) {
             val g = resolved.global
             val bubbles = resolved.bubbles
             val ctx = binding.root.context
             val density = ctx.resources.displayMetrics.density
-            val greenActive = ContextCompat.getColor(
-                ctx,
-                if (resolved.isDark) R.color.oc_ai_active_green_dark else R.color.oc_ai_active_green
-            )
-            val badgeTextColor = if (resolved.isDark) {
-                ColorUtils.blendARGB(greenActive, android.graphics.Color.WHITE, 0.25f)
-            } else {
-                ColorUtils.blendARGB(greenActive, android.graphics.Color.BLACK, 0.20f)
-            }
             val modelBg = GlassEffectStyler.computeGlassSurfaceColor(bubbles.incomingBg, resolved)
             val paints = ThemePaintCache(
                 themeKey = resolved.configHash,
@@ -186,12 +169,9 @@ class OpenChatAiMessageAdapter(
                 modelStroke = GlassEffectStyler.computeGlassBorderColor(g.cardStroke, resolved),
                 modelText = bubbles.incomingText,
                 glassEnabled = resolved.glass.enabled,
-                greenActiveTint = ColorStateList.valueOf(greenActive),
-                badgeBg = ColorUtils.setAlphaComponent(greenActive, if (resolved.isDark) 36 else 24),
-                badgeStroke = ColorUtils.setAlphaComponent(greenActive, if (resolved.isDark) 130 else 110),
-                badgeTextColor = badgeTextColor,
-                badgeTextTint = ColorStateList.valueOf(badgeTextColor),
+                primaryColor = g.primary,
                 primaryTint = ColorStateList.valueOf(g.primary),
+                headerTextColor = ColorUtils.blendARGB(g.secondaryText, g.primaryText, 0.35f),
                 copyIconTint = ColorStateList.valueOf(g.secondaryText)
             )
             bind(item, paints)
@@ -206,9 +186,10 @@ class OpenChatAiMessageAdapter(
                 if (binding.layoutOpenchatAiUserBubble.visibility != View.VISIBLE) {
                     binding.layoutOpenchatAiUserBubble.visibility = View.VISIBLE
                 }
-                if (binding.layoutOpenchatAiModelBubble.visibility != View.GONE) {
-                    binding.layoutOpenchatAiModelBubble.visibility = View.GONE
+                if (binding.layoutOpenchatAiModelContainer.visibility != View.GONE) {
+                    binding.layoutOpenchatAiModelContainer.visibility = View.GONE
                 }
+                AppMotion.pauseLottie(binding.lottieOpenchatAiMsgIcon)
 
                 if (themeOrRoleChanged) {
                     lastAppliedThemeKey = paints.themeKey
@@ -232,8 +213,8 @@ class OpenChatAiMessageAdapter(
                 if (binding.layoutOpenchatAiUserBubble.visibility != View.GONE) {
                     binding.layoutOpenchatAiUserBubble.visibility = View.GONE
                 }
-                if (binding.layoutOpenchatAiModelBubble.visibility != View.VISIBLE) {
-                    binding.layoutOpenchatAiModelBubble.visibility = View.VISIBLE
+                if (binding.layoutOpenchatAiModelContainer.visibility != View.VISIBLE) {
+                    binding.layoutOpenchatAiModelContainer.visibility = View.VISIBLE
                 }
 
                 if (themeOrRoleChanged) {
@@ -247,28 +228,25 @@ class OpenChatAiMessageAdapter(
                         setColor(paints.modelBg)
                         setStroke(paints.strokeWidthPx, paints.modelStroke)
                     }
-                    binding.layoutOpenchatAiMsgBadge.background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 999f * density
-                        setColor(paints.badgeBg)
-                        setStroke(paints.strokeWidthPx, paints.badgeStroke)
-                    }
-                    binding.viewOpenchatAiMsgActiveDot.backgroundTintList = paints.greenActiveTint
-                    binding.imgOpenchatAiBadgeIcon.imageTintList = paints.badgeTextTint
-                    binding.textOpenchatAiModelBadge.setTextColor(paints.badgeTextColor)
+                    binding.imgOpenchatAiBadgeIcon.imageTintList = paints.primaryTint
+                    binding.textOpenchatAiModelBadge.setTextColor(paints.headerTextColor)
                     binding.progressOpenchatAiStreaming.indeterminateTintList = paints.primaryTint
                     binding.btnOpenchatAiCopy.imageTintList = paints.copyIconTint
                     binding.textOpenchatAiModelMsg.setTextColor(paints.modelText)
                 }
 
-                val modelTag = item.resolvedAgentLabel?.takeIf { it.isNotBlank() }
-                    ?: if (item.modelOption == DeepSeekModelOption.REASONER) {
-                        "${ctx.getString(R.string.openchat_ai_title)} • ${ctx.getString(R.string.openchat_ai_model_r1)}"
-                    } else {
-                        "${ctx.getString(R.string.openchat_ai_title)} • ${ctx.getString(R.string.openchat_ai_model_chat)}"
-                    }
-                if (binding.textOpenchatAiModelBadge.text?.toString() != modelTag) {
-                    binding.textOpenchatAiModelBadge.text = modelTag
+                AppMotion.bindEmptyStateLottie(
+                    lottieView = binding.lottieOpenchatAiMsgIcon,
+                    fallbackView = binding.imgOpenchatAiBadgeIcon,
+                    rawRes = R.raw.lottie_ai_sparkle,
+                    visible = true,
+                    accentColor = paints.primaryColor,
+                    playWhenVisible = true
+                )
+
+                val mainModelName = extractMainModelName(item.resolvedAgentLabel, item.modelOption)
+                if (binding.textOpenchatAiModelBadge.text?.toString() != mainModelName) {
+                    binding.textOpenchatAiModelBadge.text = mainModelName
                 }
 
                 val streamingVis = if (item.isStreaming) View.VISIBLE else View.GONE
@@ -305,6 +283,66 @@ class OpenChatAiMessageAdapter(
                             baseTextColor = paints.modelText,
                             enableLinks = enableLinks
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val MODEL_WORD_SPLIT_REGEX = Regex("[^A-Za-z0-9]+")
+
+        /**
+         * Extracts only the clean main model/brand name (e.g. "Gemini", "DeepSeek", "Meta",
+         * "Claude", "GPT", "Qwen", "Mistral", "Grok") with zero version numbers or metadata.
+         */
+        @JvmStatic
+        fun extractMainModelName(
+            rawLabel: String?,
+            fallbackOption: DeepSeekModelOption = DeepSeekModelOption.CHAT
+        ): String {
+            val raw = rawLabel?.trim().orEmpty()
+            if (raw.isEmpty()) return "Gemini"
+
+            val segments = raw.split('•')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals("In-App", ignoreCase = true) && !it.equals("Global", ignoreCase = true) }
+
+            // Prefer the actual model ID segment if present (e.g., "deepseek/deepseek-chat-v3:free")
+            val candidate = if (segments.size >= 2) segments[1] else segments.firstOrNull().orEmpty()
+            val combinedLower = (candidate + " " + raw).lowercase()
+
+            return when {
+                combinedLower.contains("deepseek") -> "DeepSeek"
+                combinedLower.contains("gemini") -> "Gemini"
+                combinedLower.contains("gemma") -> "Gemma"
+                combinedLower.contains("nemotron") -> "Nvidia"
+                combinedLower.contains("meta-llama") || combinedLower.contains("meta") || combinedLower.contains("llama") -> "Meta"
+                combinedLower.contains("claude") || combinedLower.contains("anthropic") -> "Claude"
+                combinedLower.contains("gpt") || combinedLower.contains("chatgpt") -> "GPT"
+                combinedLower.contains("openai") -> "OpenAI"
+                combinedLower.contains("qwen") -> "Qwen"
+                combinedLower.contains("mistral") || combinedLower.contains("mixtral") -> "Mistral"
+                combinedLower.contains("grok") || combinedLower.contains("x-ai") || combinedLower.contains("xai") -> "Grok"
+                combinedLower.contains("phi") -> "Phi"
+                combinedLower.contains("cohere") || combinedLower.contains("command-") -> "Cohere"
+                combinedLower.contains("sonar") || combinedLower.contains("perplexity") -> "Perplexity"
+                else -> {
+                    val cleanSegment = candidate.substringBefore(':').trim()
+                    val primaryToken = if (cleanSegment.contains('/')) {
+                        cleanSegment.substringAfter('/').ifBlank { cleanSegment.substringBefore('/') }
+                    } else {
+                        cleanSegment
+                    }
+                    val word = primaryToken.split(MODEL_WORD_SPLIT_REGEX)
+                        .firstOrNull { token -> token.any { it.isLetter() } }
+                        .orEmpty()
+                    if (word.isNotEmpty() && !word.equals("auto", ignoreCase = true) && !word.equals("openrouter", ignoreCase = true)) {
+                        word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                    } else {
+                        segments.firstOrNull()
+                            ?.takeIf { !it.equals("OpenRouter", ignoreCase = true) && !it.equals("Custom", ignoreCase = true) }
+                            ?: "Gemini"
                     }
                 }
             }
