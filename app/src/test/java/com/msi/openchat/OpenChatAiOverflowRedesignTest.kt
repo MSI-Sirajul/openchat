@@ -266,6 +266,10 @@ class OpenChatAiOverflowRedesignTest {
         modelDlg.dismiss()
         drainMainAndIo(2)
 
+        // Compact overflow layout hides secondary verbose subtitles
+        assertEquals(View.GONE, popupView.findViewById<View>(R.id.text_overflow_web_search_sub).visibility)
+        assertEquals(View.GONE, popupView.findViewById<View>(R.id.text_overflow_global_ai_sub).visibility)
+
         // 5. Clear Conversation shows confirmation dialog before clearing
         overflowBtn.performClick()
         drainMainAndIo(3)
@@ -287,5 +291,95 @@ class OpenChatAiOverflowRedesignTest {
         val nextIntent = Shadows.shadowOf(activity).nextStartedActivity
         assertNotNull(nextIntent)
         assertEquals(OpenChatAISettingsActivity::class.java.name, nextIntent.component?.className)
+    }
+
+    @Test
+    fun `Room chat history persists sessions and floating 3-line sidebar loads or creates conversations in 1 click`() {
+        val repo = OpenChatAiRepository()
+        kotlinx.coroutines.runBlocking {
+            repo.saveChatMessage(
+                sessionId = "sess_1",
+                messageId = "msg_1a",
+                isUser = true,
+                content = "Summarize my week goals",
+                modelOptionKey = DeepSeekModelOption.CHAT.name,
+                timestampMs = 1_000L
+            )
+            repo.saveChatMessage(
+                sessionId = "sess_1",
+                messageId = "msg_1b",
+                isUser = false,
+                content = "Here is your weekly summary.",
+                modelOptionKey = DeepSeekModelOption.CHAT.name,
+                timestampMs = 1_500L
+            )
+            repo.saveChatMessage(
+                sessionId = "sess_2",
+                messageId = "msg_2a",
+                isUser = true,
+                content = "Draft dinner invite",
+                modelOptionKey = DeepSeekModelOption.CHAT.name,
+                timestampMs = 2_000L
+            )
+        }
+
+        val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = activityController.get()
+        activity.setTheme(R.style.Theme_MyApplication)
+        val container = LinearLayout(activity).apply { id = android.R.id.content }
+        activity.setContentView(container)
+
+        val fragment = OpenChatAiFragment.newInstance()
+        activity.supportFragmentManager.beginTransaction()
+            .replace(android.R.id.content, fragment)
+            .commitNow()
+
+        drainMainAndIo(8)
+
+        val root = fragment.requireView()
+        val drawerBtn = root.findViewById<View>(R.id.btn_openchat_ai_history_drawer)
+        val drawerPanel = root.findViewById<View>(R.id.layout_openchat_ai_history_drawer)
+        val historyRecycler = root.findViewById<androidx.recyclerview.widget.RecyclerView>(
+            R.id.recycler_ai_history_sessions
+        )
+        val messagesRecycler = root.findViewById<androidx.recyclerview.widget.RecyclerView>(
+            R.id.recycler_openchat_ai_messages
+        )
+        val newChatBtn = root.findViewById<View>(R.id.btn_ai_history_new_chat)
+
+        assertNotNull(drawerBtn)
+        assertNotNull(drawerPanel)
+        assertEquals(View.GONE, drawerPanel.visibility)
+
+        // Tap floating 3-line menu button -> opens left sidebar with both saved sessions
+        drawerBtn.performClick()
+        drainMainAndIo(5)
+
+        assertEquals(View.VISIBLE, drawerPanel.visibility)
+        assertEquals(2, historyRecycler.adapter?.itemCount)
+
+        // Layout and click the second session row ("Summarize my week goals") -> loads into AI chat
+        historyRecycler.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST)
+        )
+        historyRecycler.layout(0, 0, 800, 1200)
+        val secondItem = historyRecycler.findViewHolderForAdapterPosition(1)?.itemView
+        assertNotNull(secondItem)
+        secondItem!!.findViewById<View>(R.id.row_ai_history_item).performClick()
+        drainMainAndIo(6)
+
+        assertEquals(View.GONE, drawerPanel.visibility)
+        assertEquals(View.VISIBLE, messagesRecycler.visibility)
+        assertEquals(2, messagesRecycler.adapter?.itemCount)
+
+        // Open sidebar again and click New Chat -> resets to empty welcome screen
+        drawerBtn.performClick()
+        drainMainAndIo(4)
+        newChatBtn.performClick()
+        drainMainAndIo(4)
+
+        assertEquals(View.GONE, drawerPanel.visibility)
+        assertEquals(0, messagesRecycler.adapter?.itemCount)
     }
 }

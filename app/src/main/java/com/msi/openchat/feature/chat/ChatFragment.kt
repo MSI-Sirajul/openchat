@@ -350,8 +350,6 @@ class ChatFragment : Fragment() {
         binding.btnChatMore.setOnClickListener { v ->
             activeOverflowPopup?.dismiss()
             val ctx = requireContext()
-            val openChatAiEnabled = ServiceLocator.sessionManager.isOpenChatAiEnabled()
-            val isContactDeleted = chatViewModel.uiState.value.isContactDeleted
             val isConvMuted = com.msi.openchat.core.notification.ConversationMuteManager.isMuted(
                 ctx,
                 conversationId
@@ -372,31 +370,6 @@ class ChatFragment : Fragment() {
                 iconRes = R.drawable.ic_person_24
             ) {
                 (activity as? MainActivity)?.navigateToProfile(contactId)
-            }
-            if (openChatAiEnabled && !isContactDeleted) {
-                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
-                    id = 6,
-                    title = getString(R.string.chat_menu_ai_smart_replies),
-                    iconRes = R.drawable.ic_sparkles_24,
-                    dividerAbove = true
-                ) {
-                    chatViewModel.generateSmartReplies()
-                }
-                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
-                    id = 7,
-                    title = getString(R.string.chat_menu_ai_summarize),
-                    iconRes = R.drawable.ic_subtitles_24
-                ) {
-                    Toast.makeText(requireContext(), getString(R.string.chat_ai_loading_summary), Toast.LENGTH_SHORT).show()
-                    chatViewModel.summarizeConversation()
-                }
-                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
-                    id = 8,
-                    title = getString(R.string.chat_menu_ai_assistant),
-                    iconRes = R.drawable.ic_chat_24
-                ) {
-                    (activity as? MainActivity)?.navigateToOpenChatAi()
-                }
             }
             items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
                 id = 2,

@@ -642,6 +642,13 @@
     <string name="openchat_ai_response_copied">Response copied</string>
     <string name="openchat_ai_thinking">Thinking...</string>
     <string name="openchat_ai_retry">Retry</string>
+    <string name="openchat_ai_history_drawer_cd">Open AI conversation history</string>
+    <string name="openchat_ai_history_close_cd">Close history sidebar</string>
+    <string name="openchat_ai_history_title">History</string>
+    <string name="openchat_ai_new_chat">New Chat</string>
+    <string name="openchat_ai_history_empty">No saved conversations yet.\nStart a chat to save it here.</string>
+    <string name="openchat_ai_history_delete_cd">Delete conversation</string>
+    <string name="openchat_ai_history_untitled">New conversation</string>
     <string name="chat_menu_ai_smart_replies">OpenChat AI Smart Replies</string>
     <string name="chat_menu_ai_summarize">Summarize Chat with OpenChat AI</string>
     <string name="chat_menu_ai_polish_draft">Polish Draft with OpenChat AI</string>

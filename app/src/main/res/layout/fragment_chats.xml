@@ -171,21 +171,21 @@
 
         <FrameLayout
             android:id="@+id/btnFloatingAi"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginBottom="12dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginBottom="14dp"
             android:background="@drawable/bg_avatar_circle"
             android:backgroundTint="@color/oc_surface"
             android:clickable="true"
             android:contentDescription="@string/openchat_ai_open_cd"
-            android:elevation="5dp"
+            android:elevation="6dp"
             android:focusable="true"
-            android:foreground="?attr/selectableItemBackgroundBorderless">
+            android:foreground="?attr/selectableItemBackground">
 
             <com.airbnb.lottie.LottieAnimationView
                 android:id="@+id/lottieFloatingAi"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 app:lottie_autoPlay="false"
@@ -193,8 +193,8 @@
 
             <ImageView
                 android:id="@+id/imgFloatingAiFallback"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_sparkles_24"

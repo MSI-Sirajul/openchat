@@ -402,6 +402,14 @@ class GlassBlurAndEdgeToEdgeTest {
             )
             assertNotNull(popup)
             assertTrue(popup!!.isShowing)
+            val lp = popup.contentView.rootView?.layoutParams as? android.view.WindowManager.LayoutParams
+            if (lp != null) {
+                assertEquals(
+                    "Overflow menu must never set full-screen FLAG_BLUR_BEHIND",
+                    0,
+                    lp.flags and android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                )
+            }
             val itemView = popup.contentView.findViewWithTag<View>("overflow_menu_item_1")
             assertNotNull(itemView)
             itemView.performClick()
@@ -409,6 +417,44 @@ class GlassBlurAndEdgeToEdgeTest {
             assertFalse(popup.isShowing)
         } finally {
             controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `ChatFragment 3-dot overflow menu omits AI options while keeping dedicated chat actions`() {
+        val uid = "chat_menu_user"
+        ServiceLocator.sessionManager.saveSession("tok_cm", "ref_cm", uid, "cm@openchat.app")
+        ServiceLocator.sessionManager.setOpenChatAiEnabled(true)
+
+        val hostController = Robolectric.buildActivity(androidx.fragment.app.FragmentActivity::class.java).setup()
+        val activity = hostController.get()
+        activity.setTheme(R.style.Theme_MyApplication)
+        try {
+            val chatFragment = com.msi.openchat.feature.chat.ChatFragment.newInstance(
+                conversationId = "conv_menu_test",
+                contactName = "Alice",
+                contactId = "user_alice"
+            )
+            activity.supportFragmentManager.commit(allowStateLoss = true) {
+                replace(android.R.id.content, chatFragment)
+            }
+            pumpMainLooper(5)
+
+            chatFragment.requireView().findViewById<View>(R.id.btn_chat_more).performClick()
+            pumpMainLooper(3)
+
+            val popup = org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).latestPopupWindow
+            assertNotNull(popup)
+            val content = popup!!.contentView
+            assertNotNull(content.findViewWithTag<View>("overflow_menu_item_1"))
+            assertNotNull(content.findViewWithTag<View>("overflow_menu_item_2"))
+            assertEquals(null, content.findViewWithTag<View>("overflow_menu_item_6"))
+            assertEquals(null, content.findViewWithTag<View>("overflow_menu_item_7"))
+            assertEquals(null, content.findViewWithTag<View>("overflow_menu_item_8"))
+            popup.dismiss()
+        } finally {
+            hostController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
         }
     }

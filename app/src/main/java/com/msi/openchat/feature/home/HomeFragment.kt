@@ -258,6 +258,7 @@ class HomeFragment : Fragment() {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val popupWidth = popupB.root.measuredWidth.coerceAtLeast((212f * density).toInt())
+        val popupHeight = popupB.root.measuredHeight.coerceAtLeast((88f * density).toInt())
         val popup = PopupWindow(
             popupB.root,
             popupWidth,
@@ -283,12 +284,18 @@ class HomeFragment : Fragment() {
 
         val xOffset = anchor.width - popupWidth - (4f * density).toInt()
         val yOffset = (4f * density).toInt()
-        popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.TOP or Gravity.START)
-        com.msi.openchat.core.ui.AppBlurHelper.applyPopupWindowBlur(
-            popup = popup,
+        com.msi.openchat.core.ui.AppBlurHelper.applyPopupRegionBlur(
+            cardView = popupB.cardHomeOverflowMenu,
             hostWindow = activity?.window,
-            blurRadiusPx = resolved.glass.dialogBlurPx.coerceAtLeast(22)
+            anchor = anchor,
+            xOffsetPx = xOffset,
+            yOffsetPx = yOffset,
+            popupWidthPx = popupWidth,
+            popupHeightPx = popupHeight,
+            resolved = resolved,
+            cornerRadiusDp = 16f
         )
+        popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.TOP or Gravity.START)
         com.msi.openchat.core.motion.AppMotion.animateOverflowPopupContent(popupB.cardHomeOverflowMenu)
     }
 

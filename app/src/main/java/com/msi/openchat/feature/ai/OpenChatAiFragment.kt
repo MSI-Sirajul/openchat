@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -45,8 +46,10 @@ class OpenChatAiFragment : Fragment() {
 
     private val viewModel: OpenChatAiViewModel by viewModels()
     private lateinit var adapter: OpenChatAiMessageAdapter
+    private lateinit var historyAdapter: AiChatHistoryAdapter
 
     private var isImeVisible = false
+    private var isHistoryDrawerOpen = false
     private var wasNearBottomOnImePrepare = true
     private var latestAccentColor: Int? = null
     private var latestResolvedTheme: ResolvedTheme? = null
@@ -57,6 +60,12 @@ class OpenChatAiFragment : Fragment() {
     private var lastPromptedCallId: String? = null
     private val windowLocBuffer = IntArray(2)
     private lateinit var overflowHelper: OpenChatAiOverflowHelper
+
+    private val historyDrawerBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            closeHistoryDrawer()
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -75,9 +84,11 @@ class OpenChatAiFragment : Fragment() {
             viewModel = viewModel,
             themeProvider = { latestResolvedTheme ?: com.msi.openchat.core.theme.ThemeRuntime.current(requireContext()) }
         )
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, historyDrawerBackCallback)
         setupKeyboardTracking()
         setupToolbar()
         setupRecyclerView()
+        setupHistorySidebar()
         setupSuggestions()
         setupComposer()
         observeState()
@@ -146,12 +157,23 @@ class OpenChatAiFragment : Fragment() {
         val tbBaseTop = binding.toolbarOpenchatAi.paddingTop
         val tbBaseRight = binding.toolbarOpenchatAi.paddingRight
         val tbBaseBottom = binding.toolbarOpenchatAi.paddingBottom
+        val drawerBaseLeft = binding.layoutOpenchatAiHistoryDrawer.paddingLeft
+        val drawerBaseTop = binding.layoutOpenchatAiHistoryDrawer.paddingTop
+        val drawerBaseRight = binding.layoutOpenchatAiHistoryDrawer.paddingRight
+        val drawerBaseBottom = binding.layoutOpenchatAiHistoryDrawer.paddingBottom
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.layoutOpenchatAiRoot) { _, insets ->
             val topBars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             binding.toolbarOpenchatAi.setPadding(tbBaseLeft, tbBaseTop + topBars.top, tbBaseRight, tbBaseBottom)
+            binding.layoutOpenchatAiHistoryDrawer.setPadding(
+                drawerBaseLeft,
+                drawerBaseTop + topBars.top,
+                drawerBaseRight,
+                drawerBaseBottom + navBars.bottom
+            )
             binding.layoutOpenchatAiRoot.post {
                 if (_binding != null) updateComposerBottomInset()
             }
@@ -263,6 +285,125 @@ class OpenChatAiFragment : Fragment() {
         }
     }
 
+    private fun setupHistorySidebar() {
+        historyAdapter = AiChatHistoryAdapter(
+            onSessionClick = { session ->
+                viewModel.loadConversationSession(session.id)
+                closeHistoryDrawer()
+            },
+            onDeleteClick = { session ->
+                viewModel.deleteConversationSession(session.id)
+            }
+        )
+        binding.recyclerAiHistorySessions.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            adapter = historyAdapter
+            DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = false)
+        }
+        binding.btnOpenchatAiHistoryDrawer.setOnClickListener {
+            if (isHistoryDrawerOpen) {
+                closeHistoryDrawer()
+            } else {
+                openHistoryDrawer()
+            }
+        }
+        binding.viewAiHistoryScrim.setOnClickListener {
+            closeHistoryDrawer()
+        }
+        binding.btnAiHistoryClose.setOnClickListener {
+            closeHistoryDrawer()
+        }
+        binding.btnAiHistoryNewChat.setOnClickListener {
+            viewModel.startNewConversation()
+            closeHistoryDrawer()
+        }
+    }
+
+    private fun openHistoryDrawer() {
+        val b = _binding ?: return
+        if (isHistoryDrawerOpen) return
+        isHistoryDrawerOpen = true
+        historyDrawerBackCallback.isEnabled = true
+        viewModel.refreshChatSessions()
+
+        val ctx = context ?: return
+        val drawer = b.layoutOpenchatAiHistoryDrawer
+        val scrim = b.viewAiHistoryScrim
+        scrim.animate().cancel()
+        drawer.animate().cancel()
+
+        val width = if (drawer.width > 0) {
+            drawer.width.toFloat()
+        } else {
+            284f * resources.displayMetrics.density
+        }
+        scrim.visibility = View.VISIBLE
+        drawer.visibility = View.VISIBLE
+
+        if (AppMotion.isSystemReducedMotion(ctx)) {
+            scrim.alpha = 1f
+            drawer.translationX = 0f
+            return
+        }
+
+        scrim.alpha = 0f
+        drawer.translationX = -width
+        scrim.animate()
+            .alpha(1f)
+            .setDuration(200L)
+            .start()
+        drawer.animate()
+            .translationX(0f)
+            .setDuration(240L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f))
+            .start()
+    }
+
+    private fun closeHistoryDrawer() {
+        val b = _binding ?: return
+        if (!isHistoryDrawerOpen) return
+        isHistoryDrawerOpen = false
+        historyDrawerBackCallback.isEnabled = false
+
+        val ctx = context ?: return
+        val drawer = b.layoutOpenchatAiHistoryDrawer
+        val scrim = b.viewAiHistoryScrim
+        scrim.animate().cancel()
+        drawer.animate().cancel()
+
+        if (AppMotion.isSystemReducedMotion(ctx)) {
+            scrim.visibility = View.GONE
+            drawer.visibility = View.GONE
+            drawer.translationX = 0f
+            return
+        }
+
+        val width = if (drawer.width > 0) {
+            drawer.width.toFloat()
+        } else {
+            284f * resources.displayMetrics.density
+        }
+        scrim.animate()
+            .alpha(0f)
+            .setDuration(160L)
+            .withEndAction {
+                if (_binding != null && !isHistoryDrawerOpen) {
+                    scrim.visibility = View.GONE
+                }
+            }
+            .start()
+        drawer.animate()
+            .translationX(-width)
+            .setDuration(200L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.3f, 0.0f, 0.8f, 0.15f))
+            .withEndAction {
+                if (_binding != null && !isHistoryDrawerOpen) {
+                    drawer.visibility = View.GONE
+                }
+            }
+            .start()
+    }
+
     private fun setupSuggestions() {
         val fillPrompt: (String) -> Unit = { prompt ->
             binding.etOpenchatAiPrompt.setText(prompt)
@@ -355,6 +496,12 @@ class OpenChatAiFragment : Fragment() {
                                     scrollToLatestMessage()
                                 }
                             }
+                        }
+
+                        historyAdapter.submitSessions(state.chatSessions, state.activeSessionId)
+                        val historyEmptyVis = if (state.chatSessions.isEmpty()) View.VISIBLE else View.GONE
+                        if (binding.textAiHistoryEmpty.visibility != historyEmptyVis) {
+                            binding.textAiHistoryEmpty.visibility = historyEmptyVis
                         }
 
                         val errorState = state.inferenceState as? OpenChatAiUiState.Error
@@ -531,6 +678,28 @@ class OpenChatAiFragment : Fragment() {
 
         binding.textOpenchatAiError.setTextColor(g.error)
         binding.btnOpenchatAiRetry.setTextColor(g.primary)
+
+        // Style floating 3-line history button & left sidebar drawer
+        val pillBg = GlassEffectStyler.computeGlassSurfaceColor(g.surface, resolved)
+        val pillStroke = GlassEffectStyler.computeGlassBorderColor(g.divider, resolved)
+        binding.bgOpenchatAiHistoryDrawerPill.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(pillBg)
+            setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
+        }
+        binding.iconOpenchatAiHistoryDrawer.imageTintList = ColorStateList.valueOf(g.primaryText)
+
+        val drawerBg = GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
+        binding.layoutOpenchatAiHistoryDrawer.setBackgroundColor(drawerBg)
+        binding.textAiHistoryTitle.setTextColor(g.primaryText)
+        binding.btnAiHistoryClose.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.dividerAiHistoryTop.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
+        binding.dividerAiHistoryList.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
+        binding.iconAiHistoryNewChat.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.textAiHistoryNewChat.setTextColor(g.primary)
+        binding.textAiHistoryEmpty.setTextColor(g.secondaryText)
+        historyAdapter.updateTheme(resolved)
+
         latestAccentColor = g.primary
         latestResolvedTheme = resolved
         syncEmptyStateLottie()
@@ -570,6 +739,8 @@ class OpenChatAiFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        historyDrawerBackCallback.isEnabled = false
+        isHistoryDrawerOpen = false
         overflowHelper.dismissAll()
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null

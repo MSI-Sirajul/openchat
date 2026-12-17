@@ -2,17 +2,31 @@ package com.msi.openchat.core.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.RoundRectShape
 import android.os.Build
 import android.util.LruCache
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.PopupWindow
+import androidx.core.graphics.ColorUtils
 import com.example.R
 import com.msi.openchat.core.performance.DevicePerformanceTier
+import com.msi.openchat.core.theme.GlassEffectStyler
+import com.msi.openchat.core.theme.ResolvedTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,15 +37,17 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Hardware-accelerated subtle blur coordinator for wallpapers and modal backdrops.
- * - Physical API 31+ (Android 12+): GPU RenderEffect blur + checked cross-window blur-behind.
- * - Emulators / API 26–30 / Low-end / Blur disabled: Safe 1/8th-resolution CPU StackBlur & dimmed scrims.
+ * Hardware-accelerated subtle blur coordinator for wallpapers, modal dialogs, and popup menus.
+ * - Wallpapers: GPU RenderEffect on physical API 31+, 1/8th CPU StackBlur fallback elsewhere.
+ * - Overflow Popup Menus: Captures and blurs strictly the popup's exact underlying bounds so the
+ *   rest of the screen stays 100% sharp (never sets full-screen FLAG_BLUR_BEHIND).
  */
 object AppBlurHelper {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val blurBitmapCache = LruCache<String, Bitmap>(6)
     private val appliedRenderEffectDp = java.util.WeakHashMap<ImageView, Float>()
+    private var isCapturingPopupRegionBlur = false
 
     @JvmStatic
     fun canUseGpuRenderEffect(context: Context?): Boolean {
@@ -148,6 +164,11 @@ object AppBlurHelper {
         }
     }
 
+    /**
+     * Kept for source compatibility — deliberately does NOT enable FLAG_BLUR_BEHIND so the host
+     * screen behind overflow popups stays 100% sharp. Call [applyPopupRegionBlur] for bounded
+     * frosted glass behind the popup card only.
+     */
     @JvmStatic
     @JvmOverloads
     fun applyPopupWindowBlur(
@@ -156,16 +177,156 @@ object AppBlurHelper {
         blurRadiusPx: Int = 22
     ) {
         if (popup == null || DevicePerformanceTier.isRobolectric()) return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        if (blurRadiusPx <= 0 || !canUseCrossWindowBlur(hostWindow)) return
-        try {
-            val decor = popup.contentView?.rootView ?: return
-            val lp = decor.layoutParams as? WindowManager.LayoutParams ?: return
-            val wm = decor.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
-            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            lp.blurBehindRadius = blurRadiusPx.coerceIn(8, 36)
-            wm.updateViewLayout(decor, lp)
-        } catch (_: Throwable) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val decor = popup.contentView?.rootView ?: return
+                val lp = decor.layoutParams as? WindowManager.LayoutParams ?: return
+                if ((lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0 || lp.blurBehindRadius != 0) {
+                    lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                    lp.blurBehindRadius = 0
+                    val wm = decor.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                    wm?.updateViewLayout(decor, lp)
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
+    /**
+     * Captures ONLY the screen rectangle directly beneath the overflow menu card, runs a light
+     * CPU StackBlur on a compact downscaled buffer, and renders it clipped inside the menu card's
+     * rounded outline underneath a translucent glass tint + hairline border.
+     * The rest of the activity screen remains completely untouched and sharp.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun applyPopupRegionBlur(
+        cardView: View?,
+        hostWindow: Window?,
+        anchor: View?,
+        xOffsetPx: Int,
+        yOffsetPx: Int,
+        popupWidthPx: Int,
+        popupHeightPx: Int,
+        resolved: ResolvedTheme,
+        cornerRadiusDp: Float = 16f
+    ) {
+        if (cardView == null) return
+        GlassEffectStyler.stylePopupMenuContainer(
+            view = cardView,
+            resolved = resolved,
+            hostWindow = null,
+            cornerRadiusDp = cornerRadiusDp
+        )
+        if (DevicePerformanceTier.isRobolectric()) return
+        if (!resolved.glass.enabled || resolved.glass.dialogBlurPx <= 0) return
+        if (isCapturingPopupRegionBlur) return
+        val decorView = hostWindow?.decorView ?: return
+        if (anchor == null || !anchor.isAttachedToWindow) return
+        if (decorView.width <= 0 || decorView.height <= 0 || popupWidthPx <= 0 || popupHeightPx <= 0) return
+
+        val density = cardView.resources.displayMetrics.density
+        val radiusPx = cornerRadiusDp.coerceAtLeast(10f) * density
+        val anchorLoc = IntArray(2)
+        val decorLoc = IntArray(2)
+        anchor.getLocationOnScreen(anchorLoc)
+        decorView.getLocationOnScreen(decorLoc)
+
+        val localLeft = anchorLoc[0] + xOffsetPx - decorLoc[0]
+        val localTop = anchorLoc[1] + anchor.height + yOffsetPx - decorLoc[1]
+        if (localLeft >= decorView.width || localTop >= decorView.height ||
+            localLeft + popupWidthPx <= 0 || localTop + popupHeightPx <= 0
+        ) {
+            return
+        }
+
+        val blurredBmp = captureAndBlurPopupRect(
+            decorView = decorView,
+            localLeft = localLeft,
+            localTop = localTop,
+            widthPx = popupWidthPx,
+            heightPx = popupHeightPx,
+            blurRadius = (4 + 6 * resolved.glass.strengthFraction).roundToInt().coerceIn(4, 10)
+        ) ?: return
+
+        val radii = FloatArray(8) { radiusPx }
+        val blurLayer = ShapeDrawable(RoundRectShape(radii, null, null)).apply {
+            val scaleMatrix = Matrix().apply {
+                setScale(
+                    popupWidthPx.toFloat() / blurredBmp.width.coerceAtLeast(1).toFloat(),
+                    popupHeightPx.toFloat() / blurredBmp.height.coerceAtLeast(1).toFloat()
+                )
+            }
+            paint.isAntiAlias = true
+            paint.isFilterBitmap = true
+            paint.shader = BitmapShader(blurredBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(scaleMatrix)
+            }
+        }
+
+        val g = resolved.global
+        val blendedBase = if (resolved.isDark) {
+            ColorUtils.blendARGB(g.surface, Color.WHITE, 0.06f)
+        } else {
+            ColorUtils.blendARGB(g.surface, Color.WHITE, 0.18f)
+        }
+        val tintAlpha = if (resolved.isDark) {
+            (158 + (28 * (1f - resolved.glass.strengthFraction))).roundToInt().coerceIn(145, 200)
+        } else {
+            (168 + (32 * (1f - resolved.glass.strengthFraction))).roundToInt().coerceIn(155, 212)
+        }
+        val tintColor = ColorUtils.setAlphaComponent(blendedBase, tintAlpha)
+        val borderColor = GlassEffectStyler.computeGlassBorderColor(g.divider, resolved)
+        val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
+
+        val overlayTintLayer = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(tintColor)
+            setStroke(strokePx, borderColor)
+        }
+
+        cardView.background = LayerDrawable(arrayOf(blurLayer, overlayTintLayer))
+        cardView.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+            }
+        }
+        cardView.clipToOutline = true
+    }
+
+    private fun captureAndBlurPopupRect(
+        decorView: View,
+        localLeft: Int,
+        localTop: Int,
+        widthPx: Int,
+        heightPx: Int,
+        blurRadius: Int
+    ): Bitmap? {
+        isCapturingPopupRegionBlur = true
+        return try {
+            val scale = 0.20f
+            val bmpW = (widthPx * scale).roundToInt().coerceIn(24, 160)
+            val bmpH = (heightPx * scale).roundToInt().coerceIn(24, 220)
+            val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.save()
+            canvas.scale(bmpW.toFloat() / widthPx.toFloat(), bmpH.toFloat() / heightPx.toFloat())
+            canvas.translate(-localLeft.toFloat(), -localTop.toFloat())
+            canvas.clipRect(
+                localLeft.coerceAtLeast(0),
+                localTop.coerceAtLeast(0),
+                (localLeft + widthPx).coerceAtMost(decorView.width),
+                (localTop + heightPx).coerceAtMost(decorView.height)
+            )
+            decorView.draw(canvas)
+            canvas.restore()
+            fastBoxBlurInPlace(bmp, blurRadius.coerceIn(2, 11))
+            bmp
+        } catch (_: Throwable) {
+            null
+        } finally {
+            isCapturingPopupRegionBlur = false
+        }
     }
 
     private fun createFastDownscaledBlur(source: Bitmap, radius: Int): Bitmap? {

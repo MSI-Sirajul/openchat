@@ -3,6 +3,7 @@ package com.msi.openchat.feature.ai
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.msi.openchat.core.ai.AiChatSessionSummary
 import com.msi.openchat.core.ai.OpenChatAiApiMessage
 import com.msi.openchat.core.ai.OpenChatAiRepository
 import com.msi.openchat.core.ai.OpenChatAiStreamEvent
@@ -63,7 +64,9 @@ data class OpenChatAiScreenState(
     val selectableModelsResult: SelectableModelsResult? = null,
     val isModelsLoading: Boolean = false,
     val pendingConfirmationCall: AIToolCall? = null,
-    val pendingConfirmationPrompt: String? = null
+    val pendingConfirmationPrompt: String? = null,
+    val activeSessionId: String? = null,
+    val chatSessions: List<AiChatSessionSummary> = emptyList()
 ) {
     val isFastMode: Boolean
         get() = selectedModel == DeepSeekModelOption.REASONER
@@ -80,12 +83,20 @@ class OpenChatAiViewModel(
 
     init {
         refreshRuntimeLabel()
+        refreshChatSessions()
     }
 
     fun refreshRuntimeLabel() {
         viewModelScope.launch {
             val info = aiRepository.getActiveRuntimeInfo()
             applyRuntimeInfo(info)
+        }
+    }
+
+    fun refreshChatSessions() {
+        viewModelScope.launch {
+            val sessions = aiRepository.getSavedChatSessions()
+            _screenState.value = _screenState.value.copy(chatSessions = sessions)
         }
     }
 
@@ -167,6 +178,17 @@ class OpenChatAiViewModel(
     }
 
     fun resetConversation() {
+        val sessionToDelete = _screenState.value.activeSessionId
+        startNewConversation()
+        if (!sessionToDelete.isNullOrBlank()) {
+            viewModelScope.launch {
+                aiRepository.deleteChatSession(sessionToDelete)
+                refreshChatSessions()
+            }
+        }
+    }
+
+    fun startNewConversation() {
         activeJob?.cancel()
         val prev = _screenState.value
         _screenState.value = OpenChatAiScreenState(
@@ -177,8 +199,52 @@ class OpenChatAiViewModel(
             isAgentActive = prev.isAgentActive,
             isGlobalAiEnabled = prev.isGlobalAiEnabled,
             isWebSearchEnabled = prev.isWebSearchEnabled,
-            selectableModelsResult = prev.selectableModelsResult
+            selectableModelsResult = prev.selectableModelsResult,
+            activeSessionId = null,
+            chatSessions = prev.chatSessions
         )
+    }
+
+    fun loadConversationSession(sessionId: String) {
+        if (sessionId.isBlank()) return
+        activeJob?.cancel()
+        viewModelScope.launch {
+            val records = aiRepository.getMessagesForChatSession(sessionId)
+            val mapped = records.map { rec ->
+                val opt = if (rec.modelOptionKey == DeepSeekModelOption.REASONER.name) {
+                    DeepSeekModelOption.REASONER
+                } else {
+                    DeepSeekModelOption.CHAT
+                }
+                OpenChatAiMessage(
+                    id = rec.id,
+                    isUser = rec.isUser,
+                    text = rec.content,
+                    modelOption = opt,
+                    isStreaming = false,
+                    resolvedAgentLabel = rec.resolvedAgentLabel
+                )
+            }
+            _screenState.value = _screenState.value.copy(
+                messages = mapped,
+                activeSessionId = sessionId,
+                inferenceState = OpenChatAiUiState.Idle,
+                lastFailedPrompt = null,
+                pendingConfirmationCall = null,
+                pendingConfirmationPrompt = null
+            )
+        }
+    }
+
+    fun deleteConversationSession(sessionId: String) {
+        if (sessionId.isBlank()) return
+        if (_screenState.value.activeSessionId == sessionId) {
+            startNewConversation()
+        }
+        viewModelScope.launch {
+            aiRepository.deleteChatSession(sessionId)
+            refreshChatSessions()
+        }
     }
 
     fun dismissPendingConfirmation() {
@@ -190,10 +256,12 @@ class OpenChatAiViewModel(
 
     fun confirmPendingToolAction() {
         val call = _screenState.value.pendingConfirmationCall ?: return
+        val sessionId = _screenState.value.activeSessionId ?: UUID.randomUUID().toString()
         _screenState.value = _screenState.value.copy(
             pendingConfirmationCall = null,
             pendingConfirmationPrompt = null,
-            inferenceState = OpenChatAiUiState.Loading
+            inferenceState = OpenChatAiUiState.Loading,
+            activeSessionId = sessionId
         )
         viewModelScope.launch {
             try {
@@ -213,6 +281,15 @@ class OpenChatAiViewModel(
                     messages = _screenState.value.messages + confirmMsg,
                     inferenceState = OpenChatAiUiState.Success(summary)
                 )
+                aiRepository.saveChatMessage(
+                    sessionId = sessionId,
+                    messageId = confirmMsg.id,
+                    isUser = false,
+                    content = summary,
+                    modelOptionKey = confirmMsg.modelOption.name,
+                    resolvedAgentLabel = confirmMsg.resolvedAgentLabel
+                )
+                refreshChatSessions()
             } catch (e: Exception) {
                 _screenState.value = _screenState.value.copy(
                     inferenceState = OpenChatAiUiState.Error(
@@ -253,16 +330,30 @@ class OpenChatAiViewModel(
             isStreaming = true,
             resolvedAgentLabel = currentRuntimeLabel
         )
+        val sessionId = _screenState.value.activeSessionId ?: UUID.randomUUID().toString()
 
         _screenState.value = _screenState.value.copy(
             messages = _screenState.value.messages + userMsg + placeholderAssistantMsg,
             inferenceState = OpenChatAiUiState.Loading,
             lastFailedPrompt = null,
             pendingConfirmationCall = null,
-            pendingConfirmationPrompt = null
+            pendingConfirmationPrompt = null,
+            activeSessionId = sessionId
         )
 
         activeJob = viewModelScope.launch {
+            val userTimestamp = System.currentTimeMillis()
+            aiRepository.saveChatMessage(
+                sessionId = sessionId,
+                messageId = userMsg.id,
+                isUser = true,
+                content = promptText,
+                modelOptionKey = selectedModel.name,
+                timestampMs = userTimestamp
+            )
+            val sessionsAfterUser = aiRepository.getSavedChatSessions()
+            _screenState.value = _screenState.value.copy(chatSessions = sessionsAfterUser)
+
             val accumulated = StringBuilder()
             try {
                 val requestHistory = priorHistory + OpenChatAiApiMessage(
@@ -304,13 +395,34 @@ class OpenChatAiViewModel(
                     val text = outcome.responseText.trim()
                     if (text.isNotEmpty()) {
                         updateAssistantMessage(assistantMsgId, text, isStreaming = false, resolvedAgentLabel = actualLabel)
+                        aiRepository.saveChatMessage(
+                            sessionId = sessionId,
+                            messageId = assistantMsgId,
+                            isUser = false,
+                            content = text,
+                            modelOptionKey = selectedModel.name,
+                            resolvedAgentLabel = actualLabel,
+                            timestampMs = System.currentTimeMillis().coerceAtLeast(userTimestamp + 1L)
+                        )
+                        refreshChatSessions()
                     } else if (outcome.pendingConfirmationCall != null) {
+                        val promptMsg = outcome.pendingConfirmationPrompt ?: "Confirmation required before proceeding."
                         updateAssistantMessage(
                             assistantMsgId,
-                            outcome.pendingConfirmationPrompt ?: "Confirmation required before proceeding.",
+                            promptMsg,
                             isStreaming = false,
                             resolvedAgentLabel = actualLabel
                         )
+                        aiRepository.saveChatMessage(
+                            sessionId = sessionId,
+                            messageId = assistantMsgId,
+                            isUser = false,
+                            content = promptMsg,
+                            modelOptionKey = selectedModel.name,
+                            resolvedAgentLabel = actualLabel,
+                            timestampMs = System.currentTimeMillis().coerceAtLeast(userTimestamp + 1L)
+                        )
+                        refreshChatSessions()
                     } else {
                         removeMessage(assistantMsgId)
                     }
@@ -373,6 +485,16 @@ class OpenChatAiViewModel(
                             activeRuntimeLabel = resolvedLabel ?: _screenState.value.activeRuntimeLabel,
                             isAgentActive = true
                         )
+                        aiRepository.saveChatMessage(
+                            sessionId = sessionId,
+                            messageId = assistantMsgId,
+                            isUser = false,
+                            content = finalText,
+                            modelOptionKey = selectedModel.name,
+                            resolvedAgentLabel = resolvedLabel ?: _screenState.value.activeRuntimeLabel,
+                            timestampMs = System.currentTimeMillis().coerceAtLeast(userTimestamp + 1L)
+                        )
+                        refreshChatSessions()
                         if (resolvedLabel == null) {
                             refreshRuntimeLabel()
                         }

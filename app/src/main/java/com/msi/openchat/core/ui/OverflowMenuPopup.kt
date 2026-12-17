@@ -260,12 +260,19 @@ object OverflowMenuPopup {
             dp(density, 4f)
         }
 
-        popup.showAsDropDown(anchor, clampedXOffset, yOffset, Gravity.TOP or Gravity.START)
-        AppBlurHelper.applyPopupWindowBlur(
-            popup = popup,
+        AppBlurHelper.applyPopupRegionBlur(
+            cardView = outerCard,
             hostWindow = hostWindow,
-            blurRadiusPx = resolved.glass.dialogBlurPx.coerceAtLeast(22)
+            anchor = anchor,
+            xOffsetPx = clampedXOffset,
+            yOffsetPx = yOffset,
+            popupWidthPx = popupWidth,
+            popupHeightPx = measuredHeight,
+            resolved = resolved,
+            cornerRadiusDp = 16f
         )
+
+        popup.showAsDropDown(anchor, clampedXOffset, yOffset, Gravity.TOP or Gravity.START)
         AppMotion.animateOverflowPopupContent(rowsContainer)
         return popup
     }

@@ -102,10 +102,11 @@ internal class OpenChatAiOverflowHelper(
 
         val density = ctx.resources.displayMetrics.density
         b.root.measure(
-            View.MeasureSpec.makeMeasureSpec((276f * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((224f * density).toInt(), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val popupWidth = b.root.measuredWidth.coerceAtLeast((264f * density).toInt())
+        val popupWidth = b.root.measuredWidth.coerceAtLeast((216f * density).toInt())
+        val popupHeight = b.root.measuredHeight.coerceAtLeast((180f * density).toInt())
         val popup = PopupWindow(
             b.root,
             popupWidth,
@@ -131,12 +132,18 @@ internal class OpenChatAiOverflowHelper(
 
         val xOffset = anchor.width - popupWidth - (8f * density).toInt()
         val yOffset = (4f * density).toInt()
-        popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.TOP or Gravity.START)
-        AppBlurHelper.applyPopupWindowBlur(
-            popup = popup,
+        AppBlurHelper.applyPopupRegionBlur(
+            cardView = b.cardOpenchatAiOverflow,
             hostWindow = fragment.activity?.window,
-            blurRadiusPx = resolved.glass.dialogBlurPx.coerceAtLeast(22)
+            anchor = anchor,
+            xOffsetPx = xOffset,
+            yOffsetPx = yOffset,
+            popupWidthPx = popupWidth,
+            popupHeightPx = popupHeight,
+            resolved = resolved,
+            cornerRadiusDp = 16f
         )
+        popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.TOP or Gravity.START)
         AppMotion.animateOverflowPopupContent(b.cardOpenchatAiOverflow)
     }
 

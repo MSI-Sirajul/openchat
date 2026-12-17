@@ -16,6 +16,8 @@ import com.msi.openchat.core.ai.request.AIRequest
 import com.msi.openchat.core.ai.request.AIResponse
 import com.msi.openchat.core.ai.request.AIStreamListener
 import com.msi.openchat.core.ai.security.AIErrorManager
+import com.msi.openchat.core.ai.storage.AiChatMessageEntity
+import com.msi.openchat.core.ai.storage.AiChatSessionEntity
 import com.msi.openchat.core.ai.tools.AIToolCall
 import com.msi.openchat.core.ai.tools.AIToolResult
 import com.msi.openchat.core.di.ServiceLocator
@@ -90,6 +92,23 @@ sealed interface OpenChatAiStreamEvent {
     data class Chunk(val textDelta: String) : OpenChatAiStreamEvent
     data class Completed(val response: AIResponse) : OpenChatAiStreamEvent
 }
+
+data class AiChatSessionSummary(
+    val id: String,
+    val title: String,
+    val preview: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+)
+
+data class AiChatMessageRecord(
+    val id: String,
+    val isUser: Boolean,
+    val content: String,
+    val modelOptionKey: String,
+    val resolvedAgentLabel: String?,
+    val createdAtMs: Long
+)
 
 class OpenChatAiRepository {
 
@@ -721,6 +740,107 @@ class OpenChatAiRepository {
         return when (resolveModelName(requestedModel)) {
             MODEL_GEMINI_FLASH_LITE -> fastModel
             else -> flashModel
+        }
+    }
+
+    suspend fun getSavedChatSessions(): List<AiChatSessionSummary> = withContext(Dispatchers.IO) {
+        try {
+            val uid = activeUserId()
+            val dao = ServiceLocator.openChatAIEngine.database.chatHistoryDao()
+            dao.getSessionsForUser(uid).map { entity ->
+                AiChatSessionSummary(
+                    id = entity.id,
+                    title = entity.title.ifBlank { "New conversation" },
+                    preview = entity.preview,
+                    createdAtMs = entity.createdAtMs,
+                    updatedAtMs = entity.updatedAtMs
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getMessagesForChatSession(sessionId: String): List<AiChatMessageRecord> =
+        withContext(Dispatchers.IO) {
+            try {
+                val uid = activeUserId()
+                val dao = ServiceLocator.openChatAIEngine.database.chatHistoryDao()
+                dao.getMessagesForSession(sessionId, uid).map { entity ->
+                    AiChatMessageRecord(
+                        id = entity.id,
+                        isUser = entity.isUser,
+                        content = entity.content,
+                        modelOptionKey = entity.modelOption,
+                        resolvedAgentLabel = entity.resolvedAgentLabel,
+                        createdAtMs = entity.createdAtMs
+                    )
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+    suspend fun saveChatMessage(
+        sessionId: String,
+        messageId: String,
+        isUser: Boolean,
+        content: String,
+        modelOptionKey: String,
+        resolvedAgentLabel: String? = null,
+        timestampMs: Long = System.currentTimeMillis()
+    ) = withContext(Dispatchers.IO) {
+        val cleanedContent = content.trim()
+        if (cleanedContent.isEmpty() || sessionId.isBlank()) return@withContext
+        try {
+            val uid = activeUserId()
+            val dao = ServiceLocator.openChatAIEngine.database.chatHistoryDao()
+            val existingSession = dao.getSessionById(sessionId, uid)
+            val snippet = cleanedContent.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+            val derivedTitle = if (isUser) {
+                if (snippet.length > 44) snippet.take(41).trimEnd() + "..." else snippet
+            } else {
+                existingSession?.title?.takeIf { it.isNotBlank() } ?: "New conversation"
+            }
+            val sessionEntity = AiChatSessionEntity().apply {
+                id = sessionId
+                userId = uid
+                title = existingSession?.title?.takeIf {
+                    it.isNotBlank() && it != "New conversation"
+                } ?: derivedTitle
+                preview = if (snippet.length > 68) snippet.take(65).trimEnd() + "..." else snippet
+                createdAtMs = existingSession?.createdAtMs?.takeIf { it > 0L } ?: timestampMs
+                updatedAtMs = timestampMs
+            }
+            if (existingSession == null) {
+                dao.insertSession(sessionEntity)
+            } else {
+                dao.updateSession(sessionEntity)
+            }
+
+            val msgEntity = AiChatMessageEntity().apply {
+                id = messageId
+                this.sessionId = sessionId
+                userId = uid
+                this.isUser = isUser
+                this.content = cleanedContent
+                modelOption = modelOptionKey
+                this.resolvedAgentLabel = resolvedAgentLabel
+                createdAtMs = timestampMs
+            }
+            dao.upsertMessage(msgEntity)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed persisting AI chat message to Room", e)
+        }
+    }
+
+    suspend fun deleteChatSession(sessionId: String) = withContext(Dispatchers.IO) {
+        if (sessionId.isBlank()) return@withContext
+        try {
+            val uid = activeUserId()
+            ServiceLocator.openChatAIEngine.database.chatHistoryDao().deleteSessionById(sessionId, uid)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed deleting AI chat session", e)
         }
     }
 

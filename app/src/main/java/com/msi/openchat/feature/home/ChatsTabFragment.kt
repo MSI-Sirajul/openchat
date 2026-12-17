@@ -182,13 +182,18 @@ class ChatsTabFragment : Fragment() {
                         binding.imgHiddenChatsEntryIcon.imageTintList = ColorStateList.valueOf(g.primary)
                         binding.imgHiddenChatsEntryArrow.imageTintList = ColorStateList.valueOf(g.secondaryText)
                         binding.dividerHiddenChatsEntry.setBackgroundColor(g.divider)
+                        val floatingAiBg = ColorUtils.blendARGB(
+                            g.surface,
+                            g.primary,
+                            if (resolved.isDark) 0.16f else 0.08f
+                        )
                         GlassEffectStyler.styleSurface(
                             view = binding.btnFloatingAi,
                             resolved = resolved,
-                            customBg = g.surface,
-                            customBorder = ColorUtils.setAlphaComponent(g.primary, 100),
-                            cornerRadiusDp = 26f,
-                            strokeWidthDp = 1f
+                            customBg = floatingAiBg,
+                            customBorder = ColorUtils.setAlphaComponent(g.primary, 135),
+                            cornerRadiusDp = 16f,
+                            strokeWidthDp = 1.25f
                         )
                         binding.imgFloatingAiFallback.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
                         latestAccentColor = g.primary
