@@ -1,11 +1,14 @@
 package com.msi.openchat.feature.sync
 
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
@@ -16,7 +19,9 @@ import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentPostLoginSyncBinding
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.motion.AppMotion
 import com.msi.openchat.core.sync.PostLoginSyncState
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import kotlinx.coroutines.launch
@@ -27,6 +32,7 @@ class PostLoginSyncFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var hasNotifiedCompletion = false
+    private var latestAccentColor: Int? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -43,12 +49,23 @@ class PostLoginSyncFragment : Fragment() {
         setupInsets()
         setupBackPressHandling()
         setupButtons()
+        applyTheme(ServiceLocator.themeRuntime.resolvedTheme.value)
         observeSyncState()
 
         if (savedInstanceState == null) {
             val forceRefresh = arguments?.getBoolean(ARG_FORCE_REFRESH, true) ?: true
             startSync(forceRefresh)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncGearLottie(play = true)
+    }
+
+    override fun onPause() {
+        AppMotion.pauseLottie(_binding?.lottieSyncGear)
+        super.onPause()
     }
 
     private fun setupInsets() {
@@ -136,6 +153,7 @@ class PostLoginSyncFragment : Fragment() {
                                 binding.textSyncStep.text = getString(R.string.sync_step_session)
                                 binding.textSyncPercent.text = getString(R.string.sync_progress_percent, 10)
                                 binding.progressSyncBar.setProgressCompat(10, true)
+                                syncGearLottie(play = isResumed)
                             }
                             is PostLoginSyncState.Syncing -> {
                                 binding.cardSyncProgress.visibility = View.VISIBLE
@@ -144,6 +162,7 @@ class PostLoginSyncFragment : Fragment() {
                                 val pct = state.progressPercent.coerceIn(0, 100)
                                 binding.textSyncPercent.text = getString(R.string.sync_progress_percent, pct)
                                 binding.progressSyncBar.setProgressCompat(pct, true)
+                                syncGearLottie(play = isResumed)
                             }
                             is PostLoginSyncState.Completed -> {
                                 binding.cardSyncProgress.visibility = View.VISIBLE
@@ -159,6 +178,7 @@ class PostLoginSyncFragment : Fragment() {
                             is PostLoginSyncState.Failed -> {
                                 binding.cardSyncProgress.visibility = View.GONE
                                 binding.cardSyncError.visibility = View.VISIBLE
+                                AppMotion.pauseLottie(binding.lottieSyncGear)
                                 binding.textSyncError.text = state.message.ifBlank {
                                     getString(R.string.sync_error_network)
                                 }
@@ -172,17 +192,66 @@ class PostLoginSyncFragment : Fragment() {
         }
     }
 
+    private fun syncGearLottie(play: Boolean) {
+        val b = _binding ?: return
+        val accent = latestAccentColor ?: ServiceLocator.themeRuntime.resolvedTheme.value.global.primary
+        b.imgSyncGearFallback.imageTintList = ColorStateList.valueOf(accent)
+        AppMotion.bindEmptyStateLottie(
+            lottieView = b.lottieSyncGear,
+            fallbackView = b.imgSyncGearFallback,
+            rawRes = R.raw.lottie_sync_gear,
+            visible = true,
+            accentColor = accent,
+            playWhenVisible = play
+        )
+    }
+
     private fun applyTheme(resolved: ResolvedTheme) {
         val g = resolved.global
-        val hasWallpaper = g.wallpaper.toAppBackgroundConfig().isCustom
-        binding.rootPostLoginSync.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
+        val density = resources.displayMetrics.density
+        latestAccentColor = g.primary
+
+        // Clean background behind the sync UI with no boxed surface behind progress or gear icon.
+        binding.rootPostLoginSync.setBackgroundColor(g.background)
+        binding.cardSyncLogo.setBackgroundColor(Color.TRANSPARENT)
+        binding.cardSyncProgress.setBackgroundColor(Color.TRANSPARENT)
+
         binding.textSyncTitle.setTextColor(g.primaryText)
         binding.textSyncSubtitle.setTextColor(g.secondaryText)
-        binding.textSyncStep.setTextColor(g.primaryText)
+        binding.textSyncStep.setTextColor(g.secondaryText)
         binding.textSyncPercent.setTextColor(g.primary)
+        binding.textSyncPercent.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f * density
+            setColor(ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 36 else 24))
+        }
+
+        binding.progressSyncBar.setIndicatorColor(g.primary)
+        binding.progressSyncBar.trackColor = ColorUtils.setAlphaComponent(
+            g.primary,
+            if (resolved.isDark) 44 else 28
+        )
+
+        GlassEffectStyler.styleSurface(
+            view = binding.cardSyncError,
+            resolved = resolved,
+            customBg = ColorUtils.setAlphaComponent(g.error, if (resolved.isDark) 28 else 16),
+            customBorder = ColorUtils.setAlphaComponent(g.error, 90),
+            cornerRadiusDp = 16f,
+            strokeWidthDp = 1f,
+            preserveExactBg = true
+        )
+        binding.textSyncErrorTitle.setTextColor(g.error)
+        binding.textSyncError.setTextColor(g.secondaryText)
+        binding.btnSyncRetry.backgroundTintList = ColorStateList.valueOf(g.primary)
+        binding.btnSyncRetry.setTextColor(g.onPrimary)
+        binding.btnSyncOffline.setTextColor(g.primary)
+
+        syncGearLottie(play = isResumed)
     }
 
     override fun onDestroyView() {
+        AppMotion.releaseLottie(_binding?.lottieSyncGear)
         super.onDestroyView()
         _binding = null
     }

@@ -27,6 +27,7 @@ import com.msi.openchat.core.motion.AppMotion
 import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
+import com.msi.openchat.core.ui.AppBlurHelper
 import com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity
 import java.util.Locale
 
@@ -101,10 +102,10 @@ internal class OpenChatAiOverflowHelper(
 
         val density = ctx.resources.displayMetrics.density
         b.root.measure(
-            View.MeasureSpec.makeMeasureSpec((292f * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((276f * density).toInt(), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val popupWidth = b.root.measuredWidth.coerceAtLeast((280f * density).toInt())
+        val popupWidth = b.root.measuredWidth.coerceAtLeast((264f * density).toInt())
         val popup = PopupWindow(
             b.root,
             popupWidth,
@@ -113,7 +114,12 @@ internal class OpenChatAiOverflowHelper(
         ).apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             isOutsideTouchable = true
-            elevation = 12f * density
+            elevation = 10f * density
+            animationStyle = if (AppMotion.isSystemReducedMotion(ctx)) {
+                0
+            } else {
+                R.style.Style_OpenChat_OverflowPopupAnimations
+            }
             setOnDismissListener {
                 if (activePopup === this) {
                     activePopup = null
@@ -126,6 +132,12 @@ internal class OpenChatAiOverflowHelper(
         val xOffset = anchor.width - popupWidth - (8f * density).toInt()
         val yOffset = (4f * density).toInt()
         popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.TOP or Gravity.START)
+        AppBlurHelper.applyPopupWindowBlur(
+            popup = popup,
+            hostWindow = fragment.activity?.window,
+            blurRadiusPx = resolved.glass.dialogBlurPx.coerceAtLeast(22)
+        )
+        AppMotion.animateOverflowPopupContent(b.cardOpenchatAiOverflow)
     }
 
     fun onStateUpdated(state: OpenChatAiScreenState) {
@@ -191,15 +203,11 @@ internal class OpenChatAiOverflowHelper(
     private fun styleOverflowPopup(b: PopupOpenchatAiOverflowBinding, resolved: ResolvedTheme) {
         val g = resolved.global
         val density = b.root.resources.displayMetrics.density
-        val cardBg = ColorUtils.setAlphaComponent(g.surface, if (resolved.glass.enabled) 244 else 255)
-        GlassEffectStyler.styleSurface(
+        GlassEffectStyler.stylePopupMenuContainer(
             view = b.cardOpenchatAiOverflow,
             resolved = resolved,
-            customBg = cardBg,
-            customBorder = g.divider,
-            cornerRadiusDp = 16f,
-            strokeWidthDp = 1f,
-            preserveExactBg = true
+            hostWindow = fragment.activity?.window,
+            cornerRadiusDp = 16f
         )
 
         val pillTrackBg = GlassEffectStyler.computeGlassSurfaceColor(g.surfaceVariant, resolved)

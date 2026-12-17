@@ -10,6 +10,7 @@ import android.util.LruCache
 import android.view.Window
 import android.view.WindowManager
 import android.widget.ImageView
+import android.widget.PopupWindow
 import com.example.R
 import com.msi.openchat.core.performance.DevicePerformanceTier
 import kotlinx.coroutines.CoroutineScope
@@ -145,6 +146,26 @@ object AppBlurHelper {
                 }
             } catch (_: Throwable) {}
         }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun applyPopupWindowBlur(
+        popup: PopupWindow?,
+        hostWindow: Window?,
+        blurRadiusPx: Int = 22
+    ) {
+        if (popup == null || DevicePerformanceTier.isRobolectric()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (blurRadiusPx <= 0 || !canUseCrossWindowBlur(hostWindow)) return
+        try {
+            val decor = popup.contentView?.rootView ?: return
+            val lp = decor.layoutParams as? WindowManager.LayoutParams ?: return
+            val wm = decor.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            lp.blurBehindRadius = blurRadiusPx.coerceIn(8, 36)
+            wm.updateViewLayout(decor, lp)
+        } catch (_: Throwable) {}
     }
 
     private fun createFastDownscaledBlur(source: Bitmap, radius: Int): Bitmap? {

@@ -12,9 +12,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.MediaController
+import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -64,6 +64,7 @@ class ChatFragment : Fragment() {
     private var pendingChatPrivacyAction: (() -> Unit)? = null
     private var latestAccentColor: Int? = null
     private var isChatEmptyVisible: Boolean = false
+    private var activeOverflowPopup: PopupWindow? = null
 
     private val createPinForChatLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -347,187 +348,204 @@ class ChatFragment : Fragment() {
         }
 
         binding.btnChatMore.setOnClickListener { v ->
-            val popup = PopupMenu(requireContext(), v)
+            activeOverflowPopup?.dismiss()
+            val ctx = requireContext()
             val openChatAiEnabled = ServiceLocator.sessionManager.isOpenChatAiEnabled()
             val isContactDeleted = chatViewModel.uiState.value.isContactDeleted
-            popup.menu.add(0, 1, 0, getString(R.string.chat_menu_view_profile))
-            if (openChatAiEnabled && !isContactDeleted) {
-                popup.menu.add(0, 6, 1, getString(R.string.chat_menu_ai_smart_replies))
-                popup.menu.add(0, 7, 2, getString(R.string.chat_menu_ai_summarize))
-                popup.menu.add(0, 8, 3, getString(R.string.chat_menu_ai_assistant))
-            }
             val isConvMuted = com.msi.openchat.core.notification.ConversationMuteManager.isMuted(
-                requireContext(),
+                ctx,
                 conversationId
             )
-            popup.menu.add(0, 2, 4, getString(R.string.chat_menu_search))
-            popup.menu.add(0, 3, 5, getString(R.string.chat_menu_media_docs))
-            popup.menu.add(
-                0,
-                4,
-                6,
-                if (isConvMuted) {
-                    getString(R.string.chat_menu_unmute_notifications)
-                } else {
-                    getString(R.string.chat_menu_mute_notifications)
-                }
-            )
             val isConvLocked = com.msi.openchat.core.privacy.ChatPrivacyManager.isLocked(
-                requireContext(),
+                ctx,
                 conversationId
             )
             val isConvHidden = com.msi.openchat.core.privacy.ChatPrivacyManager.isHidden(
-                requireContext(),
+                ctx,
                 conversationId
             )
-            popup.menu.add(
-                0,
-                MENU_TOGGLE_LOCK_CHAT,
-                7,
-                if (isConvLocked) {
+
+            val items = mutableListOf<com.msi.openchat.core.ui.OverflowMenuPopup.Item>()
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = 1,
+                title = getString(R.string.chat_menu_view_profile),
+                iconRes = R.drawable.ic_person_24
+            ) {
+                (activity as? MainActivity)?.navigateToProfile(contactId)
+            }
+            if (openChatAiEnabled && !isContactDeleted) {
+                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 6,
+                    title = getString(R.string.chat_menu_ai_smart_replies),
+                    iconRes = R.drawable.ic_sparkles_24,
+                    dividerAbove = true
+                ) {
+                    chatViewModel.generateSmartReplies()
+                }
+                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 7,
+                    title = getString(R.string.chat_menu_ai_summarize),
+                    iconRes = R.drawable.ic_subtitles_24
+                ) {
+                    Toast.makeText(requireContext(), getString(R.string.chat_ai_loading_summary), Toast.LENGTH_SHORT).show()
+                    chatViewModel.summarizeConversation()
+                }
+                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 8,
+                    title = getString(R.string.chat_menu_ai_assistant),
+                    iconRes = R.drawable.ic_chat_24
+                ) {
+                    (activity as? MainActivity)?.navigateToOpenChatAi()
+                }
+            }
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = 2,
+                title = getString(R.string.chat_menu_search),
+                iconRes = R.drawable.ic_search_24,
+                dividerAbove = true
+            ) {
+                Toast.makeText(requireContext(), getString(R.string.chat_toast_search), Toast.LENGTH_SHORT).show()
+            }
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = 3,
+                title = getString(R.string.chat_menu_media_docs),
+                iconRes = R.drawable.ic_image_24
+            ) {
+                Toast.makeText(requireContext(), getString(R.string.chat_toast_media_docs), Toast.LENGTH_SHORT).show()
+            }
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = 4,
+                title = if (isConvMuted) {
+                    getString(R.string.chat_menu_unmute_notifications)
+                } else {
+                    getString(R.string.chat_menu_mute_notifications)
+                },
+                iconRes = if (isConvMuted) R.drawable.ic_notifications_24 else R.drawable.ic_notifications_off_24
+            ) {
+                if (isConvMuted) {
+                    com.msi.openchat.core.notification.ConversationMuteManager.unmuteConversation(
+                        requireContext(),
+                        conversationId
+                    )
+                    Toast.makeText(requireContext(), getString(R.string.chat_toast_unmuted), Toast.LENGTH_SHORT).show()
+                } else {
+                    val title = contactName.ifBlank { getString(R.string.common_contact) }
+                    com.msi.openchat.feature.notifications.MuteDurationDialogHelper.show(
+                        requireContext(),
+                        title,
+                        ServiceLocator.themeRuntime.resolvedTheme.value
+                    ) { duration ->
+                        com.msi.openchat.core.notification.ConversationMuteManager.muteConversation(
+                            requireContext(),
+                            conversationId,
+                            duration
+                        )
+                        Toast.makeText(
+                            requireContext(),
+                            getString(R.string.chat_toast_muted),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = MENU_TOGGLE_LOCK_CHAT,
+                title = if (isConvLocked) {
                     getString(R.string.privacy_menu_unlock_chat)
                 } else {
                     getString(R.string.privacy_menu_lock_chat)
+                },
+                iconRes = R.drawable.ic_lock_24,
+                dividerAbove = true
+            ) {
+                val cCtx = requireContext()
+                if (isConvLocked) {
+                    com.msi.openchat.core.privacy.ChatPrivacyManager.setLocked(cCtx, conversationId, false)
+                    com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+                        activity,
+                        getActivePrivacySurface()
+                    )
+                    Toast.makeText(cCtx, getString(R.string.privacy_chat_unlocked_toast), Toast.LENGTH_SHORT).show()
+                } else {
+                    runAfterEnsuringLocalPin {
+                        val c = context ?: return@runAfterEnsuringLocalPin
+                        com.msi.openchat.core.privacy.ChatPrivacyManager.setLocked(c, conversationId, true)
+                        com.msi.openchat.core.privacy.ChatPrivacyManager.markUnlocked(conversationId)
+                        com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+                            activity,
+                            getActivePrivacySurface()
+                        )
+                        Toast.makeText(c, getString(R.string.privacy_chat_locked_toast), Toast.LENGTH_SHORT).show()
+                    }
                 }
-            )
-            popup.menu.add(
-                0,
-                MENU_TOGGLE_HIDE_CHAT,
-                8,
-                if (isConvHidden) {
+            }
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = MENU_TOGGLE_HIDE_CHAT,
+                title = if (isConvHidden) {
                     getString(R.string.privacy_menu_unhide_chat)
                 } else {
                     getString(R.string.privacy_menu_hide_chat)
-                }
-            )
-            popup.menu.add(0, 5, 9, getString(R.string.chat_menu_clear_chat))
-            popup.menu.add(0, MENU_DELETE_CONVERSATION, 10, getString(R.string.chat_menu_delete_conversation))
-            popup.setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    1 -> {
-                        (activity as? MainActivity)?.navigateToProfile(contactId)
-                        true
+                },
+                iconRes = R.drawable.ic_visibility_off_24
+            ) {
+                val cCtx = requireContext()
+                if (isConvHidden) {
+                    com.msi.openchat.core.privacy.ChatPrivacyManager.setHidden(cCtx, conversationId, false)
+                    com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
+                        activity,
+                        getActivePrivacySurface()
+                    )
+                    Toast.makeText(cCtx, getString(R.string.privacy_chat_unhidden_toast), Toast.LENGTH_SHORT).show()
+                } else {
+                    runAfterEnsuringLocalPin {
+                        val c = context ?: return@runAfterEnsuringLocalPin
+                        com.msi.openchat.core.privacy.ChatPrivacyManager.setHidden(c, conversationId, true)
+                        Toast.makeText(c, getString(R.string.privacy_chat_hidden_toast), Toast.LENGTH_SHORT).show()
+                        parentFragmentManager.popBackStack()
                     }
-                    6 -> {
-                        chatViewModel.generateSmartReplies()
-                        true
-                    }
-                    7 -> {
-                        Toast.makeText(requireContext(), getString(R.string.chat_ai_loading_summary), Toast.LENGTH_SHORT).show()
-                        chatViewModel.summarizeConversation()
-                        true
-                    }
-                    8 -> {
-                        (activity as? MainActivity)?.navigateToOpenChatAi()
-                        true
-                    }
-                    2 -> {
-                        Toast.makeText(requireContext(), getString(R.string.chat_toast_search), Toast.LENGTH_SHORT).show()
-                        true
-                    }
-                    3 -> {
-                        Toast.makeText(requireContext(), getString(R.string.chat_toast_media_docs), Toast.LENGTH_SHORT).show()
-                        true
-                    }
-                    4 -> {
-                        if (isConvMuted) {
-                            com.msi.openchat.core.notification.ConversationMuteManager.unmuteConversation(
-                                requireContext(),
-                                conversationId
-                            )
-                            Toast.makeText(requireContext(), getString(R.string.chat_toast_unmuted), Toast.LENGTH_SHORT).show()
-                        } else {
-                            val title = contactName.ifBlank { getString(R.string.common_contact) }
-                            com.msi.openchat.feature.notifications.MuteDurationDialogHelper.show(
-                                requireContext(),
-                                title,
-                                ServiceLocator.themeRuntime.resolvedTheme.value
-                            ) { duration ->
-                                com.msi.openchat.core.notification.ConversationMuteManager.muteConversation(
-                                    requireContext(),
-                                    conversationId,
-                                    duration
-                                )
-                                Toast.makeText(
-                                    requireContext(),
-                                    getString(R.string.chat_toast_muted),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                        true
-                    }
-                    5 -> {
-                        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                            .setTitle(getString(R.string.chat_clear_confirm_title))
-                            .setMessage(getString(R.string.chat_clear_confirm_message))
-                            .setNegativeButton(getString(R.string.common_cancel), null)
-                            .setPositiveButton(getString(R.string.chat_clear_confirm_action)) { _, _ ->
-                                chatViewModel.clearConversation()
-                            }
-                            .show()
-                        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
-                        true
-                    }
-                    MENU_TOGGLE_LOCK_CHAT -> {
-                        val ctx = requireContext()
-                        if (isConvLocked) {
-                            com.msi.openchat.core.privacy.ChatPrivacyManager.setLocked(ctx, conversationId, false)
-                            com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
-                                activity,
-                                getActivePrivacySurface()
-                            )
-                            Toast.makeText(ctx, getString(R.string.privacy_chat_unlocked_toast), Toast.LENGTH_SHORT).show()
-                        } else {
-                            runAfterEnsuringLocalPin {
-                                val c = context ?: return@runAfterEnsuringLocalPin
-                                com.msi.openchat.core.privacy.ChatPrivacyManager.setLocked(c, conversationId, true)
-                                // Keep active open view unlocked until user exits or backgrounds.
-                                com.msi.openchat.core.privacy.ChatPrivacyManager.markUnlocked(conversationId)
-                                com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
-                                    activity,
-                                    getActivePrivacySurface()
-                                )
-                                Toast.makeText(c, getString(R.string.privacy_chat_locked_toast), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        true
-                    }
-                    MENU_TOGGLE_HIDE_CHAT -> {
-                        val ctx = requireContext()
-                        if (isConvHidden) {
-                            com.msi.openchat.core.privacy.ChatPrivacyManager.setHidden(ctx, conversationId, false)
-                            com.msi.openchat.core.privacy.ScreenSecurityManager.applyToActivity(
-                                activity,
-                                getActivePrivacySurface()
-                            )
-                            Toast.makeText(ctx, getString(R.string.privacy_chat_unhidden_toast), Toast.LENGTH_SHORT).show()
-                        } else {
-                            runAfterEnsuringLocalPin {
-                                val c = context ?: return@runAfterEnsuringLocalPin
-                                com.msi.openchat.core.privacy.ChatPrivacyManager.setHidden(c, conversationId, true)
-                                Toast.makeText(c, getString(R.string.privacy_chat_hidden_toast), Toast.LENGTH_SHORT).show()
-                                parentFragmentManager.popBackStack()
-                            }
-                        }
-                        true
-                    }
-                    MENU_DELETE_CONVERSATION -> {
-                        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                            .setTitle(getString(R.string.home_delete_conv_confirm_title))
-                            .setMessage(getString(R.string.home_delete_conv_confirm_message))
-                            .setNegativeButton(getString(R.string.common_cancel), null)
-                            .setPositiveButton(getString(R.string.common_delete)) { _, _ ->
-                                chatViewModel.deleteConversation()
-                            }
-                            .show()
-                        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
-                        true
-                    }
-                    else -> false
                 }
             }
-            popup.show()
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = 5,
+                title = getString(R.string.chat_menu_clear_chat),
+                iconRes = R.drawable.ic_cleaning_24,
+                isDestructive = true,
+                dividerAbove = true
+            ) {
+                val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(getString(R.string.chat_clear_confirm_title))
+                    .setMessage(getString(R.string.chat_clear_confirm_message))
+                    .setNegativeButton(getString(R.string.common_cancel), null)
+                    .setPositiveButton(getString(R.string.chat_clear_confirm_action)) { _, _ ->
+                        chatViewModel.clearConversation()
+                    }
+                    .show()
+                com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
+            }
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = MENU_DELETE_CONVERSATION,
+                title = getString(R.string.chat_menu_delete_conversation),
+                iconRes = R.drawable.ic_delete_24,
+                isDestructive = true
+            ) {
+                val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(getString(R.string.home_delete_conv_confirm_title))
+                    .setMessage(getString(R.string.home_delete_conv_confirm_message))
+                    .setNegativeButton(getString(R.string.common_cancel), null)
+                    .setPositiveButton(getString(R.string.common_delete)) { _, _ ->
+                        chatViewModel.deleteConversation()
+                    }
+                    .show()
+                com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
+            }
+
+            activeOverflowPopup = com.msi.openchat.core.ui.OverflowMenuPopup.show(
+                anchor = v,
+                items = items,
+                hostWindow = activity?.window
+            ) {
+                activeOverflowPopup = null
+            }
         }
     }
 
@@ -658,57 +676,82 @@ class ChatFragment : Fragment() {
         }
 
         binding.btnChatAttach.setOnClickListener { v ->
-            val popup = PopupMenu(requireContext(), v)
-            popup.menu.add(0, 1, 0, getString(R.string.chat_attach_photo))
-            popup.menu.add(0, 2, 1, getString(R.string.chat_attach_video))
-            popup.menu.add(0, 3, 2, getString(R.string.chat_attach_audio))
-            popup.menu.add(0, 4, 3, getString(R.string.chat_attach_document))
-            popup.setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    1 -> photoPickerLauncher.launch(arrayOf("image/*"))
-                    2 -> videoPickerLauncher.launch(arrayOf("video/*"))
-                    3 -> audioPickerLauncher.launch(arrayOf("audio/*"))
-                    4 -> filePickerLauncher.launch(arrayOf("*/*"))
-                }
-                true
+            activeOverflowPopup?.dismiss()
+            val items = listOf(
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 1,
+                    title = getString(R.string.chat_attach_photo),
+                    iconRes = R.drawable.ic_image_24
+                ) { photoPickerLauncher.launch(arrayOf("image/*")) },
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 2,
+                    title = getString(R.string.chat_attach_video),
+                    iconRes = R.drawable.ic_video_call_24
+                ) { videoPickerLauncher.launch(arrayOf("video/*")) },
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 3,
+                    title = getString(R.string.chat_attach_audio),
+                    iconRes = R.drawable.ic_music_note_24
+                ) { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 4,
+                    title = getString(R.string.chat_attach_document),
+                    iconRes = R.drawable.ic_file_24
+                ) { filePickerLauncher.launch(arrayOf("*/*")) }
+            )
+            activeOverflowPopup = com.msi.openchat.core.ui.OverflowMenuPopup.show(
+                anchor = v,
+                items = items,
+                hostWindow = activity?.window
+            ) {
+                activeOverflowPopup = null
             }
-            popup.show()
         }
 
         binding.btnChatAi.setOnClickListener { v ->
-            val popup = PopupMenu(requireContext(), v)
-            popup.menu.add(0, 1, 0, getString(R.string.chat_menu_ai_smart_replies))
-            popup.menu.add(0, 2, 1, getString(R.string.chat_menu_ai_polish_draft))
-            popup.menu.add(0, 3, 2, getString(R.string.chat_menu_ai_summarize))
-            popup.menu.add(0, 4, 3, getString(R.string.chat_menu_ai_assistant))
-            popup.setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    1 -> {
-                        chatViewModel.generateSmartReplies()
-                        true
+            activeOverflowPopup?.dismiss()
+            val items = listOf(
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 1,
+                    title = getString(R.string.chat_menu_ai_smart_replies),
+                    iconRes = R.drawable.ic_sparkles_24
+                ) { chatViewModel.generateSmartReplies() },
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 2,
+                    title = getString(R.string.chat_menu_ai_polish_draft),
+                    iconRes = R.drawable.ic_edit_24
+                ) {
+                    val draft = binding.etMessageInput.text?.toString().orEmpty()
+                    if (draft.isBlank()) {
+                        Toast.makeText(requireContext(), getString(R.string.chat_ai_draft_empty), Toast.LENGTH_SHORT).show()
+                    } else {
+                        chatViewModel.polishDraft(draft)
                     }
-                    2 -> {
-                        val draft = binding.etMessageInput.text?.toString().orEmpty()
-                        if (draft.isBlank()) {
-                            Toast.makeText(requireContext(), getString(R.string.chat_ai_draft_empty), Toast.LENGTH_SHORT).show()
-                        } else {
-                            chatViewModel.polishDraft(draft)
-                        }
-                        true
-                    }
-                    3 -> {
-                        Toast.makeText(requireContext(), getString(R.string.chat_ai_loading_summary), Toast.LENGTH_SHORT).show()
-                        chatViewModel.summarizeConversation()
-                        true
-                    }
-                    4 -> {
-                        (activity as? MainActivity)?.navigateToOpenChatAi()
-                        true
-                    }
-                    else -> false
+                },
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 3,
+                    title = getString(R.string.chat_menu_ai_summarize),
+                    iconRes = R.drawable.ic_subtitles_24
+                ) {
+                    Toast.makeText(requireContext(), getString(R.string.chat_ai_loading_summary), Toast.LENGTH_SHORT).show()
+                    chatViewModel.summarizeConversation()
+                },
+                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = 4,
+                    title = getString(R.string.chat_menu_ai_assistant),
+                    iconRes = R.drawable.ic_chat_24,
+                    dividerAbove = true
+                ) {
+                    (activity as? MainActivity)?.navigateToOpenChatAi()
                 }
+            )
+            activeOverflowPopup = com.msi.openchat.core.ui.OverflowMenuPopup.show(
+                anchor = v,
+                items = items,
+                hostWindow = activity?.window
+            ) {
+                activeOverflowPopup = null
             }
-            popup.show()
         }
 
         binding.btnDismissSmartReplies.setOnClickListener {
@@ -1366,6 +1409,8 @@ class ChatFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        activeOverflowPopup?.dismiss()
+        activeOverflowPopup = null
         chatViewModel.setChatForeground(false)
         AppMotion.pauseLottie(_binding?.lottieChatEmpty)
         try {
@@ -1376,6 +1421,8 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        activeOverflowPopup?.dismiss()
+        activeOverflowPopup = null
         stopTypingAnimation()
         AppMotion.releaseLottie(_binding?.lottieChatEmpty)
         lastTailMessageId = null

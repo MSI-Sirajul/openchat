@@ -423,8 +423,16 @@ object AppMotion {
      */
     @JvmStatic
     @JvmOverloads
-    fun setVisibleAnimated(view: View?, visible: Boolean, durationMs: Long = 180L) {
-        if (view == null) return
+    fun setVisibleAnimated(
+        view: View?,
+        visible: Boolean,
+        durationMs: Long = 180L,
+        onEnd: Runnable? = null
+    ) {
+        if (view == null) {
+            onEnd?.run()
+            return
+        }
         val shouldAnimate = !isSystemReducedMotion(view.context) &&
             !DevicePerformanceTier.isLowEnd(view.context) &&
             view.isAttachedToWindow
@@ -432,10 +440,14 @@ object AppMotion {
             view.animate().cancel()
             view.alpha = 1f
             view.visibility = if (visible) View.VISIBLE else View.GONE
+            onEnd?.run()
             return
         }
         if (visible) {
-            if (view.visibility == View.VISIBLE && view.alpha >= 0.99f) return
+            if (view.visibility == View.VISIBLE && view.alpha >= 0.99f) {
+                onEnd?.run()
+                return
+            }
             view.animate().cancel()
             view.alpha = 0f
             view.visibility = View.VISIBLE
@@ -443,10 +455,17 @@ object AppMotion {
                 .alpha(1f)
                 .setDuration(durationMs)
                 .setInterpolator(EMPHASIZED_DECEL)
-                .setListener(null)
+                .setListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        onEnd?.run()
+                    }
+                })
                 .start()
         } else {
-            if (view.visibility != View.VISIBLE) return
+            if (view.visibility != View.VISIBLE) {
+                onEnd?.run()
+                return
+            }
             view.animate().cancel()
             view.animate()
                 .alpha(0f)
@@ -456,6 +475,7 @@ object AppMotion {
                     override fun onAnimationEnd(animation: Animator) {
                         view.visibility = View.GONE
                         view.alpha = 1f
+                        onEnd?.run()
                     }
                 })
                 .start()
@@ -524,6 +544,38 @@ object AppMotion {
                 }
             })
             .start()
+    }
+
+    /**
+     * Smooth M3 emphasized reveal for overflow popup menu items.
+     */
+    @JvmStatic
+    fun animateOverflowPopupContent(container: View?) {
+        val group = container as? ViewGroup ?: return
+        if (isSystemReducedMotion(group.context) || DevicePerformanceTier.isRobolectric()) {
+            return
+        }
+        val lowEnd = DevicePerformanceTier.isLowEnd(group.context)
+        val baseDelay = if (lowEnd) 10L else 18L
+        val animDuration = if (lowEnd) 120L else 160L
+        val density = group.resources.displayMetrics.density
+        var step = 0
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child.visibility != View.VISIBLE) continue
+            child.animate().cancel()
+            child.alpha = 0f
+            child.translationY = -4f * density
+            child.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay((step * baseDelay).coerceAtMost(90L))
+                .setDuration(animDuration)
+                .setInterpolator(EMPHASIZED_DECEL)
+                .setListener(null)
+                .start()
+            step++
+        }
     }
 
     /**

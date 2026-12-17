@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.View
+import android.view.Window
 import android.widget.Button
 import android.widget.TextView
 import androidx.annotation.ColorInt
@@ -221,6 +222,44 @@ object GlassEffectStyler {
         positive?.setTextColor(comp.accentColor)
         negative?.setTextColor(comp.secondaryTextColor)
         neutral?.setTextColor(comp.iconColor)
+    }
+
+    @JvmOverloads
+    @JvmStatic
+    fun stylePopupMenuContainer(
+        view: View,
+        resolved: ResolvedTheme,
+        hostWindow: Window? = null,
+        cornerRadiusDp: Float = 16f
+    ) {
+        val g = resolved.global
+        val blurActive = AppBlurHelper.canUseCrossWindowBlur(hostWindow)
+        val fillAlpha = when {
+            blurActive && resolved.isDark -> 212
+            blurActive -> 220
+            resolved.glass.enabled && resolved.isDark -> 236
+            resolved.glass.enabled -> 240
+            else -> 248
+        }
+        val blendedBase = if (resolved.isDark) {
+            ColorUtils.blendARGB(g.surface, Color.WHITE, 0.05f)
+        } else {
+            ColorUtils.blendARGB(g.surface, Color.WHITE, 0.16f)
+        }
+        val fillColor = ColorUtils.setAlphaComponent(blendedBase, fillAlpha)
+        val borderColor = computeGlassBorderColor(g.divider, resolved)
+        val density = view.resources.displayMetrics.density
+        val radiusPx = cornerRadiusDp.coerceAtLeast(10f) * density
+        val strokePx = dpToPx(view.context, 1.0f)
+
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(fillColor)
+            setStroke(strokePx, borderColor)
+        }
+        view.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        view.clipToOutline = true
     }
 
     private fun dpToPx(context: Context, dp: Float): Int {

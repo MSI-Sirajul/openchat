@@ -226,28 +226,38 @@ class MainActivity : AppCompatActivity(),
                 callRight,
                 callBottom
             )
-            val childInsets = if (networkVisible || callVisible) {
-                val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                WindowInsetsCompat.Builder(insets)
-                    .setInsets(
-                        WindowInsetsCompat.Type.systemBars(),
-                        androidx.core.graphics.Insets.of(sys.left, 0, sys.right, sys.bottom)
-                    )
-                    .setInsets(
-                        WindowInsetsCompat.Type.displayCutout(),
-                        androidx.core.graphics.Insets.of(cutout.left, 0, cutout.right, cutout.bottom)
-                    )
-                    .build()
-            } else {
-                insets
-            }
-            for (i in 0 until binding.fragmentContainer.childCount) {
-                ViewCompat.dispatchApplyWindowInsets(binding.fragmentContainer.getChildAt(i), childInsets)
-            }
-            insets
+            buildFragmentChildInsets(insets, networkVisible || callVisible)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.fragmentContainer) { _, insets ->
+            val anyBannerVisible = binding.layoutNetworkBanner.visibility == View.VISIBLE ||
+                binding.layoutActiveCallBanner.visibility == View.VISIBLE
+            buildFragmentChildInsets(insets, anyBannerVisible)
         }
         ViewCompat.requestApplyInsets(binding.rootCoordinator)
+    }
+
+    private fun buildFragmentChildInsets(
+        insets: WindowInsetsCompat,
+        bannerVisible: Boolean
+    ): WindowInsetsCompat {
+        if (!bannerVisible) return insets
+        val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+        val sysIgnoring = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+        val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+        return WindowInsetsCompat.Builder(insets)
+            .setInsets(
+                WindowInsetsCompat.Type.systemBars(),
+                androidx.core.graphics.Insets.of(sys.left, 0, sys.right, sys.bottom)
+            )
+            .setInsetsIgnoringVisibility(
+                WindowInsetsCompat.Type.systemBars(),
+                androidx.core.graphics.Insets.of(sysIgnoring.left, 0, sysIgnoring.right, sysIgnoring.bottom)
+            )
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                androidx.core.graphics.Insets.of(cutout.left, 0, cutout.right, cutout.bottom)
+            )
+            .build()
     }
 
     private fun observeTheme() {
@@ -305,6 +315,11 @@ class MainActivity : AppCompatActivity(),
                 ServiceLocator.networkMonitor.status.collect { status ->
                     val wasVisible = binding.layoutNetworkBanner.visibility == View.VISIBLE
                     val nowVisible = !status.isConnected || status.isUnstable
+                    val refreshInsets = Runnable {
+                        if (::binding.isInitialized) {
+                            ViewCompat.requestApplyInsets(binding.rootCoordinator)
+                        }
+                    }
                     if (!status.isConnected) {
                         binding.textNetworkBanner.text = getString(R.string.home_offline_banner)
                         com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
@@ -312,10 +327,14 @@ class MainActivity : AppCompatActivity(),
                         binding.textNetworkBanner.text = getString(R.string.common_connection_unstable)
                         com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
                     } else {
-                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, false)
+                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(
+                            binding.layoutNetworkBanner,
+                            false,
+                            onEnd = refreshInsets
+                        )
                     }
-                    if (wasVisible != nowVisible) {
-                        ViewCompat.requestApplyInsets(binding.rootCoordinator)
+                    if (wasVisible != nowVisible && nowVisible) {
+                        refreshInsets.run()
                     }
                 }
             }
@@ -980,6 +999,10 @@ class MainActivity : AppCompatActivity(),
             is ChatFragment -> {
                 AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
                 window.decorView.setBackgroundColor(resolved.chat.chatBackground)
+            }
+            is PostLoginSyncFragment -> {
+                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
+                window.decorView.setBackgroundColor(resolved.global.background)
             }
             else -> {
                 window.decorView.setBackgroundColor(resolved.global.background)

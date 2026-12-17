@@ -7,7 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.PopupMenu
+import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
@@ -47,6 +47,7 @@ class ProfileFragment : Fragment() {
     private lateinit var userId: String
     private var lastRenderedEditMode: Boolean = false
     private var lastRenderedAvatarKey: Any? = null
+    private var activeProfilePopup: PopupWindow? = null
 
     private val profileViewModel: ProfileViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -162,29 +163,40 @@ class ProfileFragment : Fragment() {
 
     private fun showProfileMenu() {
         if (!profileViewModel.uiState.value.isSelf) return
-        val popup = PopupMenu(requireContext(), binding.btnProfileMenu)
+        activeProfilePopup?.dismiss()
         val isEditing = profileViewModel.uiState.value.isEditMode
-        popup.menu.add(0, MENU_EDIT_TOGGLE, 0, if (isEditing) R.string.profile_cancel_editing_cd else R.string.profile_edit_button)
-        popup.menu.add(0, MENU_LOGOUT, 1, R.string.profile_logout_button)
-        popup.menu.add(0, MENU_DELETE_ACCOUNT, 2, R.string.profile_delete_account_button)
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                MENU_EDIT_TOGGLE -> {
-                    profileViewModel.toggleEditMode()
-                    true
-                }
-                MENU_LOGOUT -> {
-                    showLogoutConfirmationDialog()
-                    true
-                }
-                MENU_DELETE_ACCOUNT -> {
-                    showDeleteAccountConfirmationDialog()
-                    true
-                }
-                else -> false
+        val items = listOf(
+            com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = MENU_EDIT_TOGGLE,
+                title = getString(if (isEditing) R.string.profile_cancel_editing_cd else R.string.profile_edit_button),
+                iconRes = if (isEditing) R.drawable.ic_close_24 else R.drawable.ic_edit_24
+            ) {
+                profileViewModel.toggleEditMode()
+            },
+            com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = MENU_LOGOUT,
+                title = getString(R.string.profile_logout_button),
+                iconRes = R.drawable.outline_login_24,
+                dividerAbove = true
+            ) {
+                showLogoutConfirmationDialog()
+            },
+            com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = MENU_DELETE_ACCOUNT,
+                title = getString(R.string.profile_delete_account_button),
+                iconRes = R.drawable.ic_delete_24,
+                isDestructive = true
+            ) {
+                showDeleteAccountConfirmationDialog()
             }
+        )
+        activeProfilePopup = com.msi.openchat.core.ui.OverflowMenuPopup.show(
+            anchor = binding.btnProfileMenu,
+            items = items,
+            hostWindow = activity?.window
+        ) {
+            activeProfilePopup = null
         }
-        popup.show()
     }
 
     private fun showLogoutConfirmationDialog() {
@@ -497,7 +509,15 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    override fun onPause() {
+        activeProfilePopup?.dismiss()
+        activeProfilePopup = null
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        activeProfilePopup?.dismiss()
+        activeProfilePopup = null
         super.onDestroyView()
         lastRenderedEditMode = false
         lastRenderedAvatarKey = null

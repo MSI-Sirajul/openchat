@@ -99,6 +99,20 @@ class GlassBlurAndEdgeToEdgeTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun setNetworkOnline(online: Boolean) {
+        val monitor = ServiceLocator.networkMonitor
+        val statusField = com.msi.openchat.core.common.NetworkMonitor::class.java.getDeclaredField("_status")
+        statusField.isAccessible = true
+        val flow = statusField.get(monitor) as kotlinx.coroutines.flow.MutableStateFlow<com.msi.openchat.core.common.NetworkStatus>
+        flow.value = com.msi.openchat.core.common.NetworkStatus(
+            isConnected = online,
+            connectionType = if (online) com.msi.openchat.core.common.ConnectionType.WIFI else com.msi.openchat.core.common.ConnectionType.NONE,
+            isMetered = false,
+            isUnstable = !online
+        )
+    }
+
     @Test
     fun `first tab in CustomizeThemeActivity exposes Glass Effect toggle and continuous intensity slider with live preview and persistence`() {
         val studioController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
@@ -232,6 +246,11 @@ class GlassBlurAndEdgeToEdgeTest {
             @Suppress("DEPRECATION")
             assertEquals(Color.TRANSPARENT, activity.window.navigationBarColor)
 
+            // Ensure online validated network so offline banner does not consume top inset
+            setNetworkOnline(true)
+            pumpMainLooper(3)
+            activity.findViewById<View>(R.id.layout_network_banner).visibility = View.GONE
+
             // Navigate to SettingsFragment and verify card translucency + top statusBar/cutout inset
             activity.supportFragmentManager.commit(allowStateLoss = true) {
                 replace(R.id.fragment_container, SettingsFragment())
@@ -295,6 +314,139 @@ class GlassBlurAndEdgeToEdgeTest {
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
             bmp.recycle()
+        }
+    }
+
+    @Test
+    fun `MainActivity offline network banner eliminates duplicate top inset gap above Home toolbar`() {
+        val uid = "banner_inset_user"
+        ServiceLocator.sessionManager.saveSession("tok_bn", "ref_bn", uid, "banner@openchat.app")
+        ServiceLocator.onUserLoggedIn(uid)
+        ServiceLocator.userEnvironmentSyncManager.markCompletedOfflineFallback(uid)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            pumpMainLooper(6)
+
+            val rootCoordinator = activity.findViewById<View>(R.id.root_coordinator)
+            val networkBanner = activity.findViewById<View>(R.id.layout_network_banner)
+            val appBarHome = activity.findViewById<View>(R.id.appBarHome)
+            assertNotNull("HomeFragment appBarHome should be inflated", appBarHome)
+
+            val baseAppBarTop = appBarHome.paddingTop
+            val syntheticInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 88, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, 96, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+                .build()
+
+            // When banner is visible, banner takes top inset (96px+) and Home toolbar gets 0 extra top inset
+            networkBanner.visibility = View.VISIBLE
+            ViewCompat.dispatchApplyWindowInsets(rootCoordinator, syntheticInsets)
+            pumpMainLooper(3)
+
+            assertTrue(
+                "Network banner must receive top status+cutout padding (>= 96px), got ${networkBanner.paddingTop}",
+                networkBanner.paddingTop >= 96
+            )
+            assertEquals(
+                "Home app bar must NOT receive duplicate top inset when banner is visible",
+                0,
+                appBarHome.paddingTop - baseAppBarTop.coerceAtMost(appBarHome.paddingTop)
+            )
+            val withBannerTop = appBarHome.paddingTop
+
+            // When banner is hidden, top inset restores to Home app bar
+            networkBanner.visibility = View.GONE
+            ViewCompat.dispatchApplyWindowInsets(rootCoordinator, syntheticInsets)
+            pumpMainLooper(3)
+
+            assertTrue(
+                "Home app bar must restore top inset (>= 96px added) once banner is gone; was $withBannerTop -> ${appBarHome.paddingTop}",
+                appBarHome.paddingTop >= withBannerTop + 96
+            )
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `OverflowMenuPopup renders minimal frosted menu and dispatches item click safely`() {
+        val controller = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            pumpMainLooper(4)
+            val anchor = View(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(48, 48)
+            }
+            var clicked = false
+            val popup = com.msi.openchat.core.ui.OverflowMenuPopup.show(
+                anchor = anchor,
+                items = listOf(
+                    com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                        id = 1,
+                        title = "Edit",
+                        iconRes = R.drawable.ic_edit_24
+                    ) { clicked = true },
+                    com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                        id = 2,
+                        title = "Delete",
+                        iconRes = R.drawable.ic_delete_24,
+                        isDestructive = true,
+                        dividerAbove = true
+                    ) {}
+                ),
+                hostWindow = activity.window
+            )
+            assertNotNull(popup)
+            assertTrue(popup!!.isShowing)
+            val itemView = popup.contentView.findViewWithTag<View>("overflow_menu_item_1")
+            assertNotNull(itemView)
+            itemView.performClick()
+            assertTrue(clicked)
+            assertFalse(popup.isShowing)
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `PostLoginSyncFragment uses gear-spring Lottie with transparent cardless progress backdrop`() {
+        val uid = "sync_ui_user"
+        ServiceLocator.sessionManager.saveSession("tok_sync", "ref_sync", uid, "sync@openchat.app")
+        ServiceLocator.onUserLoggedIn(uid)
+        ServiceLocator.userEnvironmentSyncManager.reset()
+
+        val hostController = Robolectric.buildActivity(androidx.fragment.app.FragmentActivity::class.java).setup()
+        val activity = hostController.get()
+        activity.setTheme(R.style.Theme_MyApplication)
+        try {
+            val syncFragment = com.msi.openchat.feature.sync.PostLoginSyncFragment.newInstance(forceRefresh = false)
+            activity.supportFragmentManager.commit(allowStateLoss = true) {
+                replace(android.R.id.content, syncFragment)
+            }
+            pumpMainLooper(5)
+
+            val root = syncFragment.requireView()
+            val gearLottie = root.findViewById<com.airbnb.lottie.LottieAnimationView>(R.id.lottieSyncGear)
+            val cardLogo = root.findViewById<View>(R.id.cardSyncLogo)
+            val cardProgress = root.findViewById<View>(R.id.cardSyncProgress)
+            val progressBar = root.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(
+                R.id.progressSyncBar
+            )
+            assertNotNull(gearLottie)
+            assertNotNull(cardLogo)
+            assertNotNull(cardProgress)
+            assertNotNull(progressBar)
+
+            assertEquals(Color.TRANSPARENT, (cardLogo.background as? ColorDrawable)?.color)
+            assertEquals(Color.TRANSPARENT, (cardProgress.background as? ColorDrawable)?.color)
+        } finally {
+            hostController.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 }

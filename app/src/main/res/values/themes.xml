@@ -168,4 +168,9 @@
         <item name="android:windowEnterAnimation">@anim/dialog_enter</item>
         <item name="android:windowExitAnimation">@anim/dialog_exit</item>
     </style>
+
+    <style name="Style.OpenChat.OverflowPopupAnimations" parent="">
+        <item name="android:windowEnterAnimation">@anim/popup_overflow_enter</item>
+        <item name="android:windowExitAnimation">@anim/popup_overflow_exit</item>
+    </style>
 </resources>

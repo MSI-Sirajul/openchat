@@ -254,10 +254,10 @@ class HomeFragment : Fragment() {
 
         val density = ctx.resources.displayMetrics.density
         popupB.root.measure(
-            View.MeasureSpec.makeMeasureSpec((236f * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((220f * density).toInt(), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val popupWidth = popupB.root.measuredWidth.coerceAtLeast((224f * density).toInt())
+        val popupWidth = popupB.root.measuredWidth.coerceAtLeast((212f * density).toInt())
         val popup = PopupWindow(
             popupB.root,
             popupWidth,
@@ -267,6 +267,11 @@ class HomeFragment : Fragment() {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             isOutsideTouchable = true
             elevation = 10f * density
+            animationStyle = if (com.msi.openchat.core.motion.AppMotion.isSystemReducedMotion(ctx)) {
+                0
+            } else {
+                R.style.Style_OpenChat_OverflowPopupAnimations
+            }
             setOnDismissListener {
                 if (overflowPopup === this) {
                     overflowPopup = null
@@ -279,22 +284,24 @@ class HomeFragment : Fragment() {
         val xOffset = anchor.width - popupWidth - (4f * density).toInt()
         val yOffset = (4f * density).toInt()
         popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.TOP or Gravity.START)
+        com.msi.openchat.core.ui.AppBlurHelper.applyPopupWindowBlur(
+            popup = popup,
+            hostWindow = activity?.window,
+            blurRadiusPx = resolved.glass.dialogBlurPx.coerceAtLeast(22)
+        )
+        com.msi.openchat.core.motion.AppMotion.animateOverflowPopupContent(popupB.cardHomeOverflowMenu)
     }
 
     private fun styleOverflowPopup(popupB: PopupHomeOverflowBinding, resolved: ResolvedTheme) {
         val g = resolved.global
         val h = resolved.home
-        val cardBg = ColorUtils.setAlphaComponent(g.surface, if (resolved.glass.enabled) 244 else 255)
-        GlassEffectStyler.styleSurface(
+        GlassEffectStyler.stylePopupMenuContainer(
             view = popupB.cardHomeOverflowMenu,
             resolved = resolved,
-            customBg = cardBg,
-            customBorder = g.divider,
-            cornerRadiusDp = 16f,
-            strokeWidthDp = 1f,
-            preserveExactBg = true
+            hostWindow = activity?.window,
+            cornerRadiusDp = 16f
         )
-        popupB.dividerHomeOverflow.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
+        popupB.dividerHomeOverflow.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 130))
         popupB.labelHomeOverflowRequests.setTextColor(g.primaryText)
         popupB.labelHomeOverflowSettings.setTextColor(g.primaryText)
         popupB.iconHomeOverflowRequests.imageTintList = ColorStateList.valueOf(h.toolbarRequestsIcon)
