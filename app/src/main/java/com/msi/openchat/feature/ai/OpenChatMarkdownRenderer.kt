@@ -25,6 +25,82 @@ import kotlin.math.roundToInt
 object OpenChatMarkdownRenderer {
 
     private val instanceCache = LruCache<String, Markwon>(6)
+    private val FENCE_START_REGEX = Regex("^\\s{0,3}(`{3,}|~{3,})(.*)$")
+
+    @JvmField
+    val BLUE_SELECTION_HIGHLIGHT: Int = Color.argb(115, 33, 150, 243)
+
+    sealed interface MarkdownSegment {
+        data class Prose(val markdown: String) : MarkdownSegment
+        data class CodeBlock(val language: String, val code: String) : MarkdownSegment
+    }
+
+    @JvmStatic
+    fun containsFencedCodeBlock(markdown: String): Boolean {
+        if (markdown.isEmpty()) return false
+        return markdown.contains("```") || markdown.contains("~~~")
+    }
+
+    @JvmStatic
+    fun splitCodeBlockSegments(markdown: String): List<MarkdownSegment> {
+        if (markdown.isEmpty()) return emptyList()
+        if (!containsFencedCodeBlock(markdown)) {
+            return listOf(MarkdownSegment.Prose(markdown))
+        }
+
+        val lines = markdown.lines()
+        val segments = ArrayList<MarkdownSegment>()
+        val proseBuf = StringBuilder()
+        var codeBuf: StringBuilder? = null
+        var fenceChar = '`'
+        var fenceLen = 0
+        var codeLang = ""
+
+        fun flushProse() {
+            val text = proseBuf.toString().trim('\n', '\r')
+            if (text.isNotBlank()) {
+                segments.add(MarkdownSegment.Prose(text))
+            }
+            proseBuf.setLength(0)
+        }
+
+        for (line in lines) {
+            if (codeBuf == null) {
+                val match = FENCE_START_REGEX.matchEntire(line)
+                if (match != null) {
+                    flushProse()
+                    val fence = match.groupValues[1]
+                    fenceChar = fence[0]
+                    fenceLen = fence.length
+                    codeLang = match.groupValues[2].trim()
+                    codeBuf = StringBuilder()
+                } else {
+                    if (proseBuf.isNotEmpty()) proseBuf.append('\n')
+                    proseBuf.append(line)
+                }
+            } else {
+                val trimmed = line.trim()
+                val isClosingFence = trimmed.length >= fenceLen &&
+                    trimmed.all { it == fenceChar }
+                if (isClosingFence) {
+                    segments.add(MarkdownSegment.CodeBlock(codeLang, codeBuf.toString()))
+                    codeBuf = null
+                    fenceLen = 0
+                    codeLang = ""
+                } else {
+                    if (codeBuf.isNotEmpty()) codeBuf.append('\n')
+                    codeBuf.append(line)
+                }
+            }
+        }
+
+        if (codeBuf != null) {
+            segments.add(MarkdownSegment.CodeBlock(codeLang, codeBuf.toString()))
+        }
+        flushProse()
+
+        return if (segments.isEmpty()) listOf(MarkdownSegment.Prose(markdown)) else segments
+    }
 
     @JvmStatic
     @JvmOverloads
@@ -36,6 +112,7 @@ object OpenChatMarkdownRenderer {
         @ColorInt baseTextColor: Int = resolved.bubbles.incomingText,
         enableLinks: Boolean = true
     ) {
+        textView.highlightColor = BLUE_SELECTION_HIGHLIGHT
         if (markdown.isEmpty()) {
             textView.text = ""
             return

@@ -8,6 +8,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ApplicationProvider
 import com.example.R
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -505,5 +506,145 @@ class OpenChatAiOverflowRedesignTest {
         assertTrue(header.bottom <= bubble.top)
         assertEquals(1, bubble.childCount)
         assertEquals(R.id.text_openchat_ai_model_msg, bubble.getChildAt(0).id)
+        assertEquals(
+            com.msi.openchat.feature.ai.OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT,
+            vh.itemView.findViewById<android.widget.TextView>(R.id.text_openchat_ai_model_msg).highlightColor
+        )
+    }
+
+    @Test
+    fun `AI message supports copy full markdown, code block corner copy with blue highlight, regenerate, and share sheet`() {
+        val context = android.view.ContextThemeWrapper(
+            RuntimeEnvironment.getApplication(),
+            R.style.Theme_MyApplication
+        )
+        val markdownWithCode = "Here is an example:\n\n```kotlin\nval greeting = \"Hello\"\nprintln(greeting)\n```\n\nTry running it."
+
+        var copiedFull: String? = null
+        var copiedCode: String? = null
+        var regeneratedMsg: com.msi.openchat.feature.ai.OpenChatAiMessage? = null
+        var sharedMsg: com.msi.openchat.feature.ai.OpenChatAiMessage? = null
+
+        val adapter = com.msi.openchat.feature.ai.OpenChatAiMessageAdapter(
+            onCopyClick = { copiedFull = it },
+            onRegenerateClick = { regeneratedMsg = it },
+            onShareClick = { sharedMsg = it },
+            onCopyCodeClick = { copiedCode = it }
+        )
+
+        val vh = adapter.onCreateViewHolder(LinearLayout(context), 0)
+        val aiMsg = com.msi.openchat.feature.ai.OpenChatAiMessage(
+            id = "ai_code_1",
+            isUser = false,
+            text = markdownWithCode,
+            resolvedAgentLabel = "Gemini • gemini-2.5-flash"
+        )
+        vh.bind(aiMsg, com.msi.openchat.core.theme.ThemeRuntime.current(context))
+
+        val actionsBar = vh.itemView.findViewById<View>(R.id.layout_openchat_ai_msg_actions)
+        assertEquals(View.VISIBLE, actionsBar.visibility)
+
+        // 1. Copy action copies raw full markdown
+        vh.itemView.findViewById<View>(R.id.btn_openchat_ai_copy).performClick()
+        assertEquals(markdownWithCode, copiedFull)
+
+        // 2. Regenerate & Share invoke callbacks with exact message
+        vh.itemView.findViewById<View>(R.id.btn_openchat_ai_regenerate).performClick()
+        assertEquals("ai_code_1", regeneratedMsg?.id)
+        vh.itemView.findViewById<View>(R.id.btn_openchat_ai_share).performClick()
+        assertEquals("ai_code_1", sharedMsg?.id)
+
+        // 3. Dedicated code block card has corner Copy button and selectable blue-highlighted code
+        val bubble = vh.itemView.findViewById<android.view.ViewGroup>(R.id.layout_openchat_ai_model_bubble)
+        val codeBlockRoot = vh.itemView.findViewById<View>(R.id.layout_ai_code_block)
+        assertNotNull("Expected dedicated code block container", codeBlockRoot)
+        val langView = codeBlockRoot.findViewById<android.widget.TextView>(R.id.text_ai_code_language)
+        val codeBody = codeBlockRoot.findViewById<android.widget.TextView>(R.id.text_ai_code_body)
+        assertEquals("kotlin", langView.text.toString())
+        assertTrue(codeBody.isTextSelectable)
+        assertEquals(
+            com.msi.openchat.feature.ai.OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT,
+            codeBody.highlightColor
+        )
+        assertTrue(bubble.childCount >= 3)
+
+        codeBlockRoot.findViewById<View>(R.id.btn_ai_code_copy).performClick()
+        assertEquals("val greeting = \"Hello\"\nprintln(greeting)", copiedCode)
+
+        // 4. Share helper builds device-style sheet with Save .txt and External .txt intent
+        val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = activityController.get()
+        activity.setTheme(R.style.Theme_MyApplication)
+        var requestedTxtSaveName: String? = null
+        var requestedTxtSaveContent: String? = null
+        val shareHelper = com.msi.openchat.feature.ai.OpenChatAiShareHelper(
+            contextProvider = { activity },
+            lifecycleScope = activity.lifecycleScope,
+            onRequestSaveTxt = { name, body ->
+                requestedTxtSaveName = name
+                requestedTxtSaveContent = body
+            }
+        )
+        shareHelper.showShareSheet(markdownWithCode)
+        drainMainAndIo(4)
+        val sheetDialog = ShadowAlertDialog.getLatestDialog()
+        assertNotNull("Expected Share bottom sheet dialog", sheetDialog)
+        assertTrue(sheetDialog!!.isShowing)
+
+        val saveTxtBtn = sheetDialog.findViewById<View>(R.id.btn_ai_share_save_txt)
+        val moreAppsBtn = sheetDialog.findViewById<View>(R.id.btn_ai_share_more_external)
+        assertNotNull(saveTxtBtn)
+        assertNotNull(moreAppsBtn)
+
+        saveTxtBtn.performClick()
+        drainMainAndIo(2)
+        assertTrue(requestedTxtSaveName?.endsWith(".txt") == true)
+        assertEquals(markdownWithCode, requestedTxtSaveContent)
+
+        // Test More apps external .txt chooser intent
+        shareHelper.shareExternallyAsTxt(markdownWithCode, "test_response.txt")
+        drainMainAndIo(6)
+        val chooserIntent = Shadows.shadowOf(activity).nextStartedActivity
+        assertNotNull(chooserIntent)
+        assertEquals(android.content.Intent.ACTION_CHOOSER, chooserIntent!!.action)
+        @Suppress("DEPRECATION")
+        val targetSend = chooserIntent.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)
+        assertNotNull(targetSend)
+        assertEquals(android.content.Intent.ACTION_SEND, targetSend!!.action)
+        assertEquals("text/plain", targetSend.type)
+    }
+
+    @Test
+    fun `ViewModel regenerateResponse replaces previous AI reply without duplicating user prompt`() {
+        val repo = OpenChatAiRepository()
+        val vm = OpenChatAiViewModel(repo)
+        drainMainAndIo(4)
+
+        val userMsg = com.msi.openchat.feature.ai.OpenChatAiMessage(
+            id = "u_1",
+            isUser = true,
+            text = "Write a concise greeting"
+        )
+        val oldAiMsg = com.msi.openchat.feature.ai.OpenChatAiMessage(
+            id = "a_1",
+            isUser = false,
+            text = "Old AI reply"
+        )
+        val stateField = OpenChatAiViewModel::class.java.getDeclaredField("_screenState")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(vm) as kotlinx.coroutines.flow.MutableStateFlow<com.msi.openchat.feature.ai.OpenChatAiScreenState>
+        stateFlow.value = stateFlow.value.copy(
+            messages = listOf(userMsg, oldAiMsg),
+            activeSessionId = "regen_sess"
+        )
+
+        vm.regenerateResponse("a_1")
+        val msgsRightAfter = vm.screenState.value.messages
+        assertEquals(2, msgsRightAfter.size)
+        assertEquals("u_1", msgsRightAfter[0].id)
+        assertEquals("Write a concise greeting", msgsRightAfter[0].text)
+        assertEquals("a_1", msgsRightAfter[1].id)
+        assertTrue(msgsRightAfter[1].isStreaming)
     }
 }

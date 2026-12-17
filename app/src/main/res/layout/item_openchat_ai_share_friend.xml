@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/item_ai_share_friend_root"
+    android:layout_width="76dp"
+    android:layout_height="wrap_content"
+    android:minWidth="@dimen/oc_min_touch_target"
+    android:minHeight="@dimen/oc_min_touch_target"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="6dp"
+    android:paddingVertical="8dp">
+
+    <ImageView
+        android:id="@+id/img_ai_share_friend_avatar"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_default_avatar" />
+
+    <TextView
+        android:id="@+id/text_ai_share_friend_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="@color/color_primary_text"
+        android:textSize="12sp" />
+
+</LinearLayout>

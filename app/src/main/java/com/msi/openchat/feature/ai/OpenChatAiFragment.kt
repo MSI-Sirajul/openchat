@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -37,7 +38,9 @@ import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AppBackgroundManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class OpenChatAiFragment : Fragment() {
 
@@ -58,8 +61,40 @@ class OpenChatAiFragment : Fragment() {
     private var lastSubmittedMessages: List<OpenChatAiMessage>? = null
     private var activeConfirmationDialog: AlertDialog? = null
     private var lastPromptedCallId: String? = null
+    private var pendingTxtExportContent: String? = null
     private val windowLocBuffer = IntArray(2)
     private lateinit var overflowHelper: OpenChatAiOverflowHelper
+    private lateinit var shareHelper: OpenChatAiShareHelper
+
+    private val createTxtDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val content = pendingTxtExportContent
+        pendingTxtExportContent = null
+        val ctx = context ?: return@registerForActivityResult
+        if (uri == null || content.isNullOrBlank()) return@registerForActivityResult
+        viewLifecycleOwner.lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        true
+                    } ?: false
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+            val currentCtx = context ?: return@launch
+            Toast.makeText(
+                currentCtx,
+                currentCtx.getString(
+                    if (saved) R.string.openchat_ai_share_saved_txt else R.string.openchat_ai_share_save_failed
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     private val historyDrawerBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -271,11 +306,45 @@ class OpenChatAiFragment : Fragment() {
     }
 
     private fun setupRecyclerView() {
-        adapter = OpenChatAiMessageAdapter { responseText ->
-            val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.openchat_ai_title), responseText))
-            Toast.makeText(requireContext(), getString(R.string.openchat_ai_response_copied), Toast.LENGTH_SHORT).show()
-        }
+        shareHelper = OpenChatAiShareHelper(
+            contextProvider = { context },
+            lifecycleScope = viewLifecycleOwner.lifecycleScope,
+            onRequestSaveTxt = { suggestedFileName, content ->
+                pendingTxtExportContent = content
+                try {
+                    createTxtDocumentLauncher.launch(suggestedFileName)
+                } catch (_: Throwable) {
+                    pendingTxtExportContent = null
+                    context?.let { ctx ->
+                        Toast.makeText(
+                            ctx,
+                            ctx.getString(R.string.openchat_ai_share_save_failed),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        )
+        adapter = OpenChatAiMessageAdapter(
+            onCopyClick = { markdownText ->
+                val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.openchat_ai_title), markdownText))
+                Toast.makeText(requireContext(), getString(R.string.openchat_ai_response_copied), Toast.LENGTH_SHORT).show()
+            },
+            onRegenerateClick = { message ->
+                viewModel.regenerateResponse(message.id)
+            },
+            onShareClick = { message ->
+                if (::shareHelper.isInitialized) {
+                    shareHelper.showShareSheet(message.text)
+                }
+            },
+            onCopyCodeClick = { codeText ->
+                val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.openchat_ai_code_label), codeText))
+                Toast.makeText(requireContext(), getString(R.string.openchat_ai_code_copied), Toast.LENGTH_SHORT).show()
+            }
+        )
         binding.recyclerOpenchatAiMessages.apply {
             layoutManager = LinearLayoutManager(requireContext()).apply {
                 stackFromEnd = true
@@ -759,6 +828,10 @@ class OpenChatAiFragment : Fragment() {
         historyDrawerBackCallback.isEnabled = false
         isHistoryDrawerOpen = false
         overflowHelper.dismissAll()
+        if (::shareHelper.isInitialized) {
+            shareHelper.dismiss()
+        }
+        pendingTxtExportContent = null
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null
         lastHasMessages = null
