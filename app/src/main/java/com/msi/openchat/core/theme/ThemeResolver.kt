@@ -703,9 +703,9 @@ class ThemeResolver {
 
         fun formatHex(@ColorInt color: Int, includeAlpha: Boolean = false): String {
             return if (includeAlpha || Color.alpha(color) != 255) {
-                String.format("#%08X", color)
+                String.format(java.util.Locale.US, "#%08X", color)
             } else {
-                String.format("#%06X", 0xFFFFFF and color)
+                String.format(java.util.Locale.US, "#%06X", 0xFFFFFF and color)
             }
         }
 

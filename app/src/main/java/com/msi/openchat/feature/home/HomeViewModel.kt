@@ -10,6 +10,7 @@ import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.common.NetworkMonitor
 import com.msi.openchat.core.common.NetworkStatus
 import com.msi.openchat.core.common.Resource
+import com.msi.openchat.core.common.sortConversationsDescending
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.data.model.CallSession

@@ -58,13 +58,19 @@ class VideoCallActionReceiver : BroadcastReceiver() {
                 })
 
                 if (callId.isNotBlank()) {
+                    val appContext = context.applicationContext
+                    val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
-                            VideoCallManager.initialize(context.applicationContext)
-                            VideoCallManager.declineIncomingCall(context, callId, callerId)
-                            Log.i(tag, "Declined video call $callId from notification action")
+                            kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                                VideoCallManager.initialize(appContext)
+                                VideoCallManager.declineIncomingCall(appContext, callId, callerId)
+                                Log.i(tag, "Declined video call $callId from notification action")
+                            }
                         } catch (e: Exception) {
                             Log.e(tag, "Error declining video call: ${e.message}")
+                        } finally {
+                            pendingResult.finish()
                         }
                     }
                 }

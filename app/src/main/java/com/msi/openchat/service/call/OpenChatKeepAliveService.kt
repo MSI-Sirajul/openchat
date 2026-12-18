@@ -141,6 +141,7 @@ class OpenChatKeepAliveService : Service() {
     override fun onCreate() {
         super.onCreate()
         serviceRunning = true
+        ServiceLocator.initialize(applicationContext)
         Log.i(tag, "OpenChatKeepAliveService created")
         createNotificationChannel()
         lastForegroundStatusText = getString(R.string.notif_keepalive_connecting)
@@ -172,18 +173,47 @@ class OpenChatKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ServiceLocator.initialize(applicationContext)
+        if (!shouldRunService(applicationContext)) {
+            Log.i(tag, "Keep-alive disabled by user preference; stopping")
+            detachForegroundNotification()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_STOP -> {
                 Log.i(tag, "Received stop action")
+                detachForegroundNotification()
                 stopSelf()
                 return START_NOT_STICKY
             }
             else -> {
                 promoteToForeground(getString(R.string.notif_keepalive_active))
+                BackendManager.initialize(applicationContext)
                 observeSignalingAndIncoming()
             }
         }
         return START_STICKY
+    }
+
+    override fun onTimeout(startId: Int) {
+        handleForegroundTimeout(startId)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        handleForegroundTimeout(startId)
+    }
+
+    private fun handleForegroundTimeout(startId: Int) {
+        Log.w(tag, "Foreground dataSync timeout reached (startId=$startId); handing off to WorkManager")
+        try {
+            com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
+            com.msi.openchat.service.sync.DataSyncWorker.triggerImmediateSync(applicationContext)
+        } catch (e: Exception) {
+            Log.w(tag, "Failed scheduling fallback sync on FGS timeout: ${e.message}")
+        }
+        detachForegroundNotification()
+        stopSelf(startId)
     }
 
     private fun createNotificationChannel() {
@@ -689,26 +719,12 @@ class OpenChatKeepAliveService : Service() {
             Log.i(tag, "App cleared from recents - keep-alive disabled by user preference")
             return
         }
-        Log.i(tag, "App cleared from recent apps - resurrecting keep-alive foreground service")
+        Log.i(tag, "App cleared from recent apps - scheduling WorkManager sync fallback")
         try {
-            val restartIntent = Intent(applicationContext, OpenChatKeepAliveService::class.java).apply {
-                action = ACTION_START
-                setPackage(packageName)
-            }
-            val pendingIntent = PendingIntent.getService(
-                applicationContext,
-                2026,
-                restartIntent,
-                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val alarmManager = getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
-            alarmManager?.set(
-                android.app.AlarmManager.RTC_WAKEUP,
-                System.currentTimeMillis() + 1000,
-                pendingIntent
-            )
+            com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
+            com.msi.openchat.service.sync.DataSyncWorker.triggerImmediateSync(applicationContext)
         } catch (e: Exception) {
-            Log.w(tag, "Failed to schedule service resurrection: ${e.message}")
+            Log.w(tag, "Failed to schedule fallback sync on task removal: ${e.message}")
         }
     }
 

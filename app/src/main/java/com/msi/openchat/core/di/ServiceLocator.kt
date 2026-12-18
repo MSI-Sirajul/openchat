@@ -49,6 +49,18 @@ object ServiceLocator {
             }
             appContext = nextAppContext
         }
+        com.msi.openchat.core.common.CoreAppContext.init(nextAppContext)
+        com.msi.openchat.core.common.CoreAppContext.networkConnectivityProvider = {
+            networkMonitor.status.value.isConnected
+        }
+        com.msi.openchat.core.security.SecureStorageManager.pinHashSyncDelegate =
+            com.msi.openchat.core.security.SecureStorageManager.PinHashSyncDelegate { ctx, pin ->
+                if (!pin.isNullOrBlank()) {
+                    com.msi.openchat.core.privacy.PrivacyPinManager.storePinHashOnly(ctx, pin)
+                } else {
+                    com.msi.openchat.core.privacy.PrivacyPinManager.clearPinHash(ctx)
+                }
+            }
         com.msi.openchat.service.notification.OpenChatNotificationManager.initChannels(nextAppContext)
     }
 

@@ -93,7 +93,7 @@ class PresenceManager(
         val status = if (online) "online" else "offline"
         try {
             userRepository.updateOnlineStatus(status)
-            Log.d(tag, "Sent presence update: $status at ${java.time.Instant.now()}")
+            Log.d(tag, "Sent presence update: $status at ${com.msi.openchat.core.common.DateTimeUtils.formatIsoCurrent()}")
         } catch (e: Exception) {
             Log.w(tag, "Failed to send presence heartbeat: ${e.message}")
         }

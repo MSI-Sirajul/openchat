@@ -1210,6 +1210,10 @@ class AuthRepository(
                     (resolvedEmail.equals(cachedEmail, ignoreCase = true) ||
                         resolvedEmail.equals(sessionEmail, ignoreCase = true))))
 
+        if (!ServiceLocator.networkMonitor.status.value.isConnected && matchesOfflineCache) {
+            return@withContext Resource.Success(true)
+        }
+
         if (activeUser != null) {
             val providers = try {
                 activeUser.providerData.map { it.providerId }

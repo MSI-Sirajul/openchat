@@ -9,7 +9,6 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <uses-permission android:name="android.permission.READ_CONTACTS"/>
 
     <!-- Audio recording, camera & WebRTC calling permissions -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -18,13 +17,6 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- Storage and media permissions -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:ignore="ExtraText" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:ignore="ScopedStorage"/>
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:ignore="PhotoAndVideoPolicy,SelectedPhotoAccess"/>
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:ignore="PhotoAndVideoPolicy,SelectedPhotoAccess" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-
     <!-- Push notifications, vibration & full screen alerts -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -32,7 +24,6 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"
         tools:ignore="FullScreenIntentPolicy" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"
         tools:ignore="ForegroundServicesPolicy" />
@@ -58,7 +49,6 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication">
@@ -90,22 +80,19 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="msi-dev-2705a.firebaseapp.com"
-                    android:pathPrefix="/auth/verify" />
-                <data
-                    android:scheme="https"
-                    android:host="msi-dev-2705a.firebaseapp.com"
-                    android:pathPrefix="/__/auth/action" />
-                <data
-                    android:scheme="https"
-                    android:host="msi-dev-2705a.web.app"
-                    android:pathPrefix="/auth/verify" />
-                <data
-                    android:scheme="https"
-                    android:host="msi-dev-2705a.web.app"
-                    android:pathPrefix="/__/auth/action" />
+                <data android:scheme="https" />
+                <data android:host="msi-dev-2705a.firebaseapp.com" />
+                <data android:pathPrefix="/auth/verify" />
+                <data android:pathPrefix="/__/auth/action" />
+            </intent-filter>
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="msi-dev-2705a.web.app" />
+                <data android:pathPrefix="/auth/verify" />
+                <data android:pathPrefix="/__/auth/action" />
             </intent-filter>
         </activity>
 
@@ -266,13 +253,22 @@
             </intent-filter>
         </receiver>
 
-        <!-- Quiet Hours Transition & Schedule Restoration Receiver -->
+        <!-- Quiet Hours Internal Alarm Boundary Receiver (Non-Exported) -->
+        <receiver
+            android:name="com.msi.openchat.core.notification.QuietHoursBoundaryReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.msi.openchat.action.QUIET_HOURS_BOUNDARY" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Quiet Hours Schedule Restoration Receiver (Protected System Broadcasts Only) -->
         <receiver
             android:name="com.msi.openchat.core.notification.QuietHoursReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.msi.openchat.action.QUIET_HOURS_BOUNDARY" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />

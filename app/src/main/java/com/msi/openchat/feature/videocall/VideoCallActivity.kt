@@ -156,16 +156,33 @@ class VideoCallActivity : AppCompatActivity() {
             attachRenderers()
             proceedWithCall()
         } else {
-            Toast.makeText(
-                this,
-                getString(R.string.call_video_permissions_required_caps),
-                Toast.LENGTH_LONG
-            ).show()
+            val camBlocked = !cameraGranted &&
+                !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.CAMERA)
+            val micBlocked = !micGranted &&
+                !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)
             if (isIncoming && targetCallId.isNotBlank()) {
+                Toast.makeText(
+                    this,
+                    getString(R.string.call_video_permissions_required_caps),
+                    Toast.LENGTH_LONG
+                ).show()
                 VideoCallManager.initialize(applicationContext)
                 VideoCallManager.declineIncomingCall(applicationContext, targetCallId, targetPeerId)
+                finish()
+            } else if (camBlocked || micBlocked) {
+                com.msi.openchat.core.common.PermissionSettingsHelper.showPermissionSettingsDialog(
+                    activity = this,
+                    message = getString(R.string.perm_camera_mic_rationale),
+                    onDismiss = { finish() }
+                )
+            } else {
+                Toast.makeText(
+                    this,
+                    getString(R.string.call_video_permissions_required_caps),
+                    Toast.LENGTH_LONG
+                ).show()
+                finish()
             }
-            finish()
         }
     }
 
@@ -438,7 +455,7 @@ class VideoCallActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (isCallPipEligible()) {
-                    if (!isFinishing && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
+                    if (!isFinishing && !isInPictureInPictureMode) {
                         if (enterPipMode()) {
                             return
                         }
@@ -476,14 +493,8 @@ class VideoCallActivity : AppCompatActivity() {
         try {
             if (activeCallWakeLock?.isHeld == true) return
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            @Suppress("DEPRECATION")
-            val flags = if (causeWakeUp) {
-                PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP
-            } else {
-                PowerManager.PARTIAL_WAKE_LOCK
-            }
             activeCallWakeLock = (activeCallWakeLock ?: powerManager.newWakeLock(
-                flags,
+                PowerManager.PARTIAL_WAKE_LOCK,
                 "OpenChat:VideoCallWakeLock"
             )).apply {
                 setReferenceCounted(false)
@@ -518,11 +529,7 @@ class VideoCallActivity : AppCompatActivity() {
             }
         }
         val filter = IntentFilter(VideoCallActionReceiver.ACTION_DISMISS_INCOMING_VIDEO_UI)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(dismissReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(dismissReceiver, filter)
-        }
+        ContextCompat.registerReceiver(this, dismissReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     private fun hasCameraAndMicPermissions(): Boolean {
@@ -533,7 +540,7 @@ class VideoCallActivity : AppCompatActivity() {
 
     private fun attachRenderers() {
         if (!hasCameraAndMicPermissions()) return
-        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        val inPip = isInPictureInPictureMode
         if (!inPip && !localRendererAttached && binding.cardLocalPreview.visibility == View.VISIBLE) {
             binding.localVideoView.setZOrderMediaOverlay(true)
             videoService?.attachLocalRenderer(binding.localVideoView)
@@ -1128,12 +1135,17 @@ class VideoCallActivity : AppCompatActivity() {
                             latestControlVisualKey = key
                             renderVideoControls(key)
 
-                            val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+                            val inPip = isInPictureInPictureMode
                             binding.textReconnectingBanner.visibility =
                                 if (!inPip && key.isReconnecting) View.VISIBLE else View.GONE
 
-                            if (inPip) {
-                                VideoCallPipHelper.updateParamsIfInPip(this@VideoCallActivity, binding.remoteVideoView, key.isMuted)
+                            if (inPip || isCallPipEligible()) {
+                                VideoCallPipHelper.updateParamsForCallState(
+                                    this@VideoCallActivity,
+                                    binding.remoteVideoView,
+                                    key.isMuted,
+                                    autoEnterEnabled = isCallPipEligible()
+                                )
                             }
                         }
                 }
@@ -1291,7 +1303,7 @@ class VideoCallActivity : AppCompatActivity() {
         val prevPhase = lastRenderedPhase
         val animate = prevPhase != null && prevPhase != newPhase
         lastRenderedPhase = newPhase
-        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        val inPip = isInPictureInPictureMode
 
         when (newPhase) {
             CallPhase.OUTGOING_RINGING -> {
@@ -1389,7 +1401,11 @@ class VideoCallActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!isFinishing && !isInPictureInPictureMode && isCallPipEligible()) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            !isFinishing &&
+            !isInPictureInPictureMode &&
+            isCallPipEligible()
+        ) {
             enterPipMode()
         }
     }
@@ -1430,8 +1446,18 @@ class VideoCallActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        if (isTerminating || isFinishing) {
+            releaseCallWakeLock()
+        }
+        super.onPause()
+    }
+
     override fun onStop() {
         releaseRenderers()
+        if (isTerminating || isFinishing) {
+            releaseCallWakeLock()
+        }
         super.onStop()
     }
 

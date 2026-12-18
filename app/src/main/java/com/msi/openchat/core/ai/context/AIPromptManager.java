@@ -90,7 +90,7 @@ public final class AIPromptManager {
     @NonNull
     private static String describePersonality(@Nullable String key) {
         if (key == null) return "Helpful, clear, and supportive.";
-        switch (key.toUpperCase()) {
+        switch (key.toUpperCase(java.util.Locale.ROOT)) {
             case "PROFESSIONAL":
                 return "Professional, polite, structured, and direct.";
             case "CONCISE":
@@ -108,7 +108,7 @@ public final class AIPromptManager {
     @NonNull
     private static String describeLength(@Nullable String length) {
         if (length == null) return "Balanced detail.";
-        switch (length.toUpperCase()) {
+        switch (length.toUpperCase(java.util.Locale.ROOT)) {
             case "SHORT":
                 return "Keep answers brief (1-3 short sentences or tight bullets).";
             case "DETAILED":

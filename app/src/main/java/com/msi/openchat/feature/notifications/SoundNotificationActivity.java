@@ -675,20 +675,6 @@ public class SoundNotificationActivity extends ThemedActivity {
     }
 
     private void openOsNotificationSettings() {
-        try {
-            Intent intent;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
-            } else {
-                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                        .setData(Uri.fromParts("package", getPackageName(), null));
-            }
-            startActivity(intent);
-        } catch (Exception e) {
-            Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                    .setData(Uri.fromParts("package", getPackageName(), null));
-            startActivity(fallback);
-        }
+        com.msi.openchat.core.common.PermissionSettingsHelper.INSTANCE.openNotificationSettings(this);
     }
 }

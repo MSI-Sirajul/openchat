@@ -105,7 +105,7 @@ public final class AIAutomationEngine {
         }
         rule.name = name.trim().isEmpty() ? "Custom Automation" : name.trim();
         rule.description = description.trim();
-        rule.triggerType = triggerType.trim().isEmpty() ? "MANUAL" : triggerType.trim().toUpperCase();
+        rule.triggerType = triggerType.trim().isEmpty() ? "MANUAL" : triggerType.trim().toUpperCase(java.util.Locale.ROOT);
         rule.conditionJson = condition.toString();
         rule.actionStepsJson = actionSteps.toString();
         rule.enabled = enabled;

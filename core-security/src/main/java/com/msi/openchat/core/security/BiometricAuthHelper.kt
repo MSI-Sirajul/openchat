@@ -5,8 +5,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import com.example.R
-import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.common.CoreAppContext
 
 /**
  * BiometricAuthHelper
@@ -38,7 +37,7 @@ object BiometricAuthHelper {
     fun getBiometricStatus(context: Context): BiometricStatus {
         val biometricManager = BiometricManager.from(context)
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.BIOMETRIC_WEAK
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
         return when (biometricManager.canAuthenticate(authenticators)) {
             BiometricManager.BIOMETRIC_SUCCESS -> BiometricStatus.AVAILABLE
             BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> BiometricStatus.NONE_ENROLLED
@@ -54,12 +53,12 @@ object BiometricAuthHelper {
      */
     fun getBiometricStatusMessage(status: BiometricStatus): String {
         return when (status) {
-            BiometricStatus.AVAILABLE -> ServiceLocator.getString(R.string.biometric_ready)
-            BiometricStatus.NONE_ENROLLED -> ServiceLocator.getString(R.string.biometric_none_enrolled)
-            BiometricStatus.NO_HARDWARE -> ServiceLocator.getString(R.string.biometric_no_hardware)
-            BiometricStatus.HARDWARE_UNAVAILABLE -> ServiceLocator.getString(R.string.biometric_hardware_unavailable)
-            BiometricStatus.SECURITY_UPDATE_REQUIRED -> ServiceLocator.getString(R.string.biometric_security_update)
-            BiometricStatus.UNSUPPORTED -> ServiceLocator.getString(R.string.biometric_unsupported)
+            BiometricStatus.AVAILABLE -> CoreAppContext.getString(R.string.biometric_ready)
+            BiometricStatus.NONE_ENROLLED -> CoreAppContext.getString(R.string.biometric_none_enrolled)
+            BiometricStatus.NO_HARDWARE -> CoreAppContext.getString(R.string.biometric_no_hardware)
+            BiometricStatus.HARDWARE_UNAVAILABLE -> CoreAppContext.getString(R.string.biometric_hardware_unavailable)
+            BiometricStatus.SECURITY_UPDATE_REQUIRED -> CoreAppContext.getString(R.string.biometric_security_update)
+            BiometricStatus.UNSUPPORTED -> CoreAppContext.getString(R.string.biometric_unsupported)
         }
     }
 

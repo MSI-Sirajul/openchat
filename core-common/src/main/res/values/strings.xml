@@ -1,0 +1,14 @@
+<resources>
+    <string name="common_recently">Recently</string>
+    <string name="common_just_now">Just now</string>
+    <string name="common_today">Today</string>
+    <string name="common_yesterday">Yesterday</string>
+    <string name="common_minutes_ago">%1$dm ago</string>
+    <string name="common_hours_ago">%1$dh ago</string>
+    <string name="common_days_ago">%1$dd ago</string>
+    <string name="common_something_went_wrong">Something went wrong</string>
+    <string name="common_no_internet">No internet connection</string>
+    <string name="common_rate_limit_error">Too many requests. Please try again shortly.</string>
+    <string name="common_db_initializing_error">Server is updating. Please try again in a moment.</string>
+    <string name="common_email_confirm_notice">Please verify your email address to continue.</string>
+</resources>

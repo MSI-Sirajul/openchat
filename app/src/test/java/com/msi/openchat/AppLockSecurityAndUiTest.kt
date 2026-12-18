@@ -308,7 +308,7 @@ class AppLockSecurityAndUiTest {
             accountInput.setText(email)
             passwordInput.setText("WrongPassword")
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            waitUntil { !vm.uiState.value.isResetting && vm.uiState.value.resetError != null }
+            waitUntil(timeoutMs = 5000L) { !vm.uiState.value.isResetting && vm.uiState.value.resetError != null }
             assertTrue("Failed password check must NOT dismiss dialog", dialog.isShowing)
             assertEquals(1, vm.uiState.value.resetStep)
             assertNotNull(vm.uiState.value.resetError)

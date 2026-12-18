@@ -213,7 +213,9 @@ object OpenChatNotificationManager {
         val isScreenOff = powerManager?.isInteractive == false
         val isLocked = keyguardManager?.isKeyguardLocked == true
 
-        if (isScreenOff || isLocked) {
+        val canFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            manager.canUseFullScreenIntent()
+        if ((isScreenOff || isLocked) && canFullScreen) {
             try {
                 context.startActivity(fullScreenIntent)
             } catch (e: Exception) {
@@ -459,7 +461,9 @@ object OpenChatNotificationManager {
         val isScreenOff = powerManager?.isInteractive == false
         val isLocked = keyguardManager?.isKeyguardLocked == true
 
-        if (isScreenOff || isLocked) {
+        val canFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            manager.canUseFullScreenIntent()
+        if ((isScreenOff || isLocked) && canFullScreen) {
             try {
                 context.startActivity(fullScreenIntent)
             } catch (e: Exception) {

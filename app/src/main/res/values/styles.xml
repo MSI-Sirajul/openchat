@@ -186,28 +186,6 @@
         <item name="elevation">0dp</item>
     </style>
 
-    <style name="Widget.OpenChat.AI.IconCapsuleButton.Tonal" parent="Widget.Material3.Button.TonalButton">
-        <item name="android:layout_width">@dimen/oc_ai_icon_btn_size</item>
-        <item name="android:layout_height">@dimen/oc_ai_icon_btn_size</item>
-        <item name="android:minWidth">0dp</item>
-        <item name="android:minHeight">0dp</item>
-        <item name="android:insetLeft">4dp</item>
-        <item name="android:insetRight">4dp</item>
-        <item name="android:insetTop">4dp</item>
-        <item name="android:insetBottom">4dp</item>
-        <item name="android:paddingLeft">0dp</item>
-        <item name="android:paddingRight">0dp</item>
-        <item name="android:paddingTop">0dp</item>
-        <item name="android:paddingBottom">0dp</item>
-        <item name="android:text">@null</item>
-        <item name="android:stateListAnimator">@null</item>
-        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.OpenChat.Circle</item>
-        <item name="iconGravity">textStart</item>
-        <item name="iconPadding">0dp</item>
-        <item name="iconSize">@dimen/oc_ai_capsule_icon_size</item>
-        <item name="elevation">0dp</item>
-    </style>
-
     <style name="Widget.OpenChat.AI.IconCapsuleButton.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:layout_width">@dimen/oc_ai_icon_btn_size</item>
         <item name="android:layout_height">@dimen/oc_ai_icon_btn_size</item>

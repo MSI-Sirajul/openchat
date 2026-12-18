@@ -118,7 +118,7 @@ class ConversationOutboxQueue(
             retryCount = 0,
             lastAttemptMs = monotonicTs,
             uploadProgress = if (initialOutboxStatus == "uploading") 0f else 1f,
-            createdAt = java.time.Instant.ofEpochMilli(monotonicTs).toString(),
+            createdAt = com.msi.openchat.core.common.DateTimeUtils.formatIsoFromEpochMs(monotonicTs),
             timestampMs = monotonicTs
         )
 

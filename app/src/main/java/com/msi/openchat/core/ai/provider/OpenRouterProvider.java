@@ -144,7 +144,6 @@ public final class OpenRouterProvider implements AIProvider {
         });
     }
 
-    @VisibleForTesting
     public void cacheModels(@NonNull List<AIModelInfo> models) {
         modelCache.clear();
         orderedModels.clear();

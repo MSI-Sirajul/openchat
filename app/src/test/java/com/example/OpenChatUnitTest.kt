@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.msi.openchat.core.common.sortConversationsDescending
 import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.data.model.CallSession
 import com.msi.openchat.data.model.Conversation

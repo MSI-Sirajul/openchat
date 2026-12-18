@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MyApplication" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.MyApplication" parent="Base.Theme.MyApplication" />
+
+    <style name="Base.Theme.MyApplication" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowAnimationStyle">@style/Style.OpenChat.WindowAnimations</item>
         <item name="android:windowBackground">@color/color_background</item>
         <item name="android:statusBarColor">@color/color_surface</item>
         <item name="android:navigationBarColor">@color/color_surface</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="colorPrimary">@color/color_primary</item>
         <item name="colorOnPrimary">@color/color_on_primary</item>
         <item name="colorSecondary">@color/color_primary_accent</item>
@@ -53,13 +54,14 @@
     </style>
 
     <!-- Pure Black (AMOLED) Theme Overlay: Pure #000000 Black & Crisp #FFFFFF White -->
-    <style name="ThemeOverlay.OpenChat.Amoled" parent="">
+    <style name="ThemeOverlay.OpenChat.Amoled" parent="Base.ThemeOverlay.OpenChat.Amoled" />
+
+    <style name="Base.ThemeOverlay.OpenChat.Amoled" parent="">
         <item name="android:windowBackground">@color/amoled_black</item>
         <item name="android:colorBackground">@color/amoled_black</item>
         <item name="android:statusBarColor">@color/amoled_black</item>
         <item name="android:navigationBarColor">@color/amoled_black</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
 
         <item name="colorPrimary">@color/amoled_white</item>
         <item name="colorOnPrimary">@color/amoled_black</item>
@@ -118,15 +120,15 @@
         <item name="ocKeypadKeyStroke">@color/amoled_stroke</item>
     </style>
 
-    <style name="Theme.OpenChat.CallScreen" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.OpenChat.CallScreen" parent="Base.Theme.OpenChat.CallScreen" />
+
+    <style name="Base.Theme.OpenChat.CallScreen" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowAnimationStyle">@style/Style.OpenChat.CallWindowAnimations</item>
         <item name="android:windowBackground">@color/color_call_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowIsFloating">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="colorPrimary">@color/color_primary</item>
         <item name="colorOnPrimary">@color/color_on_primary</item>

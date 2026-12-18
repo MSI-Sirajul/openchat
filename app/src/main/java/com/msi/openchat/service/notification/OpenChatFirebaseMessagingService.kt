@@ -5,9 +5,6 @@ import com.example.R
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.msi.openchat.core.di.ServiceLocator
-import com.msi.openchat.core.security.SessionManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
@@ -16,10 +13,10 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         Log.d(tag, "Refreshed FCM token")
-        val sessionManager = SessionManager(applicationContext)
-        val userId = sessionManager.getUserId() ?: return
+        ServiceLocator.initialize(applicationContext)
+        val userId = ServiceLocator.sessionManager.getUserId() ?: return
 
-        CoroutineScope(Dispatchers.IO).launch {
+        ServiceLocator.applicationScope.launch {
             try {
                 ServiceLocator.userRepository.updateFcmToken(userId, token)
             } catch (e: Exception) {
@@ -31,6 +28,7 @@ class OpenChatFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
         Log.d(tag, "Received push message type: ${remoteMessage.data["type"]}")
+        ServiceLocator.initialize(applicationContext)
 
         val type = remoteMessage.data["type"] ?: "new_message"
         val title = remoteMessage.notification?.title

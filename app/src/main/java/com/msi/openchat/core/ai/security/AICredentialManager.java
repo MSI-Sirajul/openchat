@@ -84,7 +84,8 @@ public final class AICredentialManager {
             String prefKey = buildStorageKey(userId, providerType);
             byte[] encrypted = LocalCryptoManager.encryptUtf8(trimmed, AAD_PREFIX + prefKey);
             String encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP);
-            return prefs.edit().putString(prefKey, encoded).commit();
+            prefs.edit().putString(prefKey, encoded).apply();
+            return true;
         } catch (Exception e) {
             Log.w(TAG, "Failed encrypting local AI credential for " + providerType.storageKey);
             return false;
@@ -92,7 +93,8 @@ public final class AICredentialManager {
     }
 
     public boolean clearUserApiKey(@NonNull String userId, @NonNull AIProviderType providerType) {
-        return prefs.edit().remove(buildStorageKey(userId, providerType)).commit();
+        prefs.edit().remove(buildStorageKey(userId, providerType)).apply();
+        return true;
     }
 
     public void clearAllUserApiKeys(@NonNull String userId) {

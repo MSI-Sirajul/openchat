@@ -2,15 +2,18 @@ package com.msi.openchat.service.sync
 
 import android.content.Context
 import android.util.Log
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.msi.openchat.core.backend.BackendManager
 import com.msi.openchat.core.di.ServiceLocator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,9 +46,10 @@ class DataSyncWorker(
 
             val syncRequest = PeriodicWorkRequestBuilder<DataSyncWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
 
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                 PERIODIC_WORK_NAME,
                 ExistingPeriodicWorkPolicy.KEEP,
                 syncRequest
@@ -63,9 +67,11 @@ class DataSyncWorker(
 
             val syncRequest = OneTimeWorkRequestBuilder<DataSyncWorker>()
                 .setConstraints(constraints)
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
                 .build()
 
-            WorkManager.getInstance(context).enqueueUniqueWork(
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 IMMEDIATE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
                 syncRequest
@@ -75,14 +81,20 @@ class DataSyncWorker(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val appContext = applicationContext
+        ServiceLocator.initialize(appContext)
+
         val uid = ServiceLocator.sessionManager.getUserId()
-        if (uid.isNullOrBlank()) {
+        if (uid.isNullOrBlank() || !ServiceLocator.sessionManager.isAuthenticated()) {
             Log.d(TAG, "No authenticated session. Skipping background sync.")
             return@withContext Result.success()
         }
 
         Log.i(TAG, "Starting background sync for user: $uid")
         try {
+            BackendManager.initialize(appContext)
+            BackendManager.ensureAuthenticatedForBackgroundSync()
+
             // 1. Refresh conversations and cache locally
             ServiceLocator.chatRepository.getConversations()
 
@@ -99,7 +111,7 @@ class DataSyncWorker(
             if (runAttemptCount < 3) {
                 Result.retry()
             } else {
-                Result.success()
+                Result.failure()
             }
         }
     }

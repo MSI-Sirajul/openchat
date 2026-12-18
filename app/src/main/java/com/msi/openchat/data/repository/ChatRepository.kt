@@ -13,6 +13,7 @@ import com.msi.openchat.core.common.Constants
 import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.common.MessageStatusUtils
 import com.msi.openchat.core.common.Resource
+import com.msi.openchat.core.common.sortConversationsDescending
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.data.local.OpenChatDatabase
@@ -466,7 +467,7 @@ class ChatRepository(
                     }
                 }
                 val reconciledLastAt = when {
-                    useCached -> java.time.Instant.ofEpochMilli(cachedMsgEpoch).toString()
+                    useCached -> DateTimeUtils.formatIsoFromEpochMs(cachedMsgEpoch)
                     else -> conv.lastMessageAt
                 }
                 val reconciledLastText = when {
@@ -721,7 +722,7 @@ class ChatRepository(
                 conversationDao?.updateLastMessageWithUnread(
                     conversationId = conversationId,
                     lastText = "",
-                    lastAt = java.time.Instant.ofEpochMilli(localClearTs).toString(),
+                    lastAt = DateTimeUtils.formatIsoFromEpochMs(localClearTs),
                     lastSenderId = "",
                     unreadCount = 0
                 )

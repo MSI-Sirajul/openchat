@@ -2,9 +2,8 @@ package com.msi.openchat.core.service
 
 import android.app.Activity
 import android.content.Context
-import android.os.Build
-import android.os.PowerManager
 import android.util.Log
+import com.msi.openchat.core.backend.battery.BatteryOptimizationHelper
 import com.msi.openchat.core.notification.AppNotificationController
 
 /**
@@ -18,11 +17,7 @@ object AppServiceManager {
      * Checks if the app is currently exempt from Android battery optimizations.
      */
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            return powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
-        }
-        return true
+        return BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
     }
 
     /**

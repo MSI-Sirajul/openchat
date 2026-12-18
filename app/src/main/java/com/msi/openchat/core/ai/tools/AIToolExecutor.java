@@ -380,10 +380,10 @@ public final class AIToolExecutor {
                         s.executionMode = AIExecutionMode.fromKey(args.optString("execution_mode")).name();
                     }
                     if (args.has("personality")) {
-                        s.personality = args.optString("personality", s.personality).toUpperCase();
+                        s.personality = args.optString("personality", s.personality).toUpperCase(java.util.Locale.ROOT);
                     }
                     if (args.has("response_length")) {
-                        s.responseLength = args.optString("response_length", s.responseLength).toUpperCase();
+                        s.responseLength = args.optString("response_length", s.responseLength).toUpperCase(java.util.Locale.ROOT);
                     }
                     if (args.has("response_language")) {
                         s.responseLanguage = args.optString("response_language", s.responseLanguage);

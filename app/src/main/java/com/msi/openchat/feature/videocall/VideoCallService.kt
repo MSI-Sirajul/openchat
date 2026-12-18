@@ -238,21 +238,18 @@ class VideoCallService : Service() {
             android.Manifest.permission.RECORD_AUDIO
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-        var serviceType = 0
-        if (hasCamera) {
-            serviceType = serviceType or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-        }
-        if (hasMic) {
-            serviceType = serviceType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        }
-
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                if (serviceType == 0) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                var serviceType = 0
+                if (hasCamera) {
+                    serviceType = serviceType or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                }
+                if (hasMic) {
+                    serviceType = serviceType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && serviceType == 0) {
                     serviceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
                 }
-                startForeground(NOTIFICATION_ID, notification, serviceType)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 if (serviceType != 0) {
                     startForeground(NOTIFICATION_ID, notification, serviceType)
                 } else {

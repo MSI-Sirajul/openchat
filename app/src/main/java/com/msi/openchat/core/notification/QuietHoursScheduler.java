@@ -58,9 +58,6 @@ public final class QuietHoursScheduler {
     }
 
     public static boolean isSystemDndActive(@NonNull Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return false;
-        }
         try {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return false;
@@ -122,7 +119,7 @@ public final class QuietHoursScheduler {
 
     @NonNull
     private static PendingIntent buildBoundaryPendingIntent(@NonNull Context context) {
-        Intent intent = new Intent(context, QuietHoursReceiver.class);
+        Intent intent = new Intent(context, QuietHoursBoundaryReceiver.class);
         intent.setAction(ACTION_QUIET_HOURS_BOUNDARY);
         intent.setPackage(context.getPackageName());
         return PendingIntent.getBroadcast(

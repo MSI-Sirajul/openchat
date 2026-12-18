@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import com.example.R
 import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.core.common.Resource
+import com.msi.openchat.core.common.sortConversationsDescending
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.local.UserEnvironmentSnapshot
 import com.msi.openchat.data.local.entity.ConversationEntity
@@ -367,7 +368,7 @@ class UserEnvironmentSyncManager(
                 }
                 conv.copy(
                     lastMessageText = summaryText,
-                    lastMessageAt = java.time.Instant.ofEpochMilli(msgTsMs).toString(),
+                    lastMessageAt = DateTimeUtils.formatIsoFromEpochMs(msgTsMs),
                     lastMessageSenderId = latest.senderId
                 )
             } else {

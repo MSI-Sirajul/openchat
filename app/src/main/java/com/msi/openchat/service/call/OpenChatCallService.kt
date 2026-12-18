@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.msi.openchat.core.common.Constants
@@ -207,9 +208,7 @@ class OpenChatCallService : Service(), SensorEventListener {
             proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
 
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                powerManager.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)
-            ) {
+            if (powerManager.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
                 proximityWakeLock = powerManager.newWakeLock(
                     PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
                     "OpenChat:ServiceAudioProximityLock"
@@ -226,7 +225,7 @@ class OpenChatCallService : Service(), SensorEventListener {
 
     private fun promoteCallForeground(notification: Notification): Boolean {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 startForeground(
                     Constants.NOTIFICATION_ID_ACTIVE_CALL,
                     notification,
@@ -263,20 +262,15 @@ class OpenChatCallService : Service(), SensorEventListener {
     }
 
     private fun getCallForegroundServiceType(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
         val hasMic = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (hasMic) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (hasMic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        return if (hasMic) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
         } else {
-            0
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
         }
     }
 
@@ -1227,12 +1221,7 @@ class OpenChatCallService : Service(), SensorEventListener {
         )
         CallSessionCoordinator.unregisterActiveCall(cid)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         val manager = getSystemService(NotificationManager::class.java)
         manager?.cancel(Constants.NOTIFICATION_ID_ACTIVE_CALL)
         currentCallId = ""

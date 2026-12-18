@@ -302,7 +302,7 @@ class OpenChatAiViewModel(
         withContext(Dispatchers.IO) {
             if (sessionIds.isEmpty()) return@withContext emptyList()
             val sessionsById = _screenState.value.chatSessions.associateBy { it.id }
-            val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
             val stampFmt = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US)
             val usedNames = HashSet<String>()
 

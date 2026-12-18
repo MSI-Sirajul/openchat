@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "OpenChat"
 
-include(":app")
+include(":app", ":core-common", ":core-security")

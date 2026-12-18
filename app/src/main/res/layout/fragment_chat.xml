@@ -119,7 +119,7 @@
                             android:textColor="@color/color_toolbar_title"
                             android:textSize="16sp"
                             android:fontFamily="sans-serif-bold"
-                            android:lineHeight="20sp"
+                            app:lineHeight="20sp"
                             android:maxLines="1"
                             android:ellipsize="end" />
 
@@ -684,6 +684,7 @@
             android:id="@+id/img_preview_photo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:contentDescription="@string/chat_photo_preview"
             android:scaleType="fitCenter"
             android:visibility="gone" />
 

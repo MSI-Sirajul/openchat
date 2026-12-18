@@ -100,8 +100,8 @@ public final class PricingInfo {
             if (prompt.compareTo(BigDecimal.ZERO) == 0
                     && completion.compareTo(BigDecimal.ZERO) == 0
                     && !extraCharge) {
-                String lowerId = modelId.toLowerCase();
-                String lowerDesc = description != null ? description.toLowerCase() : "";
+                String lowerId = modelId.toLowerCase(java.util.Locale.ROOT);
+                String lowerDesc = description != null ? description.toLowerCase(java.util.Locale.ROOT) : "";
                 boolean explicitFreeTier = lowerId.endsWith(":free")
                         || lowerId.contains(":free")
                         || lowerDesc.contains("free tier")

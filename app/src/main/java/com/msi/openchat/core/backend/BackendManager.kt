@@ -722,7 +722,7 @@ object BackendManager {
             val fbUid = FirebaseManager.auth?.currentUser?.uid?.takeIf { it.isNotBlank() }
             val senderId = fbUid ?: message.senderId
             val estimatedNow = estimatedServerTimeMs()
-            val nowIso = java.time.Instant.ofEpochMilli(estimatedNow).toString()
+            val nowIso = DateTimeUtils.formatIsoFromEpochMs(estimatedNow)
 
             val targetRecipientId = extractRecipientId(conversationId, senderId)
 
@@ -794,7 +794,7 @@ object BackendManager {
                             .updateLastMessage(
                                 conversationId,
                                 displaySummary,
-                                java.time.Instant.ofEpochMilli(confirmedServerTs).toString(),
+                                DateTimeUtils.formatIsoFromEpochMs(confirmedServerTs),
                                 senderId
                             )
                     }

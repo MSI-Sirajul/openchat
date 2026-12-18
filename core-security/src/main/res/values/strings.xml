@@ -1,0 +1,13 @@
+<resources>
+    <string name="applock_use_pin">Use PIN</string>
+    <string name="biometric_title">OpenChat Authentication</string>
+    <string name="biometric_subtitle">Scan your fingerprint to unlock</string>
+    <string name="biometric_ready">Biometric sensor is ready</string>
+    <string name="biometric_none_enrolled">No fingerprint or biometric enrolled on this device. Please add one in Android Settings.</string>
+    <string name="biometric_no_hardware">This device does not have biometric hardware.</string>
+    <string name="biometric_hardware_unavailable">Biometric hardware is currently busy or unavailable. Please try again.</string>
+    <string name="biometric_security_update">Security update required for biometric authentication.</string>
+    <string name="biometric_unsupported">Biometric authentication is not supported on this device.</string>
+    <string name="biometric_fragment_activity_error">Activity must be a FragmentActivity</string>
+    <string name="biometric_init_failed">Failed to initialize biometric prompt</string>
+</resources>

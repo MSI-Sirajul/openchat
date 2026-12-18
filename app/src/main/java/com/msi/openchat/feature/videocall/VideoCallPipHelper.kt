@@ -18,8 +18,9 @@ import com.msi.openchat.core.common.Constants
 
 /**
  * Shared Picture-in-Picture configuration helper for video call Activities.
- * Uses a 16:9 aspect ratio, sourceRectHint anchored to remoteVideoView, and
- * isolated RemoteActions (Mute/Unmute, Switch Camera, End Call) routed via VideoCallActionReceiver.
+ * Uses a 16:9 aspect ratio, sourceRectHint anchored to remoteVideoView,
+ * API 31+ seamless auto-enter PiP support, and isolated RemoteActions
+ * (Mute/Unmute, Switch Camera, End Call) routed via VideoCallActionReceiver.
  */
 object VideoCallPipHelper {
     private const val TAG = "OpenChat_VideoPip"
@@ -27,17 +28,19 @@ object VideoCallPipHelper {
     fun buildParams(
         context: Context,
         remoteVideoView: View,
-        isMuted: Boolean
+        isMuted: Boolean,
+        autoEnterEnabled: Boolean = false
     ): PictureInPictureParams? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
-        return buildParamsO(context, remoteVideoView, isMuted)
+        return buildParamsO(context, remoteVideoView, isMuted, autoEnterEnabled)
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun buildParamsO(
         context: Context,
         remoteVideoView: View,
-        isMuted: Boolean
+        isMuted: Boolean,
+        autoEnterEnabled: Boolean
     ): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational(16, 9))
@@ -45,6 +48,11 @@ object VideoCallPipHelper {
         val sourceRect = Rect()
         if (remoteVideoView.isShown && remoteVideoView.getGlobalVisibleRect(sourceRect) && !sourceRect.isEmpty) {
             builder.setSourceRectHint(sourceRect)
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnterEnabled)
+            builder.setSeamlessResizeEnabled(true)
         }
 
         val muteIntent = Intent(context, VideoCallActionReceiver::class.java).apply {
@@ -106,11 +114,27 @@ object VideoCallPipHelper {
     ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         return try {
-            val params = buildParams(activity, remoteVideoView, isMuted) ?: return false
+            val params = buildParams(activity, remoteVideoView, isMuted, autoEnterEnabled = true) ?: return false
             activity.enterPictureInPictureMode(params)
         } catch (e: Exception) {
             Log.w(TAG, "enterPip failed: ${e.message}")
             false
+        }
+    }
+
+    fun updateParamsForCallState(
+        activity: Activity,
+        remoteVideoView: View,
+        isMuted: Boolean,
+        autoEnterEnabled: Boolean
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (activity.isFinishing || activity.isDestroyed) return
+        try {
+            val params = buildParams(activity, remoteVideoView, isMuted, autoEnterEnabled) ?: return
+            activity.setPictureInPictureParams(params)
+        } catch (e: Exception) {
+            Log.w(TAG, "setPictureInPictureParams failed: ${e.message}")
         }
     }
 
@@ -121,11 +145,6 @@ object VideoCallPipHelper {
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!activity.isInPictureInPictureMode) return
-        try {
-            val params = buildParams(activity, remoteVideoView, isMuted) ?: return
-            activity.setPictureInPictureParams(params)
-        } catch (e: Exception) {
-            Log.w(TAG, "setPictureInPictureParams failed: ${e.message}")
-        }
+        updateParamsForCallState(activity, remoteVideoView, isMuted, autoEnterEnabled = true)
     }
 }

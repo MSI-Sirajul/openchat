@@ -1,6 +1,7 @@
 package com.msi.openchat.core.notification;
 
 import android.app.NotificationChannel;
+import android.app.NotificationChannelGroup;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.net.Uri;
@@ -42,6 +43,12 @@ import java.util.Set;
 public final class NotificationChannelHelper {
 
     private static final String TAG = "OpenChat_Channels";
+
+    public static final String GROUP_CALLS = "openchat_group_calls";
+    public static final String GROUP_MESSAGES = "openchat_group_messages";
+    public static final String GROUP_SOCIAL = "openchat_group_social";
+    public static final String GROUP_ACCOUNT = "openchat_group_account";
+    public static final String GROUP_SYSTEM = "openchat_group_system";
 
     /** Authoritative set of active OpenChat NotificationChannel IDs. */
     public static final Set<String> ACTIVE_CHANNEL_IDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -99,6 +106,7 @@ public final class NotificationChannelHelper {
         if (manager == null) return;
 
         removeLegacyAndStaleChannels(manager);
+        ensureChannelGroups(context, manager);
 
         NotificationConfig config = NotificationRepository.getInstance(context).getConfig();
         boolean showBadges = config.notificationBadgesEnabled;
@@ -108,6 +116,7 @@ public final class NotificationChannelHelper {
 
         // 1. Incoming Audio Calls (High importance heads-up + full-screen intent; ringtone & vibration managed by SoundManager/VibrationManager)
         createOrUpdate(manager, Constants.CHANNEL_INCOMING_CALLS,
+                GROUP_CALLS,
                 context.getString(R.string.notif_channel_incoming_voice),
                 context.getString(R.string.notif_channel_incoming_voice_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -116,6 +125,7 @@ public final class NotificationChannelHelper {
 
         // 2. Incoming Video Calls
         createOrUpdate(manager, Constants.CHANNEL_INCOMING_VIDEO_CALLS,
+                GROUP_CALLS,
                 context.getString(R.string.notif_channel_incoming_video),
                 context.getString(R.string.notif_channel_incoming_video_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -124,6 +134,7 @@ public final class NotificationChannelHelper {
 
         // 3. Active Audio & Video Calls (Ongoing foreground notification, silent)
         createOrUpdate(manager, Constants.CHANNEL_ACTIVE_CALLS,
+                GROUP_CALLS,
                 context.getString(R.string.notif_channel_active_call),
                 context.getString(R.string.notif_channel_active_call_desc),
                 NotificationManager.IMPORTANCE_LOW,
@@ -131,6 +142,7 @@ public final class NotificationChannelHelper {
                 NotificationCompat.VISIBILITY_PUBLIC);
 
         createOrUpdate(manager, Constants.CHANNEL_ACTIVE_VIDEO_CALLS,
+                GROUP_CALLS,
                 context.getString(R.string.notif_channel_ongoing_video),
                 context.getString(R.string.notif_channel_ongoing_video_desc),
                 NotificationManager.IMPORTANCE_LOW,
@@ -139,6 +151,7 @@ public final class NotificationChannelHelper {
 
         // 4. Direct Messages
         createOrUpdate(manager, Constants.CHANNEL_MESSAGES,
+                GROUP_MESSAGES,
                 context.getString(R.string.notif_channel_messages),
                 context.getString(R.string.notif_channel_messages_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -147,6 +160,7 @@ public final class NotificationChannelHelper {
 
         // 5. Group Messages
         createOrUpdate(manager, Constants.CHANNEL_GROUP_MESSAGES,
+                GROUP_MESSAGES,
                 context.getString(R.string.notif_channel_group_messages),
                 context.getString(R.string.notif_channel_group_messages_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -155,6 +169,7 @@ public final class NotificationChannelHelper {
 
         // 6. Friend Requests, Friend Accepted, New Friend Added
         createOrUpdate(manager, Constants.CHANNEL_FRIEND_REQUESTS,
+                GROUP_SOCIAL,
                 context.getString(R.string.notif_channel_friend_requests),
                 context.getString(R.string.notif_channel_friend_requests_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -162,6 +177,7 @@ public final class NotificationChannelHelper {
                 lockVis);
 
         createOrUpdate(manager, Constants.CHANNEL_FRIEND_ACCEPTED,
+                GROUP_SOCIAL,
                 context.getString(R.string.notif_channel_friend_accepted),
                 context.getString(R.string.notif_channel_friend_accepted_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -169,6 +185,7 @@ public final class NotificationChannelHelper {
                 lockVis);
 
         createOrUpdate(manager, Constants.CHANNEL_FRIENDS,
+                GROUP_SOCIAL,
                 context.getString(R.string.notif_channel_friend_updates),
                 context.getString(R.string.notif_channel_friend_updates_desc),
                 NotificationManager.IMPORTANCE_DEFAULT,
@@ -177,6 +194,7 @@ public final class NotificationChannelHelper {
 
         // 7. Missed Audio & Video Calls
         createOrUpdate(manager, Constants.CHANNEL_MISSED_CALLS,
+                GROUP_CALLS,
                 context.getString(R.string.notif_channel_missed_calls),
                 context.getString(R.string.notif_channel_missed_calls_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -184,6 +202,7 @@ public final class NotificationChannelHelper {
                 lockVis);
 
         createOrUpdate(manager, Constants.CHANNEL_MISSED_VIDEO_CALLS,
+                GROUP_CALLS,
                 context.getString(R.string.notif_channel_missed_video_calls),
                 context.getString(R.string.notif_channel_missed_video_calls_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -192,6 +211,7 @@ public final class NotificationChannelHelper {
 
         // 8. Announcements & App Updates
         createOrUpdate(manager, Constants.CHANNEL_ANNOUNCEMENTS,
+                GROUP_ACCOUNT,
                 context.getString(R.string.notif_channel_announcements),
                 context.getString(R.string.notif_channel_announcements_desc),
                 NotificationManager.IMPORTANCE_DEFAULT,
@@ -199,6 +219,7 @@ public final class NotificationChannelHelper {
                 lockVis);
 
         createOrUpdate(manager, Constants.CHANNEL_APP_UPDATES,
+                GROUP_ACCOUNT,
                 context.getString(R.string.notif_channel_app_updates),
                 context.getString(R.string.notif_channel_app_updates_desc),
                 NotificationManager.IMPORTANCE_DEFAULT,
@@ -207,6 +228,7 @@ public final class NotificationChannelHelper {
 
         // 9. Critical Security & Account Alerts
         createOrUpdate(manager, Constants.CHANNEL_SECURITY_ALERTS,
+                GROUP_ACCOUNT,
                 context.getString(R.string.notif_channel_security_alerts),
                 context.getString(R.string.notif_channel_security_alerts_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -214,6 +236,7 @@ public final class NotificationChannelHelper {
                 NotificationCompat.VISIBILITY_PUBLIC);
 
         createOrUpdate(manager, Constants.CHANNEL_IMPORTANT_ACCOUNT,
+                GROUP_ACCOUNT,
                 context.getString(R.string.notif_channel_important_account),
                 context.getString(R.string.notif_channel_important_account_desc),
                 NotificationManager.IMPORTANCE_HIGH,
@@ -222,6 +245,7 @@ public final class NotificationChannelHelper {
 
         // 10. Backend Connection Status — strictly TWO silent auto-hiding channels: Reconnecting & Syncing
         createOrUpdate(manager, Constants.CHANNEL_NETWORK,
+                GROUP_SYSTEM,
                 context.getString(R.string.notif_channel_connection),
                 context.getString(R.string.notif_channel_connection_desc),
                 NotificationManager.IMPORTANCE_LOW,
@@ -229,6 +253,7 @@ public final class NotificationChannelHelper {
                 NotificationCompat.VISIBILITY_PUBLIC);
 
         createOrUpdate(manager, Constants.CHANNEL_SYNC_PERSISTENT,
+                GROUP_SYSTEM,
                 context.getString(R.string.notif_channel_sync_name),
                 context.getString(R.string.notif_channel_sync_desc),
                 NotificationManager.IMPORTANCE_LOW,
@@ -313,9 +338,28 @@ public final class NotificationChannelHelper {
         }
     }
 
+    private static void ensureChannelGroups(
+            @NonNull Context context,
+            @NonNull NotificationManager manager
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
+            manager.createNotificationChannelGroups(Arrays.asList(
+                    new NotificationChannelGroup(GROUP_CALLS, context.getString(R.string.notif_group_calls)),
+                    new NotificationChannelGroup(GROUP_MESSAGES, context.getString(R.string.notif_group_messages)),
+                    new NotificationChannelGroup(GROUP_SOCIAL, context.getString(R.string.notif_group_social)),
+                    new NotificationChannelGroup(GROUP_ACCOUNT, context.getString(R.string.notif_group_account)),
+                    new NotificationChannelGroup(GROUP_SYSTEM, context.getString(R.string.notif_group_system))
+            ));
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to create notification channel groups: " + e.getMessage());
+        }
+    }
+
     private static void createOrUpdate(
             @NonNull NotificationManager manager,
             @NonNull String channelId,
+            @NonNull String groupId,
             @NonNull String name,
             @NonNull String description,
             int importance,
@@ -324,6 +368,7 @@ public final class NotificationChannelHelper {
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationChannel channel = new NotificationChannel(channelId, name, importance);
+        channel.setGroup(groupId);
         channel.setDescription(description);
         channel.setShowBadge(showBadge);
         channel.setLockscreenVisibility(lockscreenVisibility);

@@ -167,7 +167,7 @@ class ConversationInboxProcessor(
 
             if (conv != null) {
                 val isoAt = if (message.serverTimestampMs > 0L) {
-                    java.time.Instant.ofEpochMilli(message.serverTimestampMs).toString()
+                    com.msi.openchat.core.common.DateTimeUtils.formatIsoFromEpochMs(message.serverTimestampMs)
                 } else {
                     message.createdAt ?: ""
                 }

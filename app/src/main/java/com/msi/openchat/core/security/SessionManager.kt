@@ -158,7 +158,7 @@ class SessionManager(val context: Context) {
             .remove(Constants.KEY_USER_EMAIL)
             .remove(KEY_GLOBAL_AI_ENABLED)
             .putBoolean(Constants.KEY_NOTIFICATION_SETUP_PROMPTED, notificationSetupPrompted)
-            .commit()
+            .apply()
         secureStorage.clearAllAuthData()
         _accessToken.value = null
         _currentUserId.value = null

@@ -44,30 +44,35 @@ class FriendActionReceiver : BroadcastReceiver() {
             manager?.cancel(notifId)
         }
 
-        ServiceLocator.initialize(context)
+        val appContext = context.applicationContext
+        ServiceLocator.initialize(appContext)
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                when (action) {
-                    ACTION_ACCEPT_FRIEND_REQUEST -> {
-                        if (requestId.isNotBlank()) {
-                            val res = ServiceLocator.friendRepository.acceptFriendRequest(requestId)
-                            when (res) {
-                                is Resource.Success -> {
-                                    Log.i(TAG, "Accepted friend request $requestId from notification. Conv: ${res.data}")
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                    com.msi.openchat.core.backend.BackendManager.initialize(appContext)
+                    com.msi.openchat.core.backend.BackendManager.ensureAuthenticatedForBackgroundSync()
+                    when (action) {
+                        ACTION_ACCEPT_FRIEND_REQUEST -> {
+                            if (requestId.isNotBlank()) {
+                                val res = ServiceLocator.friendRepository.acceptFriendRequest(requestId)
+                                when (res) {
+                                    is Resource.Success -> {
+                                        Log.i(TAG, "Accepted friend request $requestId from notification. Conv: ${res.data}")
+                                    }
+                                    is Resource.Error -> {
+                                        Log.w(TAG, "Failed to accept friend request $requestId: ${res.message}")
+                                    }
+                                    else -> Unit
                                 }
-                                is Resource.Error -> {
-                                    Log.w(TAG, "Failed to accept friend request $requestId: ${res.message}")
-                                }
-                                else -> Unit
                             }
                         }
-                    }
-                    ACTION_CANCEL_FRIEND_REQUEST -> {
-                        if (requestId.isNotBlank()) {
-                            val res = ServiceLocator.friendRepository.declineFriendRequest(requestId)
-                            Log.i(TAG, "Cancelled friend request $requestId from notification: $res")
+                        ACTION_CANCEL_FRIEND_REQUEST -> {
+                            if (requestId.isNotBlank()) {
+                                val res = ServiceLocator.friendRepository.declineFriendRequest(requestId)
+                                Log.i(TAG, "Cancelled friend request $requestId from notification: $res")
+                            }
                         }
                     }
                 }

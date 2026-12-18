@@ -9,11 +9,8 @@
 
     <!-- Width & horizontal layout scaling (overridden in values-sw*) -->
     <dimen name="oc_page_padding_h">14dp</dimen>
-    <dimen name="oc_list_padding_h">0dp</dimen>
     <dimen name="oc_content_max_width">520dp</dimen>
     <dimen name="oc_auth_max_width">460dp</dimen>
-    <dimen name="oc_card_padding">12dp</dimen>
-    <dimen name="oc_card_corner_radius">16dp</dimen>
     <dimen name="oc_input_corner_radius">18dp</dimen>
 
     <!-- Touch targets & action sizing (overridden in values-sw*) -->
@@ -24,7 +21,6 @@
     <dimen name="oc_toolbar_action_size">42dp</dimen>
     <dimen name="oc_chat_toolbar_avatar_size">36dp</dimen>
     <dimen name="oc_home_toolbar_avatar_size">34dp</dimen>
-    <dimen name="oc_home_toolbar_icon_size">40dp</dimen>
 
     <!-- Typography scaling (overridden in values-sw*) -->
     <dimen name="oc_text_auth_headline">24sp</dimen>
@@ -54,7 +50,6 @@
     <dimen name="oc_video_incoming_btn_size">58dp</dimen>
     <dimen name="oc_video_incoming_gap">40dp</dimen>
     <dimen name="oc_video_top_bar_pad_top">16dp</dimen>
-    <dimen name="oc_video_bottom_pad_bottom">16dp</dimen>
 
     <!-- Vertical / height-adaptive sizing (overridden in values-land & values-h* ONLY) -->
     <dimen name="oc_auth_logo_size">56dp</dimen>

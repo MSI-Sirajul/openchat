@@ -128,6 +128,11 @@ class ChatFragment : Fragment() {
     ) { isGranted ->
         if (isGranted) {
             chatViewModel.startVoiceRecording()
+        } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            com.msi.openchat.core.common.PermissionSettingsHelper.showPermissionSettingsDialog(
+                activity = requireActivity(),
+                message = getString(R.string.perm_mic_rationale)
+            )
         } else {
             Toast.makeText(requireContext(), getString(R.string.chat_mic_required_record), Toast.LENGTH_SHORT).show()
         }
@@ -141,6 +146,11 @@ class ChatFragment : Fragment() {
                 context = requireContext(),
                 contactId = contactId,
                 contactName = contactName.ifBlank { getString(R.string.common_contact) }
+            )
+        } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            com.msi.openchat.core.common.PermissionSettingsHelper.showPermissionSettingsDialog(
+                activity = requireActivity(),
+                message = getString(R.string.perm_mic_rationale)
             )
         } else {
             Toast.makeText(requireContext(), getString(R.string.chat_mic_required_call), Toast.LENGTH_SHORT).show()

@@ -5,6 +5,15 @@
     <string name="home_more_options_cd">More options</string>
     <string name="chat_file_tap_to_open">Tap to open file</string>
     <string name="chat_file_open_cd">Open file</string>
+    <string name="notif_group_calls">Calls</string>
+    <string name="notif_group_messages">Messages</string>
+    <string name="notif_group_social">Friends &amp; Social</string>
+    <string name="notif_group_account">Security &amp; Account</string>
+    <string name="notif_group_system">Connection &amp; Sync</string>
+    <string name="perm_settings_title">Permission Required</string>
+    <string name="perm_settings_open">Open Settings</string>
+    <string name="perm_mic_rationale">Microphone access is required for voice calls and voice messages. Please enable it in App Settings.</string>
+    <string name="perm_camera_mic_rationale">Camera and microphone access are required for video calls. Please enable them in App Settings.</string>
 
     <!-- App & Common -->
     <string name="app_name">OpenChat</string>
@@ -25,15 +34,7 @@
     <string name="common_unavailable">Unavailable</string>
     <string name="common_name_unavailable" translatable="false">%1$s (%2$s)</string>
     <string name="common_hi">Hi</string>
-    <string name="common_recently">Recently</string>
-    <string name="common_just_now">Just now</string>
-    <string name="common_today">Today</string>
-    <string name="common_yesterday">Yesterday</string>
-    <string name="common_minutes_ago">%1$dm ago</string>
-    <string name="common_hours_ago">%1$dh ago</string>
-    <string name="common_days_ago">%1$dd ago</string>
     <string name="common_seconds_short">%1$ds</string>
-    <string name="common_something_went_wrong">Something went wrong</string>
     <string name="common_unknown_error">Unknown error</string>
     <string name="common_not_authenticated">Not authenticated</string>
     <string name="common_user_not_authenticated">User not authenticated</string>
@@ -44,10 +45,6 @@
     <string name="common_reconnecting">Reconnecting…</string>
     <string name="common_reconnecting_ellipsis">Reconnecting...</string>
     <string name="common_media_uploads_unavailable">Media uploads are temporarily unavailable</string>
-    <string name="common_no_internet">No internet connection</string>
-    <string name="common_rate_limit_error">Too many requests. Please try again shortly.</string>
-    <string name="common_db_initializing_error">Server is updating. Please try again in a moment.</string>
-    <string name="common_email_confirm_notice">Please verify your email address to continue.</string>
     <string name="common_storage_used_mb">%1$.1f MB used</string>
     <string name="common_duration_mm_ss" translatable="false">%1$02d:%2$02d</string>
 
@@ -91,7 +88,6 @@
     <string name="auth_error_username_taken">This username is already taken. Please choose another.</string>
     <string name="auth_welcome_toast">Welcome to OpenChat!</string>
     <string name="auth_account_created_verify">Verification email sent! Open the link in your email to finish creating your account.</string>
-    <string name="auth_verification_resent">Verification email resent! Please check your Inbox and Spam/Junk folder.</string>
     <string name="auth_confirm_email_title">Confirm your email</string>
     <string name="auth_confirm_email_dialog_desc">Verify %1$s to complete your registration. Tap Send Email to receive your verification link, then tap the link in your inbox or press Verify Now.</string>
     <string name="auth_confirm_email_sent_status">Verification link sent to %1$s. Open the link from your email to sign in automatically, or paste it below and tap Verify Now.</string>
@@ -331,7 +327,6 @@
     <string name="profile_save_button">Save Changes</string>
 
     <!-- Settings & Theme -->
-    <string name="settings_appearance_header">Appearance</string>
     <string name="settings_theme_system">System Default</string>
     <string name="settings_theme_system_desc">Follows device dark/light theme and wallpaper dynamic color</string>
     <string name="settings_theme_light">Light Theme</string>
@@ -340,10 +335,6 @@
     <string name="settings_theme_dark_desc">Deep dark palette optimized for low-light comfort</string>
     <string name="settings_show_nav_labels_title">Show Navigation Text</string>
     <string name="settings_show_nav_labels_desc">Show or hide text labels under bottom navigation bar icons</string>
-    <string name="settings_nav_labels_shown_toast">Navigation text labels shown</string>
-    <string name="settings_nav_labels_hidden_toast">Navigation text labels hidden</string>
-    <string name="settings_security_header">Security &amp; App Lock</string>
-    <string name="settings_storage_header">Storage &amp; Data</string>
     <string name="settings_offline_cache">Offline Cache</string>
     <string name="settings_calculating">Calculating...</string>
     <string name="settings_clear_cache">Clear Cache</string>
@@ -370,7 +361,6 @@
     <string name="applock_biometric_cd">Unlock with biometrics</string>
     <string name="applock_backspace_cd">Delete last digit</string>
     <string name="applock_privacy_lock_title">OpenChat Privacy Lock</string>
-    <string name="applock_use_pin">Use PIN</string>
     <string name="applock_use_password">Use Password</string>
     <string name="applock_biometric_locked_out">Biometric locked out: %1$s</string>
     <string name="applock_too_many_attempts_short">Too many incorrect attempts. Please reset your PIN.</string>
@@ -394,16 +384,6 @@
     <string name="applock_enter_password">Please enter your password</string>
     <string name="applock_invalid_credentials">Invalid email or password</string>
     <string name="applock_pin_update_failed">Failed to update PIN</string>
-    <string name="biometric_title">OpenChat Authentication</string>
-    <string name="biometric_subtitle">Scan your fingerprint to unlock</string>
-    <string name="biometric_ready">Biometric sensor is ready</string>
-    <string name="biometric_none_enrolled">No fingerprint or biometric enrolled on this device. Please add one in Android Settings.</string>
-    <string name="biometric_no_hardware">This device does not have biometric hardware.</string>
-    <string name="biometric_hardware_unavailable">Biometric hardware is currently busy or unavailable. Please try again.</string>
-    <string name="biometric_security_update">Security update required for biometric authentication.</string>
-    <string name="biometric_unsupported">Biometric authentication is not supported on this device.</string>
-    <string name="biometric_fragment_activity_error">Activity must be a FragmentActivity</string>
-    <string name="biometric_init_failed">Failed to initialize biometric prompt</string>
     <string name="keypad_0" translatable="false">0</string>
     <string name="keypad_1" translatable="false">1</string>
     <string name="keypad_2" translatable="false">2</string>
@@ -427,15 +407,12 @@
     <string name="call_speaker">Speaker</string>
     <string name="call_encrypted_cd">Encrypted</string>
     <string name="call_encrypted_banner">End-to-End Encrypted</string>
-    <string name="call_mute_audio_cd">Mute Audio</string>
     <string name="call_unmute">Unmute</string>
     <string name="call_unmute_mic_cd">Unmute microphone</string>
     <string name="call_mute_mic_cd">Mute microphone</string>
-    <string name="call_toggle_speaker_cd">Toggle Speaker</string>
     <string name="call_switch_to_earpiece_cd">Switch to earpiece</string>
     <string name="call_switch_to_speaker_cd">Switch to speaker</string>
     <string name="call_earpiece">Earpiece</string>
-    <string name="call_speakerphone_cd">Speakerphone</string>
     <string name="call_voice_label">Voice Call</string>
     <string name="call_audio_label">Audio</string>
     <string name="call_video_label">Video</string>
@@ -489,7 +466,6 @@
     <string name="call_answer_action">Answer</string>
     <string name="call_video_camera_off">Camera Off</string>
     <string name="call_reconnecting_ellipsis">Reconnecting call...</string>
-    <string name="call_video_toggle_camera_cd">Toggle Camera</string>
     <string name="call_disable_camera_cd">Turn off camera</string>
     <string name="call_enable_camera_cd">Turn on camera</string>
     <string name="call_video_switch_camera_cd">Switch Camera</string>
@@ -579,28 +555,15 @@
     <string name="auth_dialog_try_again">OK</string>
 
     <!-- Settings OpenChat AI Toggle -->
-    <string name="settings_ai_header">OpenChat Intelligence</string>
-    <string name="settings_openchat_ai_title">OpenChat Intelligence</string>
-    <string name="settings_openchat_ai_desc">AI assistant, smart replies, draft &amp; chat summaries</string>
     <string name="settings_openchat_ai_enabled_toast">OpenChat AI enabled</string>
     <string name="settings_openchat_ai_disabled_toast">OpenChat AI disabled</string>
 
     <!-- OpenChat AI Assistant & Smart Chat Helpers -->
     <string name="openchat_ai_title">OpenChat Intelligence</string>
     <string name="openchat_ai_provider_gemini">Gemini</string>
-    <string name="openchat_ai_provider_openrouter">OpenRouter</string>
-    <string name="openchat_ai_provider_custom">Custom</string>
     <string name="openchat_ai_subtitle_chat">Auto</string>
-    <string name="openchat_ai_subtitle_r1">Fast Mode</string>
-    <string name="openchat_ai_model_chat">Smart</string>
-    <string name="openchat_ai_model_r1">Fast</string>
     <string name="openchat_ai_open_cd">Open OpenChat AI</string>
     <string name="openchat_ai_overflow_cd">More AI options</string>
-    <string name="home_overflow_cd">More options</string>
-    <string name="home_overflow_requests_desc">Review incoming friend requests</string>
-    <string name="home_overflow_requests_pending_count">%1$d pending</string>
-    <string name="home_overflow_settings_desc">Account, theme, privacy &amp; AI preferences</string>
-    <string name="openchat_ai_reset_cd">New OpenChat AI conversation</string>
     <string name="openchat_ai_menu_mode">Mode</string>
     <string name="openchat_ai_menu_mode_fast">Fast</string>
     <string name="openchat_ai_menu_mode_smart">Smart</string>
@@ -665,7 +628,6 @@
     <string name="openchat_ai_new_chat">New Chat</string>
     <string name="openchat_ai_history_empty">No saved conversations yet.\nStart a chat to save it here.</string>
     <string name="openchat_ai_history_delete_cd">Delete conversation</string>
-    <string name="openchat_ai_history_untitled">New conversation</string>
     <string name="openchat_ai_history_selection_count">%1$d selected</string>
     <string name="openchat_ai_history_clear_selection_cd">Clear selection</string>
     <string name="openchat_ai_history_share_selected_cd">Share selected conversations</string>
@@ -718,7 +680,7 @@
     <string name="home_delete_selected_cd">Delete selected conversations</string>
     <string name="home_selected_badge_cd">Selected</string>
     <string name="home_delete_conv_confirm_title">Delete Conversation?</string>
-    <string name="home_delete_convs_confirm_title">Delete Conversations?</string>
+    <string name="home_delete_convs_confirm_title">Delete %1$d Conversations?</string>
     <string name="home_delete_conv_confirm_message">This permanently deletes this conversation and its messages from your device and your database record. The other person will still keep their copy.</string>
     <string name="home_delete_convs_confirm_message">This permanently deletes %1$d conversations and their messages from your device and your database record. Other participants will still keep their copies.</string>
     <string name="home_conversations_deleted">Conversation deleted</string>
@@ -1206,7 +1168,6 @@
     <string name="wallpaper_editor_apply">Set Background</string>
     <string name="wallpaper_editor_rotate_left">Rotate left</string>
     <string name="wallpaper_editor_rotate_right">Rotate right</string>
-    <string name="wallpaper_editor_reset">Reset</string>
     <string name="wallpaper_editor_zoom">Zoom</string>
     <string name="wallpaper_editor_zoom_value">%1$s×</string>
     <string name="wallpaper_editor_aspect_screen">Screen</string>
@@ -1469,7 +1430,6 @@
     <string name="settings_ai_studio_subtitle">Setup Your Personal Ai &amp; Use your won. </string>
     <string name="openchat_ai_confirm_title">Confirm AI Action</string>
     <string name="openchat_ai_confirm_allow">Allow &amp; Run</string>
-    <string name="openchat_ai_settings_cd">OpenChat Intelligence Setup</string>
 
     <!-- 12 AI Settings Section Titles -->
     <string name="ai_sec_dashboard">OpenChat AI Studio</string>
@@ -1623,8 +1583,6 @@
     <string name="ai_cloud_sync_now_btn">Sync Now</string>
     <string name="ai_cloud_sync_syncing">Syncing AI settings…</string>
     <string name="ai_providers_sync_title">Sync Active Provider &amp; API Keys</string>
-    <string name="settings_ai_sync_title">Sync AI Settings &amp; Keys</string>
-    <string name="settings_ai_sync_btn">Sync</string>
     <string name="backup_restore_title">Backup &amp; Restore</string>
     <string name="backup_restore_section_header">CLOUD BACKUP &amp; RESTORE</string>
     <string name="backup_status_ready_title">Cloud AI Backup</string>

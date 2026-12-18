@@ -307,8 +307,12 @@ class AppLockFragment : Fragment() {
         BiometricAuthHelper.promptBiometricAuthentication(
             activity = requireActivity(),
             title = getString(R.string.applock_privacy_lock_title),
-            subtitle = getString(R.string.biometric_subtitle),
-            negativeButtonText = if (viewModel.hasPinSet()) getString(R.string.applock_use_pin) else getString(R.string.applock_use_password),
+            subtitle = getString(com.msi.openchat.core.security.R.string.biometric_subtitle),
+            negativeButtonText = if (viewModel.hasPinSet()) {
+                getString(com.msi.openchat.core.security.R.string.applock_use_pin)
+            } else {
+                getString(R.string.applock_use_password)
+            },
             onSuccess = {
                 isBiometricPromptShowing = false
                 viewModel.onBiometricSuccess()

@@ -23,7 +23,7 @@ object Constants {
     const val KEY_USER_EMAIL = "user_email"
     const val KEY_NOTIFICATION_SETUP_PROMPTED = "notification_setup_prompted"
 
-    // Notification channels (v2: freshly provisioned silent channels; sound/vibration controlled by SoundManager/VibrationManager)
+    // Notification channels (v2: freshly provisioned channels; sound/vibration controlled by SoundManager/VibrationManager)
     const val CHANNEL_INCOMING_CALLS = "openchat_incoming_calls_v2"
     const val CHANNEL_INCOMING_VIDEO_CALLS = "video_call_incoming_v2"
     const val CHANNEL_ACTIVE_CALLS = "openchat_active_calls_v2"
@@ -32,8 +32,6 @@ object Constants {
     const val CHANNEL_MISSED_VIDEO_CALLS = "openchat_missed_video_calls_v2"
     const val CHANNEL_MESSAGES = "openchat_messages_v2"
     const val CHANNEL_GROUP_MESSAGES = "openchat_group_messages_v2"
-    @Deprecated("Consolidated into CHANNEL_INCOMING_CALLS and CHANNEL_ACTIVE_CALLS")
-    const val CHANNEL_CALLS = "openchat_calls_v2"
     const val CHANNEL_FRIENDS = "openchat_friends_v2"
     const val CHANNEL_FRIEND_REQUESTS = "openchat_friend_requests_v2"
     const val CHANNEL_FRIEND_ACCEPTED = "openchat_friend_accepted_v2"

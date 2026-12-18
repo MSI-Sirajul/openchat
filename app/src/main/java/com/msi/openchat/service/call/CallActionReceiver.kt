@@ -61,29 +61,38 @@ class CallActionReceiver : BroadcastReceiver() {
                 })
 
                 if (callId.isNotBlank()) {
+                    val appContext = context.applicationContext
+                    val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
-                            ServiceLocator.initialize(context.applicationContext)
-                            val currentUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId()
-                            if (!currentUid.isNullOrBlank()) {
-                                ServiceLocator.callRepository.clearIncomingAudioCall(currentUid)
-                            }
-                            ServiceLocator.callRepository.updateAudioCallStatus(
-                                callId = callId,
-                                status = "declined",
-                                endReason = context.getString(R.string.call_declined_from_notif)
-                            )
-                            if (callerId.isNotBlank()) {
-                                ServiceLocator.callRepository.sendSignaling(
+                            kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                                ServiceLocator.initialize(appContext)
+                                com.msi.openchat.core.backend.BackendManager.initialize(appContext)
+                                com.msi.openchat.core.backend.BackendManager.ensureAuthenticatedForBackgroundSync()
+                                val currentUid = FirebaseManager.auth.currentUser?.uid
+                                    ?: ServiceLocator.sessionManager.getUserId()
+                                if (!currentUid.isNullOrBlank()) {
+                                    ServiceLocator.callRepository.clearIncomingAudioCall(currentUid)
+                                }
+                                ServiceLocator.callRepository.updateAudioCallStatus(
                                     callId = callId,
-                                    receiverId = callerId,
-                                    type = "bye",
-                                    payload = "{\"reason\":\"declined\"}"
+                                    status = "declined",
+                                    endReason = appContext.getString(R.string.call_declined_from_notif)
                                 )
+                                if (callerId.isNotBlank()) {
+                                    ServiceLocator.callRepository.sendSignaling(
+                                        callId = callId,
+                                        receiverId = callerId,
+                                        type = "bye",
+                                        payload = "{\"reason\":\"declined\"}"
+                                    )
+                                }
+                                Log.i(tag, "Successfully declined audio call $callId from notification action")
                             }
-                            Log.i(tag, "Successfully declined audio call $callId from notification action")
                         } catch (e: Exception) {
                             Log.e(tag, "Error declining audio call from receiver: ${e.message}")
+                        } finally {
+                            pendingResult.finish()
                         }
                     }
                 }

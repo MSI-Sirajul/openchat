@@ -25,6 +25,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -149,10 +150,18 @@ class AudioCallActivity : AppCompatActivity() {
         if (isGranted) {
             onMicPermissionGranted()
         } else {
-            Toast.makeText(this, getString(R.string.call_mic_permission_required), Toast.LENGTH_SHORT).show()
+            val canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)
             if (mode == MODE_INCOMING && !hasAcceptedIncoming && callId.isNotBlank()) {
+                Toast.makeText(this, getString(R.string.call_mic_permission_required), Toast.LENGTH_SHORT).show()
                 declineIncomingCall()
+            } else if (!canAskAgain) {
+                com.msi.openchat.core.common.PermissionSettingsHelper.showPermissionSettingsDialog(
+                    activity = this,
+                    message = getString(R.string.perm_mic_rationale),
+                    onDismiss = { endOrCancelCall() }
+                )
             } else {
+                Toast.makeText(this, getString(R.string.call_mic_permission_required), Toast.LENGTH_SHORT).show()
                 endOrCancelCall()
             }
         }
@@ -1151,16 +1160,23 @@ class AudioCallActivity : AppCompatActivity() {
 
     private fun acquireWakeLock() {
         try {
+            if (wakeLock?.isHeld == true) return
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-            wakeLock = powerManager?.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            wakeLock = (wakeLock ?: powerManager?.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
                 "OpenChat:IncomingAudioWakeLock"
-            )?.apply {
+            ))?.apply {
                 setReferenceCounted(false)
-                acquire(40_000L)
+                if (!isHeld) acquire(40_000L)
             }
         } catch (e: Exception) {
             Log.w(tag, "WakeLock acquire warning: ${e.message}")
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let {
+            try { if (it.isHeld) it.release() } catch (_: Exception) {}
         }
     }
 
@@ -1183,11 +1199,21 @@ class AudioCallActivity : AppCompatActivity() {
             }
         }
         val filter = IntentFilter(CallActionReceiver.ACTION_DISMISS_INCOMING_UI)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(dismissReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(dismissReceiver, filter)
+        ContextCompat.registerReceiver(this, dismissReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isTerminating && !isFinishing && lastRenderedPhase != CallPhase.ENDED) {
+            acquireWakeLock()
         }
+    }
+
+    override fun onPause() {
+        if (isFinishing || isTerminating || lastRenderedPhase == CallPhase.ENDED) {
+            releaseWakeLock()
+        }
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -1201,10 +1227,8 @@ class AudioCallActivity : AppCompatActivity() {
             try { unregisterReceiver(it) } catch (_: Exception) {}
             dismissReceiver = null
         }
-        wakeLock?.let {
-            try { if (it.isHeld) it.release() } catch (_: Exception) {}
-            wakeLock = null
-        }
+        releaseWakeLock()
+        wakeLock = null
         if (isBound) {
             try { unbindService(serviceConnection) } catch (_: Exception) {}
             isBound = false

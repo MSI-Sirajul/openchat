@@ -40,7 +40,7 @@ data class MessageEntity(
     fun effectiveCreatedAt(): String? {
         return if (serverTimestampMs > 0L) {
             try {
-                java.time.Instant.ofEpochMilli(serverTimestampMs).toString()
+                DateTimeUtils.formatIsoFromEpochMs(serverTimestampMs)
             } catch (_: Exception) {
                 createdAt
             }

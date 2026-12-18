@@ -340,7 +340,7 @@ class AICloudSyncManager(
         debounceJob?.cancel()
         debounceJob = null
         backendOverride = null
-        metaPrefs.edit().clear().commit()
+        metaPrefs.edit().clear().apply()
         _uiState.value = SyncUiState.Idle
     }
 

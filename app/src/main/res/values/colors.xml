@@ -13,7 +13,6 @@
     <color name="color_error">#BA1A1A</color>
     <color name="color_avatar_bg">#E5EEFF</color>
     <color name="color_avatar_text">#0866F5</color>
-    <color name="ic_launcher_background">#FFFFFF</color>
 
     <!-- Navigation selection pill and icon colors -->
     <color name="color_nav_indicator">#D2E8F8</color>

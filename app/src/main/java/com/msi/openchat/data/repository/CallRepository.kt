@@ -476,7 +476,10 @@ class CallRepository(
             Resource.Success(Unit)
         } catch (e: Exception) {
             Log.e(tag, "clearCallHistory error: ${e.message}", e)
-            Resource.Error(e.message ?: ServiceLocator.getString(R.string.common_something_went_wrong), e)
+            Resource.Error(
+                e.message ?: ServiceLocator.getString(com.msi.openchat.core.common.R.string.common_something_went_wrong),
+                e
+            )
         }
     }
 

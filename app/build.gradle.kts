@@ -100,7 +100,9 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 
 // Unused Compose/Room/Google-Sign-In dependencies commented out to minimize APK size
 dependencies {
-  
+  implementation(project(":core-common"))
+  implementation(project(":core-security"))
+
   implementation(platform(libs.firebase.bom))
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -131,7 +133,7 @@ dependencies {
   implementation(libs.androidx.swiperefreshlayout)
   implementation(libs.androidx.viewpager2)
   implementation(libs.androidx.work.runtime.ktx)
-  implementation("androidx.exifinterface:exifinterface:1.3.7")
+  implementation(libs.androidx.exifinterface)
   implementation(libs.coil)
   implementation(libs.lottie)
   implementation(libs.markwon.core)

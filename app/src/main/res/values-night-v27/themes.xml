@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MyApplication" parent="Base.Theme.MyApplication">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+    <style name="Theme.OpenChat.CallScreen" parent="Base.Theme.OpenChat.CallScreen">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

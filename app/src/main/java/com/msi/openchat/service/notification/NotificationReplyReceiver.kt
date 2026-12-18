@@ -50,35 +50,41 @@ class NotificationReplyReceiver : BroadcastReceiver() {
 
         Log.i(tag, "Received inline reply for conversation $conversationId: '$replyText'")
 
-        // Send message asynchronously in background
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                ServiceLocator.initialize(context.applicationContext)
-                ServiceLocator.chatRepository.markMessagesAsRead(conversationId)
-                ServiceLocator.chatRepository.sendTextMessage(
-                    conversationId = conversationId,
-                    content = replyText,
-                    recipientId = recipientId.takeIf { it.isNotBlank() }
-                )
-                Log.i(tag, "Inline reply successfully sent to $conversationId")
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                    ServiceLocator.initialize(appContext)
+                    com.msi.openchat.core.backend.BackendManager.initialize(appContext)
+                    com.msi.openchat.core.backend.BackendManager.ensureAuthenticatedForBackgroundSync()
+                    ServiceLocator.chatRepository.markMessagesAsRead(conversationId)
+                    ServiceLocator.chatRepository.sendTextMessage(
+                        conversationId = conversationId,
+                        content = replyText,
+                        recipientId = recipientId.takeIf { it.isNotBlank() }
+                    )
+                    Log.i(tag, "Inline reply successfully sent to $conversationId")
 
-                // Update notification to provide immediate visual feedback to the user
-                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                val repliedNotification = NotificationCompat.Builder(context, Constants.CHANNEL_MESSAGES)
-                    .setSmallIcon(android.R.drawable.stat_notify_chat)
-                    .setContentTitle(recipientName)
-                    .setContentText(context.getString(R.string.notif_reply_you, replyText))
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .setOnlyAlertOnce(true)
-                    .setSound(null)
-                    .setVibrate(longArrayOf(0L))
-                    .setDefaults(0)
-                    .setTimeoutAfter(3000)
-                    .build()
+                    val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    val repliedNotification = NotificationCompat.Builder(appContext, Constants.CHANNEL_MESSAGES)
+                        .setSmallIcon(android.R.drawable.stat_notify_chat)
+                        .setContentTitle(recipientName)
+                        .setContentText(appContext.getString(R.string.notif_reply_you, replyText))
+                        .setPriority(NotificationCompat.PRIORITY_LOW)
+                        .setOnlyAlertOnce(true)
+                        .setSound(null)
+                        .setVibrate(longArrayOf(0L))
+                        .setDefaults(0)
+                        .setTimeoutAfter(3000)
+                        .build()
 
-                manager?.notify(notificationId, repliedNotification)
+                    manager?.notify(notificationId, repliedNotification)
+                }
             } catch (e: Exception) {
                 Log.e(tag, "Error sending inline reply: ${e.message}", e)
+            } finally {
+                pendingResult.finish()
             }
         }
     }

@@ -10,6 +10,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -263,7 +264,7 @@ object MediaCompressionManager {
                     bufferInfo.offset = 0
                     bufferInfo.size = sampleSize
                     bufferInfo.presentationTimeUs = extractor.sampleTime
-                    bufferInfo.flags = extractor.sampleFlags
+                    bufferInfo.flags = mapSampleFlagsToCodecFlags(extractor.sampleFlags)
 
                     muxer.writeSampleData(muxerTrackIndex, buffer, bufferInfo)
                     extractor.advance()
@@ -333,7 +334,7 @@ object MediaCompressionManager {
                     bufferInfo.offset = 0
                     bufferInfo.size = sampleSize
                     bufferInfo.presentationTimeUs = extractor.sampleTime
-                    bufferInfo.flags = extractor.sampleFlags
+                    bufferInfo.flags = mapSampleFlagsToCodecFlags(extractor.sampleFlags)
 
                     muxer.writeSampleData(muxerTrackIndex, buffer, bufferInfo)
                     extractor.advance()
@@ -388,5 +389,18 @@ object MediaCompressionManager {
             Log.e(TAG, "Failed to copy URI to temp file: ${e.message}", e)
             null
         }
+    }
+
+    private fun mapSampleFlagsToCodecFlags(sampleFlags: Int): Int {
+        var codecFlags = 0
+        if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+            codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            (sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0
+        ) {
+            codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+        }
+        return codecFlags
     }
 }

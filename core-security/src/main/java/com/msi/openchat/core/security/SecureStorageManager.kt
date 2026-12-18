@@ -6,12 +6,15 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import com.msi.openchat.core.privacy.LocalCryptoManager
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * SecureStorageManager
@@ -19,6 +22,10 @@ import javax.crypto.spec.GCMParameterSpec
  * using the hardware-backed Android KeyStore with AES-256-GCM.
  */
 class SecureStorageManager(context: Context) {
+
+    fun interface PinHashSyncDelegate {
+        fun onPinUpdated(context: Context, pin: String?)
+    }
 
     private val tag = "OpenChat_SecureStorage"
     private val keyAlias = "openchat_aes_key"
@@ -29,7 +36,10 @@ class SecureStorageManager(context: Context) {
 
     private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("openchat_vault_secure_prefs", Context.MODE_PRIVATE)
+        appContext.getSharedPreferences("openchat_vault_secure_prefs", Context.MODE_PRIVATE)
+
+    @Volatile
+    private var jvmFallbackKey: SecretKey? = null
 
     companion object {
         private const val KEY_ENCRYPTED_IDENTIFIER = "enc_identifier"
@@ -47,8 +57,14 @@ class SecureStorageManager(context: Context) {
         private const val KEY_ENCRYPTED_APP_PIN = "enc_app_pin"
         private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
         private const val KEY_FAILED_ATTEMPTS = "failed_attempts_count"
+        private const val KEY_FALLBACK_SALT = "vault_pbkdf2_salt"
+
+        private const val ENCRYPTED_SW_PREFIX = "sw1_"
 
         const val MAX_FAILED_ATTEMPTS = 5
+
+        @Volatile
+        var pinHashSyncDelegate: PinHashSyncDelegate? = null
     }
 
     data class PendingSignupDraft(
@@ -87,7 +103,7 @@ class SecureStorageManager(context: Context) {
                 Log.d(tag, "Generated new AndroidKeyStore AES key")
             }
         } catch (e: Exception) {
-            Log.e(tag, "Failed to initialize KeyStore key: ${e.message}", e)
+            Log.d(tag, "AndroidKeyStore unavailable in current runtime (${e.javaClass.simpleName}); using derived fallback")
         }
     }
 
@@ -96,39 +112,70 @@ class SecureStorageManager(context: Context) {
             val keyStore = KeyStore.getInstance(provider).apply { load(null) }
             val entry = keyStore.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry
             entry?.secretKey
-        } catch (e: Exception) {
-            Log.e(tag, "Error retrieving secret key: ${e.message}", e)
+        } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun getOrDeriveSoftwareFallbackKey(): SecretKey? {
+        jvmFallbackKey?.let { return it }
+        return synchronized(this) {
+            jvmFallbackKey?.let { return it }
+            try {
+                val saltB64 = prefs.getString(KEY_FALLBACK_SALT, null)
+                val salt = if (!saltB64.isNullOrBlank()) {
+                    Base64.decode(saltB64, Base64.NO_WRAP)
+                } else {
+                    LocalCryptoManager.generateRandomBytes(LocalCryptoManager.PBKDF2_SALT_BYTES).also { generated ->
+                        prefs.edit()
+                            .putString(KEY_FALLBACK_SALT, Base64.encodeToString(generated, Base64.NO_WRAP))
+                            .apply()
+                    }
+                }
+                val rawKey = LocalCryptoManager.derivePinHash(
+                    appContext.packageName + ":vault",
+                    salt,
+                    10_000
+                )
+                SecretKeySpec(rawKey, "AES").also { jvmFallbackKey = it }
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
     private fun encrypt(plainText: String?): String? {
         if (plainText.isNullOrEmpty()) return null
         return try {
-            val secretKey = getSecretKey() ?: return fallbackEncode(plainText)
+            val secretKey = getSecretKey() ?: return softwareEncrypt(plainText)
             val cipher = Cipher.getInstance(transformation)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
             val iv = cipher.iv
             val cipherBytes = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
-            
-            // Format: Base64(IV + CipherBytes)
+
             val combined = ByteArray(iv.size + cipherBytes.size)
             System.arraycopy(iv, 0, combined, 0, iv.size)
             System.arraycopy(cipherBytes, 0, combined, iv.size, cipherBytes.size)
             Base64.encodeToString(combined, Base64.NO_WRAP)
         } catch (e: Exception) {
             Log.e(tag, "Encryption error: ${e.message}", e)
-            fallbackEncode(plainText)
+            softwareEncrypt(plainText)
         }
     }
 
     private fun decrypt(encryptedBase64: String?): String? {
         if (encryptedBase64.isNullOrEmpty()) return null
+        if (encryptedBase64.startsWith(ENCRYPTED_SW_PREFIX)) {
+            return softwareDecrypt(encryptedBase64)
+        }
+        if (encryptedBase64.startsWith("fb_")) {
+            return legacyFallbackDecode(encryptedBase64)
+        }
         return try {
             val combined = Base64.decode(encryptedBase64, Base64.NO_WRAP)
-            if (combined.size < ivLength) return fallbackDecode(encryptedBase64)
-            
-            val secretKey = getSecretKey() ?: return fallbackDecode(encryptedBase64)
+            if (combined.size < ivLength) return null
+
+            val secretKey = getSecretKey() ?: return null
             val iv = ByteArray(ivLength)
             System.arraycopy(combined, 0, iv, 0, ivLength)
             val cipherBytes = ByteArray(combined.size - ivLength)
@@ -140,24 +187,46 @@ class SecureStorageManager(context: Context) {
             val plainBytes = cipher.doFinal(cipherBytes)
             String(plainBytes, StandardCharsets.UTF_8)
         } catch (e: Exception) {
-            Log.w(tag, "Decryption error, attempting fallback: ${e.message}")
-            fallbackDecode(encryptedBase64)
+            Log.w(tag, "Decryption error: ${e.message}")
+            null
         }
     }
 
-    private fun fallbackEncode(input: String): String {
-        return "fb_" + Base64.encodeToString(input.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
+    private fun softwareEncrypt(input: String): String? {
+        val key = getOrDeriveSoftwareFallbackKey() ?: return null
+        return try {
+            val iv = ByteArray(ivLength).also { SecureRandom().nextBytes(it) }
+            val cipher = Cipher.getInstance(transformation)
+            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(gcmTagLength, iv))
+            val cipherBytes = cipher.doFinal(input.toByteArray(StandardCharsets.UTF_8))
+            val combined = ByteArray(iv.size + cipherBytes.size)
+            System.arraycopy(iv, 0, combined, 0, iv.size)
+            System.arraycopy(cipherBytes, 0, combined, iv.size, cipherBytes.size)
+            ENCRYPTED_SW_PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
+        } catch (_: Exception) {
+            null
+        }
     }
 
-    private fun fallbackDecode(input: String): String? {
-        return if (input.startsWith("fb_")) {
-            val raw = input.removePrefix("fb_")
-            try {
-                String(Base64.decode(raw, Base64.NO_WRAP), StandardCharsets.UTF_8)
-            } catch (_: Exception) {
-                null
-            }
-        } else {
+    private fun softwareDecrypt(encoded: String): String? {
+        val key = getOrDeriveSoftwareFallbackKey() ?: return null
+        return try {
+            val combined = Base64.decode(encoded.removePrefix(ENCRYPTED_SW_PREFIX), Base64.NO_WRAP)
+            if (combined.size <= ivLength) return null
+            val iv = combined.copyOfRange(0, ivLength)
+            val cipherBytes = combined.copyOfRange(ivLength, combined.size)
+            val cipher = Cipher.getInstance(transformation)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(gcmTagLength, iv))
+            String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun legacyFallbackDecode(input: String): String? {
+        return try {
+            String(Base64.decode(input.removePrefix("fb_"), Base64.NO_WRAP), StandardCharsets.UTF_8)
+        } catch (_: Exception) {
             null
         }
     }
@@ -226,7 +295,7 @@ class SecureStorageManager(context: Context) {
                 put("usedPasswordFallback", draft.usedPasswordFallback)
                 put("emailSentAtMs", draft.emailSentAtMs)
             }
-            prefs.edit().putString(KEY_ENCRYPTED_PENDING_SIGNUP, encrypt(json.toString())).commit()
+            prefs.edit().putString(KEY_ENCRYPTED_PENDING_SIGNUP, encrypt(json.toString())).apply()
         } catch (e: Exception) {
             Log.e(tag, "Failed to save pending signup draft: ${e.message}", e)
         }
@@ -254,7 +323,7 @@ class SecureStorageManager(context: Context) {
     }
 
     fun clearPendingSignup() {
-        prefs.edit().remove(KEY_ENCRYPTED_PENDING_SIGNUP).commit()
+        prefs.edit().remove(KEY_ENCRYPTED_PENDING_SIGNUP).apply()
     }
 
     fun hasCachedCredentials(): Boolean {
@@ -315,11 +384,7 @@ class SecureStorageManager(context: Context) {
         prefs.edit()
             .putString(KEY_ENCRYPTED_APP_PIN, encrypt(pin))
             .apply()
-        if (!pin.isNullOrBlank()) {
-            com.msi.openchat.core.privacy.PrivacyPinManager.storePinHashOnly(appContext, pin)
-        } else {
-            com.msi.openchat.core.privacy.PrivacyPinManager.clearPinHash(appContext)
-        }
+        pinHashSyncDelegate?.onPinUpdated(appContext, pin)
         resetFailedAttempts()
     }
 
