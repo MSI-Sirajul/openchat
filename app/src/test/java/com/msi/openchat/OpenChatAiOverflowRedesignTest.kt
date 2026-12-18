@@ -63,6 +63,7 @@ class OpenChatAiOverflowRedesignTest {
         ServiceLocator.initialize(context)
         ServiceLocator.resetOpenChatAIEngineForTests()
         LocalCryptoManager.setTestMasterKeyOverride(LocalCryptoManager.generateEphemeralTestAesKey())
+        clearFileProviderCache()
         context.getSharedPreferences("openchat_ai_encrypted_credentials", Context.MODE_PRIVATE)
             .edit().clear().commit()
         context.getSharedPreferences("openchat_prefs", Context.MODE_PRIVATE).edit().clear().commit()
@@ -76,6 +77,7 @@ class OpenChatAiOverflowRedesignTest {
 
     @After
     fun tearDown() {
+        clearFileProviderCache()
         ServiceLocator.sessionManager.clearSession()
         ServiceLocator.resetOpenChatAIEngineForTests()
         OpenChatAIDatabase.resetForTests()
@@ -85,6 +87,18 @@ class OpenChatAiOverflowRedesignTest {
             1f
         )
         AppMotion.refreshSystemReducedMotion(context, force = true)
+    }
+
+    private fun clearFileProviderCache() {
+        try {
+            val cacheField = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            cacheField.isAccessible = true
+            val cache = cacheField.get(null) as? MutableMap<*, *>
+            synchronized(cache ?: Any()) {
+                cache?.clear()
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun drainMainAndIo(rounds: Int = 5) {
@@ -573,45 +587,54 @@ class OpenChatAiOverflowRedesignTest {
 
         // 4. Share helper builds device-style sheet with Save .txt and External .txt intent
         val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
-        val activity = activityController.get()
-        activity.setTheme(R.style.Theme_MyApplication)
-        var requestedTxtSaveName: String? = null
-        var requestedTxtSaveContent: String? = null
-        val shareHelper = com.msi.openchat.feature.ai.OpenChatAiShareHelper(
-            contextProvider = { activity },
-            lifecycleScope = activity.lifecycleScope,
-            onRequestSaveTxt = { name, body ->
-                requestedTxtSaveName = name
-                requestedTxtSaveContent = body
+        try {
+            val activity = activityController.get()
+            activity.setTheme(R.style.Theme_MyApplication)
+            var requestedTxtSaveName: String? = null
+            var requestedTxtSaveContent: String? = null
+            val shareHelper = com.msi.openchat.feature.ai.OpenChatAiShareHelper(
+                contextProvider = { activity },
+                lifecycleScope = activity.lifecycleScope,
+                onRequestSaveTxt = { name, body ->
+                    requestedTxtSaveName = name
+                    requestedTxtSaveContent = body
+                }
+            )
+            shareHelper.showShareSheet(markdownWithCode)
+            drainMainAndIo(4)
+            val sheetDialog = ShadowAlertDialog.getLatestDialog()
+            assertNotNull("Expected Share bottom sheet dialog", sheetDialog)
+            assertTrue(sheetDialog!!.isShowing)
+
+            val saveTxtBtn = sheetDialog.findViewById<View>(R.id.btn_ai_share_save_txt)
+            val moreAppsBtn = sheetDialog.findViewById<View>(R.id.btn_ai_share_more_external)
+            assertNotNull(saveTxtBtn)
+            assertNotNull(moreAppsBtn)
+
+            saveTxtBtn.performClick()
+            drainMainAndIo(2)
+            assertTrue(requestedTxtSaveName?.endsWith(".txt") == true)
+            assertEquals(markdownWithCode, requestedTxtSaveContent)
+
+            // Test More apps external .txt chooser intent
+            shareHelper.shareExternallyAsTxt(markdownWithCode, "test_response.txt")
+            var chooserIntent: android.content.Intent? = null
+            repeat(40) {
+                if (chooserIntent == null) {
+                    drainMainAndIo(1)
+                    chooserIntent = Shadows.shadowOf(activity).nextStartedActivity
+                }
             }
-        )
-        shareHelper.showShareSheet(markdownWithCode)
-        drainMainAndIo(4)
-        val sheetDialog = ShadowAlertDialog.getLatestDialog()
-        assertNotNull("Expected Share bottom sheet dialog", sheetDialog)
-        assertTrue(sheetDialog!!.isShowing)
-
-        val saveTxtBtn = sheetDialog.findViewById<View>(R.id.btn_ai_share_save_txt)
-        val moreAppsBtn = sheetDialog.findViewById<View>(R.id.btn_ai_share_more_external)
-        assertNotNull(saveTxtBtn)
-        assertNotNull(moreAppsBtn)
-
-        saveTxtBtn.performClick()
-        drainMainAndIo(2)
-        assertTrue(requestedTxtSaveName?.endsWith(".txt") == true)
-        assertEquals(markdownWithCode, requestedTxtSaveContent)
-
-        // Test More apps external .txt chooser intent
-        shareHelper.shareExternallyAsTxt(markdownWithCode, "test_response.txt")
-        drainMainAndIo(6)
-        val chooserIntent = Shadows.shadowOf(activity).nextStartedActivity
-        assertNotNull(chooserIntent)
-        assertEquals(android.content.Intent.ACTION_CHOOSER, chooserIntent!!.action)
-        @Suppress("DEPRECATION")
-        val targetSend = chooserIntent.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)
-        assertNotNull(targetSend)
-        assertEquals(android.content.Intent.ACTION_SEND, targetSend!!.action)
-        assertEquals("text/plain", targetSend.type)
+            assertNotNull(chooserIntent)
+            assertEquals(android.content.Intent.ACTION_CHOOSER, chooserIntent!!.action)
+            @Suppress("DEPRECATION")
+            val targetSend = chooserIntent!!.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)
+            assertNotNull(targetSend)
+            assertEquals(android.content.Intent.ACTION_SEND, targetSend!!.action)
+            assertEquals("text/plain", targetSend.type)
+        } finally {
+            activityController.pause().stop().destroy()
+        }
     }
 
     @Test
@@ -646,5 +669,214 @@ class OpenChatAiOverflowRedesignTest {
         assertEquals("Write a concise greeting", msgsRightAfter[0].text)
         assertEquals("a_1", msgsRightAfter[1].id)
         assertTrue(msgsRightAfter[1].isStreaming)
+    }
+
+    @Test
+    fun `AI sidebar opens strictly below title bar and above composer bar and closes on horizontal swipe`() {
+        val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = activityController.get()
+        activity.setTheme(R.style.Theme_MyApplication)
+        val container = LinearLayout(activity).apply { id = android.R.id.content }
+        activity.setContentView(container)
+
+        val fragment = OpenChatAiFragment.newInstance()
+        activity.supportFragmentManager.beginTransaction()
+            .replace(android.R.id.content, fragment)
+            .commitNow()
+
+        drainMainAndIo(8)
+
+        val root = fragment.requireView()
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY)
+        root.measure(widthSpec, heightSpec)
+        root.layout(0, 0, 1080, 2200)
+
+        val toolbar = root.findViewById<View>(R.id.toolbar_openchat_ai)
+        val topDivider = root.findViewById<View>(R.id.view_openchat_ai_top_divider)
+        val composer = root.findViewById<View>(R.id.layout_openchat_ai_composer)
+        val drawerBtn = root.findViewById<View>(R.id.btn_openchat_ai_history_drawer)
+        val drawerPanel = root.findViewById<com.msi.openchat.feature.ai.SwipeableSidebarLayout>(
+            R.id.layout_openchat_ai_history_drawer
+        )
+        val stage = root.findViewById<View>(R.id.layout_openchat_ai_content_stage)
+
+        assertTrue(drawerPanel.parent === stage)
+        drawerBtn.performClick()
+        drainMainAndIo(6)
+        root.measure(widthSpec, heightSpec)
+        root.layout(0, 0, 1080, 2200)
+
+        assertEquals(View.VISIBLE, drawerPanel.visibility)
+        assertTrue("Sidebar top must start below title bar", stage.top >= topDivider.bottom)
+        assertTrue("Toolbar must sit strictly above stage", toolbar.bottom <= stage.top)
+        assertTrue("Sidebar bottom must end above composer bar", stage.bottom <= composer.top)
+
+        // Simulate horizontal swipe-left gesture across drawer to close it
+        var closedBySwipe = false
+        val origClose = drawerPanel.onSwipeCloseRequested
+        drawerPanel.onSwipeCloseRequested = {
+            closedBySwipe = true
+            origClose?.invoke()
+        }
+        val downTime = android.os.SystemClock.uptimeMillis()
+        drawerPanel.dispatchTouchEvent(
+            android.view.MotionEvent.obtain(downTime, downTime, android.view.MotionEvent.ACTION_DOWN, 500f, 400f, 0)
+        )
+        drawerPanel.dispatchTouchEvent(
+            android.view.MotionEvent.obtain(downTime, downTime + 20, android.view.MotionEvent.ACTION_MOVE, 380f, 402f, 0)
+        )
+        drawerPanel.dispatchTouchEvent(
+            android.view.MotionEvent.obtain(downTime, downTime + 40, android.view.MotionEvent.ACTION_MOVE, 120f, 404f, 0)
+        )
+        drawerPanel.dispatchTouchEvent(
+            android.view.MotionEvent.obtain(downTime, downTime + 60, android.view.MotionEvent.ACTION_UP, 90f, 404f, 0)
+        )
+        drainMainAndIo(6)
+
+        assertTrue("Left swipe should request sidebar close", closedBySwipe)
+        assertEquals(View.GONE, drawerPanel.visibility)
+    }
+
+    @Test
+    fun `sidebar long press enables multi-select header with batch share and delete`() {
+        val repo = OpenChatAiRepository()
+        kotlinx.coroutines.runBlocking {
+            repo.saveChatMessage("ms_1", "m1", true, "First topic prompt", DeepSeekModelOption.CHAT.name, timestampMs = 1_000L)
+            repo.saveChatMessage("ms_1", "m1_r", false, "First reply", DeepSeekModelOption.CHAT.name, timestampMs = 1_100L)
+            repo.saveChatMessage("ms_2", "m2", true, "Second topic prompt", DeepSeekModelOption.CHAT.name, timestampMs = 2_000L)
+            repo.saveChatMessage("ms_3", "m3", true, "Third topic prompt", DeepSeekModelOption.CHAT.name, timestampMs = 3_000L)
+        }
+
+        val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        try {
+            val activity = activityController.get()
+            activity.setTheme(R.style.Theme_MyApplication)
+            val container = LinearLayout(activity).apply { id = android.R.id.content }
+            activity.setContentView(container)
+
+            val fragment = OpenChatAiFragment.newInstance()
+            activity.supportFragmentManager.beginTransaction()
+                .replace(android.R.id.content, fragment)
+                .commitNow()
+
+            drainMainAndIo(8)
+
+            val root = fragment.requireView()
+            root.findViewById<View>(R.id.btn_openchat_ai_history_drawer).performClick()
+            drainMainAndIo(6)
+
+            val historyRecycler = root.findViewById<androidx.recyclerview.widget.RecyclerView>(
+                R.id.recycler_ai_history_sessions
+            )
+            historyRecycler.measure(
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST)
+            )
+            historyRecycler.layout(0, 0, 800, 1200)
+
+            val normalHeader = root.findViewById<View>(R.id.layout_ai_history_header_normal)
+            val selectionHeader = root.findViewById<View>(R.id.layout_ai_history_header_selection)
+            val selectionCount = root.findViewById<TextView>(R.id.text_ai_history_selection_count)
+
+            assertEquals(View.VISIBLE, normalHeader.visibility)
+            assertEquals(View.GONE, selectionHeader.visibility)
+
+            // Long press first item -> enters selection mode with Share, Export, Delete header
+            val firstRow = historyRecycler.findViewHolderForAdapterPosition(0)!!.itemView
+                .findViewById<View>(R.id.row_ai_history_item)
+            firstRow.performLongClick()
+            drainMainAndIo(4)
+
+            assertEquals(View.GONE, normalHeader.visibility)
+            assertEquals(View.VISIBLE, selectionHeader.visibility)
+            assertEquals("1 selected", selectionCount.text.toString())
+
+            // Tap second item in selection mode -> toggles selection count to 2
+            val secondRow = historyRecycler.findViewHolderForAdapterPosition(1)!!.itemView
+                .findViewById<View>(R.id.row_ai_history_item)
+            secondRow.performClick()
+            drainMainAndIo(4)
+            assertEquals("2 selected", selectionCount.text.toString())
+
+            // Share button opens multi-session share sheet & More apps launches ACTION_SEND_MULTIPLE
+            root.findViewById<View>(R.id.btn_ai_history_selection_share).performClick()
+            drainMainAndIo(6)
+            val sheet = ShadowAlertDialog.getLatestDialog()
+            assertNotNull("Expected multi-session share sheet", sheet)
+            assertTrue(sheet!!.isShowing)
+            sheet.findViewById<View>(R.id.btn_ai_share_more_external).performClick()
+            var chooserIntent: android.content.Intent? = null
+            repeat(40) {
+                if (chooserIntent == null) {
+                    drainMainAndIo(1)
+                    chooserIntent = Shadows.shadowOf(activity).nextStartedActivity
+                }
+            }
+            assertNotNull(chooserIntent)
+            @Suppress("DEPRECATION")
+            val targetSend = chooserIntent!!.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)
+            assertNotNull(targetSend)
+            assertEquals(android.content.Intent.ACTION_SEND_MULTIPLE, targetSend!!.action)
+            assertEquals("text/plain", targetSend.type)
+
+            // Delete button confirms and deletes both selected conversations
+            root.findViewById<View>(R.id.btn_ai_history_selection_delete).performClick()
+            drainMainAndIo(4)
+            val deleteDlg = ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
+            assertNotNull(deleteDlg)
+            deleteDlg!!.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            drainMainAndIo(8)
+
+            assertEquals(1, historyRecycler.adapter?.itemCount)
+            assertEquals(View.VISIBLE, normalHeader.visibility)
+            assertEquals(View.GONE, selectionHeader.visibility)
+        } finally {
+            activityController.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `user AI prompt renders Markdown preview spans and fenced code block cards`() {
+        val context = android.view.ContextThemeWrapper(
+            RuntimeEnvironment.getApplication(),
+            R.style.Theme_MyApplication
+        )
+        var copiedCode: String? = null
+        val adapter = com.msi.openchat.feature.ai.OpenChatAiMessageAdapter(
+            onCopyClick = {},
+            onRegenerateClick = {},
+            onShareClick = {},
+            onCopyCodeClick = { copiedCode = it }
+        )
+
+        val vhBold = adapter.onCreateViewHolder(LinearLayout(context), 0)
+        val userBoldMsg = com.msi.openchat.feature.ai.OpenChatAiMessage(
+            id = "u_md_1",
+            isUser = true,
+            text = "Please review **important** changes"
+        )
+        vhBold.bind(userBoldMsg, com.msi.openchat.core.theme.ThemeRuntime.current(context))
+        val userMsgView = vhBold.itemView.findViewById<TextView>(R.id.text_openchat_ai_user_msg)
+        assertEquals(View.VISIBLE, userMsgView.visibility)
+        assertFalse(
+            "Raw markdown asterisks must be stripped in user bubble preview",
+            userMsgView.text.toString().contains("**")
+        )
+        assertTrue(userMsgView.text.toString().contains("important"))
+
+        // User prompt containing a fenced code block
+        val vhCode = adapter.onCreateViewHolder(LinearLayout(context), 0)
+        val userCodeMsg = com.msi.openchat.feature.ai.OpenChatAiMessage(
+            id = "u_md_2",
+            isUser = true,
+            text = "Fix this:\n\n```python\nx = 42\nprint(x)\n```"
+        )
+        vhCode.bind(userCodeMsg, com.msi.openchat.core.theme.ThemeRuntime.current(context))
+        val userBubble = vhCode.itemView.findViewById<android.view.ViewGroup>(R.id.layout_openchat_ai_user_bubble)
+        val codeCard = userBubble.findViewById<View>(R.id.layout_ai_code_block)
+        assertNotNull("User prompt code block should render dedicated code card", codeCard)
+        codeCard.findViewById<View>(R.id.btn_ai_code_copy).performClick()
+        assertEquals("x = 42\nprint(x)", copiedCode)
     }
 }

@@ -783,4 +783,53 @@ class ChatRealtimeAndBubbleSettingsTest {
         pumpMainLooper(8)
         assertEquals("read", msgDao.getMessageById("peer_bg_2")?.status)
     }
+
+    @Test
+    fun `friend chat renders formatted Markdown previews and fenced code blocks for both incoming and outgoing messages`() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val adapter = ChatMessageAdapter(
+            currentUserId = "me_1",
+            isDark = false,
+            onPlayVoice = {},
+            onResolveUrl = { _, _ -> }
+        )
+        adapter.submitList(
+            listOf(
+                Message(
+                    id = "fc_md_1",
+                    conversationId = "c_md",
+                    senderId = "me_1",
+                    type = "text",
+                    content = "Check **this fix** right now",
+                    createdAt = Instant.now().toString()
+                ),
+                Message(
+                    id = "fc_md_2",
+                    conversationId = "c_md",
+                    senderId = "friend_2",
+                    type = "text",
+                    content = "Try this:\n\n```kotlin\nfun ok() = true\n```",
+                    createdAt = Instant.now().toString()
+                )
+            )
+        )
+        pumpMainLooper(4)
+
+        val parent = LinearLayout(context)
+        val outHolder = adapter.onCreateViewHolder(parent, 0)
+        adapter.onBindViewHolder(outHolder, 0)
+        val outBody = outHolder.itemView.findViewById<TextView>(R.id.textMessageBody)
+        assertEquals(View.VISIBLE, outBody.visibility)
+        assertFalse("Raw markdown ** should be formatted away", outBody.text.toString().contains("**"))
+        assertTrue(outBody.text.toString().contains("this fix"))
+
+        val inHolder = adapter.onCreateViewHolder(parent, 0)
+        adapter.onBindViewHolder(inHolder, 1)
+        val segHost = inHolder.itemView.findViewById<android.view.ViewGroup>(R.id.layoutMarkdownSegments)
+        assertEquals(View.VISIBLE, segHost.visibility)
+        val codeCard = segHost.findViewById<View>(R.id.layout_ai_code_block)
+        assertNotNull("Friend chat should render fenced code block card", codeCard)
+        val codeBody = codeCard.findViewById<TextView>(R.id.text_ai_code_body)
+        assertEquals("fun ok() = true", codeBody.text.toString())
+    }
 }

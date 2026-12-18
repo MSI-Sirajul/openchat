@@ -119,8 +119,9 @@
         app:dividerColor="@color/color_divider"
         app:dividerThickness="1dp" />
 
-    <!-- Main Conversation & Hero Welcome Area -->
+    <!-- Main Conversation & Hero Welcome Area (hosts inner scoped sidebar below toolbar & above composer) -->
     <FrameLayout
+        android:id="@+id/layout_openchat_ai_content_stage"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
@@ -510,6 +511,248 @@
                     app:tint="@color/color_primary_text" />
             </FrameLayout>
         </FrameLayout>
+
+        <!-- Scrim for History Sidebar Drawer (strictly between top bar & composer) -->
+        <View
+            android:id="@+id/view_ai_history_scrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#66000000"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone" />
+
+        <!-- Slide-out Blurred Glass Left Sidebar Drawer (inside AI content stage) -->
+        <com.msi.openchat.feature.ai.SwipeableSidebarLayout
+            android:id="@+id/layout_openchat_ai_history_drawer"
+            android:layout_width="298dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
+            android:background="@color/color_surface"
+            android:clickable="true"
+            android:elevation="12dp"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:id="@+id/layout_ai_history_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp">
+
+                <!-- Normal Sidebar Header -->
+                <LinearLayout
+                    android:id="@+id/layout_ai_history_header_normal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="56dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="6dp">
+
+                    <FrameLayout
+                        android:id="@+id/badge_ai_history_header_icon"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_avatar_circle">
+
+                        <ImageView
+                            android:id="@+id/icon_ai_history_header_sparkle"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_sparkles_24"
+                            app:tint="@color/color_primary" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/text_ai_history_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
+                        android:fontFamily="sans-serif-bold"
+                        android:text="@string/openchat_ai_history_title"
+                        android:textColor="@color/color_primary_text"
+                        android:textSize="17sp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_ai_history_close"
+                        android:layout_width="@dimen/oc_min_touch_target"
+                        android:layout_height="@dimen/oc_min_touch_target"
+                        android:minWidth="@dimen/oc_min_touch_target"
+                        android:minHeight="@dimen/oc_min_touch_target"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/openchat_ai_history_close_cd"
+                        android:src="@drawable/ic_close_24"
+                        app:tint="@color/color_primary_text" />
+                </LinearLayout>
+
+                <!-- Contextual Multi-Select Action Header (Share, Export, Delete) -->
+                <LinearLayout
+                    android:id="@+id/layout_ai_history_header_selection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="56dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp"
+                    android:visibility="gone">
+
+                    <ImageButton
+                        android:id="@+id/btn_ai_history_selection_close"
+                        android:layout_width="@dimen/oc_min_touch_target"
+                        android:layout_height="@dimen/oc_min_touch_target"
+                        android:minWidth="@dimen/oc_min_touch_target"
+                        android:minHeight="@dimen/oc_min_touch_target"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/openchat_ai_history_clear_selection_cd"
+                        android:src="@drawable/ic_close_24"
+                        app:tint="@color/color_primary_text" />
+
+                    <TextView
+                        android:id="@+id/text_ai_history_selection_count"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginHorizontal="2dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-bold"
+                        android:maxLines="1"
+                        android:textColor="@color/color_primary_text"
+                        android:textSize="14.5sp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_ai_history_selection_share"
+                        android:layout_width="@dimen/oc_min_touch_target"
+                        android:layout_height="@dimen/oc_min_touch_target"
+                        android:layout_marginEnd="-6dp"
+                        android:minWidth="@dimen/oc_min_touch_target"
+                        android:minHeight="@dimen/oc_min_touch_target"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/openchat_ai_history_share_selected_cd"
+                        android:padding="13dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_share_24"
+                        app:tint="@color/color_primary_text" />
+
+                    <ImageButton
+                        android:id="@+id/btn_ai_history_selection_export"
+                        android:layout_width="@dimen/oc_min_touch_target"
+                        android:layout_height="@dimen/oc_min_touch_target"
+                        android:layout_marginEnd="-6dp"
+                        android:minWidth="@dimen/oc_min_touch_target"
+                        android:minHeight="@dimen/oc_min_touch_target"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/openchat_ai_history_export_selected_cd"
+                        android:padding="13dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_download_24"
+                        app:tint="@color/color_primary_text" />
+
+                    <ImageButton
+                        android:id="@+id/btn_ai_history_selection_delete"
+                        android:layout_width="@dimen/oc_min_touch_target"
+                        android:layout_height="@dimen/oc_min_touch_target"
+                        android:minWidth="@dimen/oc_min_touch_target"
+                        android:minHeight="@dimen/oc_min_touch_target"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/openchat_ai_history_delete_selected_cd"
+                        android:padding="13dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_delete_24"
+                        app:tint="@color/color_error" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <com.google.android.material.divider.MaterialDivider
+                android:id="@+id/divider_ai_history_top"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:dividerColor="@color/color_divider"
+                app:dividerThickness="0.75dp" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/recycler_ai_history_sessions"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="8dp"
+                    android:overScrollMode="ifContentScrolls" />
+
+                <TextView
+                    android:id="@+id/text_ai_history_empty"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:paddingHorizontal="20dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="@string/openchat_ai_history_empty"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <com.google.android.material.divider.MaterialDivider
+                android:id="@+id/divider_ai_history_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:dividerColor="@color/color_divider"
+                app:dividerThickness="0.75dp" />
+
+            <!-- Bottom Capsule New Chat Action Dock -->
+            <FrameLayout
+                android:id="@+id/layout_ai_history_footer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:id="@+id/btn_ai_history_new_chat"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/oc_min_touch_target"
+                    android:clickable="true"
+                    android:elevation="2dp"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="20dp"
+                    android:paddingVertical="12dp">
+
+                    <ImageView
+                        android:id="@+id/icon_ai_history_new_chat"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_add_24"
+                        app:tint="@color/color_on_primary" />
+
+                    <TextView
+                        android:id="@+id/text_ai_history_new_chat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/openchat_ai_new_chat"
+                        android:textColor="@color/color_on_primary"
+                        android:textSize="14.5sp" />
+                </LinearLayout>
+            </FrameLayout>
+        </com.msi.openchat.feature.ai.SwipeableSidebarLayout>
     </FrameLayout>
 
     <!-- Error Banner (Flat M3 Surface, No CardView) -->
@@ -608,163 +851,5 @@
     </LinearLayout>
 
 </LinearLayout>
-
-    <!-- Scrim for History Sidebar Drawer -->
-    <View
-        android:id="@+id/view_ai_history_scrim"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="#66000000"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone" />
-
-    <!-- Slide-out Blurred Glass Left Sidebar Drawer for Saved AI Conversations -->
-    <LinearLayout
-        android:id="@+id/layout_openchat_ai_history_drawer"
-        android:layout_width="290dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="start"
-        android:background="@color/color_surface"
-        android:clickable="true"
-        android:elevation="12dp"
-        android:focusable="true"
-        android:orientation="vertical"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:id="@+id/layout_ai_history_header"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="6dp">
-
-            <FrameLayout
-                android:id="@+id/badge_ai_history_header_icon"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="@drawable/bg_avatar_circle">
-
-                <ImageView
-                    android:id="@+id/icon_ai_history_header_sparkle"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_sparkles_24"
-                    app:tint="@color/color_primary" />
-            </FrameLayout>
-
-            <TextView
-                android:id="@+id/text_ai_history_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="10dp"
-                android:fontFamily="sans-serif-bold"
-                android:text="@string/openchat_ai_history_title"
-                android:textColor="@color/color_primary_text"
-                android:textSize="17sp" />
-
-            <ImageButton
-                android:id="@+id/btn_ai_history_close"
-                android:layout_width="@dimen/oc_min_touch_target"
-                android:layout_height="@dimen/oc_min_touch_target"
-                android:minWidth="@dimen/oc_min_touch_target"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/openchat_ai_history_close_cd"
-                android:src="@drawable/ic_close_24"
-                app:tint="@color/color_primary_text" />
-        </LinearLayout>
-
-        <com.google.android.material.divider.MaterialDivider
-            android:id="@+id/divider_ai_history_top"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:dividerColor="@color/color_divider"
-            app:dividerThickness="0.75dp" />
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/recycler_ai_history_sessions"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="8dp"
-                android:overScrollMode="ifContentScrolls" />
-
-            <TextView
-                android:id="@+id/text_ai_history_empty"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:paddingHorizontal="20dp"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/openchat_ai_history_empty"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="13sp"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <com.google.android.material.divider.MaterialDivider
-            android:id="@+id/divider_ai_history_list"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:dividerColor="@color/color_divider"
-            app:dividerThickness="0.75dp" />
-
-        <!-- Bottom Capsule New Chat Action Dock -->
-        <FrameLayout
-            android:id="@+id/layout_ai_history_footer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="14dp">
-
-            <LinearLayout
-                android:id="@+id/btn_ai_history_new_chat"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_min_touch_target"
-                android:clickable="true"
-                android:elevation="2dp"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackground"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="20dp"
-                android:paddingVertical="12dp">
-
-                <ImageView
-                    android:id="@+id/icon_ai_history_new_chat"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_add_24"
-                    app:tint="@color/color_on_primary" />
-
-                <TextView
-                    android:id="@+id/text_ai_history_new_chat"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/openchat_ai_new_chat"
-                    android:textColor="@color/color_on_primary"
-                    android:textSize="14.5sp" />
-            </LinearLayout>
-        </FrameLayout>
-    </LinearLayout>
 
 </FrameLayout>

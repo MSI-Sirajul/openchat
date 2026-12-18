@@ -19,7 +19,10 @@ import com.msi.openchat.core.theme.BubbleCornerStyle
 import com.msi.openchat.core.theme.BubbleThemeAdapter
 import com.msi.openchat.core.theme.BubbleThemeTokens
 import com.msi.openchat.core.theme.ResolvedBubbleTheme
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.theme.ThemeRuntime
 import com.msi.openchat.data.model.Message
+import com.msi.openchat.feature.ai.OpenChatMarkdownRenderer
 
 class ChatMessageAdapter(
     private val currentUserId: String?,
@@ -39,6 +42,12 @@ class ChatMessageAdapter(
     private var bubbleSizeScale: Float = initialBubbleSizeScale
     private var bubbleTransparencyPercent: Float = initialBubbleTransparencyPercent
     private var resolvedBubbleTheme: ResolvedBubbleTheme? = null
+    private var resolvedFullTheme: ResolvedTheme? = null
+
+    fun updateResolvedTheme(theme: ResolvedTheme) {
+        resolvedFullTheme = theme
+        updateResolvedBubbleTheme(theme.bubbles)
+    }
 
     fun updateResolvedBubbleTheme(bubbleTheme: ResolvedBubbleTheme) {
         val current = resolvedBubbleTheme
@@ -127,7 +136,8 @@ class ChatMessageAdapter(
             cornerRadiusDp = bubbleCornerRadiusDp,
             sizeScale = bubbleSizeScale,
             transparencyPercent = bubbleTransparencyPercent,
-            resolvedBubbleTheme = resolvedBubbleTheme
+            resolvedBubbleTheme = resolvedBubbleTheme,
+            resolvedTheme = resolvedFullTheme
         )
     }
 
@@ -162,7 +172,8 @@ class ChatMessageAdapter(
             cornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
             sizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
             transparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,
-            resolvedBubbleTheme: ResolvedBubbleTheme? = null
+            resolvedBubbleTheme: ResolvedBubbleTheme? = null,
+            resolvedTheme: ResolvedTheme? = null
         ) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
@@ -429,6 +440,7 @@ class ChatMessageAdapter(
                 "audio", "voice" -> {
                     binding.layoutVoiceNote.visibility = View.VISIBLE
                     binding.textMessageBody.visibility = View.GONE
+                    clearMarkdownSegmentsHost()
                     binding.layoutMediaContainer.visibility = View.GONE
                     binding.layoutFileAttachment.visibility = View.GONE
 
@@ -472,10 +484,18 @@ class ChatMessageAdapter(
                         contentText.startsWith("📎")
 
                     if (contentText.isNotBlank() && !isPlaceholder) {
-                        binding.textMessageBody.visibility = View.VISIBLE
-                        binding.textMessageBody.text = contentText
+                        renderMarkdownMessageText(
+                            markdown = contentText,
+                            baseTheme = resolvedTheme,
+                            bubbleTheme = activeBubbleTheme,
+                            bubbleBgColor = bubbleBgColor,
+                            bubbleTextColor = bubbleTextColor,
+                            maxBodyWidth = maxBodyWidth,
+                            effectiveScale = effectiveScale
+                        )
                     } else {
                         binding.textMessageBody.visibility = View.GONE
+                        clearMarkdownSegmentsHost()
                     }
 
                     binding.imageAttachment.clearColorFilter()
@@ -606,6 +626,7 @@ class ChatMessageAdapter(
                     }
                     binding.textFileName.text = displayFileName
                     binding.textMessageBody.visibility = View.GONE
+                    clearMarkdownSegmentsHost()
 
                     binding.layoutFileAttachment.setOnClickListener {
                         onAttachmentClick(message)
@@ -615,10 +636,83 @@ class ChatMessageAdapter(
                     binding.layoutVoiceNote.visibility = View.GONE
                     binding.layoutMediaContainer.visibility = View.GONE
                     binding.layoutFileAttachment.visibility = View.GONE
-                    binding.textMessageBody.visibility = View.VISIBLE
-                    binding.textMessageBody.text = message.content.orEmpty()
+                    val rawText = message.content.orEmpty()
+                    if (rawText.isEmpty()) {
+                        clearMarkdownSegmentsHost()
+                        binding.textMessageBody.visibility = View.VISIBLE
+                        binding.textMessageBody.text = ""
+                    } else {
+                        renderMarkdownMessageText(
+                            markdown = rawText,
+                            baseTheme = resolvedTheme,
+                            bubbleTheme = activeBubbleTheme,
+                            bubbleBgColor = bubbleBgColor,
+                            bubbleTextColor = bubbleTextColor,
+                            maxBodyWidth = maxBodyWidth,
+                            effectiveScale = effectiveScale
+                        )
+                    }
                 }
             }
+        }
+
+        private fun clearMarkdownSegmentsHost() {
+            val host = binding.layoutMarkdownSegments
+            if (host.childCount > 0) {
+                host.removeAllViews()
+            }
+            if (host.visibility != View.GONE) {
+                host.visibility = View.GONE
+            }
+        }
+
+        private fun renderMarkdownMessageText(
+            markdown: String,
+            baseTheme: ResolvedTheme?,
+            bubbleTheme: ResolvedBubbleTheme,
+            bubbleBgColor: Int,
+            bubbleTextColor: Int,
+            maxBodyWidth: Int,
+            effectiveScale: Float
+        ) {
+            val ctx = binding.root.context
+            val density = ctx.resources.displayMetrics.density
+            val effectiveTheme = (baseTheme ?: ThemeRuntime.current(ctx)).copy(bubbles = bubbleTheme)
+            binding.textMessageBody.highlightColor = OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT
+
+            if (OpenChatMarkdownRenderer.containsFencedCodeBlock(markdown)) {
+                val segments = OpenChatMarkdownRenderer.splitCodeBlockSegments(markdown)
+                if (segments.any { it is OpenChatMarkdownRenderer.MarkdownSegment.CodeBlock }) {
+                    binding.textMessageBody.visibility = View.GONE
+                    val host = binding.layoutMarkdownSegments
+                    host.visibility = View.VISIBLE
+                    OpenChatMarkdownRenderer.renderBubbleSegments(
+                        segmentHost = host,
+                        dynamicStartIndex = 0,
+                        primaryTextView = binding.textMessageBody,
+                        markdown = markdown,
+                        resolved = effectiveTheme,
+                        surfaceBg = bubbleBgColor,
+                        baseTextColor = bubbleTextColor,
+                        textSizeSp = 15.5f * effectiveScale,
+                        maxTextWidthPx = maxBodyWidth,
+                        lineSpacingExtraPx = 2.5f * density,
+                        enableLinks = true
+                    )
+                    return
+                }
+            }
+
+            clearMarkdownSegmentsHost()
+            binding.textMessageBody.visibility = View.VISIBLE
+            OpenChatMarkdownRenderer.render(
+                textView = binding.textMessageBody,
+                markdown = markdown,
+                resolved = effectiveTheme,
+                surfaceBg = bubbleBgColor,
+                baseTextColor = bubbleTextColor,
+                enableLinks = true
+            )
         }
 
         private fun loadUriMedia(imageView: android.widget.ImageView, context: android.content.Context, uri: android.net.Uri, isVideo: Boolean) {

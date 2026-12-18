@@ -666,6 +666,17 @@
     <string name="openchat_ai_history_empty">No saved conversations yet.\nStart a chat to save it here.</string>
     <string name="openchat_ai_history_delete_cd">Delete conversation</string>
     <string name="openchat_ai_history_untitled">New conversation</string>
+    <string name="openchat_ai_history_selection_count">%1$d selected</string>
+    <string name="openchat_ai_history_clear_selection_cd">Clear selection</string>
+    <string name="openchat_ai_history_share_selected_cd">Share selected conversations</string>
+    <string name="openchat_ai_history_export_selected_cd">Export selected conversations</string>
+    <string name="openchat_ai_history_delete_selected_cd">Delete selected conversations</string>
+    <string name="openchat_ai_history_delete_multi_title">Delete %1$d conversations?</string>
+    <string name="openchat_ai_history_delete_multi_message">Selected conversations and their messages will be permanently removed.</string>
+    <string name="openchat_ai_history_deleted_multi_toast">Deleted %1$d conversations</string>
+    <string name="openchat_ai_history_export_multi_toast">Exported %1$d files</string>
+    <string name="openchat_ai_history_export_failed">Could not export selected conversations</string>
+    <string name="openchat_ai_history_share_chooser_multi">Share %1$d AI conversations (.txt)</string>
     <string name="chat_menu_ai_smart_replies">OpenChat AI Smart Replies</string>
     <string name="chat_menu_ai_summarize">Summarize Chat with OpenChat AI</string>
     <string name="chat_menu_ai_polish_draft">Polish Draft with OpenChat AI</string>

@@ -458,24 +458,37 @@ object AppBlurHelper {
         if (!resolved.glass.enabled || resolved.glass.dialogBlurPx <= 0) return
         if (isCapturingPopupRegionBlur) return
         val decorView = hostWindow?.decorView ?: return
+        val parentView = drawerView.parent as? View
         val targetW = drawerWidthPx.coerceAtLeast((280f * density).roundToInt())
-        val targetH = decorView.height
+        val targetH = parentView?.height?.takeIf { it > 0 } ?: decorView.height
         if (decorView.width <= 0 || targetH <= 0) return
+
+        val stageView = parentView?.takeIf { it.width > 0 && it.height > 0 && it.isAttachedToWindow }
+        var localLeft = 0
+        var localTop = 0
+        if (stageView != null) {
+            val stageLoc = IntArray(2)
+            val decorLoc = IntArray(2)
+            stageView.getLocationOnScreen(stageLoc)
+            decorView.getLocationOnScreen(decorLoc)
+            localLeft = (stageLoc[0] - decorLoc[0]).coerceAtLeast(0)
+            localTop = (stageLoc[1] - decorLoc[1]).coerceAtLeast(0)
+        }
 
         // Capture strictly while drawer is still hidden so we blur the live AI chat / wallpaper underneath
         val blurredBmp = captureAndBlurPopupRect(
             decorView = decorView,
-            localLeft = 0,
-            localTop = 0,
-            widthPx = targetW.coerceAtMost(decorView.width),
-            heightPx = targetH,
+            localLeft = localLeft,
+            localTop = localTop,
+            widthPx = targetW.coerceAtMost(decorView.width - localLeft),
+            heightPx = targetH.coerceAtMost(decorView.height - localTop),
             blurRadius = (6 + 5 * resolved.glass.strengthFraction).roundToInt().coerceIn(5, 12)
         ) ?: return
 
         val blurLayer = createBlurredShaderDrawable(
             blurredBmp = blurredBmp,
-            targetWidthPx = targetW.coerceAtMost(decorView.width),
-            targetHeightPx = targetH,
+            targetWidthPx = targetW.coerceAtMost((decorView.width - localLeft).coerceAtLeast(1)),
+            targetHeightPx = targetH.coerceAtMost((decorView.height - localTop).coerceAtLeast(1)),
             radii = radii
         )
         drawerView.background = LayerDrawable(arrayOf(blurLayer, overlayTintLayer))

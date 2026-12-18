@@ -126,6 +126,103 @@ internal class OpenChatAiShareHelper(
         dialog.show()
     }
 
+    fun showSessionsShareSheet(
+        exports: List<AiSessionExportFile>,
+        onRequestSaveMulti: (List<AiSessionExportFile>) -> Unit
+    ) {
+        if (exports.isEmpty()) return
+        if (exports.size == 1) {
+            showShareSheet(exports.first().content)
+            return
+        }
+        val ctx = contextProvider() ?: return
+        dismiss()
+
+        val combinedText = exports.joinToString("\n\n====================\n\n") { it.content }
+        val previewSummary = exports.joinToString(" • ") { it.title }
+
+        val binding = BottomSheetOpenchatAiShareBinding.inflate(LayoutInflater.from(ctx))
+        val dialog = BottomSheetDialog(ctx)
+        dialog.setContentView(binding.root)
+
+        val resolved = ThemeRuntime.current(ctx)
+        val g = resolved.global
+        val density = ctx.resources.displayMetrics.density
+        val topRadiusPx = 24f * density
+
+        binding.layoutAiShareSheetRoot.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(topRadiusPx, topRadiusPx, topRadiusPx, topRadiusPx, 0f, 0f, 0f, 0f)
+            setColor(g.surface)
+        }
+        binding.viewAiShareHandle.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f * density
+            setColor(ColorUtils.setAlphaComponent(g.divider, 200))
+        }
+        binding.textAiShareTitle.text = ctx.getString(R.string.openchat_ai_history_selection_count, exports.size)
+        binding.textAiShareTitle.setTextColor(g.primaryText)
+        binding.textAiSharePreview.text = previewSummary
+        binding.textAiSharePreview.setTextColor(g.secondaryText)
+        binding.textAiSharePreview.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12f * density
+            setColor(ColorUtils.setAlphaComponent(g.surfaceVariant, 165))
+            setStroke((1f * density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(g.divider, 120))
+        }
+        binding.textAiShareFriendsLabel.setTextColor(g.secondaryText)
+        binding.textAiShareNoFriends.setTextColor(g.secondaryText)
+        binding.dividerAiShareActions.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
+        binding.dividerAiShareBetween.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
+        binding.iconAiShareSaveTxt.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.textAiShareSaveTxtTitle.setTextColor(g.primaryText)
+        binding.textAiShareSaveTxtDesc.setTextColor(g.secondaryText)
+        binding.iconAiShareMore.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.textAiShareMoreTitle.setTextColor(g.primaryText)
+        binding.textAiShareMoreDesc.setTextColor(g.secondaryText)
+
+        val friendAdapter = ShareFriendAdapter(primaryTextColor = g.primaryText) { friend ->
+            shareResponseToFriend(friend, combinedText, dialog)
+        }
+        binding.recyclerAiShareFriends.apply {
+            layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+            adapter = friendAdapter
+        }
+
+        binding.progressAiShareFriends.visibility = View.VISIBLE
+        binding.textAiShareNoFriends.visibility = View.GONE
+        lifecycleScope.launch {
+            val friends = loadShareableFriends()
+            if (!dialog.isShowing) return@launch
+            binding.progressAiShareFriends.visibility = View.GONE
+            if (friends.isEmpty()) {
+                binding.recyclerAiShareFriends.visibility = View.GONE
+                binding.textAiShareNoFriends.visibility = View.VISIBLE
+            } else {
+                binding.recyclerAiShareFriends.visibility = View.VISIBLE
+                binding.textAiShareNoFriends.visibility = View.GONE
+                friendAdapter.submitFriends(friends)
+            }
+        }
+
+        binding.btnAiShareSaveTxt.setOnClickListener {
+            dialog.dismiss()
+            onRequestSaveMulti(exports)
+        }
+        binding.btnAiShareMoreExternal.setOnClickListener {
+            dialog.dismiss()
+            shareSessionFilesExternally(exports)
+        }
+
+        dialog.setOnDismissListener {
+            if (activeSheet === dialog) {
+                activeSheet = null
+            }
+        }
+        activeSheet = dialog
+        dialog.show()
+    }
+
     fun dismiss() {
         activeSheet?.dismiss()
         activeSheet = null
@@ -219,6 +316,55 @@ internal class OpenChatAiShareHelper(
             val chooser = Intent.createChooser(
                 sendIntent,
                 activeCtx.getString(R.string.openchat_ai_share_chooser_title)
+            )
+            activeCtx.startActivity(chooser)
+        }
+    }
+
+    fun shareSessionFilesExternally(exports: List<AiSessionExportFile>) {
+        if (exports.isEmpty()) return
+        if (exports.size == 1) {
+            val single = exports.first()
+            shareExternallyAsTxt(single.content, single.fileName)
+            return
+        }
+        val ctx = contextProvider() ?: return
+        lifecycleScope.launch {
+            val uris = withContext(Dispatchers.IO) {
+                try {
+                    val shareDir = File(ctx.cacheDir, "openchat_ai_share").apply { mkdirs() }
+                    val list = ArrayList<android.net.Uri>(exports.size)
+                    exports.forEach { fileItem ->
+                        val outFile = File(shareDir, fileItem.fileName)
+                        outFile.writeText(fileItem.content, Charsets.UTF_8)
+                        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", outFile)
+                        list.add(uri)
+                    }
+                    list
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            }
+            val activeCtx = contextProvider() ?: return@launch
+            if (uris.isEmpty()) {
+                Toast.makeText(activeCtx, activeCtx.getString(R.string.openchat_ai_history_export_failed), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val clip = ClipData.newRawUri(exports.first().fileName, uris.first()).apply {
+                for (i in 1 until uris.size) {
+                    addItem(ClipData.Item(uris[i]))
+                }
+            }
+            val sendMultipleIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "text/plain"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                putExtra(Intent.EXTRA_SUBJECT, activeCtx.getString(R.string.openchat_ai_title))
+                clipData = clip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(
+                sendMultipleIntent,
+                activeCtx.getString(R.string.openchat_ai_history_share_chooser_multi, exports.size)
             )
             activeCtx.startActivity(chooser)
         }

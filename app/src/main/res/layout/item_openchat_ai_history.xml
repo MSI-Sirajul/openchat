@@ -15,13 +15,37 @@
     android:paddingEnd="4dp"
     android:paddingVertical="6dp">
 
-    <ImageView
-        android:id="@+id/icon_ai_history_item"
-        android:layout_width="16dp"
-        android:layout_height="16dp"
-        android:contentDescription="@null"
-        android:src="@drawable/ic_chat_24"
-        app:tint="@color/color_secondary_text" />
+    <FrameLayout
+        android:id="@+id/layout_ai_history_leading"
+        android:layout_width="22dp"
+        android:layout_height="22dp">
+
+        <ImageView
+            android:id="@+id/icon_ai_history_item"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_chat_24"
+            app:tint="@color/color_secondary_text" />
+
+        <FrameLayout
+            android:id="@+id/badge_ai_history_selected"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/icon_ai_history_selected_check"
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_check_24"
+                app:tint="@color/color_on_primary" />
+        </FrameLayout>
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="0dp"

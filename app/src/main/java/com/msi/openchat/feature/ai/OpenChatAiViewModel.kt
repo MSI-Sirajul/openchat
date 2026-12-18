@@ -50,6 +50,13 @@ data class OpenChatAiMessage(
     val resolvedAgentLabel: String? = null
 )
 
+data class AiSessionExportFile(
+    val sessionId: String,
+    val title: String,
+    val fileName: String,
+    val content: String
+)
+
 data class OpenChatAiScreenState(
     val messages: List<OpenChatAiMessage> = emptyList(),
     val selectedModel: DeepSeekModelOption = DeepSeekModelOption.CHAT,
@@ -66,10 +73,14 @@ data class OpenChatAiScreenState(
     val pendingConfirmationCall: AIToolCall? = null,
     val pendingConfirmationPrompt: String? = null,
     val activeSessionId: String? = null,
-    val chatSessions: List<AiChatSessionSummary> = emptyList()
+    val chatSessions: List<AiChatSessionSummary> = emptyList(),
+    val selectedSessionIds: Set<String> = emptySet()
 ) {
     val isFastMode: Boolean
         get() = selectedModel == DeepSeekModelOption.REASONER
+
+    val isHistorySelectionMode: Boolean
+        get() = selectedSessionIds.isNotEmpty()
 }
 
 class OpenChatAiViewModel(
@@ -96,7 +107,12 @@ class OpenChatAiViewModel(
     fun refreshChatSessions() {
         viewModelScope.launch {
             val sessions = aiRepository.getSavedChatSessions()
-            _screenState.value = _screenState.value.copy(chatSessions = sessions)
+            val validIds = sessions.mapTo(HashSet(sessions.size)) { it.id }
+            val filteredSelection = _screenState.value.selectedSessionIds.intersect(validIds)
+            _screenState.value = _screenState.value.copy(
+                chatSessions = sessions,
+                selectedSessionIds = filteredSelection
+            )
         }
     }
 
@@ -241,11 +257,96 @@ class OpenChatAiViewModel(
         if (_screenState.value.activeSessionId == sessionId) {
             startNewConversation()
         }
+        val remainingSel = _screenState.value.selectedSessionIds - sessionId
+        _screenState.value = _screenState.value.copy(selectedSessionIds = remainingSel)
         viewModelScope.launch {
             aiRepository.deleteChatSession(sessionId)
             refreshChatSessions()
         }
     }
+
+    fun enterSessionSelection(sessionId: String) {
+        if (sessionId.isBlank()) return
+        val updated = _screenState.value.selectedSessionIds + sessionId
+        _screenState.value = _screenState.value.copy(selectedSessionIds = updated)
+    }
+
+    fun toggleSessionSelection(sessionId: String) {
+        if (sessionId.isBlank()) return
+        val current = _screenState.value.selectedSessionIds
+        val updated = if (sessionId in current) current - sessionId else current + sessionId
+        _screenState.value = _screenState.value.copy(selectedSessionIds = updated)
+    }
+
+    fun clearSessionSelection() {
+        if (_screenState.value.selectedSessionIds.isNotEmpty()) {
+            _screenState.value = _screenState.value.copy(selectedSessionIds = emptySet())
+        }
+    }
+
+    fun deleteSelectedSessions(): Int {
+        val ids = _screenState.value.selectedSessionIds.toList()
+        if (ids.isEmpty()) return 0
+        if (_screenState.value.activeSessionId in ids) {
+            startNewConversation()
+        }
+        _screenState.value = _screenState.value.copy(selectedSessionIds = emptySet())
+        viewModelScope.launch {
+            aiRepository.deleteChatSessions(ids)
+            refreshChatSessions()
+        }
+        return ids.size
+    }
+
+    suspend fun buildSessionExports(sessionIds: Set<String> = _screenState.value.selectedSessionIds): List<AiSessionExportFile> =
+        withContext(Dispatchers.IO) {
+            if (sessionIds.isEmpty()) return@withContext emptyList()
+            val sessionsById = _screenState.value.chatSessions.associateBy { it.id }
+            val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            val stampFmt = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US)
+            val usedNames = HashSet<String>()
+
+            sessionIds.mapNotNull { id ->
+                val summary = sessionsById[id]
+                val records = aiRepository.getMessagesForChatSession(id)
+                if (summary == null && records.isEmpty()) return@mapNotNull null
+
+                val title = summary?.title?.takeIf { it.isNotBlank() } ?: "OpenChat AI"
+                val updatedMs = summary?.updatedAtMs ?: records.lastOrNull()?.createdAtMs ?: System.currentTimeMillis()
+                val headerDate = dateFmt.format(java.util.Date(updatedMs))
+
+                val body = buildString {
+                    append("# ").append(title).append('\n')
+                    append("Updated: ").append(headerDate).append("\n\n")
+                    records.forEach { rec ->
+                        val speaker = if (rec.isUser) {
+                            "You"
+                        } else {
+                            val label = OpenChatAiMessageAdapter.extractMainModelName(rec.resolvedAgentLabel)
+                            "Assistant ($label)"
+                        }
+                        append("[").append(speaker).append("]\n")
+                        append(rec.content.trim()).append("\n\n")
+                    }
+                }.trimEnd()
+
+                val safeSlug = title.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_')
+                    .take(40)
+                    .ifBlank { "OpenChat_AI_${stampFmt.format(java.util.Date(updatedMs))}" }
+                var candidate = "$safeSlug.txt"
+                var suffix = 2
+                while (!usedNames.add(candidate.lowercase(java.util.Locale.US))) {
+                    candidate = "${safeSlug}_$suffix.txt"
+                    suffix++
+                }
+                AiSessionExportFile(
+                    sessionId = id,
+                    title = title,
+                    fileName = candidate,
+                    content = body
+                )
+            }
+        }
 
     fun dismissPendingConfirmation() {
         _screenState.value = _screenState.value.copy(

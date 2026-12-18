@@ -844,6 +844,17 @@ class OpenChatAiRepository {
         }
     }
 
+    suspend fun deleteChatSessions(sessionIds: Collection<String>) = withContext(Dispatchers.IO) {
+        val cleanIds = sessionIds.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) return@withContext
+        try {
+            val uid = activeUserId()
+            ServiceLocator.openChatAIEngine.database.chatHistoryDao().deleteSessionsByIds(cleanIds, uid)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed batch deleting AI chat sessions", e)
+        }
+    }
+
     private fun ensureOpenChatAiEnabled() {
         if (!ServiceLocator.sessionManager.isOpenChatAiEnabled()) {
             throw IllegalStateException("OpenChat AI is turned off. Enable it in Settings to use AI features.")

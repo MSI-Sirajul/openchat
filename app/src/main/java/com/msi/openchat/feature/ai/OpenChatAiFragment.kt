@@ -62,6 +62,7 @@ class OpenChatAiFragment : Fragment() {
     private var activeConfirmationDialog: AlertDialog? = null
     private var lastPromptedCallId: String? = null
     private var pendingTxtExportContent: String? = null
+    private var pendingMultiTxtExportFiles: List<AiSessionExportFile>? = null
     private val windowLocBuffer = IntArray(2)
     private lateinit var overflowHelper: OpenChatAiOverflowHelper
     private lateinit var shareHelper: OpenChatAiShareHelper
@@ -96,9 +97,42 @@ class OpenChatAiFragment : Fragment() {
         }
     }
 
+    private val openExportFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        val files = pendingMultiTxtExportFiles
+        pendingMultiTxtExportFiles = null
+        val ctx = context ?: return@registerForActivityResult
+        if (treeUri == null || files.isNullOrEmpty()) return@registerForActivityResult
+        viewLifecycleOwner.lifecycleScope.launch {
+            val exportedCount = withContext(Dispatchers.IO) {
+                writeFilesToDocumentTree(ctx, treeUri, files)
+            }
+            val currentCtx = context ?: return@launch
+            if (exportedCount > 0) {
+                viewModel.clearSessionSelection()
+                Toast.makeText(
+                    currentCtx,
+                    currentCtx.getString(R.string.openchat_ai_history_export_multi_toast, exportedCount),
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(
+                    currentCtx,
+                    currentCtx.getString(R.string.openchat_ai_history_export_failed),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     private val historyDrawerBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            closeHistoryDrawer()
+            if (viewModel.screenState.value.isHistorySelectionMode) {
+                viewModel.clearSessionSelection()
+            } else {
+                closeHistoryDrawer()
+            }
         }
     }
 
@@ -192,23 +226,12 @@ class OpenChatAiFragment : Fragment() {
         val tbBaseTop = binding.toolbarOpenchatAi.paddingTop
         val tbBaseRight = binding.toolbarOpenchatAi.paddingRight
         val tbBaseBottom = binding.toolbarOpenchatAi.paddingBottom
-        val drawerBaseLeft = binding.layoutOpenchatAiHistoryDrawer.paddingLeft
-        val drawerBaseTop = binding.layoutOpenchatAiHistoryDrawer.paddingTop
-        val drawerBaseRight = binding.layoutOpenchatAiHistoryDrawer.paddingRight
-        val drawerBaseBottom = binding.layoutOpenchatAiHistoryDrawer.paddingBottom
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.layoutOpenchatAiRoot) { _, insets ->
             val topBars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             binding.toolbarOpenchatAi.setPadding(tbBaseLeft, tbBaseTop + topBars.top, tbBaseRight, tbBaseBottom)
-            binding.layoutOpenchatAiHistoryDrawer.setPadding(
-                drawerBaseLeft,
-                drawerBaseTop + topBars.top,
-                drawerBaseRight,
-                drawerBaseBottom + navBars.bottom
-            )
             binding.layoutOpenchatAiRoot.post {
                 if (_binding != null) updateComposerBottomInset()
             }
@@ -357,11 +380,18 @@ class OpenChatAiFragment : Fragment() {
     private fun setupHistorySidebar() {
         historyAdapter = AiChatHistoryAdapter(
             onSessionClick = { session ->
-                viewModel.loadConversationSession(session.id)
-                closeHistoryDrawer()
+                if (viewModel.screenState.value.isHistorySelectionMode) {
+                    viewModel.toggleSessionSelection(session.id)
+                } else {
+                    viewModel.loadConversationSession(session.id)
+                    closeHistoryDrawer()
+                }
             },
             onDeleteClick = { session ->
                 viewModel.deleteConversationSession(session.id)
+            },
+            onSessionLongClick = { session ->
+                viewModel.enterSessionSelection(session.id)
             }
         )
         binding.recyclerAiHistorySessions.apply {
@@ -369,6 +399,20 @@ class OpenChatAiFragment : Fragment() {
             adapter = historyAdapter
             DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = false)
         }
+        binding.layoutOpenchatAiHistoryDrawer.apply {
+            swipeEnabled = true
+            onSwipeProgress = { fraction ->
+                _binding?.viewAiHistoryScrim?.alpha = fraction
+            }
+            onSwipeCloseRequested = {
+                closeHistoryDrawer()
+            }
+            onSwipeSnapOpenRequested = {
+                snapHistoryDrawerOpen()
+            }
+        }
+        setupScrimSwipeToClose()
+
         binding.btnOpenchatAiHistoryDrawer.setOnClickListener {
             if (isHistoryDrawerOpen) {
                 closeHistoryDrawer()
@@ -376,16 +420,191 @@ class OpenChatAiFragment : Fragment() {
                 openHistoryDrawer()
             }
         }
-        binding.viewAiHistoryScrim.setOnClickListener {
-            closeHistoryDrawer()
-        }
         binding.btnAiHistoryClose.setOnClickListener {
             closeHistoryDrawer()
         }
         binding.btnAiHistoryNewChat.setOnClickListener {
+            viewModel.clearSessionSelection()
             viewModel.startNewConversation()
             closeHistoryDrawer()
         }
+        binding.btnAiHistorySelectionClose.setOnClickListener {
+            viewModel.clearSessionSelection()
+        }
+        binding.btnAiHistorySelectionShare.setOnClickListener {
+            val selectedIds = viewModel.screenState.value.selectedSessionIds
+            if (selectedIds.isEmpty()) return@setOnClickListener
+            viewLifecycleOwner.lifecycleScope.launch {
+                val exports = viewModel.buildSessionExports(selectedIds)
+                if (_binding == null || exports.isEmpty()) return@launch
+                if (::shareHelper.isInitialized) {
+                    shareHelper.showSessionsShareSheet(exports) { files ->
+                        launchExportSessionFiles(files)
+                    }
+                }
+            }
+        }
+        binding.btnAiHistorySelectionExport.setOnClickListener {
+            val selectedIds = viewModel.screenState.value.selectedSessionIds
+            if (selectedIds.isEmpty()) return@setOnClickListener
+            viewLifecycleOwner.lifecycleScope.launch {
+                val exports = viewModel.buildSessionExports(selectedIds)
+                if (_binding == null || exports.isEmpty()) return@launch
+                launchExportSessionFiles(exports)
+            }
+        }
+        binding.btnAiHistorySelectionDelete.setOnClickListener {
+            val count = viewModel.screenState.value.selectedSessionIds.size
+            if (count <= 0) return@setOnClickListener
+            val dlg = MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.openchat_ai_history_delete_multi_title, count))
+                .setMessage(getString(R.string.openchat_ai_history_delete_multi_message))
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_delete) { _, _ ->
+                    val deletedCount = viewModel.deleteSelectedSessions()
+                    context?.let { ctx ->
+                        Toast.makeText(
+                            ctx,
+                            ctx.getString(R.string.openchat_ai_history_deleted_multi_toast, deletedCount),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                .show()
+            GlassEffectStyler.styleDialog(requireContext(), dlg)
+        }
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun setupScrimSwipeToClose() {
+        val touchSlop = android.view.ViewConfiguration.get(requireContext()).scaledTouchSlop.toFloat()
+        var downRawX = 0f
+        var downRawY = 0f
+        var dragging = false
+        binding.viewAiHistoryScrim.setOnTouchListener { v, ev ->
+            val b = _binding ?: return@setOnTouchListener false
+            if (!isHistoryDrawerOpen) return@setOnTouchListener false
+            val drawer = b.layoutOpenchatAiHistoryDrawer
+            val width = drawer.width.takeIf { it > 0 }?.toFloat()
+                ?: (298f * resources.displayMetrics.density)
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downRawX = ev.rawX
+                    downRawY = ev.rawY
+                    dragging = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - downRawX
+                    val dy = ev.rawY - downRawY
+                    if (!dragging && dx < -touchSlop && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                        dragging = true
+                    }
+                    if (dragging) {
+                        val tx = dx.coerceIn(-width, 0f)
+                        drawer.translationX = tx
+                        b.viewAiHistoryScrim.alpha = (1f + tx / width).coerceIn(0f, 1f)
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        dragging = false
+                        if (drawer.translationX < -width * 0.25f) {
+                            closeHistoryDrawer()
+                        } else {
+                            snapHistoryDrawerOpen()
+                        }
+                    } else if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                        v.performClick()
+                        closeHistoryDrawer()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun launchExportSessionFiles(exports: List<AiSessionExportFile>) {
+        if (exports.isEmpty()) return
+        val ctx = context ?: return
+        if (exports.size == 1) {
+            val single = exports.first()
+            pendingTxtExportContent = single.content
+            try {
+                createTxtDocumentLauncher.launch(single.fileName)
+            } catch (_: Throwable) {
+                pendingTxtExportContent = null
+                Toast.makeText(ctx, getString(R.string.openchat_ai_share_save_failed), Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            pendingMultiTxtExportFiles = exports
+            try {
+                openExportFolderLauncher.launch(null)
+            } catch (_: Throwable) {
+                pendingMultiTxtExportFiles = null
+                // Fallback to combined .txt file if SAF folder picker is unavailable
+                pendingTxtExportContent = exports.joinToString("\n\n====================\n\n") { it.content }
+                try {
+                    createTxtDocumentLauncher.launch("OpenChat_AI_Conversations_${exports.size}.txt")
+                } catch (_: Throwable) {
+                    pendingTxtExportContent = null
+                    Toast.makeText(ctx, getString(R.string.openchat_ai_history_export_failed), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun writeFilesToDocumentTree(
+        ctx: Context,
+        treeUri: android.net.Uri,
+        files: List<AiSessionExportFile>
+    ): Int {
+        return try {
+            val docId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+            val parentDocUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            var count = 0
+            files.forEach { fileItem ->
+                val targetUri = android.provider.DocumentsContract.createDocument(
+                    ctx.contentResolver,
+                    parentDocUri,
+                    "text/plain",
+                    fileItem.fileName
+                )
+                if (targetUri != null) {
+                    ctx.contentResolver.openOutputStream(targetUri)?.use { out ->
+                        out.write(fileItem.content.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
+                    count++
+                }
+            }
+            count
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    private fun snapHistoryDrawerOpen() {
+        val b = _binding ?: return
+        if (!isHistoryDrawerOpen) return
+        val ctx = context ?: return
+        val drawer = b.layoutOpenchatAiHistoryDrawer
+        val scrim = b.viewAiHistoryScrim
+        scrim.animate().cancel()
+        drawer.animate().cancel()
+        if (AppMotion.isSystemReducedMotion(ctx)) {
+            scrim.alpha = 1f
+            drawer.translationX = 0f
+            return
+        }
+        scrim.animate().alpha(1f).setDuration(150L).start()
+        drawer.animate()
+            .translationX(0f)
+            .setDuration(180L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f))
+            .start()
     }
 
     private fun openHistoryDrawer() {
@@ -404,7 +623,7 @@ class OpenChatAiFragment : Fragment() {
         val width = if (drawer.width > 0) {
             drawer.width.toFloat()
         } else {
-            290f * resources.displayMetrics.density
+            298f * resources.displayMetrics.density
         }
         latestResolvedTheme?.let { resolved ->
             com.msi.openchat.core.ui.AppBlurHelper.applyDrawerRegionBlur(
@@ -442,6 +661,7 @@ class OpenChatAiFragment : Fragment() {
         if (!isHistoryDrawerOpen) return
         isHistoryDrawerOpen = false
         historyDrawerBackCallback.isEnabled = false
+        viewModel.clearSessionSelection()
 
         val ctx = context ?: return
         val drawer = b.layoutOpenchatAiHistoryDrawer
@@ -453,13 +673,14 @@ class OpenChatAiFragment : Fragment() {
             scrim.visibility = View.GONE
             drawer.visibility = View.GONE
             drawer.translationX = 0f
+            scrim.alpha = 1f
             return
         }
 
         val width = if (drawer.width > 0) {
             drawer.width.toFloat()
         } else {
-            290f * resources.displayMetrics.density
+            298f * resources.displayMetrics.density
         }
         scrim.animate()
             .alpha(0f)
@@ -467,6 +688,7 @@ class OpenChatAiFragment : Fragment() {
             .withEndAction {
                 if (_binding != null && !isHistoryDrawerOpen) {
                     scrim.visibility = View.GONE
+                    scrim.alpha = 1f
                 }
             }
             .start()
@@ -477,6 +699,7 @@ class OpenChatAiFragment : Fragment() {
             .withEndAction {
                 if (_binding != null && !isHistoryDrawerOpen) {
                     drawer.visibility = View.GONE
+                    drawer.translationX = 0f
                 }
             }
             .start()
@@ -576,7 +799,35 @@ class OpenChatAiFragment : Fragment() {
                             }
                         }
 
-                        historyAdapter.submitSessions(state.chatSessions, state.activeSessionId)
+                        historyAdapter.submitSessions(
+                            sessions = state.chatSessions,
+                            currentSessionId = state.activeSessionId,
+                            selectedIds = state.selectedSessionIds
+                        )
+                        val isSelectionMode = state.isHistorySelectionMode
+                        val normalHeaderVis = if (isSelectionMode) View.GONE else View.VISIBLE
+                        val selHeaderVis = if (isSelectionMode) View.VISIBLE else View.GONE
+                        if (binding.layoutAiHistoryHeaderNormal.visibility != normalHeaderVis) {
+                            binding.layoutAiHistoryHeaderNormal.visibility = normalHeaderVis
+                        }
+                        if (binding.layoutAiHistoryHeaderSelection.visibility != selHeaderVis) {
+                            binding.layoutAiHistoryHeaderSelection.visibility = selHeaderVis
+                        }
+                        if (isSelectionMode) {
+                            val countText = getString(
+                                R.string.openchat_ai_history_selection_count,
+                                state.selectedSessionIds.size
+                            )
+                            if (binding.textAiHistorySelectionCount.text?.toString() != countText) {
+                                binding.textAiHistorySelectionCount.text = countText
+                            }
+                        }
+                        val footerVis = if (isSelectionMode) View.GONE else View.VISIBLE
+                        if (binding.layoutAiHistoryFooter.visibility != footerVis) {
+                            binding.layoutAiHistoryFooter.visibility = footerVis
+                            binding.dividerAiHistoryList.visibility = footerVis
+                        }
+
                         val historyEmptyVis = if (state.chatSessions.isEmpty()) View.VISIBLE else View.GONE
                         if (binding.textAiHistoryEmpty.visibility != historyEmptyVis) {
                             binding.textAiHistoryEmpty.visibility = historyEmptyVis
@@ -744,7 +995,7 @@ class OpenChatAiFragment : Fragment() {
         val drawerW = if (binding.layoutOpenchatAiHistoryDrawer.width > 0) {
             binding.layoutOpenchatAiHistoryDrawer.width
         } else {
-            (290f * density).toInt()
+            (298f * density).toInt()
         }
         com.msi.openchat.core.ui.AppBlurHelper.applyDrawerRegionBlur(
             drawerView = binding.layoutOpenchatAiHistoryDrawer,
@@ -757,6 +1008,11 @@ class OpenChatAiFragment : Fragment() {
         binding.iconAiHistoryHeaderSparkle.imageTintList = ColorStateList.valueOf(g.primary)
         binding.textAiHistoryTitle.setTextColor(g.primaryText)
         binding.btnAiHistoryClose.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.btnAiHistorySelectionClose.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.textAiHistorySelectionCount.setTextColor(g.primaryText)
+        binding.btnAiHistorySelectionShare.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.btnAiHistorySelectionExport.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.btnAiHistorySelectionDelete.imageTintList = ColorStateList.valueOf(g.error)
         binding.dividerAiHistoryTop.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
         binding.dividerAiHistoryList.dividerColor = ColorUtils.setAlphaComponent(g.divider, 140)
         binding.textAiHistoryEmpty.setTextColor(g.secondaryText)
@@ -832,6 +1088,7 @@ class OpenChatAiFragment : Fragment() {
             shareHelper.dismiss()
         }
         pendingTxtExportContent = null
+        pendingMultiTxtExportFiles = null
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null
         lastHasMessages = null

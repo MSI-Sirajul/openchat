@@ -565,7 +565,7 @@ class ChatFragment : Fragment() {
             }
         }
         val initialResolved = ServiceLocator.themeRuntime.resolvedTheme.value
-        chatMessageAdapter.updateResolvedBubbleTheme(initialResolved.bubbles)
+        chatMessageAdapter.updateResolvedTheme(initialResolved)
         ChatThemeAdapter.apply(binding, initialResolved)
         latestAccentColor = initialResolved.global.primary
     }
@@ -1082,7 +1082,7 @@ class ChatFragment : Fragment() {
                 launch {
                     ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
                         ChatThemeAdapter.apply(binding, resolved)
-                        chatMessageAdapter.updateResolvedBubbleTheme(resolved.bubbles)
+                        chatMessageAdapter.updateResolvedTheme(resolved)
                         val state = vm.uiState.value
                         val isOnline = !state.isContactDeleted && PresenceHelper.isUserOnline(state.contactProfile)
                         binding.textChatContactStatus.setTextColor(

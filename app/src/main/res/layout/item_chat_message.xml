@@ -257,9 +257,20 @@
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif"
             android:lineSpacingExtra="2.5dp"
+            android:linksClickable="true"
             android:textColor="@color/color_bubble_outgoing_text"
+            android:textColorHighlight="#662196F3"
+            android:textIsSelectable="true"
             android:textSize="15.5sp"
             tools:text="Good morning! Just updated the Material 3 daylight theme and call actions for review." />
+
+        <!-- Dynamic Multi-Segment Markdown + Code Block Host (for messages containing code blocks) -->
+        <LinearLayout
+            android:id="@+id/layoutMarkdownSegments"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- External Status Ticks & Timestamp Row (Directly Below Bubble) -->

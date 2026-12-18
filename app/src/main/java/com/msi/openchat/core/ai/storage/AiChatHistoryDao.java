@@ -35,6 +35,9 @@ public interface AiChatHistoryDao {
     @Query("DELETE FROM ai_chat_sessions WHERE id = :sessionId AND userId = :userId")
     void deleteSessionById(@NonNull String sessionId, @NonNull String userId);
 
+    @Query("DELETE FROM ai_chat_sessions WHERE userId = :userId AND id IN (:sessionIds)")
+    void deleteSessionsByIds(@NonNull List<String> sessionIds, @NonNull String userId);
+
     @Query("DELETE FROM ai_chat_sessions WHERE userId = :userId")
     void deleteAllSessionsForUser(@NonNull String userId);
 }

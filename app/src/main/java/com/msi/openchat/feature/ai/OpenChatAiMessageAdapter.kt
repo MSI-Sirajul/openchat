@@ -287,6 +287,9 @@ class OpenChatAiMessageAdapter private constructor(
                 if (themeOrRoleChanged) {
                     lastAppliedThemeKey = paints.themeKey
                     lastAppliedRole = true
+                    lastRenderedMarkdown = null
+                    lastRenderedThemeKey = Int.MIN_VALUE
+                    lastRenderedLinks = null
                     val tailPx = 4f * density
                     val r = paints.radiusPx
                     binding.layoutOpenchatAiUserBubble.background = GradientDrawable().apply {
@@ -301,8 +304,31 @@ class OpenChatAiMessageAdapter private constructor(
                     binding.textOpenchatAiUserMsg.highlightColor = OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT
                 }
                 currentMessage = item
-                lastRenderedMarkdown = null
-                binding.textOpenchatAiUserMsg.text = item.text
+                if (item.text.isBlank()) {
+                    lastRenderedMarkdown = null
+                    lastRenderedThemeKey = Int.MIN_VALUE
+                    lastRenderedLinks = null
+                    clearUserDynamicSegmentViews()
+                    binding.textOpenchatAiUserMsg.visibility = View.VISIBLE
+                    binding.textOpenchatAiUserMsg.text = ""
+                } else if (lastRenderedMarkdown != item.text || lastRenderedThemeKey != paints.themeKey) {
+                    lastRenderedMarkdown = item.text
+                    lastRenderedThemeKey = paints.themeKey
+                    lastRenderedLinks = true
+                    OpenChatMarkdownRenderer.renderBubbleSegments(
+                        segmentHost = binding.layoutOpenchatAiUserBubble,
+                        dynamicStartIndex = 1,
+                        primaryTextView = binding.textOpenchatAiUserMsg,
+                        markdown = item.text,
+                        resolved = paints.resolved,
+                        surfaceBg = paints.userBg,
+                        baseTextColor = paints.userText,
+                        textSizeSp = 15f,
+                        lineSpacingExtraPx = 3f * density,
+                        enableLinks = true,
+                        onCopyCodeClick = onCopyCodeClick ?: onCopyClick
+                    )
+                }
             } else {
                 if (binding.layoutOpenchatAiUserBubble.visibility != View.GONE) {
                     binding.layoutOpenchatAiUserBubble.visibility = View.GONE
@@ -314,6 +340,9 @@ class OpenChatAiMessageAdapter private constructor(
                 if (themeOrRoleChanged) {
                     lastAppliedThemeKey = paints.themeKey
                     lastAppliedRole = false
+                    lastRenderedMarkdown = null
+                    lastRenderedThemeKey = Int.MIN_VALUE
+                    lastRenderedLinks = null
                     val tailPx = 4f * density
                     val r = paints.radiusPx
                     binding.layoutOpenchatAiModelBubble.background = GradientDrawable().apply {
@@ -374,9 +403,28 @@ class OpenChatAiMessageAdapter private constructor(
                         lastRenderedMarkdown = item.text
                         lastRenderedThemeKey = paints.themeKey
                         lastRenderedLinks = enableLinks
-                        renderBubbleContent(item.text, paints, enableLinks)
+                        OpenChatMarkdownRenderer.renderBubbleSegments(
+                            segmentHost = binding.layoutOpenchatAiModelBubble,
+                            dynamicStartIndex = 1,
+                            primaryTextView = binding.textOpenchatAiModelMsg,
+                            markdown = item.text,
+                            resolved = paints.resolved,
+                            surfaceBg = paints.modelBg,
+                            baseTextColor = paints.modelText,
+                            textSizeSp = 15f,
+                            lineSpacingExtraPx = 4f * density,
+                            enableLinks = enableLinks,
+                            onCopyCodeClick = onCopyCodeClick ?: onCopyClick
+                        )
                     }
                 }
+            }
+        }
+
+        private fun clearUserDynamicSegmentViews() {
+            val bubble = binding.layoutOpenchatAiUserBubble
+            if (bubble.childCount > 1) {
+                bubble.removeViews(1, bubble.childCount - 1)
             }
         }
 
@@ -384,116 +432,6 @@ class OpenChatAiMessageAdapter private constructor(
             val bubble = binding.layoutOpenchatAiModelBubble
             if (bubble.childCount > 1) {
                 bubble.removeViews(1, bubble.childCount - 1)
-            }
-        }
-
-        private fun renderBubbleContent(
-            markdown: String,
-            paints: ThemePaintCache,
-            enableLinks: Boolean
-        ) {
-            val bubble = binding.layoutOpenchatAiModelBubble
-            if (!OpenChatMarkdownRenderer.containsFencedCodeBlock(markdown)) {
-                clearDynamicSegmentViews()
-                binding.textOpenchatAiModelMsg.visibility = View.VISIBLE
-                OpenChatMarkdownRenderer.render(
-                    textView = binding.textOpenchatAiModelMsg,
-                    markdown = markdown,
-                    resolved = paints.resolved,
-                    surfaceBg = paints.modelBg,
-                    baseTextColor = paints.modelText,
-                    enableLinks = enableLinks
-                )
-                return
-            }
-
-            val segments = OpenChatMarkdownRenderer.splitCodeBlockSegments(markdown)
-            val hasCodeSegment = segments.any { it is OpenChatMarkdownRenderer.MarkdownSegment.CodeBlock }
-            if (!hasCodeSegment) {
-                clearDynamicSegmentViews()
-                binding.textOpenchatAiModelMsg.visibility = View.VISIBLE
-                OpenChatMarkdownRenderer.render(
-                    textView = binding.textOpenchatAiModelMsg,
-                    markdown = markdown,
-                    resolved = paints.resolved,
-                    surfaceBg = paints.modelBg,
-                    baseTextColor = paints.modelText,
-                    enableLinks = enableLinks
-                )
-                return
-            }
-
-            clearDynamicSegmentViews()
-            binding.textOpenchatAiModelMsg.visibility = View.GONE
-
-            val ctx = bubble.context
-            val inflater = LayoutInflater.from(ctx)
-            val density = ctx.resources.displayMetrics.density
-            val lineSpacingPx = 4f * density
-
-            segments.forEachIndexed { index, segment ->
-                when (segment) {
-                    is OpenChatMarkdownRenderer.MarkdownSegment.Prose -> {
-                        val tv = TextView(ctx).apply {
-                            layoutParams = LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.WRAP_CONTENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT
-                            ).apply {
-                                if (index > 0) topMargin = (4f * density).roundToInt()
-                                bottomMargin = (2f * density).roundToInt()
-                            }
-                            setTextColor(paints.modelText)
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                            setLineSpacing(lineSpacingPx, 1f)
-                            highlightColor = OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT
-                            setTextIsSelectable(true)
-                            linksClickable = true
-                        }
-                        OpenChatMarkdownRenderer.render(
-                            textView = tv,
-                            markdown = segment.markdown,
-                            resolved = paints.resolved,
-                            surfaceBg = paints.modelBg,
-                            baseTextColor = paints.modelText,
-                            enableLinks = enableLinks
-                        )
-                        bubble.addView(tv)
-                    }
-
-                    is OpenChatMarkdownRenderer.MarkdownSegment.CodeBlock -> {
-                        val codeBinding = ItemOpenchatAiCodeBlockBinding.inflate(inflater, bubble, false)
-                        val radiusPx = 12f * density
-                        codeBinding.layoutAiCodeBlock.background = GradientDrawable().apply {
-                            shape = GradientDrawable.RECTANGLE
-                            cornerRadius = radiusPx
-                            setColor(paints.codeBg)
-                            setStroke(paints.strokeWidthPx, paints.codeStroke)
-                        }
-                        codeBinding.layoutAiCodeBlockHeader.background = GradientDrawable().apply {
-                            shape = GradientDrawable.RECTANGLE
-                            cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f, 0f, 0f)
-                            setColor(paints.codeHeaderBg)
-                        }
-                        codeBinding.dividerAiCodeBlock.setBackgroundColor(paints.codeStroke)
-                        codeBinding.textAiCodeLanguage.text = segment.language.ifBlank {
-                            ctx.getString(R.string.openchat_ai_code_label)
-                        }
-                        codeBinding.textAiCodeLanguage.setTextColor(paints.codeMutedText)
-                        codeBinding.iconAiCodeCopy.imageTintList = ColorStateList.valueOf(paints.codeMutedText)
-                        codeBinding.textAiCodeCopy.setTextColor(paints.codeMutedText)
-
-                        codeBinding.textAiCodeBody.text = segment.code
-                        codeBinding.textAiCodeBody.setTextColor(paints.codeText)
-                        codeBinding.textAiCodeBody.highlightColor = OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT
-                        codeBinding.textAiCodeBody.setTextIsSelectable(true)
-
-                        codeBinding.btnAiCodeCopy.setOnClickListener {
-                            val codeToCopy = segment.code
-                            (onCopyCodeClick ?: onCopyClick).invoke(codeToCopy)
-                        }
-                        bubble.addView(codeBinding.root)
-                    }
-                }
             }
         }
     }

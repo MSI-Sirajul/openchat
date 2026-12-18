@@ -24,8 +24,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/color_ai_user_bubble_text"
+            android:textColorHighlight="#662196F3"
             android:textSize="15sp"
-            android:lineSpacingExtra="3dp" />
+            android:lineSpacingExtra="3dp"
+            android:linksClickable="true"
+            android:textIsSelectable="true" />
     </LinearLayout>
 
     <!-- OpenChat AI Response Container (Left) -->
