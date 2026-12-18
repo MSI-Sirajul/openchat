@@ -45,4 +45,8 @@ interface MessageDao {
     suspend fun getMessageCount(conversationId: String): Int
     suspend fun markMessagesAsDelivered(conversationId: String, currentUserId: String)
     suspend fun markMessagesAsRead(conversationId: String, currentUserId: String)
+    suspend fun updateMessageReactions(id: String, reactions: Map<String, Map<String, Boolean>>)
+    suspend fun editMessageContent(id: String, newContent: String, editedAtMs: Long)
+    suspend fun markMessageDeletedForEveryone(id: String, deletedAtMs: Long, deletedBy: String?)
+    suspend fun updateMessagePinned(id: String, isPinned: Boolean, pinnedAtMs: Long, pinnedBy: String?)
 }

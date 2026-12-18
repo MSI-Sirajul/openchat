@@ -557,7 +557,14 @@ object BackendManager {
         mediaDurationSeconds: Int = 0,
         mediaFileSize: Long = 0L,
         mediaMimeType: String? = null,
-        recipientId: String? = null
+        recipientId: String? = null,
+        replyToId: String? = null,
+        replyToSenderId: String? = null,
+        replyToSenderName: String? = null,
+        replyToText: String? = null,
+        replyToType: String? = null,
+        isForwarded: Boolean = false,
+        forwardedFromName: String? = null
     ): MessageEntity {
         return outbox.enqueueMessage(
             conversationId = conversationId,
@@ -568,7 +575,14 @@ object BackendManager {
             mediaDurationSeconds = mediaDurationSeconds,
             mediaFileSize = mediaFileSize,
             mediaMimeType = mediaMimeType,
-            recipientId = recipientId
+            recipientId = recipientId,
+            replyToId = replyToId,
+            replyToSenderId = replyToSenderId,
+            replyToSenderName = replyToSenderName,
+            replyToText = replyToText,
+            replyToType = replyToType,
+            isForwarded = isForwarded,
+            forwardedFromName = forwardedFromName
         )
     }
 
@@ -755,6 +769,27 @@ object BackendManager {
             msgData["status"] = "sent"
             msgData["created_at"] = nowIso
             msgData["server_timestamp"] = ServerValue.TIMESTAMP
+            if (message.isForwarded) {
+                msgData["is_forwarded"] = true
+                message.forwardedFromName?.takeIf { it.isNotBlank() }?.let {
+                    msgData["forwarded_from_name"] = it
+                }
+            }
+            if (!message.replyToId.isNullOrBlank()) {
+                msgData["reply_to_id"] = message.replyToId
+                message.replyToSenderId?.takeIf { it.isNotBlank() }?.let {
+                    msgData["reply_to_sender_id"] = it
+                }
+                message.replyToSenderName?.takeIf { it.isNotBlank() }?.let {
+                    msgData["reply_to_sender_name"] = it
+                }
+                message.replyToText?.let {
+                    msgData["reply_to_text"] = it
+                }
+                message.replyToType?.takeIf { it.isNotBlank() }?.let {
+                    msgData["reply_to_type"] = it
+                }
+            }
 
             val updates = HashMap<String, Any?>()
             updates["/messages/$conversationId/$messageId"] = msgData
@@ -853,34 +888,7 @@ object BackendManager {
     }
 
     private fun parseMessageSnapshot(snapshot: DataSnapshot, conversationId: String): Message {
-        val id = snapshot.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: snapshot.key.orEmpty()
-        val senderId = snapshot.child("sender_id").value?.toString().orEmpty()
-        val type = snapshot.child("type").value?.toString()?.takeIf { it.isNotBlank() } ?: "text"
-        val content = snapshot.child("content").value?.toString()
-        val mediaUrl = snapshot.child("media_url").value?.toString()
-        val mediaDuration = (snapshot.child("media_duration_seconds").value as? Number)?.toInt() ?: 0
-        val mediaSize = (snapshot.child("media_file_size").value as? Number)?.toLong() ?: 0L
-        val status = snapshot.child("status").value?.toString()?.takeIf { it.isNotBlank() } ?: "sent"
-        val rawCreatedAt = snapshot.child("created_at").value?.toString()
-        val createdAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawCreatedAt) ?: rawCreatedAt
-        val seq = (snapshot.child("seq").value as? Number)?.toLong() ?: 0L
-        val serverTs = (snapshot.child("server_timestamp").value as? Number)?.toLong() ?: 0L
-
-        return Message(
-            id = id,
-            conversationId = conversationId,
-            senderId = senderId,
-            type = type,
-            content = content,
-            mediaUrl = mediaUrl,
-            mediaDurationSeconds = mediaDuration,
-            mediaFileSize = mediaSize,
-            status = status,
-            createdAt = createdAt,
-            seq = seq,
-            serverTimestampMs = serverTs,
-            outboxStatus = "sent"
-        )
+        return MessageSnapshotParser.parse(snapshot, conversationId, outboxStatus = "sent")
     }
 
     /**

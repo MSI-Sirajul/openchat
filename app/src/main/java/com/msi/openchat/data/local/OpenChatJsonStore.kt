@@ -803,4 +803,61 @@ class JsonMessageDao(
             persistConversationLocked(conversationId)
         }
     }
+
+    override suspend fun updateMessageReactions(
+        id: String,
+        reactions: Map<String, Map<String, Boolean>>
+    ) = mutex.withLock {
+        mutateMessageLocked(id) { it.copy(reactions = reactions) }
+    }
+
+    override suspend fun editMessageContent(
+        id: String,
+        newContent: String,
+        editedAtMs: Long
+    ) = mutex.withLock {
+        mutateMessageLocked(id) {
+            it.copy(
+                content = newContent,
+                isEdited = true,
+                editedAtMs = editedAtMs
+            )
+        }
+    }
+
+    override suspend fun markMessageDeletedForEveryone(
+        id: String,
+        deletedAtMs: Long,
+        deletedBy: String?
+    ) = mutex.withLock {
+        mutateMessageLocked(id) {
+            it.copy(
+                content = "",
+                mediaUrl = null,
+                localFilePath = null,
+                isDeletedForEveryone = true,
+                deletedAtMs = deletedAtMs,
+                deletedBy = deletedBy,
+                reactions = emptyMap(),
+                isPinned = false,
+                pinnedAtMs = 0L,
+                pinnedBy = null
+            )
+        }
+    }
+
+    override suspend fun updateMessagePinned(
+        id: String,
+        isPinned: Boolean,
+        pinnedAtMs: Long,
+        pinnedBy: String?
+    ) = mutex.withLock {
+        mutateMessageLocked(id) {
+            it.copy(
+                isPinned = isPinned,
+                pinnedAtMs = if (isPinned) pinnedAtMs else 0L,
+                pinnedBy = if (isPinned) pinnedBy else null
+            )
+        }
+    }
 }

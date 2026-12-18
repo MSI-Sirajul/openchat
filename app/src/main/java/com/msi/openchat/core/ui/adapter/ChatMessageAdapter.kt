@@ -33,7 +33,16 @@ class ChatMessageAdapter(
     private val onPlayVoice: (Message) -> Unit,
     private val onResolveUrl: (ref: String, callback: (String?) -> Unit) -> Unit,
     private val onMediaClick: (message: Message, resolvedUrl: String) -> Unit = { _, _ -> },
-    private val onAttachmentClick: (message: Message) -> Unit = { _ -> }
+    private val onAttachmentClick: (message: Message) -> Unit = { _ -> },
+    private val onMessageLongPress: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> },
+    private val onMessageDoubleTap: (message: Message) -> Unit = { _ -> },
+    private val onReactionChipClick: (message: Message, emoji: String) -> Unit = { _, _ -> },
+    private val onReactionChipLongClick: (message: Message) -> Unit = { _ -> },
+    private val onReplyQuoteClick: (replyToMessageId: String) -> Unit = { _ -> },
+    private val onLinkPreviewClick: (url: String) -> Unit = { _ -> },
+    private val onHideTranslationClick: (messageId: String) -> Unit = { _ -> },
+    private val onSelectionToggle: (message: Message) -> Unit = { _ -> },
+    private val onRequestLinkPreview: (url: String, callback: (com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData?) -> Unit) -> Unit = { _, _ -> }
 ) : ListAdapter<Message, ChatMessageAdapter.ChatMessageViewHolder>(DiffCallback) {
 
     private var currentlyPlayingId: String? = null
@@ -43,6 +52,72 @@ class ChatMessageAdapter(
     private var bubbleTransparencyPercent: Float = initialBubbleTransparencyPercent
     private var resolvedBubbleTheme: ResolvedBubbleTheme? = null
     private var resolvedFullTheme: ResolvedTheme? = null
+
+    private var isSelectionMode: Boolean = false
+    private var selectedIds: Set<String> = emptySet()
+    private var starredIds: Set<String> = emptySet()
+    private var translationsMap: Map<String, Pair<String, String>> = emptyMap()
+    private var highlightedMessageId: String? = null
+    private var highlightToken: Long = 0L
+
+    fun updateSelectionState(active: Boolean, ids: Set<String>) {
+        if (isSelectionMode == active && selectedIds == ids) return
+        val changedMode = isSelectionMode != active
+        val diffIds = (selectedIds - ids) + (ids - selectedIds)
+        isSelectionMode = active
+        selectedIds = ids
+        if (changedMode) {
+            notifyDataSetChanged()
+        } else {
+            diffIds.forEach { id ->
+                val idx = currentList.indexOfFirst { it.id == id }
+                if (idx != -1) notifyItemChanged(idx)
+            }
+        }
+    }
+
+    fun updateStarredIds(ids: Set<String>) {
+        if (starredIds == ids) return
+        val diffIds = (starredIds - ids) + (ids - starredIds)
+        starredIds = ids
+        diffIds.forEach { id ->
+            val idx = currentList.indexOfFirst { it.id == id }
+            if (idx != -1) notifyItemChanged(idx)
+        }
+    }
+
+    fun setMessageTranslation(messageId: String, language: String, translatedText: String) {
+        translationsMap = translationsMap + (messageId to (language to translatedText))
+        val idx = currentList.indexOfFirst { it.id == messageId }
+        if (idx != -1) notifyItemChanged(idx)
+    }
+
+    fun clearMessageTranslation(messageId: String) {
+        if (!translationsMap.containsKey(messageId)) return
+        translationsMap = translationsMap - messageId
+        val idx = currentList.indexOfFirst { it.id == messageId }
+        if (idx != -1) notifyItemChanged(idx)
+    }
+
+    fun updateTranslations(map: Map<String, Pair<String, String>>) {
+        translationsMap = map
+        notifyDataSetChanged()
+    }
+
+    fun triggerHighlight(messageId: String) {
+        highlightedMessageId = messageId
+        highlightToken = System.currentTimeMillis()
+        val idx = currentList.indexOfFirst { it.id == messageId }
+        if (idx != -1) notifyItemChanged(idx)
+    }
+
+    fun getMessageAt(position: Int): Message? {
+        return if (position in 0 until itemCount) getItem(position) else null
+    }
+
+    fun findPositionById(messageId: String): Int {
+        return currentList.indexOfFirst { it.id == messageId }
+    }
 
     fun updateResolvedTheme(theme: ResolvedTheme) {
         resolvedFullTheme = theme
@@ -120,7 +195,24 @@ class ChatMessageAdapter(
             parent,
             false
         )
-        return ChatMessageViewHolder(binding, currentUserId, isDark, onPlayVoice, onResolveUrl, onMediaClick, onAttachmentClick)
+        return ChatMessageViewHolder(
+            binding = binding,
+            currentUserId = currentUserId,
+            isDark = isDark,
+            onPlayVoice = onPlayVoice,
+            onResolveUrl = onResolveUrl,
+            onMediaClick = onMediaClick,
+            onAttachmentClick = onAttachmentClick,
+            onMessageLongPress = onMessageLongPress,
+            onMessageDoubleTap = onMessageDoubleTap,
+            onReactionChipClick = onReactionChipClick,
+            onReactionChipLongClick = onReactionChipLongClick,
+            onReplyQuoteClick = onReplyQuoteClick,
+            onLinkPreviewClick = onLinkPreviewClick,
+            onHideTranslationClick = onHideTranslationClick,
+            onSelectionToggle = onSelectionToggle,
+            onRequestLinkPreview = onRequestLinkPreview
+        )
     }
 
     override fun onBindViewHolder(holder: ChatMessageViewHolder, position: Int) {
@@ -128,6 +220,8 @@ class ChatMessageAdapter(
         val showDateSeparator = position == 0 ||
                 DateTimeUtils.isDifferentDay(getItem(position - 1).createdAt, message.createdAt)
         val isPlaying = currentlyPlayingId == message.id
+        val shouldHighlight = highlightedMessageId == message.id &&
+            (System.currentTimeMillis() - highlightToken) < 2200L
         holder.bind(
             message = message,
             showDateSeparator = showDateSeparator,
@@ -137,8 +231,16 @@ class ChatMessageAdapter(
             sizeScale = bubbleSizeScale,
             transparencyPercent = bubbleTransparencyPercent,
             resolvedBubbleTheme = resolvedBubbleTheme,
-            resolvedTheme = resolvedFullTheme
+            resolvedTheme = resolvedFullTheme,
+            isSelectionMode = isSelectionMode,
+            isSelected = selectedIds.contains(message.id),
+            isStarred = starredIds.contains(message.id),
+            translation = translationsMap[message.id],
+            shouldHighlight = shouldHighlight
         )
+        if (shouldHighlight) {
+            highlightedMessageId = null
+        }
     }
 
     class ChatMessageViewHolder(
@@ -148,7 +250,16 @@ class ChatMessageAdapter(
         private val onPlayVoice: (Message) -> Unit,
         private val onResolveUrl: (ref: String, callback: (String?) -> Unit) -> Unit,
         private val onMediaClick: (message: Message, resolvedUrl: String) -> Unit,
-        private val onAttachmentClick: (message: Message) -> Unit
+        private val onAttachmentClick: (message: Message) -> Unit,
+        private val onMessageLongPress: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit,
+        private val onMessageDoubleTap: (message: Message) -> Unit,
+        private val onReactionChipClick: (message: Message, emoji: String) -> Unit,
+        private val onReactionChipLongClick: (message: Message) -> Unit,
+        private val onReplyQuoteClick: (replyToMessageId: String) -> Unit,
+        private val onLinkPreviewClick: (url: String) -> Unit,
+        private val onHideTranslationClick: (messageId: String) -> Unit,
+        private val onSelectionToggle: (message: Message) -> Unit,
+        private val onRequestLinkPreview: (url: String, callback: (com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData?) -> Unit) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var lastScale: Float = Float.NaN
@@ -164,6 +275,56 @@ class ChatMessageAdapter(
         private var lastMediaCornerPx: Float = -1f
         private var lastStatusVisualKey: Int = 0
 
+        private var boundMessage: Message? = null
+        private var boundIsOutgoing: Boolean = false
+        private var boundSelectionMode: Boolean = false
+        private var boundLinkUrl: String? = null
+
+        private val gestureDetector = android.view.GestureDetector(
+            binding.root.context,
+            object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: android.view.MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
+                    val msg = boundMessage ?: return false
+                    if (boundSelectionMode) {
+                        onSelectionToggle(msg)
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                    val msg = boundMessage ?: return false
+                    if (boundSelectionMode) {
+                        onSelectionToggle(msg)
+                        return true
+                    }
+                    if (!msg.isDeletedForEveryone) {
+                        binding.layoutBubbleContainer.animate()
+                            .scaleX(1.06f).scaleY(1.06f).setDuration(90L)
+                            .withEndAction {
+                                binding.layoutBubbleContainer.animate()
+                                    .scaleX(1f).scaleY(1f).setDuration(140L).start()
+                            }.start()
+                        onMessageDoubleTap(msg)
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onLongPress(e: android.view.MotionEvent) {
+                    val msg = boundMessage ?: return
+                    binding.root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    if (boundSelectionMode) {
+                        onSelectionToggle(msg)
+                    } else {
+                        onMessageLongPress(msg, binding.layoutBubbleContainer, boundIsOutgoing)
+                    }
+                }
+            }
+        )
+
         fun bind(
             message: Message,
             showDateSeparator: Boolean,
@@ -173,7 +334,12 @@ class ChatMessageAdapter(
             sizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
             transparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,
             resolvedBubbleTheme: ResolvedBubbleTheme? = null,
-            resolvedTheme: ResolvedTheme? = null
+            resolvedTheme: ResolvedTheme? = null,
+            isSelectionMode: Boolean = false,
+            isSelected: Boolean = false,
+            isStarred: Boolean = false,
+            translation: Pair<String, String>? = null,
+            shouldHighlight: Boolean = false
         ) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
@@ -239,7 +405,32 @@ class ChatMessageAdapter(
             }
 
             val isOutgoing = message.senderId == currentUserId
+            boundMessage = message
+            boundIsOutgoing = isOutgoing
+            boundSelectionMode = isSelectionMode
             val params = binding.layoutBubbleContainer.layoutParams as LinearLayout.LayoutParams
+
+            // Selection Mode checkbox & subtle row highlight
+            val accentColor = resolvedTheme?.global?.primary
+                ?: ContextCompat.getColor(context, R.color.color_primary)
+            if (isSelectionMode) {
+                binding.imageSelectCheckbox.visibility = View.VISIBLE
+                binding.imageSelectCheckbox.setImageResource(
+                    if (isSelected) R.drawable.ic_check_circle_24 else R.drawable.ic_unchecked_circle_24
+                )
+                binding.imageSelectCheckbox.imageTintList = ColorStateList.valueOf(
+                    if (isSelected) accentColor else ContextCompat.getColor(context, R.color.color_secondary_text)
+                )
+                binding.layoutMessageRowHost.setBackgroundColor(
+                    if (isSelected) androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 36)
+                    else android.graphics.Color.TRANSPARENT
+                )
+                binding.layoutMessageRowHost.setOnClickListener { onSelectionToggle(message) }
+            } else {
+                binding.imageSelectCheckbox.visibility = View.GONE
+                binding.layoutMessageRowHost.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                binding.layoutMessageRowHost.setOnClickListener(null)
+            }
 
             // Sender name in groups
             if (!isOutgoing && !message.senderName.isNullOrBlank()) {
@@ -276,7 +467,20 @@ class ChatMessageAdapter(
                 binding.layoutBubbleContainer.layoutParams = params
             }
 
-            // Align external timestamp + tick row cleanly directly below the bubble
+            // Align reactions bar & external timestamp + tick row cleanly below the bubble
+            val reactionsParams = binding.layoutReactionsRow.layoutParams as LinearLayout.LayoutParams
+            val rMarginStart = if (isOutgoing) maxBubbleMargin else metaEdgeMargin
+            val rMarginEnd = if (isOutgoing) metaEdgeMargin else maxBubbleMargin
+            if (reactionsParams.gravity != targetGravity ||
+                reactionsParams.marginStart != rMarginStart ||
+                reactionsParams.marginEnd != rMarginEnd
+            ) {
+                reactionsParams.gravity = targetGravity
+                reactionsParams.marginStart = rMarginStart
+                reactionsParams.marginEnd = rMarginEnd
+                binding.layoutReactionsRow.layoutParams = reactionsParams
+            }
+
             val metaParams = binding.layoutMessageMeta.layoutParams as LinearLayout.LayoutParams
             val metaMarginStart = if (isOutgoing) maxBubbleMargin else metaEdgeMargin
             val metaMarginEnd = if (isOutgoing) metaEdgeMargin else maxBubbleMargin
@@ -433,6 +637,107 @@ class ChatMessageAdapter(
                 }
             } else if (binding.imageMessageStatus.visibility != View.GONE) {
                 binding.imageMessageStatus.visibility = View.GONE
+            }
+
+            // Bind Pin, Star & Edited indicators in meta row (always keeping imageMessageStatus BEFORE textMessageTime)
+            binding.iconMessagePinned.visibility = if (message.isPinned && !message.isDeletedForEveryone) View.VISIBLE else View.GONE
+            binding.iconMessagePinned.imageTintList = ColorStateList.valueOf(bubbleTimeColor)
+            binding.iconMessageStarred.visibility = if (isStarred && !message.isDeletedForEveryone) View.VISIBLE else View.GONE
+            binding.textEditedLabel.visibility = if (message.isEdited && !message.isDeletedForEveryone) View.VISIBLE else View.GONE
+            binding.textEditedLabel.setTextColor(bubbleTimeColor)
+
+            // Forwarded Badge
+            if (message.isForwarded && !message.isDeletedForEveryone) {
+                binding.layoutForwardedBadge.visibility = View.VISIBLE
+                binding.iconForwarded.imageTintList = ColorStateList.valueOf(bubbleTextColor)
+                binding.textForwardedLabel.setTextColor(bubbleTextColor)
+                binding.textForwardedLabel.alpha = 0.78f
+                binding.textForwardedLabel.text = if (!message.forwardedFromName.isNullOrBlank()) {
+                    context.getString(R.string.msg_action_forwarded_from, message.forwardedFromName)
+                } else {
+                    context.getString(R.string.msg_action_forwarded_label)
+                }
+            } else {
+                binding.layoutForwardedBadge.visibility = View.GONE
+            }
+
+            // Quoted Reply Preview inside bubble
+            if (message.hasReply() && !message.isDeletedForEveryone) {
+                binding.layoutReplyQuote.visibility = View.VISIBLE
+                binding.viewReplyAccentBar.setBackgroundColor(accentColor)
+                binding.textReplySender.setTextColor(if (isOutgoing) bubbleTextColor else accentColor)
+                binding.textReplySender.text = message.replyToSenderName
+                    ?.takeIf { it.isNotBlank() }
+                    ?: if (message.replyToSenderId == currentUserId) {
+                        context.getString(R.string.msg_action_you)
+                    } else {
+                        context.getString(R.string.common_contact)
+                    }
+                val snippet = message.replyToText?.takeIf { it.isNotBlank() } ?: when (message.replyToType) {
+                    "image", "photo" -> "Photo"
+                    "video" -> "Video"
+                    "audio", "voice" -> "Voice message"
+                    else -> context.getString(R.string.msg_action_deleted_placeholder)
+                }
+                binding.textReplySnippet.setTextColor(bubbleTextColor)
+                binding.textReplySnippet.alpha = 0.82f
+                binding.textReplySnippet.text = snippet
+                val replyBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 10f * density
+                    setColor(
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(
+                            if (androidx.core.graphics.ColorUtils.calculateLuminance(bubbleBgColor) < 0.5) {
+                                android.graphics.Color.WHITE
+                            } else {
+                                android.graphics.Color.BLACK
+                            },
+                            24
+                        )
+                    )
+                }
+                binding.layoutReplyQuote.background = replyBg
+                binding.layoutReplyQuote.setOnClickListener {
+                    message.replyToId?.let { id -> onReplyQuoteClick(id) }
+                }
+            } else {
+                binding.layoutReplyQuote.visibility = View.GONE
+                binding.layoutReplyQuote.setOnClickListener(null)
+            }
+
+            // Unified bubble gesture handling (SingleTap = select mode, DoubleTap = quick 👍, LongPress = overlay menu)
+            @android.annotation.SuppressLint("ClickableViewAccessibility")
+            val touchListener = View.OnTouchListener { _, event ->
+                gestureDetector.onTouchEvent(event)
+                true
+            }
+            binding.layoutBubbleContainer.setOnTouchListener(touchListener)
+            binding.textMessageBody.setOnTouchListener { v, event ->
+                // Preserve clickable URL spans on single tap while forwarding double-tap & long-press
+                val handled = gestureDetector.onTouchEvent(event)
+                if (event.action == android.view.MotionEvent.ACTION_UP && !boundSelectionMode) {
+                    v.performClick()
+                }
+                handled
+            }
+
+            // Deleted-for-everyone tombstone styling
+            if (message.isDeletedForEveryone) {
+                binding.layoutVoiceNote.visibility = View.GONE
+                binding.layoutMediaContainer.visibility = View.GONE
+                binding.layoutFileAttachment.visibility = View.GONE
+                binding.layoutLinkPreview.visibility = View.GONE
+                binding.layoutTranslationBox.visibility = View.GONE
+                binding.layoutReactionsRow.visibility = View.GONE
+                clearMarkdownSegmentsHost()
+                binding.textMessageBody.visibility = View.VISIBLE
+                binding.textMessageBody.text = context.getString(R.string.msg_action_deleted_placeholder)
+                binding.textMessageBody.setTypeface(null, android.graphics.Typeface.ITALIC)
+                binding.textMessageBody.alpha = 0.72f
+                return
+            } else {
+                binding.textMessageBody.setTypeface(null, android.graphics.Typeface.NORMAL)
+                binding.textMessageBody.alpha = 1.0f
             }
 
             // Types: "text", "audio" (voice), "image", "video", "file"
@@ -654,6 +959,129 @@ class ChatMessageAdapter(
                     }
                 }
             }
+
+            // Rich Link Preview Card (text messages containing safe public HTTP/HTTPS URL)
+            val linkUrl = if (message.type == "text") {
+                com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.firstSafeUrl(message.content)
+            } else {
+                null
+            }
+            boundLinkUrl = linkUrl
+            if (linkUrl != null) {
+                val cached = com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.getCached(linkUrl)
+                fun bindPreview(data: com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData) {
+                    if (boundLinkUrl != linkUrl) return
+                    binding.layoutLinkPreview.visibility = View.VISIBLE
+                    binding.textLinkDomain.text = data.domain
+                    binding.textLinkDomain.setTextColor(if (isOutgoing) bubbleTextColor else accentColor)
+                    binding.textLinkTitle.text = data.title
+                    binding.textLinkTitle.setTextColor(bubbleTextColor)
+                    if (!data.description.isNullOrBlank()) {
+                        binding.textLinkDesc.visibility = View.VISIBLE
+                        binding.textLinkDesc.text = data.description
+                        binding.textLinkDesc.setTextColor(bubbleTextColor)
+                        binding.textLinkDesc.alpha = 0.78f
+                    } else {
+                        binding.textLinkDesc.visibility = View.GONE
+                    }
+                    if (!data.imageUrl.isNullOrBlank()) {
+                        binding.imageLinkPreviewThumb.visibility = View.VISIBLE
+                        binding.imageLinkPreviewThumb.load(data.imageUrl) { crossfade(true) }
+                    } else {
+                        binding.imageLinkPreviewThumb.visibility = View.GONE
+                    }
+                    binding.layoutLinkPreview.setOnClickListener {
+                        if (boundSelectionMode) onSelectionToggle(message) else onLinkPreviewClick(linkUrl)
+                    }
+                }
+                if (cached != null) {
+                    bindPreview(cached)
+                } else {
+                    binding.layoutLinkPreview.visibility = View.GONE
+                    onRequestLinkPreview(linkUrl) { fetched ->
+                        if (fetched != null) {
+                            binding.layoutLinkPreview.post { bindPreview(fetched) }
+                        }
+                    }
+                }
+            } else {
+                binding.layoutLinkPreview.visibility = View.GONE
+                binding.layoutLinkPreview.setOnClickListener(null)
+            }
+
+            // Inline Translation Panel
+            if (translation != null && translation.second.isNotBlank()) {
+                binding.layoutTranslationBox.visibility = View.VISIBLE
+                binding.textTranslationHeader.text =
+                    context.getString(R.string.msg_action_translated_label, translation.first.ifBlank { "AI" })
+                binding.textTranslationHeader.setTextColor(if (isOutgoing) bubbleTextColor else accentColor)
+                binding.textTranslatedBody.text = translation.second
+                binding.textTranslatedBody.setTextColor(bubbleTextColor)
+                binding.btnHideTranslation.setTextColor(bubbleTextColor)
+                binding.btnHideTranslation.alpha = 0.72f
+                binding.btnHideTranslation.setOnClickListener { onHideTranslationClick(message.id) }
+            } else {
+                binding.layoutTranslationBox.visibility = View.GONE
+            }
+
+            // Reactions Chip Row (outside bubble)
+            val reactionCounts = message.reactionCounts()
+            if (reactionCounts.isNotEmpty()) {
+                binding.layoutReactionsRow.visibility = View.VISIBLE
+                binding.layoutReactionsRow.removeAllViews()
+                val surfaceColor = resolvedTheme?.global?.surface
+                    ?: ContextCompat.getColor(context, R.color.color_surface)
+                val primaryText = resolvedTheme?.global?.primaryText
+                    ?: ContextCompat.getColor(context, R.color.color_primary_text)
+                val dividerColor = resolvedTheme?.global?.divider
+                    ?: ContextCompat.getColor(context, R.color.color_divider)
+                val inflater = LayoutInflater.from(context)
+                reactionCounts.take(6).forEach { (emoji, count) ->
+                    val chip = inflater.inflate(R.layout.item_reaction_chip, binding.layoutReactionsRow, false) as android.widget.TextView
+                    val reactedByMe = message.hasUserReacted(emoji, currentUserId)
+                    chip.text = if (count > 1) "$emoji $count" else emoji
+                    chip.setTextColor(if (reactedByMe) accentColor else primaryText)
+                    chip.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 999f * density
+                        setColor(
+                            if (reactedByMe) androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 42)
+                            else surfaceColor
+                        )
+                        setStroke(
+                            (1f * density).toInt().coerceAtLeast(1),
+                            if (reactedByMe) accentColor else dividerColor
+                        )
+                    }
+                    chip.setOnClickListener { onReactionChipClick(message, emoji) }
+                    chip.setOnLongClickListener {
+                        onReactionChipLongClick(message)
+                        true
+                    }
+                    binding.layoutReactionsRow.addView(chip)
+                }
+            } else {
+                binding.layoutReactionsRow.visibility = View.GONE
+                binding.layoutReactionsRow.removeAllViews()
+            }
+
+            // Jump-to-message Highlight Pulse
+            if (shouldHighlight) {
+                binding.layoutMessageRowHost.post {
+                    val pulseColor = androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 90)
+                    val anim = android.animation.ValueAnimator.ofObject(
+                        android.animation.ArgbEvaluator(),
+                        pulseColor,
+                        android.graphics.Color.TRANSPARENT
+                    ).apply {
+                        duration = 1200L
+                        addUpdateListener { va ->
+                            binding.layoutMessageRowHost.setBackgroundColor(va.animatedValue as Int)
+                        }
+                    }
+                    anim.start()
+                }
+            }
         }
 
         private fun clearMarkdownSegmentsHost() {
@@ -789,7 +1217,17 @@ class ChatMessageAdapter(
                 oldItem.createdAt == newItem.createdAt &&
                 oldItem.serverTimestampMs == newItem.serverTimestampMs &&
                 oldItem.localFilePath == newItem.localFilePath &&
-                oldItem.mediaDurationSeconds == newItem.mediaDurationSeconds
+                oldItem.mediaDurationSeconds == newItem.mediaDurationSeconds &&
+                oldItem.reactions == newItem.reactions &&
+                oldItem.isEdited == newItem.isEdited &&
+                oldItem.editedAtMs == newItem.editedAtMs &&
+                oldItem.isForwarded == newItem.isForwarded &&
+                oldItem.forwardedFromName == newItem.forwardedFromName &&
+                oldItem.isDeletedForEveryone == newItem.isDeletedForEveryone &&
+                oldItem.isPinned == newItem.isPinned &&
+                oldItem.replyToId == newItem.replyToId &&
+                oldItem.replyToText == newItem.replyToText &&
+                oldItem.replyToSenderName == newItem.replyToSenderName
         }
     }
 }

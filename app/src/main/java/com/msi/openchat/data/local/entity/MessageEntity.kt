@@ -27,7 +27,24 @@ data class MessageEntity(
     val lastAttemptMs: Long = 0L,
     val uploadProgress: Float = 1.0f,
     val createdAt: String? = null,
-    val timestampMs: Long = 0L
+    val timestampMs: Long = 0L,
+    val senderName: String? = null,
+    val reactions: Map<String, Map<String, Boolean>> = emptyMap(),
+    val isEdited: Boolean = false,
+    val editedAtMs: Long = 0L,
+    val isForwarded: Boolean = false,
+    val forwardedFromName: String? = null,
+    val isDeletedForEveryone: Boolean = false,
+    val deletedAtMs: Long = 0L,
+    val deletedBy: String? = null,
+    val isPinned: Boolean = false,
+    val pinnedAtMs: Long = 0L,
+    val pinnedBy: String? = null,
+    val replyToId: String? = null,
+    val replyToSenderId: String? = null,
+    val replyToSenderName: String? = null,
+    val replyToText: String? = null,
+    val replyToType: String? = null
 ) {
     fun effectiveTimestampMs(): Long {
         return when {
@@ -64,7 +81,24 @@ data class MessageEntity(
         seq = seq,
         serverTimestampMs = serverTimestampMs,
         outboxStatus = outboxStatus,
-        uploadProgress = uploadProgress
+        uploadProgress = uploadProgress,
+        senderName = senderName,
+        reactions = reactions,
+        isEdited = isEdited,
+        editedAtMs = editedAtMs,
+        isForwarded = isForwarded,
+        forwardedFromName = forwardedFromName,
+        isDeletedForEveryone = isDeletedForEveryone,
+        deletedAtMs = deletedAtMs,
+        deletedBy = deletedBy,
+        isPinned = isPinned,
+        pinnedAtMs = pinnedAtMs,
+        pinnedBy = pinnedBy,
+        replyToId = replyToId,
+        replyToSenderId = replyToSenderId,
+        replyToSenderName = replyToSenderName,
+        replyToText = replyToText,
+        replyToType = replyToType
     )
 
     companion object {
@@ -97,7 +131,24 @@ data class MessageEntity(
                 lastAttemptMs = 0L,
                 uploadProgress = domain.uploadProgress,
                 createdAt = normalizedCreatedAt,
-                timestampMs = effectiveTs
+                timestampMs = effectiveTs,
+                senderName = domain.senderName,
+                reactions = domain.reactions,
+                isEdited = domain.isEdited,
+                editedAtMs = domain.editedAtMs,
+                isForwarded = domain.isForwarded,
+                forwardedFromName = domain.forwardedFromName,
+                isDeletedForEveryone = domain.isDeletedForEveryone,
+                deletedAtMs = domain.deletedAtMs,
+                deletedBy = domain.deletedBy,
+                isPinned = domain.isPinned,
+                pinnedAtMs = domain.pinnedAtMs,
+                pinnedBy = domain.pinnedBy,
+                replyToId = domain.replyToId,
+                replyToSenderId = domain.replyToSenderId,
+                replyToSenderName = domain.replyToSenderName,
+                replyToText = domain.replyToText,
+                replyToType = domain.replyToType
             )
         }
     }

@@ -659,10 +659,11 @@ class ChatRealtimeAndBubbleSettingsTest {
             assertEquals(null, bubbleContainer.findViewById<View>(R.id.textMessageTime))
             assertEquals(null, bubbleContainer.findViewById<View>(R.id.imageMessageStatus))
 
-            // Timestamp row sits directly below bubble container inside root
-            val bubbleIndex = root.indexOfChild(bubbleContainer)
-            val metaIndex = root.indexOfChild(metaContainer)
-            assertTrue("Expected meta row below bubble container", metaIndex > bubbleIndex)
+            // Timestamp row sits below bubble container inside their shared message column
+            val messageColumn = bubbleContainer.parent as LinearLayout
+            val bubbleIndex = messageColumn.indexOfChild(bubbleContainer)
+            val metaIndex = messageColumn.indexOfChild(metaContainer)
+            assertTrue("Expected meta row below bubble container", bubbleIndex >= 0 && metaIndex > bubbleIndex)
 
             // Tick icon sits BEFORE timestamp inside layoutMessageMeta
             val tickIndex = metaContainer.indexOfChild(tickView)

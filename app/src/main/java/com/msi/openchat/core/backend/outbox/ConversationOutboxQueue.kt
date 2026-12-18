@@ -72,7 +72,14 @@ class ConversationOutboxQueue(
         mediaDurationSeconds: Int = 0,
         mediaFileSize: Long = 0L,
         mediaMimeType: String? = null,
-        recipientId: String? = null
+        recipientId: String? = null,
+        replyToId: String? = null,
+        replyToSenderId: String? = null,
+        replyToSenderName: String? = null,
+        replyToText: String? = null,
+        replyToType: String? = null,
+        isForwarded: Boolean = false,
+        forwardedFromName: String? = null
     ): MessageEntity {
         val senderId = currentUserIdProvider() ?: "current_user"
         val messageId = UUID.randomUUID().toString()
@@ -119,7 +126,14 @@ class ConversationOutboxQueue(
             lastAttemptMs = monotonicTs,
             uploadProgress = if (initialOutboxStatus == "uploading") 0f else 1f,
             createdAt = com.msi.openchat.core.common.DateTimeUtils.formatIsoFromEpochMs(monotonicTs),
-            timestampMs = monotonicTs
+            timestampMs = monotonicTs,
+            isForwarded = isForwarded,
+            forwardedFromName = forwardedFromName,
+            replyToId = replyToId,
+            replyToSenderId = replyToSenderId,
+            replyToSenderName = replyToSenderName,
+            replyToText = replyToText,
+            replyToType = replyToType
         )
 
         // 1. Optimistic JSON insert (local-first)

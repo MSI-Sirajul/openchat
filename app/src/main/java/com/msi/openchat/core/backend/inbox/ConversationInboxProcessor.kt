@@ -90,19 +90,38 @@ class ConversationInboxProcessor(
                         return@withLock true
                     }
 
-                    // Existing message update (e.g. delivered or read receipt)
+                    // Existing message update (status, reactions, edit, pin, delete-for-everyone, reply/forward)
                     val effectiveStatus = com.msi.openchat.core.common.MessageStatusUtils.mergeMonotonic(
                         existing.status,
                         message.status
                     )
 
+                    val isDeletedNow = existing.isDeletedForEveryone || message.isDeletedForEveryone
                     val updatedEntity = existing.copy(
                         status = effectiveStatus,
                         outboxStatus = if (existing.outboxStatus == "sent" || isLocalOutgoing) "sent" else existing.outboxStatus,
                         serverTimestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else existing.serverTimestampMs,
-                        mediaUrl = message.mediaUrl ?: existing.mediaUrl,
-                        content = message.content ?: existing.content,
-                        seq = if (existing.seq > 0L) existing.seq else message.seq
+                        mediaUrl = if (isDeletedNow) null else (message.mediaUrl ?: existing.mediaUrl),
+                        localFilePath = if (isDeletedNow) null else existing.localFilePath,
+                        content = if (isDeletedNow) "" else (message.content ?: existing.content),
+                        seq = if (existing.seq > 0L) existing.seq else message.seq,
+                        senderName = message.senderName ?: existing.senderName,
+                        reactions = if (isDeletedNow) emptyMap() else message.reactions,
+                        isEdited = if (isDeletedNow) false else (existing.isEdited || message.isEdited),
+                        editedAtMs = maxOf(existing.editedAtMs, message.editedAtMs),
+                        isForwarded = existing.isForwarded || message.isForwarded,
+                        forwardedFromName = message.forwardedFromName ?: existing.forwardedFromName,
+                        isDeletedForEveryone = isDeletedNow,
+                        deletedAtMs = maxOf(existing.deletedAtMs, message.deletedAtMs),
+                        deletedBy = message.deletedBy ?: existing.deletedBy,
+                        isPinned = if (isDeletedNow) false else message.isPinned,
+                        pinnedAtMs = if (isDeletedNow || !message.isPinned) 0L else message.pinnedAtMs,
+                        pinnedBy = if (isDeletedNow || !message.isPinned) null else message.pinnedBy,
+                        replyToId = message.replyToId ?: existing.replyToId,
+                        replyToSenderId = message.replyToSenderId ?: existing.replyToSenderId,
+                        replyToSenderName = message.replyToSenderName ?: existing.replyToSenderName,
+                        replyToText = message.replyToText ?: existing.replyToText,
+                        replyToType = message.replyToType ?: existing.replyToType
                     )
                     if (updatedEntity != existing) {
                         messageDao.updateMessage(updatedEntity)
@@ -119,11 +138,11 @@ class ConversationInboxProcessor(
                         conversationId = expectedConversationId,
                         senderId = message.senderId,
                         type = message.type,
-                        content = message.content,
-                        mediaUrl = message.mediaUrl,
-                        localFilePath = message.localFilePath,
-                        mediaDurationSeconds = message.mediaDurationSeconds,
-                        mediaFileSize = message.mediaFileSize,
+                        content = if (message.isDeletedForEveryone) "" else message.content,
+                        mediaUrl = if (message.isDeletedForEveryone) null else message.mediaUrl,
+                        localFilePath = if (message.isDeletedForEveryone) null else message.localFilePath,
+                        mediaDurationSeconds = if (message.isDeletedForEveryone) 0 else message.mediaDurationSeconds,
+                        mediaFileSize = if (message.isDeletedForEveryone) 0L else message.mediaFileSize,
                         mediaMimeType = null,
                         status = message.status,
                         outboxStatus = "sent",
@@ -133,7 +152,24 @@ class ConversationInboxProcessor(
                         lastAttemptMs = 0L,
                         uploadProgress = 1.0f,
                         createdAt = message.createdAt,
-                        timestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else fallbackTs
+                        timestampMs = if (message.serverTimestampMs > 0L) message.serverTimestampMs else fallbackTs,
+                        senderName = message.senderName,
+                        reactions = if (message.isDeletedForEveryone) emptyMap() else message.reactions,
+                        isEdited = message.isEdited && !message.isDeletedForEveryone,
+                        editedAtMs = message.editedAtMs,
+                        isForwarded = message.isForwarded,
+                        forwardedFromName = message.forwardedFromName,
+                        isDeletedForEveryone = message.isDeletedForEveryone,
+                        deletedAtMs = message.deletedAtMs,
+                        deletedBy = message.deletedBy,
+                        isPinned = message.isPinned && !message.isDeletedForEveryone,
+                        pinnedAtMs = message.pinnedAtMs,
+                        pinnedBy = message.pinnedBy,
+                        replyToId = message.replyToId,
+                        replyToSenderId = message.replyToSenderId,
+                        replyToSenderName = message.replyToSenderName,
+                        replyToText = message.replyToText,
+                        replyToType = message.replyToType
                     )
                     messageDao.insertMessage(entity)
                     Log.i(tag, "Inserted incoming message ${message.id} into conv $expectedConversationId with seq $assignedSeq")

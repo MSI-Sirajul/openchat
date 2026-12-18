@@ -708,6 +708,18 @@ class OpenChatAiRepository {
         return executeUnaryGeneration(fastModel, prompt)
     }
 
+    suspend fun translateMessage(text: String, targetLanguage: String): String {
+        ensureOpenChatAiEnabled()
+        val cleaned = text.trim()
+        if (cleaned.isBlank()) {
+            throw IllegalArgumentException("There is no text to translate.")
+        }
+        val safeLanguage = targetLanguage.trim().ifBlank { "English" }
+        val prompt = "Translate the following chat message into $safeLanguage. " +
+            "Preserve tone, emojis, names, and links. Return ONLY the translated text with no quotes or explanation:\n\n$cleaned"
+        return executeUnaryGeneration(fastModel, prompt)
+    }
+
     private suspend fun executeUnaryGeneration(
         generativeModel: GenerativeModel,
         prompt: String

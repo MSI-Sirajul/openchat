@@ -86,6 +86,21 @@ class ChatFragment : Fragment() {
     }
 
     private lateinit var chatMessageAdapter: ChatMessageAdapter
+    private var interactionController: com.msi.openchat.feature.chat.interaction.MessageInteractionController? = null
+    private var hasSyncedInitialTranslations: Boolean = false
+    private val interactionBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val state = chatViewModel.uiState.value
+            when {
+                state.isSelectionMode -> chatViewModel.clearSelection()
+                state.editingMessage != null || state.replyTarget != null -> {
+                    val wasEditing = state.editingMessage != null
+                    chatViewModel.cancelComposerMode()
+                    if (wasEditing) binding.etMessageInput.setText("")
+                }
+            }
+        }
+    }
 
     private val photoPickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -182,16 +197,107 @@ class ChatFragment : Fragment() {
         (activity as? MainActivity)?.syncStatusBarColor()
         setupInsets()
         setupToolbar()
+        setupInteractionController()
         setupRecyclerView()
+        setupSelectionAndBanners()
         setupInputBar()
         setupRecordingBar()
         setupPreviewOverlay()
         observeViewModel()
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, interactionBackCallback)
 
         if (autoSendHi) {
             autoSendHi = false
             chatViewModel.sendDirectMessage(getString(R.string.common_hi))
         }
+    }
+
+    private fun setupInteractionController() {
+        interactionController = com.msi.openchat.feature.chat.interaction.MessageInteractionController(
+            context = requireContext(),
+            scope = viewLifecycleOwner.lifecycleScope,
+            currentUserIdProvider = { ServiceLocator.sessionManager.getUserId() },
+            senderNameResolver = { uid -> chatViewModel.resolveSenderName(uid) },
+            onToggleReaction = { msg, emoji -> chatViewModel.toggleReaction(msg, emoji) },
+            onReply = { msg ->
+                chatViewModel.setReplyTarget(msg)
+                binding.etMessageInput.requestFocus()
+            },
+            onEdit = { msg ->
+                chatViewModel.startEditing(msg)
+                binding.etMessageInput.setText(msg.content.orEmpty())
+                binding.etMessageInput.setSelection(binding.etMessageInput.text?.length ?: 0)
+                binding.etMessageInput.requestFocus()
+            },
+            onTogglePin = { msg -> chatViewModel.togglePinMessage(msg) },
+            onToggleStar = { msg -> chatViewModel.toggleStarMessage(msg) },
+            onDeleteForMe = { msgs -> chatViewModel.deleteMessagesForMe(msgs) },
+            onDeleteForEveryone = { msgs -> chatViewModel.deleteMessagesForEveryone(msgs) },
+            onForwardTo = { msgs, targetConvId, targetRecipientId, _ ->
+                chatViewModel.forwardMessages(msgs, targetConvId, targetRecipientId)
+            },
+            onEnterSelectionMode = { msg -> chatViewModel.enterSelectionMode(msg) },
+            onTranslated = { msgId, lang, translated ->
+                chatViewModel.saveMessageTranslation(msgId, lang, translated)
+                chatMessageAdapter.setMessageTranslation(msgId, lang, translated)
+            }
+        )
+    }
+
+    private fun setupSelectionAndBanners() {
+        binding.btnSelectionClose.setOnClickListener { chatViewModel.clearSelection() }
+        binding.btnSelectionReply.setOnClickListener {
+            val selected = chatViewModel.getSelectedMessages()
+            if (selected.size == 1) {
+                chatViewModel.clearSelection()
+                chatViewModel.setReplyTarget(selected.first())
+                binding.etMessageInput.requestFocus()
+            }
+        }
+        binding.btnSelectionStar.setOnClickListener { chatViewModel.starSelectedMessages() }
+        binding.btnSelectionCopy.setOnClickListener {
+            interactionController?.copyMultipleMessages(chatViewModel.getSelectedMessages())
+            chatViewModel.clearSelection()
+        }
+        binding.btnSelectionForward.setOnClickListener {
+            val selected = chatViewModel.getSelectedMessages()
+            if (selected.isNotEmpty()) {
+                interactionController?.showForwardPicker(selected)
+            }
+        }
+        binding.btnSelectionDelete.setOnClickListener {
+            val selected = chatViewModel.getSelectedMessages()
+            if (selected.isNotEmpty()) {
+                interactionController?.showDeleteDialog(selected)
+            }
+        }
+        binding.btnCancelReplyEdit.setOnClickListener {
+            val wasEditing = chatViewModel.uiState.value.editingMessage != null
+            chatViewModel.cancelComposerMode()
+            if (wasEditing) binding.etMessageInput.setText("")
+        }
+        binding.layoutPinnedBanner.setOnClickListener {
+            val pinned = chatViewModel.uiState.value.pinnedMessage ?: return@setOnClickListener
+            jumpToAndHighlightMessage(pinned.id)
+        }
+        binding.btnUnpinBanner.setOnClickListener {
+            val pinned = chatViewModel.uiState.value.pinnedMessage ?: return@setOnClickListener
+            chatViewModel.togglePinMessage(pinned)
+        }
+    }
+
+    private fun jumpToAndHighlightMessage(messageId: String) {
+        val pos = chatMessageAdapter.findPositionById(messageId)
+        if (pos == -1) {
+            Toast.makeText(requireContext(), R.string.msg_action_original_not_loaded, Toast.LENGTH_SHORT).show()
+            return
+        }
+        binding.recyclerMessages.smoothScrollToPosition(pos)
+        binding.recyclerMessages.postDelayed({
+            if (_binding != null) {
+                chatMessageAdapter.triggerHighlight(messageId)
+            }
+        }, 220L)
     }
 
     private fun setupInsets() {
@@ -552,6 +658,47 @@ class ChatFragment : Fragment() {
             },
             onAttachmentClick = { message ->
                 openAttachmentWithCache(message)
+            },
+            onMessageLongPress = { message, bubbleView, isOutgoing ->
+                val isStarred = chatViewModel.uiState.value.starredMessageIds.contains(message.id)
+                interactionController?.showActionOverlay(
+                    anchorParent = binding.root,
+                    bubbleView = bubbleView,
+                    message = message,
+                    isOutgoing = isOutgoing,
+                    isStarred = isStarred
+                )
+            },
+            onMessageDoubleTap = { message ->
+                chatViewModel.toggleReaction(
+                    message,
+                    com.msi.openchat.feature.chat.interaction.ReactionCatalog.defaultDoubleTapEmoji
+                )
+            },
+            onReactionChipClick = { message, emoji ->
+                chatViewModel.toggleReaction(message, emoji)
+            },
+            onReactionChipLongClick = { message ->
+                interactionController?.showReactionsInfoDialog(message)
+            },
+            onReplyQuoteClick = { replyToId ->
+                jumpToAndHighlightMessage(replyToId)
+            },
+            onLinkPreviewClick = { url ->
+                interactionController?.openSafeUrl(url)
+            },
+            onHideTranslationClick = { msgId ->
+                chatViewModel.removeMessageTranslation(msgId)
+                chatMessageAdapter.clearMessageTranslation(msgId)
+            },
+            onSelectionToggle = { message ->
+                chatViewModel.toggleMessageSelection(message)
+            },
+            onRequestLinkPreview = { url, callback ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val data = com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.fetchPreview(url)
+                    callback(data)
+                }
             }
         )
 
@@ -562,6 +709,17 @@ class ChatFragment : Fragment() {
             }
             adapter = chatMessageAdapter
             DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = false)
+            val swipeCallback = com.msi.openchat.feature.chat.interaction.MessageSwipeToReplyController(
+                context = requireContext(),
+                accentColorProvider = { latestAccentColor ?: ServiceLocator.themeRuntime.resolvedTheme.value.global.primary },
+                messageAtPosition = { pos -> chatMessageAdapter.getMessageAt(pos) },
+                isSelectionModeActive = { chatViewModel.uiState.value.isSelectionMode },
+                onSwipeReply = { msg ->
+                    chatViewModel.setReplyTarget(msg)
+                    binding.etMessageInput.requestFocus()
+                }
+            )
+            androidx.recyclerview.widget.ItemTouchHelper(swipeCallback).attachToRecyclerView(this)
             addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
                 if (bottom != oldBottom && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 2)) {
                     post {
@@ -1155,6 +1313,67 @@ class ChatFragment : Fragment() {
             binding.textChatContactStatus.setTextColor(resolvedTheme.chat.toolbarSubtitle)
         }
 
+        // Sync Selection Mode Toolbar, Starred Badges, Pinned Banner & Reply/Edit Composer Bar
+        chatMessageAdapter.updateSelectionState(state.isSelectionMode, state.selectedMessageIds)
+        chatMessageAdapter.updateStarredIds(state.starredMessageIds)
+        if (!hasSyncedInitialTranslations && state.messages.isNotEmpty()) {
+            hasSyncedInitialTranslations = true
+            val cached = chatViewModel.getCachedTranslationsForLoadedMessages()
+            if (cached.isNotEmpty()) chatMessageAdapter.updateTranslations(cached)
+        }
+        interactionBackCallback.isEnabled = state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
+
+        if (state.isSelectionMode) {
+            binding.toolbarChat.visibility = View.GONE
+            binding.layoutSelectionToolbar.visibility = View.VISIBLE
+            binding.textSelectionCount.text = getString(R.string.msg_action_selected_count, state.selectedMessageIds.size)
+            binding.btnSelectionReply.visibility = if (state.selectedMessageIds.size == 1) View.VISIBLE else View.GONE
+        } else {
+            binding.layoutSelectionToolbar.visibility = View.GONE
+            binding.toolbarChat.visibility = View.VISIBLE
+        }
+
+        val pinnedMsg = state.pinnedMessage
+        if (pinnedMsg != null && !state.isSelectionMode) {
+            binding.layoutPinnedBanner.visibility = View.VISIBLE
+            binding.textPinnedSnippet.text = pinnedMsg.content?.takeIf { it.isNotBlank() } ?: when (pinnedMsg.type) {
+                "image", "photo" -> "Photo"
+                "video" -> "Video"
+                "audio", "voice" -> "Voice message"
+                else -> getString(R.string.msg_action_pinned_label)
+            }
+        } else {
+            binding.layoutPinnedBanner.visibility = View.GONE
+        }
+
+        val editing = state.editingMessage
+        val replying = state.replyTarget
+        when {
+            editing != null -> {
+                binding.layoutReplyEditBar.visibility = View.VISIBLE
+                binding.iconReplyEditBar.setImageResource(R.drawable.ic_edit_24)
+                binding.textReplyEditTitle.text = getString(R.string.msg_action_edit_title)
+                binding.textReplyEditSnippet.text = editing.content.orEmpty()
+            }
+            replying != null -> {
+                binding.layoutReplyEditBar.visibility = View.VISIBLE
+                binding.iconReplyEditBar.setImageResource(R.drawable.ic_reply_24)
+                val who = if (replying.senderId == ServiceLocator.sessionManager.getUserId()) {
+                    getString(R.string.msg_action_you)
+                } else {
+                    state.contactName
+                }
+                binding.textReplyEditTitle.text = getString(R.string.msg_action_replying_to, who)
+                binding.textReplyEditSnippet.text = replying.content?.takeIf { it.isNotBlank() } ?: when (replying.type) {
+                    "image", "photo" -> "Photo"
+                    "video" -> "Video"
+                    "audio", "voice" -> "Voice message"
+                    else -> ""
+                }
+            }
+            else -> binding.layoutReplyEditBar.visibility = View.GONE
+        }
+
         // Messages list (avoid keystroke submitList churn that cancels DiffUtil commit scroll callbacks)
         val previousMessages = lastSubmittedMessages
         if (previousMessages !== state.messages && previousMessages != state.messages) {
@@ -1404,6 +1623,9 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        interactionController?.release()
+        interactionController = null
+        hasSyncedInitialTranslations = false
         activeOverflowPopup?.dismiss()
         activeOverflowPopup = null
         stopTypingAnimation()

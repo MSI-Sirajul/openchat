@@ -148,7 +148,73 @@
           "status": {
             ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().exists() && ((data.parent().child('sender_id').val() != auth.uid && (newData.val() == 'delivered' || newData.val() == 'read')) || (data.parent().child('sender_id').val() == auth.uid && (newData.val() == 'sending' || newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read' || newData.val() == 'failed')))",
             ".validate": "(!newData.exists() && !newData.parent().exists()) || (newData.isString() && ((data.val() == 'read' && newData.val() == 'read') || (data.val() == 'delivered' && (newData.val() == 'delivered' || newData.val() == 'read')) || (data.val() == 'sent' && (newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read')) || (data.val() != 'read' && data.val() != 'delivered' && data.val() != 'sent' && (newData.val() == 'sending' || newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read' || newData.val() == 'failed'))))"
+          },
+          "reactions": {
+            "$emojiKey": {
+              "$reactorUid": {
+                ".write": "auth != null && auth.uid == $reactorUid && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().parent().parent().exists()",
+                ".validate": "!newData.exists() || newData.isBoolean() || newData.isNumber()"
+              }
+            }
+          },
+          "is_pinned": {
+            ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().exists()",
+            ".validate": "!newData.exists() || newData.isBoolean()"
+          },
+          "pinned_at_ms": {
+            ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().exists()",
+            ".validate": "!newData.exists() || newData.isNumber()"
+          },
+          "pinned_by": {
+            ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().exists() && (!newData.exists() || newData.val() == auth.uid)",
+            ".validate": "!newData.exists() || newData.isString()"
+          },
+          "is_edited": {
+            ".validate": "!newData.exists() || newData.isBoolean()"
+          },
+          "edited_at_ms": {
+            ".validate": "!newData.exists() || newData.isNumber()"
+          },
+          "is_deleted_for_everyone": {
+            ".validate": "!newData.exists() || newData.isBoolean()"
+          },
+          "deleted_at_ms": {
+            ".validate": "!newData.exists() || newData.isNumber()"
+          },
+          "deleted_by": {
+            ".validate": "!newData.exists() || newData.isString()"
+          },
+          "is_forwarded": {
+            ".validate": "!newData.exists() || newData.isBoolean()"
+          },
+          "forwarded_from_name": {
+            ".validate": "!newData.exists() || newData.isString()"
+          },
+          "reply_to_id": {
+            ".validate": "!newData.exists() || newData.isString()"
+          },
+          "reply_to_sender_id": {
+            ".validate": "!newData.exists() || newData.isString()"
+          },
+          "reply_to_sender_name": {
+            ".validate": "!newData.exists() || newData.isString()"
+          },
+          "reply_to_text": {
+            ".validate": "!newData.exists() || newData.isString()"
+          },
+          "reply_to_type": {
+            ".validate": "!newData.exists() || newData.isString()"
           }
+        }
+      }
+    },
+
+    "pinned_messages": {
+      "$conversationId": {
+        ".read": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))",
+        ".write": "auth != null && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid))",
+        "$messageId": {
+          ".validate": "!newData.exists() || (newData.hasChildren(['message_id', 'pinned_by', 'pinned_at_ms']) && newData.child('message_id').isString() && newData.child('pinned_by').isString() && newData.child('pinned_at_ms').isNumber())"
         }
       }
     },

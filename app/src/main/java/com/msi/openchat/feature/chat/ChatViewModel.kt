@@ -50,10 +50,21 @@ data class ChatUiState(
     val polishedDraftResult: String? = null,
     val isClearing: Boolean = false,
     val isConversationDeleted: Boolean = false,
-    val successMessage: String? = null
+    val successMessage: String? = null,
+    // Advanced Message Interaction & Action System state
+    val replyTarget: Message? = null,
+    val editingMessage: Message? = null,
+    val pinnedMessageIds: List<String> = emptyList(),
+    val selectedMessageIds: Set<String> = emptySet(),
+    val starredMessageIds: Set<String> = emptySet()
 ) {
     val isContactDeleted: Boolean
         get() = contactProfile?.isDeleted == true
+    val isSelectionMode: Boolean
+        get() = selectedMessageIds.isNotEmpty()
+    val pinnedMessage: Message?
+        get() = pinnedMessageIds.firstOrNull()?.let { pid -> messages.firstOrNull { it.id == pid && !it.isDeletedForEveryone } }
+            ?: messages.lastOrNull { it.isPinned && !it.isDeletedForEveryone }
 }
 
 class ChatViewModel(
@@ -93,6 +104,20 @@ class ChatViewModel(
         null
     }
 
+    private val localStateStore: com.msi.openchat.feature.chat.interaction.MessageLocalStateStore? = try {
+        ServiceLocator.contextOrNull()?.let { ctx ->
+            com.msi.openchat.feature.chat.interaction.MessageLocalStateStore(
+                ctx,
+                sessionManager.getUserId().orEmpty()
+            )
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private val initialHiddenIds: Set<String> = localStateStore?.getHiddenMessageIds(conversationId) ?: emptySet()
+    private val initialStarredIds: Set<String> = localStateStore?.getStarredMessageIds() ?: emptySet()
+
     private val _uiState = MutableStateFlow(
         ChatUiState(
             conversationId = conversationId,
@@ -103,7 +128,8 @@ class ChatViewModel(
             },
             contactId = contactId,
             contactProfile = initialCachedProfile,
-            messages = initialCachedMessages
+            messages = initialCachedMessages.filterNot { initialHiddenIds.contains(it.id) },
+            starredMessageIds = initialStarredIds
         )
     )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -112,6 +138,7 @@ class ChatViewModel(
         observeContactProfile()
         refreshContactProfile()
         observeLocalMessages()
+        observePinnedMessages()
         loadMessages()
         markMessagesAsRead()
         observeRealtimeMessages()
@@ -202,18 +229,20 @@ class ChatViewModel(
         if (!chatRepository.hasLocalStore()) return
         viewModelScope.launch {
             chatRepository.observeLocalMessages(conversationId).collect { localList ->
+                val hidden = localStateStore?.getHiddenMessageIds(conversationId) ?: emptySet()
+                val visibleList = if (hidden.isEmpty()) localList else localList.filterNot { hidden.contains(it.id) }
                 val currentUid = sessionManager.getUserId()
-                val hasUnreadIncoming = localList.any {
+                val hasUnreadIncoming = visibleList.any {
                     it.senderId != currentUid && it.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ
                 }
                 _uiState.value = _uiState.value.copy(
-                    messages = localList,
+                    messages = visibleList,
                     isLoading = false
                 )
                 if (hasUnreadIncoming) {
                     if (isChatForeground) {
                         markMessagesAsRead()
-                    } else if (localList.any {
+                    } else if (visibleList.any {
                             it.senderId != currentUid &&
                                 com.msi.openchat.core.common.MessageStatusUtils.isPendingDelivery(it.status)
                         }
@@ -222,6 +251,16 @@ class ChatViewModel(
                     }
                 }
             }
+        }
+    }
+
+    private fun observePinnedMessages() {
+        viewModelScope.launch {
+            try {
+                chatRepository.observePinnedMessageIds(conversationId).collect { ids ->
+                    _uiState.value = _uiState.value.copy(pinnedMessageIds = ids)
+                }
+            } catch (_: Exception) {}
         }
     }
 
@@ -416,9 +455,47 @@ class ChatViewModel(
         typingStopJob?.cancel()
         chatRepository.setTypingStatus(conversationId, false)
 
-        _uiState.value = _uiState.value.copy(inputText = "", isSending = true)
+        val editing = _uiState.value.editingMessage
+        if (editing != null) {
+            _uiState.value = _uiState.value.copy(inputText = "", editingMessage = null, isSending = true)
+            viewModelScope.launch {
+                val res = chatRepository.editMessage(conversationId, editing.id, text)
+                _uiState.value = if (res is Resource.Success) {
+                    val updatedList = _uiState.value.messages.map {
+                        if (it.id == editing.id) it.copy(content = text, isEdited = true, editedAtMs = System.currentTimeMillis())
+                        else it
+                    }
+                    _uiState.value.copy(
+                        messages = updatedList,
+                        isSending = false,
+                        successMessage = ServiceLocator.getString(R.string.msg_action_edit_saved)
+                    )
+                } else {
+                    _uiState.value.copy(
+                        isSending = false,
+                        errorMessage = (res as? Resource.Error)?.message
+                    )
+                }
+            }
+            return
+        }
+
+        val replyTarget = _uiState.value.replyTarget
+        val currentUid = sessionManager.getUserId()
+        val replySenderName = replyTarget?.let { target ->
+            if (target.senderId == currentUid) ServiceLocator.getString(R.string.msg_action_you)
+            else target.senderName ?: _uiState.value.contactName
+        }
+
+        _uiState.value = _uiState.value.copy(inputText = "", replyTarget = null, isSending = true)
         viewModelScope.launch {
-            when (val res = chatRepository.sendTextMessage(conversationId, text, recipientId = contactId)) {
+            when (val res = chatRepository.sendTextMessage(
+                conversationId = conversationId,
+                content = text,
+                recipientId = contactId,
+                replyTo = replyTarget,
+                replySenderName = replySenderName
+            )) {
                 is Resource.Success -> {
                     val merged = mergeSortedMessages(_uiState.value.messages, res.data)
                     _uiState.value = _uiState.value.copy(
@@ -434,6 +511,221 @@ class ChatViewModel(
                 }
                 else -> Unit
             }
+        }
+    }
+
+    // ---- Advanced Message Interaction Engine Actions ----
+
+    fun setReplyTarget(message: Message) {
+        if (message.isDeletedForEveryone) return
+        _uiState.value = _uiState.value.copy(
+            replyTarget = message,
+            editingMessage = null
+        )
+    }
+
+    fun startEditing(message: Message) {
+        val currentUid = sessionManager.getUserId()
+        if (!com.msi.openchat.feature.chat.interaction.MessageInteractionPolicy.canEdit(message, currentUid)) return
+        _uiState.value = _uiState.value.copy(
+            editingMessage = message,
+            replyTarget = null,
+            inputText = message.content.orEmpty()
+        )
+    }
+
+    fun cancelComposerMode() {
+        val wasEditing = _uiState.value.editingMessage != null
+        _uiState.value = _uiState.value.copy(
+            replyTarget = null,
+            editingMessage = null,
+            inputText = if (wasEditing) "" else _uiState.value.inputText
+        )
+    }
+
+    fun toggleReaction(message: Message, emoji: String) {
+        if (!com.msi.openchat.feature.chat.interaction.MessageInteractionPolicy.canReact(message)) return
+        val uid = sessionManager.getUserId() ?: return
+        val (optimistic, _) = com.msi.openchat.core.common.MessageReactionKeys.toggleReactionLocally(
+            message.reactions,
+            emoji,
+            uid
+        )
+        _uiState.value = _uiState.value.copy(
+            messages = _uiState.value.messages.map {
+                if (it.id == message.id) it.copy(reactions = optimistic) else it
+            }
+        )
+        viewModelScope.launch {
+            chatRepository.toggleReaction(conversationId, message.id, emoji, message.reactions)
+        }
+    }
+
+    fun deleteMessagesForMe(messages: List<Message>) {
+        if (messages.isEmpty()) return
+        val ids = messages.map { it.id }.toSet()
+        localStateStore?.hideMessages(conversationId, ids)
+        _uiState.value = _uiState.value.copy(
+            messages = _uiState.value.messages.filterNot { ids.contains(it.id) },
+            selectedMessageIds = _uiState.value.selectedMessageIds - ids,
+            successMessage = ServiceLocator.getString(R.string.msg_action_deleted_toast)
+        )
+        viewModelScope.launch {
+            chatRepository.deleteMessagesForMe(conversationId, ids)
+        }
+    }
+
+    fun deleteMessagesForEveryone(messages: List<Message>) {
+        if (messages.isEmpty()) return
+        val uid = sessionManager.getUserId()
+        val allowed = messages.filter {
+            com.msi.openchat.feature.chat.interaction.MessageInteractionPolicy.canDeleteForEveryone(it, uid)
+        }
+        if (allowed.isEmpty()) {
+            deleteMessagesForMe(messages)
+            return
+        }
+        val ids = allowed.map { it.id }.toSet()
+        _uiState.value = _uiState.value.copy(
+            messages = _uiState.value.messages.map {
+                if (ids.contains(it.id)) {
+                    it.copy(
+                        content = "",
+                        mediaUrl = null,
+                        localFilePath = null,
+                        isDeletedForEveryone = true,
+                        reactions = emptyMap(),
+                        isPinned = false
+                    )
+                } else it
+            },
+            selectedMessageIds = emptySet(),
+            pinnedMessageIds = _uiState.value.pinnedMessageIds.filterNot { ids.contains(it) },
+            successMessage = ServiceLocator.getString(R.string.msg_action_deleted_toast)
+        )
+        viewModelScope.launch {
+            allowed.forEach { msg ->
+                chatRepository.deleteMessageForEveryone(conversationId, msg.id)
+            }
+        }
+    }
+
+    fun togglePinMessage(message: Message) {
+        val pin = !message.isPinned
+        _uiState.value = _uiState.value.copy(
+            messages = _uiState.value.messages.map {
+                if (it.id == message.id) it.copy(isPinned = pin) else it
+            },
+            pinnedMessageIds = if (pin) {
+                listOf(message.id) + _uiState.value.pinnedMessageIds.filterNot { it == message.id }
+            } else {
+                _uiState.value.pinnedMessageIds.filterNot { it == message.id }
+            },
+            successMessage = ServiceLocator.getString(
+                if (pin) R.string.msg_action_pinned_toast else R.string.msg_action_unpinned_toast
+            )
+        )
+        viewModelScope.launch {
+            chatRepository.togglePinMessage(conversationId, message, pin)
+        }
+    }
+
+    fun toggleStarMessage(message: Message) {
+        val nowStarred = localStateStore?.toggleStar(message.id) ?: false
+        val updatedSet = localStateStore?.getStarredMessageIds() ?: emptySet()
+        _uiState.value = _uiState.value.copy(
+            starredMessageIds = updatedSet,
+            successMessage = ServiceLocator.getString(
+                if (nowStarred) R.string.msg_action_starred_toast else R.string.msg_action_unstarred_toast
+            )
+        )
+    }
+
+    fun starSelectedMessages() {
+        val ids = _uiState.value.selectedMessageIds
+        if (ids.isEmpty()) return
+        val allStarred = ids.all { _uiState.value.starredMessageIds.contains(it) }
+        localStateStore?.setStarred(ids, !allStarred)
+        _uiState.value = _uiState.value.copy(
+            starredMessageIds = localStateStore?.getStarredMessageIds() ?: emptySet(),
+            selectedMessageIds = emptySet(),
+            successMessage = ServiceLocator.getString(
+                if (!allStarred) R.string.msg_action_starred_toast else R.string.msg_action_unstarred_toast
+            )
+        )
+    }
+
+    fun forwardMessages(
+        messages: List<Message>,
+        targetConversationId: String,
+        targetRecipientId: String?
+    ) {
+        val currentUid = sessionManager.getUserId()
+        viewModelScope.launch {
+            val res = chatRepository.forwardMessages(
+                messages = messages,
+                targetConversationId = targetConversationId,
+                targetRecipientId = targetRecipientId,
+                originalSenderNameResolver = { msg ->
+                    if (msg.senderId == currentUid) ServiceLocator.getString(R.string.msg_action_you)
+                    else msg.senderName ?: _uiState.value.contactName
+                }
+            )
+            _uiState.value = if (res is Resource.Success) {
+                _uiState.value.copy(
+                    selectedMessageIds = emptySet(),
+                    successMessage = ServiceLocator.getString(R.string.msg_action_forwarded_count, res.data)
+                )
+            } else {
+                _uiState.value.copy(
+                    errorMessage = (res as? Resource.Error)?.message
+                )
+            }
+        }
+    }
+
+    fun enterSelectionMode(message: Message) {
+        _uiState.value = _uiState.value.copy(selectedMessageIds = setOf(message.id))
+    }
+
+    fun toggleMessageSelection(message: Message) {
+        val current = _uiState.value.selectedMessageIds
+        val updated = if (current.contains(message.id)) current - message.id else current + message.id
+        _uiState.value = _uiState.value.copy(selectedMessageIds = updated)
+    }
+
+    fun clearSelection() {
+        _uiState.value = _uiState.value.copy(selectedMessageIds = emptySet())
+    }
+
+    fun getSelectedMessages(): List<Message> {
+        val ids = _uiState.value.selectedMessageIds
+        return _uiState.value.messages.filter { ids.contains(it.id) }
+    }
+
+    fun saveMessageTranslation(messageId: String, language: String, translatedText: String) {
+        localStateStore?.saveTranslation(messageId, language, translatedText)
+    }
+
+    fun removeMessageTranslation(messageId: String) {
+        localStateStore?.removeTranslation(messageId)
+    }
+
+    fun getCachedTranslationsForLoadedMessages(): Map<String, Pair<String, String>> {
+        val store = localStateStore ?: return emptyMap()
+        val result = mutableMapOf<String, Pair<String, String>>()
+        _uiState.value.messages.forEach { msg ->
+            store.getTranslation(msg.id)?.let { result[msg.id] = it }
+        }
+        return result
+    }
+
+    fun resolveSenderName(userId: String): String {
+        val currentUid = sessionManager.getUserId()
+        return when {
+            userId == currentUid -> ServiceLocator.getString(R.string.msg_action_you)
+            userId == contactId -> _uiState.value.contactName
+            else -> ServiceLocator.getString(R.string.common_contact)
         }
     }
 

@@ -895,14 +895,25 @@ class ChatRepository(
     suspend fun sendTextMessage(
         conversationId: String,
         content: String,
-        recipientId: String? = null
+        recipientId: String? = null,
+        replyTo: Message? = null,
+        replySenderName: String? = null,
+        isForwarded: Boolean = false,
+        forwardedFromName: String? = null
     ): Resource<Message> = withContext(Dispatchers.IO) {
         try {
             val entity = com.msi.openchat.core.backend.BackendManager.sendMessage(
                 conversationId = conversationId,
                 type = "text",
                 content = content,
-                recipientId = recipientId
+                recipientId = recipientId,
+                replyToId = replyTo?.id,
+                replyToSenderId = replyTo?.senderId,
+                replyToSenderName = replySenderName ?: replyTo?.senderName,
+                replyToText = replyTo?.let { previewSnippetForReply(it) },
+                replyToType = replyTo?.type,
+                isForwarded = isForwarded,
+                forwardedFromName = forwardedFromName
             )
             Resource.Success(entity.toDomain())
         } catch (e: Exception) {
@@ -919,7 +930,11 @@ class ChatRepository(
         mediaDurationSeconds: Int? = null,
         mediaFileSize: Long? = null,
         recipientId: String? = null,
-        localFilePath: String? = null
+        localFilePath: String? = null,
+        replyTo: Message? = null,
+        replySenderName: String? = null,
+        isForwarded: Boolean = false,
+        forwardedFromName: String? = null
     ): Resource<Message> = withContext(Dispatchers.IO) {
         try {
             val entity = com.msi.openchat.core.backend.BackendManager.sendMessage(
@@ -930,13 +945,279 @@ class ChatRepository(
                 localFilePath = localFilePath,
                 mediaDurationSeconds = mediaDurationSeconds ?: 0,
                 mediaFileSize = mediaFileSize ?: 0L,
-                recipientId = recipientId
+                recipientId = recipientId,
+                replyToId = replyTo?.id,
+                replyToSenderId = replyTo?.senderId,
+                replyToSenderName = replySenderName ?: replyTo?.senderName,
+                replyToText = replyTo?.let { previewSnippetForReply(it) },
+                replyToType = replyTo?.type,
+                isForwarded = isForwarded,
+                forwardedFromName = forwardedFromName
             )
             Resource.Success(entity.toDomain())
         } catch (e: Exception) {
             Log.e(tag, "sendMediaMessage error: ${e.message}", e)
             Resource.Error(e.message ?: ServiceLocator.getString(R.string.chat_send_media_message_failed), e)
         }
+    }
+
+    private fun previewSnippetForReply(message: Message): String {
+        if (message.isDeletedForEveryone) return ""
+        val text = message.content?.trim().orEmpty()
+        if (text.isNotEmpty() && message.type == "text") {
+            return text.take(140)
+        }
+        return when (message.type) {
+            "image", "photo" -> "Photo"
+            "video" -> "Video"
+            "audio", "voice" -> "Voice message"
+            "file" -> text.ifBlank { "File" }
+            else -> text.take(140)
+        }
+    }
+
+    suspend fun toggleReaction(
+        conversationId: String,
+        messageId: String,
+        emoji: String,
+        currentReactions: Map<String, Map<String, Boolean>>
+    ): Resource<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val uid = sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid
+                ?: return@withContext Resource.Error("User not signed in")
+            val (updatedMap, added) = com.msi.openchat.core.common.MessageReactionKeys.toggleReactionLocally(
+                currentReactions,
+                emoji,
+                uid
+            )
+            // Optimistic local update
+            messageDao?.updateMessageReactions(messageId, updatedMap)
+
+            val encodedKey = com.msi.openchat.core.common.MessageReactionKeys.encodeKey(emoji)
+            if (encodedKey.isNotEmpty()) {
+                val reactionRef = messagesRef
+                    .child(conversationId)
+                    .child(messageId)
+                    .child("reactions")
+                    .child(encodedKey)
+                    .child(uid)
+                val remoteOk = suspendCancellableCoroutine<Boolean> { cont ->
+                    val task = if (added) reactionRef.setValue(true) else reactionRef.removeValue()
+                    task.addOnCompleteListener { result ->
+                        if (cont.isActive) cont.resume(result.isSuccessful)
+                    }
+                }
+                if (!remoteOk) {
+                    Log.w(tag, "toggleReaction remote sync pending for $messageId")
+                }
+            }
+            Resource.Success(added)
+        } catch (e: Exception) {
+            Log.e(tag, "toggleReaction error: ${e.message}", e)
+            Resource.Error(e.message ?: "Failed to update reaction", e)
+        }
+    }
+
+    suspend fun editMessage(
+        conversationId: String,
+        messageId: String,
+        newContent: String
+    ): Resource<Unit> = withContext(Dispatchers.IO) {
+        val trimmed = newContent.trim()
+        if (trimmed.isEmpty()) return@withContext Resource.Error("Message cannot be empty")
+        try {
+            val nowMs = System.currentTimeMillis()
+            messageDao?.editMessageContent(messageId, trimmed, nowMs)
+
+            val updates = mapOf<String, Any?>(
+                "content" to trimmed,
+                "is_edited" to true,
+                "edited_at_ms" to nowMs
+            )
+            val remoteOk = suspendCancellableCoroutine<Boolean> { cont ->
+                messagesRef.child(conversationId).child(messageId)
+                    .updateChildren(updates) { error, _ ->
+                        if (cont.isActive) cont.resume(error == null)
+                    }
+            }
+            if (!remoteOk) {
+                Log.w(tag, "editMessage remote sync failed for $messageId")
+            }
+            Resource.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(tag, "editMessage error: ${e.message}", e)
+            Resource.Error(e.message ?: "Failed to edit message", e)
+        }
+    }
+
+    suspend fun deleteMessageForEveryone(
+        conversationId: String,
+        messageId: String
+    ): Resource<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid
+                ?: return@withContext Resource.Error("User not signed in")
+            val nowMs = System.currentTimeMillis()
+            messageDao?.markMessageDeletedForEveryone(messageId, nowMs, uid)
+
+            val updates = mapOf<String, Any?>(
+                "/messages/$conversationId/$messageId/content" to "",
+                "/messages/$conversationId/$messageId/media_url" to null,
+                "/messages/$conversationId/$messageId/media_duration_seconds" to 0,
+                "/messages/$conversationId/$messageId/media_file_size" to 0L,
+                "/messages/$conversationId/$messageId/reactions" to null,
+                "/messages/$conversationId/$messageId/is_edited" to false,
+                "/messages/$conversationId/$messageId/is_pinned" to false,
+                "/messages/$conversationId/$messageId/pinned_at_ms" to 0L,
+                "/messages/$conversationId/$messageId/pinned_by" to null,
+                "/messages/$conversationId/$messageId/is_deleted_for_everyone" to true,
+                "/messages/$conversationId/$messageId/deleted_at_ms" to nowMs,
+                "/messages/$conversationId/$messageId/deleted_by" to uid,
+                "/pinned_messages/$conversationId/$messageId" to null
+            )
+            suspendCancellableCoroutine<Boolean> { cont ->
+                FirebaseManager.database.reference.updateChildren(updates) { error, _ ->
+                    if (cont.isActive) cont.resume(error == null)
+                }
+            }
+            Resource.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(tag, "deleteMessageForEveryone error: ${e.message}", e)
+            Resource.Error(e.message ?: "Failed to delete message", e)
+        }
+    }
+
+    suspend fun deleteMessagesForMe(
+        conversationId: String,
+        messageIds: Collection<String>
+    ): Resource<Unit> = withContext(Dispatchers.IO) {
+        if (messageIds.isEmpty()) return@withContext Resource.Success(Unit)
+        try {
+            val uid = sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid
+                ?: return@withContext Resource.Error("User not signed in")
+            val nowMs = System.currentTimeMillis()
+            val updates = hashMapOf<String, Any?>()
+            messageIds.forEach { msgId ->
+                if (msgId.isNotBlank()) {
+                    updates[msgId] = nowMs
+                }
+            }
+            if (updates.isNotEmpty()) {
+                suspendCancellableCoroutine<Boolean> { cont ->
+                    FirebaseManager.userChatStatesRef
+                        .child(uid)
+                        .child(conversationId)
+                        .child("hidden_messages")
+                        .updateChildren(updates) { error, _ ->
+                            if (cont.isActive) cont.resume(error == null)
+                        }
+                }
+            }
+            Resource.Success(Unit)
+        } catch (e: Exception) {
+            Log.w(tag, "deleteMessagesForMe remote sync notice: ${e.message}")
+            Resource.Success(Unit)
+        }
+    }
+
+    suspend fun togglePinMessage(
+        conversationId: String,
+        message: Message,
+        pin: Boolean
+    ): Resource<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val uid = sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid
+                ?: return@withContext Resource.Error("User not signed in")
+            val nowMs = System.currentTimeMillis()
+            messageDao?.updateMessagePinned(message.id, pin, if (pin) nowMs else 0L, if (pin) uid else null)
+
+            val updates = hashMapOf<String, Any?>(
+                "/messages/$conversationId/${message.id}/is_pinned" to pin,
+                "/messages/$conversationId/${message.id}/pinned_at_ms" to if (pin) nowMs else 0L,
+                "/messages/$conversationId/${message.id}/pinned_by" to if (pin) uid else null
+            )
+            if (pin) {
+                updates["/pinned_messages/$conversationId/${message.id}"] = mapOf(
+                    "message_id" to message.id,
+                    "pinned_by" to uid,
+                    "pinned_at_ms" to nowMs,
+                    "preview_text" to previewSnippetForReply(message),
+                    "sender_id" to message.senderId,
+                    "type" to message.type
+                )
+            } else {
+                updates["/pinned_messages/$conversationId/${message.id}"] = null
+            }
+            suspendCancellableCoroutine<Boolean> { cont ->
+                FirebaseManager.database.reference.updateChildren(updates) { error, _ ->
+                    if (cont.isActive) cont.resume(error == null)
+                }
+            }
+            Resource.Success(pin)
+        } catch (e: Exception) {
+            Log.e(tag, "togglePinMessage error: ${e.message}", e)
+            Resource.Error(e.message ?: "Failed to update pin", e)
+        }
+    }
+
+    fun observePinnedMessageIds(conversationId: String): Flow<List<String>> = callbackFlow {
+        val ref = FirebaseManager.pinnedMessagesRef.child(conversationId)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val items = snapshot.children.mapNotNull { child ->
+                    val id = child.child("message_id").value?.toString()?.takeIf { it.isNotBlank() } ?: child.key
+                    val ts = (child.child("pinned_at_ms").value as? Number)?.toLong() ?: 0L
+                    if (id.isNullOrBlank()) null else id to ts
+                }.sortedByDescending { it.second }.map { it.first }
+                trySend(items)
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+        try {
+            ref.addValueEventListener(listener)
+        } catch (e: Exception) {
+            close(e)
+        }
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    suspend fun forwardMessages(
+        messages: List<Message>,
+        targetConversationId: String,
+        targetRecipientId: String?,
+        originalSenderNameResolver: (Message) -> String? = { it.senderName }
+    ): Resource<Int> = withContext(Dispatchers.IO) {
+        var sentCount = 0
+        for (msg in messages) {
+            if (msg.isDeletedForEveryone) continue
+            val fromName = msg.forwardedFromName ?: originalSenderNameResolver(msg)
+            val result = if (!msg.mediaUrl.isNullOrBlank() && msg.type != "text") {
+                sendMediaMessage(
+                    conversationId = targetConversationId,
+                    type = msg.type,
+                    mediaUrl = msg.mediaUrl,
+                    content = msg.content,
+                    mediaDurationSeconds = msg.mediaDurationSeconds,
+                    mediaFileSize = msg.mediaFileSize,
+                    recipientId = targetRecipientId,
+                    isForwarded = true,
+                    forwardedFromName = fromName
+                )
+            } else {
+                val text = msg.content?.takeIf { it.isNotBlank() } ?: continue
+                sendTextMessage(
+                    conversationId = targetConversationId,
+                    content = text,
+                    recipientId = targetRecipientId,
+                    isForwarded = true,
+                    forwardedFromName = fromName
+                )
+            }
+            if (result is Resource.Success) sentCount++
+        }
+        if (sentCount > 0) Resource.Success(sentCount)
+        else Resource.Error("Could not forward selected messages")
     }
 
     suspend fun sendMediaFromUri(
@@ -1285,32 +1566,6 @@ class ChatRepository(
     }
 
     private fun parseMessageSnapshot(snapshot: DataSnapshot, conversationId: String): Message {
-        val id = snapshot.child("id").value?.toString()?.takeIf { it.isNotBlank() } ?: snapshot.key.orEmpty()
-        val senderId = snapshot.child("sender_id").value?.toString().orEmpty()
-        val type = snapshot.child("type").value?.toString()?.takeIf { it.isNotBlank() } ?: "text"
-        val content = snapshot.child("content").value?.toString()
-        val mediaUrl = snapshot.child("media_url").value?.toString()
-        val duration = (snapshot.child("media_duration_seconds").value as? Number)?.toInt() ?: 0
-        val size = (snapshot.child("media_file_size").value as? Number)?.toLong() ?: 0L
-        val status = snapshot.child("status").value?.toString()?.takeIf { it.isNotBlank() } ?: "sent"
-        val rawCreatedAt = snapshot.child("created_at").value?.toString()
-        val createdAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawCreatedAt) ?: rawCreatedAt
-        val seq = (snapshot.child("seq").value as? Number)?.toLong() ?: 0L
-        val serverTs = (snapshot.child("server_timestamp").value as? Number)?.toLong() ?: 0L
-
-        return Message(
-            id = id,
-            conversationId = conversationId,
-            senderId = senderId,
-            type = type,
-            content = content,
-            mediaUrl = mediaUrl,
-            mediaDurationSeconds = duration,
-            mediaFileSize = size,
-            status = status,
-            createdAt = createdAt,
-            seq = seq,
-            serverTimestampMs = serverTs
-        )
+        return com.msi.openchat.core.backend.MessageSnapshotParser.parse(snapshot, conversationId)
     }
 }

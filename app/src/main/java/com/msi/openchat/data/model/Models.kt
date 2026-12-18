@@ -108,8 +108,53 @@ data class Message(
     // Transient fields for local recording/playback
     val isPlaying: Boolean = false,
     val playbackProgress: Float = 0f,
-    @param:Json(name = "sender_name") val senderName: String? = null
-)
+    @param:Json(name = "sender_name") val senderName: String? = null,
+    // Advanced Message Interaction & Action System fields (defaulted for backward compatibility)
+    val reactions: Map<String, Map<String, Boolean>> = emptyMap(),
+    @param:Json(name = "is_edited") val isEdited: Boolean = false,
+    @param:Json(name = "edited_at_ms") val editedAtMs: Long = 0L,
+    @param:Json(name = "is_forwarded") val isForwarded: Boolean = false,
+    @param:Json(name = "forwarded_from_name") val forwardedFromName: String? = null,
+    @param:Json(name = "is_deleted_for_everyone") val isDeletedForEveryone: Boolean = false,
+    @param:Json(name = "deleted_at_ms") val deletedAtMs: Long = 0L,
+    @param:Json(name = "deleted_by") val deletedBy: String? = null,
+    @param:Json(name = "is_pinned") val isPinned: Boolean = false,
+    @param:Json(name = "pinned_at_ms") val pinnedAtMs: Long = 0L,
+    @param:Json(name = "pinned_by") val pinnedBy: String? = null,
+    @param:Json(name = "reply_to_id") val replyToId: String? = null,
+    @param:Json(name = "reply_to_sender_id") val replyToSenderId: String? = null,
+    @param:Json(name = "reply_to_sender_name") val replyToSenderName: String? = null,
+    @param:Json(name = "reply_to_text") val replyToText: String? = null,
+    @param:Json(name = "reply_to_type") val replyToType: String? = null
+) {
+    /** Returns active reactions with non-empty user maps as (emoji -> count). */
+    fun reactionCounts(): List<Pair<String, Int>> {
+        if (reactions.isEmpty()) return emptyList()
+        return reactions.entries
+            .mapNotNull { (emoji, users) ->
+                val count = users.count { it.value }
+                if (count > 0 && emoji.isNotBlank()) emoji to count else null
+            }
+            .sortedByDescending { it.second }
+    }
+
+    fun hasUserReacted(emoji: String, userId: String?): Boolean {
+        if (userId.isNullOrBlank()) return false
+        return reactions[emoji]?.get(userId) == true
+    }
+
+    fun totalReactions(): Int = reactions.values.sumOf { users -> users.count { it.value } }
+
+    fun userReactedEmojis(userId: String?): Set<String> {
+        if (userId.isNullOrBlank()) return emptySet()
+        return reactions.entries
+            .filter { it.value[userId] == true }
+            .map { it.key }
+            .toSet()
+    }
+
+    fun hasReply(): Boolean = !replyToId.isNullOrBlank()
+}
 
 data class CallSession(
     val id: String,

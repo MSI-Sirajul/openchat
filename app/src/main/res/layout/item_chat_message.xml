@@ -33,19 +33,130 @@
         tools:text="Today"
         tools:visibility="visible" />
 
-    <!-- Message Bubble Container (Dynamic Corner Style, Tint & Elevation) -->
+    <!-- Row Host with optional Multi-Select Checkbox -->
     <LinearLayout
-        android:id="@+id/layoutBubbleContainer"
-        android:layout_width="wrap_content"
+        android:id="@+id/layoutMessageRowHost"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="end"
-        android:background="@drawable/bg_bubble_outgoing"
-        android:elevation="1dp"
-        android:orientation="vertical"
-        android:paddingStart="13dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="13dp"
-        android:paddingBottom="8dp">
+        android:orientation="horizontal"
+        android:gravity="bottom">
+
+        <ImageView
+            android:id="@+id/imageSelectCheckbox"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@string/msg_action_select_msg_cd"
+            android:src="@drawable/ic_unchecked_circle_24"
+            android:visibility="gone"
+            app:tint="@color/color_secondary_text" />
+
+        <LinearLayout
+            android:id="@+id/layoutMessageColumn"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- Message Bubble Container (Dynamic Corner Style, Tint & Elevation) -->
+            <LinearLayout
+                android:id="@+id/layoutBubbleContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:background="@drawable/bg_bubble_outgoing"
+                android:elevation="1dp"
+                android:orientation="vertical"
+                android:paddingStart="13dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="13dp"
+                android:paddingBottom="8dp">
+
+                <!-- Forwarded Indicator -->
+                <LinearLayout
+                    android:id="@+id/layoutForwardedBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/iconForwarded"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_forward_24"
+                        app:tint="@color/color_timestamp_outgoing" />
+
+                    <TextView
+                        android:id="@+id/textForwardedLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:text="@string/msg_action_forwarded_label"
+                        android:textColor="@color/color_timestamp_outgoing"
+                        android:textSize="11sp"
+                        android:textStyle="italic" />
+                </LinearLayout>
+
+                <!-- Quoted Reply Preview inside Bubble -->
+                <LinearLayout
+                    android:id="@+id/layoutReplyQuote"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="140dp"
+                    android:layout_marginBottom="6dp"
+                    android:background="@drawable/bg_reply_quote"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:orientation="horizontal"
+                    android:paddingEnd="10dp"
+                    android:visibility="gone">
+
+                    <View
+                        android:id="@+id/viewReplyAccentBar"
+                        android:layout_width="3.5dp"
+                        android:layout_height="match_parent"
+                        android:background="@color/color_primary" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingStart="8dp"
+                        android:paddingVertical="5dp">
+
+                        <TextView
+                            android:id="@+id/textReplySender"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-bold"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/color_primary"
+                            android:textSize="11.5sp"
+                            tools:text="Alex" />
+
+                        <TextView
+                            android:id="@+id/textReplySnippet"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="1dp"
+                            android:ellipsize="end"
+                            android:includeFontPadding="false"
+                            android:maxLines="2"
+                            android:maxWidth="220dp"
+                            android:textColor="@color/color_bubble_outgoing_text"
+                            android:textSize="12sp"
+                            tools:text="Original message snippet…" />
+                    </LinearLayout>
+                </LinearLayout>
 
         <!-- Group Sender Name -->
         <TextView
@@ -260,7 +371,7 @@
             android:linksClickable="true"
             android:textColor="@color/color_bubble_outgoing_text"
             android:textColorHighlight="#662196F3"
-            android:textIsSelectable="true"
+            android:textIsSelectable="false"
             android:textSize="15.5sp"
             tools:text="Good morning! Just updated the Material 3 daylight theme and call actions for review." />
 
@@ -271,7 +382,133 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:visibility="gone" />
+
+        <!-- Rich Link Preview Card -->
+        <LinearLayout
+            android:id="@+id/layoutLinkPreview"
+            android:layout_width="240dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_reply_quote"
+            android:foreground="?android:attr/selectableItemBackground"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/imageLinkPreviewThumb"
+                android:layout_width="match_parent"
+                android:layout_height="112dp"
+                android:contentDescription="@string/msg_action_link_preview_cd"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:id="@+id/textLinkDomain"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:textColor="@color/color_primary"
+                    android:textSize="10.5sp"
+                    tools:text="github.com" />
+
+                <TextView
+                    android:id="@+id/textLinkTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-bold"
+                    android:maxLines="2"
+                    android:textColor="@color/color_bubble_outgoing_text"
+                    android:textSize="12.5sp"
+                    tools:text="OpenChat Repository" />
+
+                <TextView
+                    android:id="@+id/textLinkDesc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/color_timestamp_outgoing"
+                    android:textSize="11sp"
+                    android:visibility="gone"
+                    tools:text="Modern messaging built with Kotlin" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Inline Translation Result Panel -->
+        <LinearLayout
+            android:id="@+id/layoutTranslationBox"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_reply_quote"
+            android:orientation="vertical"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/textTranslationHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-bold"
+                    android:textColor="@color/color_primary"
+                    android:textSize="10.5sp"
+                    tools:text="Translated (Bengali)" />
+
+                <TextView
+                    android:id="@+id/btnHideTranslation"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingHorizontal="4dp"
+                    android:text="@string/msg_action_hide_translation"
+                    android:textColor="@color/color_timestamp_outgoing"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/textTranslatedBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxWidth="240dp"
+                android:textColor="@color/color_bubble_outgoing_text"
+                android:textSize="13.5sp"
+                tools:text="অনুবাদিত মেসেজ" />
+        </LinearLayout>
     </LinearLayout>
+
+    <!-- Reactions Chips Row (Outside Bubble, Right Below Bubble) -->
+    <LinearLayout
+        android:id="@+id/layoutReactionsRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginTop="-6dp"
+        android:layout_marginHorizontal="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:elevation="3dp"
+        android:visibility="gone" />
 
     <!-- External Status Ticks & Timestamp Row (Directly Below Bubble) -->
     <LinearLayout
@@ -284,6 +521,39 @@
         android:layout_marginEnd="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/iconMessagePinned"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginEnd="3dp"
+            android:contentDescription="@string/msg_action_pinned_cd"
+            android:src="@drawable/ic_pin_24"
+            android:visibility="gone"
+            app:tint="@color/color_secondary_text" />
+
+        <ImageView
+            android:id="@+id/iconMessageStarred"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginEnd="3dp"
+            android:contentDescription="@string/msg_action_starred_cd"
+            android:src="@drawable/ic_star_filled_24"
+            android:visibility="gone"
+            app:tint="#FFFFC107" />
+
+        <TextView
+            android:id="@+id/textEditedLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:text="@string/msg_action_edited_label"
+            android:textColor="@color/color_timestamp_outgoing"
+            android:textSize="10.5sp"
+            android:textStyle="italic"
+            android:visibility="gone" />
 
         <ImageView
             android:id="@+id/imageMessageStatus"
@@ -317,5 +587,7 @@
             android:textColor="@color/color_status_online"
             android:textSize="11sp"
             android:visibility="gone" />
+    </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

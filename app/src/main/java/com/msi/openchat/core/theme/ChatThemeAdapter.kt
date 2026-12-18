@@ -128,6 +128,35 @@ object ChatThemeAdapter {
 
         // 5. Typing Indicator Bubble
         BubbleThemeAdapter.applyTypingIndicator(binding, resolved)
+
+        // 6. Selection Toolbar, Pinned Banner & Reply/Edit Composer Bar
+        binding.layoutSelectionToolbar.setBackgroundColor(
+            ColorUtils.setAlphaComponent(ch.toolbarBackground, chatBarAlpha)
+        )
+        binding.textSelectionCount.setTextColor(ch.toolbarTitle)
+        listOf(
+            binding.btnSelectionClose,
+            binding.btnSelectionReply,
+            binding.btnSelectionStar,
+            binding.btnSelectionCopy,
+            binding.btnSelectionForward
+        ).forEach { it.imageTintList = ColorStateList.valueOf(ch.toolbarOverflowIcon) }
+
+        binding.layoutPinnedBanner.setBackgroundColor(
+            GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
+        )
+        binding.viewPinnedAccentBar.setBackgroundColor(g.primary)
+        binding.iconPinnedBanner.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.textPinnedTitle.setTextColor(g.primary)
+        binding.textPinnedSnippet.setTextColor(g.primaryText)
+        binding.btnUnpinBanner.imageTintList = ColorStateList.valueOf(g.secondaryText)
+
+        binding.layoutReplyEditBar.setBackgroundColor(effectiveComposerBg)
+        binding.viewReplyEditAccent.setBackgroundColor(g.primary)
+        binding.iconReplyEditBar.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.textReplyEditTitle.setTextColor(g.primary)
+        binding.textReplyEditSnippet.setTextColor(ch.composerHint)
+        binding.btnCancelReplyEdit.imageTintList = ColorStateList.valueOf(ch.composerAttachIcon)
     }
 
     fun applyCursorTint(editText: EditText, @ColorInt cursorColor: Int) {

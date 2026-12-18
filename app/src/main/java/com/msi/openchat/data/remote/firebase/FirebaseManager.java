@@ -45,6 +45,7 @@ public class FirebaseManager {
     public static DatabaseReference mediaMetadataRef;
     public static DatabaseReference conversationMediaRef;
     public static DatabaseReference userChatStatesRef;
+    public static DatabaseReference pinnedMessagesRef;
 
     public static StorageReference avatarsStorageRef;
     public static StorageReference chatImagesStorageRef;
@@ -135,6 +136,7 @@ public class FirebaseManager {
             mediaMetadataRef = database.getReference("media_metadata");
             conversationMediaRef = database.getReference("conversation_media");
             userChatStatesRef = database.getReference("user_chat_states");
+            pinnedMessagesRef = database.getReference("pinned_messages");
         }
 
         if (storage != null) {
@@ -260,6 +262,11 @@ public class FirebaseManager {
     public static DatabaseReference getUserChatStatesRef() {
         if (userChatStatesRef == null) init();
         return userChatStatesRef;
+    }
+
+    public static DatabaseReference getPinnedMessagesRef() {
+        if (pinnedMessagesRef == null) init();
+        return pinnedMessagesRef;
     }
 
     public static StorageReference getAvatarsStorageRef() {
