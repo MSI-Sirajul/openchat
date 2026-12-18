@@ -20,10 +20,10 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.model.Message
+import com.msi.openchat.feature.emoji.EmojiPickerSheet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -56,6 +56,7 @@ class MessageInteractionController(
 ) {
     private val ttsController = MessageTtsController(context, onSpeakingStateChanged)
     private var activeOverlay: MessageActionOverlayPopup? = null
+    private var activeEmojiPicker: EmojiPickerSheet? = null
 
     fun showActionOverlay(
         anchorParent: View,
@@ -163,76 +164,34 @@ class MessageInteractionController(
             .show()
     }
 
-    // ---- Custom Emoji Reaction Picker ----
+    // ---- Custom Emoji Reaction Picker (Native XML RecyclerView, Unicode Emoji 18.0) ----
 
     fun showCustomEmojiPicker(message: Message) {
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_emoji_reaction_picker, null)
-        val input = view.findViewById<EditText>(R.id.editCustomEmoji)
-        val btnApply = view.findViewById<MaterialButton>(R.id.btnApplyCustomEmoji)
-        val categoriesContainer = view.findViewById<LinearLayout>(R.id.layoutEmojiCategories)
-
-        val dialog = MaterialAlertDialogBuilder(context)
-            .setView(view)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-
-        btnApply.setOnClickListener {
-            val custom = input.text?.toString()?.trim().orEmpty()
-            if (custom.isNotEmpty()) {
-                onToggleReaction(message, custom)
-                dialog.dismiss()
+        activeEmojiPicker?.dismiss()
+        val currentUid = currentUserIdProvider()
+        val activeEmoji = ReactionManager.activeEmojiForUser(message, currentUid)
+        val repository = ServiceLocator.emojiRepository
+        val picker = EmojiPickerSheet(
+            context = context,
+            scope = scope,
+            repository = repository,
+            mode = EmojiPickerSheet.Mode.REACTION,
+            selectedReactionEmoji = activeEmoji,
+            onEmojiSelected = { emoji ->
+                onToggleReaction(message, emoji)
             }
-        }
-
-        val density = context.resources.displayMetrics.density
-        val cellSize = (48 * density).toInt()
-        val columns = 6
-
-        ReactionCatalog.extendedCategories.forEach { category ->
-            val header = TextView(context).apply {
-                text = category.title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                setTextColor(ContextCompat.getColor(context, R.color.color_secondary_text))
-                setPadding(0, (10 * density).toInt(), 0, (4 * density).toInt())
-            }
-            categoriesContainer.addView(header)
-
-            var row: LinearLayout? = null
-            category.emojis.forEachIndexed { idx, emoji ->
-                if (idx % columns == 0) {
-                    row = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                    }
-                    categoriesContainer.addView(row)
-                }
-                val btn = TextView(context).apply {
-                    text = emoji
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(0, cellSize, 1f)
-                    contentDescription = emoji
-                    val outValue = TypedValue()
-                    context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
-                    setBackgroundResource(outValue.resourceId)
-                    setOnClickListener {
-                        onToggleReaction(message, emoji)
-                        dialog.dismiss()
-                    }
-                }
-                row?.addView(btn)
-            }
-        }
-
-        dialog.show()
+        )
+        activeEmojiPicker = picker
+        picker.show()
     }
 
     // ---- Reactions Info ("Who Reacted") ----
 
     fun showReactionsInfoDialog(message: Message) {
         val currentUid = currentUserIdProvider()
+        val normalized = ReactionManager.normalizeSingleReactionPerUser(message.reactions)
         val items = mutableListOf<String>()
-        message.reactions.forEach { (emoji, users) ->
+        normalized.forEach { (emoji, users) ->
             users.filter { it.value }.keys.forEach { uid ->
                 val displayName = if (uid == currentUid) {
                     context.getString(R.string.msg_action_you)
@@ -474,6 +433,8 @@ class MessageInteractionController(
 
     fun release() {
         dismissOverlay()
+        activeEmojiPicker?.dismiss()
+        activeEmojiPicker = null
         ttsController.release()
     }
 

@@ -102,9 +102,9 @@ class MessageActionOverlayPopup(
         // Reaction bar
         if (MessageInteractionPolicy.canReact(message)) {
             reactionPill.visibility = View.VISIBLE
-            val userEmojis = message.userReactedEmojis(currentUserId)
+            val activeEmoji = ReactionManager.activeEmojiForUser(message, currentUserId)
             ReactionCatalog.quickEmojis.forEachIndexed { idx, emoji ->
-                val isActive = userEmojis.contains(emoji)
+                val isActive = activeEmoji == emoji
                 val emojiBtn = TextView(context).apply {
                     text = emoji
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f)

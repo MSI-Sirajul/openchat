@@ -1,8 +1,13 @@
 package com.msi.openchat.core.common
 
+import com.msi.openchat.feature.chat.interaction.ReactionManager
+
 /**
  * Utility for encoding/decoding emoji reaction keys safely for Firebase Realtime Database.
  * RTDB forbids '.', '$', '#', '[', ']', and '/' in node keys.
+ *
+ * All reaction toggle state transitions delegate strictly to [ReactionManager] to enforce
+ * **ONE USER = ONE REACTION PER MESSAGE** with zero duplicated logic.
  */
 object MessageReactionKeys {
     private const val ESCAPE_PREFIX = "rx_"
@@ -54,28 +59,15 @@ object MessageReactionKeys {
     }
 
     /**
-     * Returns a new reactions map with [userId]'s reaction for [emoji] toggled.
-     * Removes empty emoji buckets cleanly.
+     * Delegates to [ReactionManager.applyOneReactionPerUser] so duplicate reaction logic
+     * never diverges across repositories, ViewModels, or tests.
      */
     fun toggleReactionLocally(
         current: Map<String, Map<String, Boolean>>,
         emoji: String,
         userId: String
     ): Pair<Map<String, Map<String, Boolean>>, Boolean> {
-        val trimmed = emoji.trim()
-        if (trimmed.isEmpty() || userId.isBlank()) return current to false
-
-        val mutable = current.mapValues { it.value.toMutableMap() }.toMutableMap()
-        val bucket = mutable.getOrPut(trimmed) { mutableMapOf() }
-        val added: Boolean
-        if (bucket[userId] == true) {
-            bucket.remove(userId)
-            added = false
-            if (bucket.isEmpty()) mutable.remove(trimmed)
-        } else {
-            bucket[userId] = true
-            added = true
-        }
-        return mutable.mapValues { it.value.toMap() } to added
+        val outcome = ReactionManager.applyOneReactionPerUser(current, emoji, userId)
+        return outcome.reactions to outcome.added
     }
 }

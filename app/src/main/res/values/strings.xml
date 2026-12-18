@@ -1676,4 +1676,27 @@
     <string name="msg_action_deleted_toast">Message deleted</string>
     <string name="msg_action_link_preview_cd">Open link</string>
     <string name="msg_action_original_not_loaded">Original message is outside loaded history</string>
+    <string name="emoji_picker_search_hint">Search emojis…</string>
+    <string name="emoji_picker_clear_search_cd">Clear emoji search</string>
+    <string name="emoji_picker_all_tones_label">Tones</string>
+    <string name="emoji_picker_all_tones_cd">Toggle all skin-tone variations</string>
+    <string name="emoji_picker_empty_search">No matching emojis found</string>
+    <string name="emoji_picker_load_error">Unable to load emoji dataset</string>
+    <string name="emoji_picker_search_results">%1$d results</string>
+    <string name="emoji_picker_footer_hint">Long-press an emoji for skin tones</string>
+    <string name="emoji_picker_footer_count">Unicode %1$s · %2$d emojis</string>
+    <string name="emoji_picker_backspace_cd">Backspace</string>
+    <string name="emoji_picker_close_cd">Close emoji picker</string>
+    <string name="chat_emoji_picker_cd">Open emoji picker</string>
+    <string name="emoji_cat_recent">Recent</string>
+    <string name="emoji_cat_smileys">Smileys &amp; Emotion</string>
+    <string name="emoji_cat_people">People &amp; Body</string>
+    <string name="emoji_cat_animals">Animals &amp; Nature</string>
+    <string name="emoji_cat_food">Food &amp; Drink</string>
+    <string name="emoji_cat_travel">Travel &amp; Places</string>
+    <string name="emoji_cat_activities">Activities</string>
+    <string name="emoji_cat_objects">Objects</string>
+    <string name="emoji_cat_symbols">Symbols</string>
+    <string name="emoji_cat_flags">Flags</string>
+    <string name="emoji_cat_component">Components</string>
 </resources>

@@ -80,6 +80,7 @@ object ChatThemeAdapter {
         applyCursorTint(binding.etMessageInput, ch.composerCursor)
 
         binding.btnChatAttach.imageTintList = ColorStateList.valueOf(ch.composerAttachIcon)
+        binding.btnChatEmoji.imageTintList = ColorStateList.valueOf(ch.composerAttachIcon)
         binding.btnChatAi.imageTintList = ColorStateList.valueOf(ch.composerAiIcon)
 
         val sendBgDrawable = GradientDrawable().apply {

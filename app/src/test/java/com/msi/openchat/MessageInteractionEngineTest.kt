@@ -112,6 +112,12 @@ class MessageInteractionEngineTest {
         val (m4, added4) = MessageReactionKeys.toggleReactionLocally(m3, "👍", "u2")
         assertFalse(added4)
         assertTrue(m4.isEmpty())
+
+        // Strict one-user-one-reaction: selecting another emoji replaces the previous one completely
+        val (m5, added5) = MessageReactionKeys.toggleReactionLocally(m1, "❤️", "u1")
+        assertTrue(added5)
+        assertFalse(m5.containsKey("👍"))
+        assertEquals(mapOf("❤️" to mapOf("u1" to true)), m5)
     }
 
     @Test

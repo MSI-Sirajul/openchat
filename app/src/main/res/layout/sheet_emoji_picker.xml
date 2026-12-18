@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootEmojiPickerSheet"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@color/color_surface">
+
+    <!-- Subtle drag handle -->
+    <View
+        android:id="@+id/viewEmojiDragHandle"
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/bg_glass_pill" />
+
+    <!-- Header Row: Search Input + All Tones Toggle -->
+    <LinearLayout
+        android:id="@+id/layoutEmojiSearchRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp">
+
+        <LinearLayout
+            android:id="@+id/layoutEmojiSearchBox"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="12dp"
+            android:background="@drawable/bg_glass_surface_subtle">
+
+            <ImageView
+                android:id="@+id/imgEmojiSearchIcon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_search_24"
+                app:tint="@color/color_secondary_text" />
+
+            <EditText
+                android:id="@+id/editEmojiSearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:background="@null"
+                android:hint="@string/emoji_picker_search_hint"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="@color/color_primary_text"
+                android:textColorHint="@color/color_secondary_text"
+                android:textSize="14.5sp" />
+
+            <ImageButton
+                android:id="@+id/btnEmojiSearchClear"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="-10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/emoji_picker_clear_search_cd"
+                android:padding="13dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_close_24"
+                android:visibility="gone"
+                app:tint="@color/color_secondary_text" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btnToggleAllTones"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:paddingHorizontal="10dp"
+            android:background="@drawable/bg_glass_surface_subtle"
+            android:contentDescription="@string/emoji_picker_all_tones_cd"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:text="@string/emoji_picker_all_tones_label"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <!-- Category Icon Tab Strip (WhatsApp / Telegram inspired underline tabs) -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recyclerEmojiCategoryTabs"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="2dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="4dp"
+        android:overScrollMode="never"
+        android:scrollbars="none" />
+
+    <View
+        android:id="@+id/dividerEmojiTabStrip"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/color_divider" />
+
+    <!-- Main Emoji Grid Area -->
+    <FrameLayout
+        android:id="@+id/containerEmojiGrid"
+        android:layout_width="match_parent"
+        android:layout_height="340dp">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recyclerEmojiGrid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingHorizontal="6dp"
+            android:paddingBottom="12dp"
+            android:scrollbars="vertical"
+            android:scrollbarStyle="outsideOverlay" />
+
+        <ProgressBar
+            android:id="@+id/progressEmojiLoading"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:indeterminate="true"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/layoutEmojiEmpty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/textEmojiEmptyIcon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🔎"
+                android:textSize="30sp" />
+
+            <TextView
+                android:id="@+id/textEmojiEmptyMessage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="@string/emoji_picker_empty_search"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Bottom Bar (Search focus, Unicode 18.0 status / tip, Backspace for composer mode) -->
+    <View
+        android:id="@+id/dividerEmojiBottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/color_divider" />
+
+    <LinearLayout
+        android:id="@+id/layoutEmojiBottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="4dp">
+
+        <ImageButton
+            android:id="@+id/btnEmojiBottomSearch"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/emoji_picker_search_hint"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_search_24"
+            app:tint="@color/color_secondary_text" />
+
+        <TextView
+            android:id="@+id/textEmojiFooterStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/emoji_picker_footer_hint"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="12sp" />
+
+        <ImageButton
+            android:id="@+id/btnEmojiBackspace"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/emoji_picker_backspace_cd"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/baseline_keyboard_backspace_24"
+            android:visibility="gone"
+            app:tint="@color/color_secondary_text" />
+
+        <ImageButton
+            android:id="@+id/btnEmojiClose"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/emoji_picker_close_cd"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close_24"
+            app:tint="@color/color_secondary_text" />
+    </LinearLayout>
+</LinearLayout>

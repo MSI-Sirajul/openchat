@@ -1024,9 +1024,12 @@ class ChatMessageAdapter(
                 binding.layoutTranslationBox.visibility = View.GONE
             }
 
-            // Reactions Chip Row (outside bubble)
-            val reactionCounts = message.reactionCounts()
-            if (reactionCounts.isNotEmpty()) {
+            // Reactions Chip Row (outside bubble) — strictly ONE reaction per user
+            val reactionChips = com.msi.openchat.feature.chat.interaction.ReactionManager.buildReactionChips(
+                message.reactions,
+                currentUserId
+            )
+            if (reactionChips.isNotEmpty()) {
                 binding.layoutReactionsRow.visibility = View.VISIBLE
                 binding.layoutReactionsRow.removeAllViews()
                 val surfaceColor = resolvedTheme?.global?.surface
@@ -1036,24 +1039,24 @@ class ChatMessageAdapter(
                 val dividerColor = resolvedTheme?.global?.divider
                     ?: ContextCompat.getColor(context, R.color.color_divider)
                 val inflater = LayoutInflater.from(context)
-                reactionCounts.take(6).forEach { (emoji, count) ->
+                reactionChips.take(6).forEach { chipUi ->
                     val chip = inflater.inflate(R.layout.item_reaction_chip, binding.layoutReactionsRow, false) as android.widget.TextView
-                    val reactedByMe = message.hasUserReacted(emoji, currentUserId)
-                    chip.text = if (count > 1) "$emoji $count" else emoji
-                    chip.setTextColor(if (reactedByMe) accentColor else primaryText)
+                    chip.text = if (chipUi.count > 1) "${chipUi.emoji} ${chipUi.count}" else chipUi.emoji
+                    chip.setTextColor(if (chipUi.reactedByCurrentUser) accentColor else primaryText)
+                    chip.isSelected = chipUi.reactedByCurrentUser
                     chip.background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = 999f * density
                         setColor(
-                            if (reactedByMe) androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 42)
+                            if (chipUi.reactedByCurrentUser) androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 42)
                             else surfaceColor
                         )
                         setStroke(
                             (1f * density).toInt().coerceAtLeast(1),
-                            if (reactedByMe) accentColor else dividerColor
+                            if (chipUi.reactedByCurrentUser) accentColor else dividerColor
                         )
                     }
-                    chip.setOnClickListener { onReactionChipClick(message, emoji) }
+                    chip.setOnClickListener { onReactionChipClick(message, chipUi.emoji) }
                     chip.setOnLongClickListener {
                         onReactionChipLongClick(message)
                         true

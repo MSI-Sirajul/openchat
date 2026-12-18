@@ -39,6 +39,8 @@ object ServiceLocator {
     @Volatile private var _callRepository: CallRepository? = null
     @Volatile private var _audioRecorderHelper: AudioRecorderHelper? = null
     @Volatile private var _openChatAIEngine: com.msi.openchat.core.ai.OpenChatAIEngine? = null
+    @Volatile private var _emojiRepository: com.msi.openchat.core.emoji.EmojiRepository? = null
+    @Volatile private var _reactionManager: com.msi.openchat.feature.chat.interaction.ReactionManager? = null
 
     fun initialize(context: Context) {
         val nextAppContext = context.applicationContext
@@ -81,6 +83,8 @@ object ServiceLocator {
         _callRepository = null
         _audioRecorderHelper = null
         _openChatAIEngine = null
+        _emojiRepository = null
+        _reactionManager = null
         activeDatabase = null
         activeChatRepository = null
         activeUserId = null
@@ -310,6 +314,22 @@ object ServiceLocator {
         get() = _openChatAIEngine ?: synchronized(this) {
             _openChatAIEngine ?: com.msi.openchat.core.ai.OpenChatAIEngine(context).also {
                 _openChatAIEngine = it
+            }
+        }
+
+    val emojiRepository: com.msi.openchat.core.emoji.EmojiRepository
+        get() = _emojiRepository ?: synchronized(this) {
+            _emojiRepository ?: com.msi.openchat.core.emoji.EmojiRepository(context).also {
+                _emojiRepository = it
+            }
+        }
+
+    val reactionManager: com.msi.openchat.feature.chat.interaction.ReactionManager
+        get() = _reactionManager ?: synchronized(this) {
+            _reactionManager ?: com.msi.openchat.feature.chat.interaction.ReactionManager(
+                emojiRepositoryProvider = { contextOrNull()?.let { emojiRepository } }
+            ).also {
+                _reactionManager = it
             }
         }
 

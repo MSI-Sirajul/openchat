@@ -87,6 +87,7 @@ class ChatFragment : Fragment() {
 
     private lateinit var chatMessageAdapter: ChatMessageAdapter
     private var interactionController: com.msi.openchat.feature.chat.interaction.MessageInteractionController? = null
+    private var composerEmojiPicker: com.msi.openchat.feature.emoji.EmojiPickerSheet? = null
     private var hasSyncedInitialTranslations: Boolean = false
     private val interactionBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -814,6 +815,34 @@ class ChatFragment : Fragment() {
                     micRecordingLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
+        }
+
+        binding.btnChatEmoji.setOnClickListener {
+            composerEmojiPicker?.dismiss()
+            val picker = com.msi.openchat.feature.emoji.EmojiPickerSheet(
+                context = requireContext(),
+                scope = viewLifecycleOwner.lifecycleScope,
+                repository = ServiceLocator.emojiRepository,
+                mode = com.msi.openchat.feature.emoji.EmojiPickerSheet.Mode.COMPOSER,
+                onEmojiSelected = { emoji ->
+                    val input = binding.etMessageInput
+                    val editable = input.text ?: return@EmojiPickerSheet
+                    val start = input.selectionStart.coerceAtLeast(0).coerceAtMost(editable.length)
+                    val end = input.selectionEnd.coerceAtLeast(0).coerceAtMost(editable.length)
+                    editable.replace(minOf(start, end), maxOf(start, end), emoji)
+                    input.requestFocus()
+                },
+                onBackspace = {
+                    binding.etMessageInput.dispatchKeyEvent(
+                        android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL)
+                    )
+                    binding.etMessageInput.dispatchKeyEvent(
+                        android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DEL)
+                    )
+                }
+            )
+            composerEmojiPicker = picker
+            picker.show()
         }
 
         binding.btnChatAttach.setOnClickListener { v ->
@@ -1623,6 +1652,8 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        composerEmojiPicker?.dismiss()
+        composerEmojiPicker = null
         interactionController?.release()
         interactionController = null
         hasSyncedInitialTranslations = false

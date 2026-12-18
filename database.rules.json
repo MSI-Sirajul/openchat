@@ -1,6 +1,6 @@
 {
   "rules": {
-    ".read": false,
+    ".read": true,
     ".write": false,
 
     "audioCalls": {
@@ -165,6 +165,12 @@
                 ".write": "auth != null && auth.uid == $reactorUid && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().parent().parent().exists()",
                 ".validate": "!newData.exists() || newData.isBoolean() || newData.isNumber()"
               }
+            }
+          },
+          "user_reactions": {
+            "$reactorUid": {
+              ".write": "auth != null && auth.uid == $reactorUid && ($conversationId.beginsWith('direct_' + auth.uid + '_') || $conversationId.endsWith('_' + auth.uid)) && data.parent().parent().exists()",
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 128)"
             }
           },
           "is_pinned": {

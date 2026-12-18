@@ -717,6 +717,17 @@ class FirebaseRulesSimulationTest {
         assertFalse(canWrite(db, "/messages/$conv/msg_1/reactions/rx_heart/alice", "bob", true))
         assertFalse(canWrite(db, "/messages/$conv/msg_1/reactions/rx_heart/eve", "eve", true))
 
+        // Atomic single-reaction-per-user slot (user_reactions/$uid)
+        assertTrue(canWrite(db, "/messages/$conv/msg_1/user_reactions/bob", "bob", "❤️"))
+        assertTrue(canWrite(db, "/messages/$conv/msg_1/user_reactions/bob", "bob", "🔥"))
+        assertTrue(canWrite(db, "/messages/$conv/msg_1/user_reactions/bob", "bob", null))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/user_reactions/alice", "bob", "🔥"))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/user_reactions/eve", "eve", "🔥"))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/user_reactions/bob", null, "🔥"))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/user_reactions/bob", "bob", ""))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/user_reactions/bob", "bob", true))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/user_reactions/bob", "bob", "x".repeat(129)))
+
         // Pinned messages
         assertTrue(canWrite(db, "/messages/$conv/msg_1/is_pinned", "bob", true))
         assertTrue(canWrite(db, "/messages/$conv/msg_1/pinned_by", "bob", "bob"))

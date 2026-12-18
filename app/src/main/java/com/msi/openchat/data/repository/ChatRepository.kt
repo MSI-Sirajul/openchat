@@ -981,42 +981,30 @@ class ChatRepository(
         messageId: String,
         emoji: String,
         currentReactions: Map<String, Map<String, Boolean>>
-    ): Resource<Boolean> = withContext(Dispatchers.IO) {
-        try {
-            val uid = sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid
-                ?: return@withContext Resource.Error("User not signed in")
-            val (updatedMap, added) = com.msi.openchat.core.common.MessageReactionKeys.toggleReactionLocally(
-                currentReactions,
-                emoji,
-                uid
-            )
-            // Optimistic local update
-            messageDao?.updateMessageReactions(messageId, updatedMap)
-
-            val encodedKey = com.msi.openchat.core.common.MessageReactionKeys.encodeKey(emoji)
-            if (encodedKey.isNotEmpty()) {
-                val reactionRef = messagesRef
-                    .child(conversationId)
-                    .child(messageId)
-                    .child("reactions")
-                    .child(encodedKey)
-                    .child(uid)
-                val remoteOk = suspendCancellableCoroutine<Boolean> { cont ->
-                    val task = if (added) reactionRef.setValue(true) else reactionRef.removeValue()
-                    task.addOnCompleteListener { result ->
-                        if (cont.isActive) cont.resume(result.isSuccessful)
-                    }
+    ): Resource<com.msi.openchat.feature.chat.interaction.ReactionManager.ReactionUpdateResult> =
+        withContext(Dispatchers.IO) {
+            try {
+                val uid = sessionManager.getUserId() ?: FirebaseManager.auth?.currentUser?.uid
+                    ?: return@withContext Resource.Error("User not signed in")
+                val manager = com.msi.openchat.core.di.ServiceLocator.reactionManager
+                val result = manager.toggleReaction(
+                    conversationId = conversationId,
+                    messageId = messageId,
+                    userId = uid,
+                    rawEmoji = emoji,
+                    currentReactions = currentReactions,
+                    messageDao = messageDao,
+                    messagesRefOverride = messagesRef
+                )
+                if (!result.syncedRemotely) {
+                    Log.w(tag, "toggleReaction remote transaction did not commit for $messageId")
                 }
-                if (!remoteOk) {
-                    Log.w(tag, "toggleReaction remote sync pending for $messageId")
-                }
+                Resource.Success(result)
+            } catch (e: Exception) {
+                Log.e(tag, "toggleReaction error: ${e.message}", e)
+                Resource.Error(e.message ?: "Failed to update reaction", e)
             }
-            Resource.Success(added)
-        } catch (e: Exception) {
-            Log.e(tag, "toggleReaction error: ${e.message}", e)
-            Resource.Error(e.message ?: "Failed to update reaction", e)
         }
-    }
 
     suspend fun editMessage(
         conversationId: String,
@@ -1066,6 +1054,7 @@ class ChatRepository(
                 "/messages/$conversationId/$messageId/media_duration_seconds" to 0,
                 "/messages/$conversationId/$messageId/media_file_size" to 0L,
                 "/messages/$conversationId/$messageId/reactions" to null,
+                "/messages/$conversationId/$messageId/user_reactions" to null,
                 "/messages/$conversationId/$messageId/is_edited" to false,
                 "/messages/$conversationId/$messageId/is_pinned" to false,
                 "/messages/$conversationId/$messageId/pinned_at_ms" to 0L,

@@ -546,18 +546,34 @@ class ChatViewModel(
     fun toggleReaction(message: Message, emoji: String) {
         if (!com.msi.openchat.feature.chat.interaction.MessageInteractionPolicy.canReact(message)) return
         val uid = sessionManager.getUserId() ?: return
-        val (optimistic, _) = com.msi.openchat.core.common.MessageReactionKeys.toggleReactionLocally(
-            message.reactions,
-            emoji,
+        val currentMessage = _uiState.value.messages.firstOrNull { it.id == message.id } ?: message
+        val manager = runCatching { ServiceLocator.reactionManager }.getOrNull()
+        val canonicalEmoji = manager?.normalizeEmoji(emoji) ?: emoji.trim()
+        val outcome = com.msi.openchat.feature.chat.interaction.ReactionManager.applyOneReactionPerUser(
+            currentMessage.reactions,
+            canonicalEmoji,
             uid
         )
         _uiState.value = _uiState.value.copy(
             messages = _uiState.value.messages.map {
-                if (it.id == message.id) it.copy(reactions = optimistic) else it
+                if (it.id == message.id) it.copy(reactions = outcome.reactions) else it
             }
         )
         viewModelScope.launch {
-            chatRepository.toggleReaction(conversationId, message.id, emoji, message.reactions)
+            val res = chatRepository.toggleReaction(
+                conversationId,
+                message.id,
+                canonicalEmoji,
+                currentMessage.reactions
+            )
+            if (res is Resource.Success) {
+                val reconciled = res.data.updatedMap
+                _uiState.value = _uiState.value.copy(
+                    messages = _uiState.value.messages.map {
+                        if (it.id == message.id) it.copy(reactions = reconciled) else it
+                    }
+                )
+            }
         }
     }
 

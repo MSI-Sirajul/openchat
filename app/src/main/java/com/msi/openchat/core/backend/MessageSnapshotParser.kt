@@ -2,8 +2,9 @@ package com.msi.openchat.core.backend
 
 import com.google.firebase.database.DataSnapshot
 import com.msi.openchat.core.common.DateTimeUtils
-import com.msi.openchat.core.common.MessageReactionKeys
+import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.data.model.Message
+import com.msi.openchat.feature.chat.interaction.ReactionManager
 
 /**
  * Shared Firebase Realtime Database DataSnapshot -> Message parser used by both
@@ -25,7 +26,10 @@ object MessageSnapshotParser {
         val seq = (snapshot.child("seq").value as? Number)?.toLong() ?: 0L
         val serverTs = (snapshot.child("server_timestamp").value as? Number)?.toLong() ?: 0L
 
-        val reactions = parseReactions(snapshot.child("reactions"))
+        val canonicalize: (String) -> String = { raw ->
+            runCatching { ServiceLocator.emojiRepository.canonicalize(raw) }.getOrDefault(raw)
+        }
+        val reactions = ReactionManager.parseReactionsSnapshot(snapshot, canonicalize)
         val isEdited = snapshot.child("is_edited").value as? Boolean ?: false
         val editedAtMs = (snapshot.child("edited_at_ms").value as? Number)?.toLong() ?: 0L
         val isForwarded = snapshot.child("is_forwarded").value as? Boolean ?: false
@@ -74,30 +78,5 @@ object MessageSnapshotParser {
             replyToText = replyToText,
             replyToType = replyToType
         )
-    }
-
-    private fun parseReactions(reactionsSnap: DataSnapshot): Map<String, Map<String, Boolean>> {
-        if (!reactionsSnap.exists()) return emptyMap()
-        val result = linkedMapOf<String, Map<String, Boolean>>()
-        for (emojiSnap in reactionsSnap.children) {
-            val rawKey = emojiSnap.key ?: continue
-            val emoji = MessageReactionKeys.decodeKey(rawKey)
-            if (emoji.isBlank()) continue
-            val users = linkedMapOf<String, Boolean>()
-            for (userSnap in emojiSnap.children) {
-                val uid = userSnap.key ?: continue
-                val value = userSnap.value
-                val active = when (value) {
-                    is Boolean -> value
-                    is Number -> value.toLong() > 0L
-                    else -> false
-                }
-                if (active) users[uid] = true
-            }
-            if (users.isNotEmpty()) {
-                result[emoji] = users
-            }
-        }
-        return result
     }
 }

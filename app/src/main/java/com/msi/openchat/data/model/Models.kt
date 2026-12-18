@@ -127,10 +127,11 @@ data class Message(
     @param:Json(name = "reply_to_text") val replyToText: String? = null,
     @param:Json(name = "reply_to_type") val replyToType: String? = null
 ) {
-    /** Returns active reactions with non-empty user maps as (emoji -> count). */
+    /** Returns active reactions with non-empty user maps as (emoji -> count), strictly one per user. */
     fun reactionCounts(): List<Pair<String, Int>> {
         if (reactions.isEmpty()) return emptyList()
-        return reactions.entries
+        val normalized = com.msi.openchat.feature.chat.interaction.ReactionManager.normalizeSingleReactionPerUser(reactions)
+        return normalized.entries
             .mapNotNull { (emoji, users) ->
                 val count = users.count { it.value }
                 if (count > 0 && emoji.isNotBlank()) emoji to count else null
@@ -140,17 +141,16 @@ data class Message(
 
     fun hasUserReacted(emoji: String, userId: String?): Boolean {
         if (userId.isNullOrBlank()) return false
-        return reactions[emoji]?.get(userId) == true
+        return com.msi.openchat.feature.chat.interaction.ReactionManager.activeEmojiForUser(this, userId) == emoji
     }
 
-    fun totalReactions(): Int = reactions.values.sumOf { users -> users.count { it.value } }
+    fun totalReactions(): Int =
+        com.msi.openchat.feature.chat.interaction.ReactionManager.normalizeSingleReactionPerUser(reactions)
+            .values.sumOf { users -> users.count { it.value } }
 
     fun userReactedEmojis(userId: String?): Set<String> {
-        if (userId.isNullOrBlank()) return emptySet()
-        return reactions.entries
-            .filter { it.value[userId] == true }
-            .map { it.key }
-            .toSet()
+        val active = com.msi.openchat.feature.chat.interaction.ReactionManager.activeEmojiForUser(this, userId)
+        return if (active != null) setOf(active) else emptySet()
     }
 
     fun hasReply(): Boolean = !replyToId.isNullOrBlank()
