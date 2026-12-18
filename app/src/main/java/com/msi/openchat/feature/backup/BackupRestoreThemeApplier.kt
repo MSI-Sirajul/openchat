@@ -55,7 +55,15 @@ object BackupRestoreThemeApplier {
         binding.scrollBackupRestore.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
         binding.layoutBackupRestoreContent.setBackgroundColor(Color.TRANSPARENT)
 
-        binding.layoutBackupRestoreHeader.setBackgroundColor(barBg)
+        com.msi.openchat.core.ui.AppBlurHelper.applyChromeBarBlur(
+            barView = binding.layoutBackupRestoreHeader,
+            hostWindow = activity.window,
+            resolved = resolved,
+            baseColor = g.surface,
+            isBottomBar = false,
+            backgroundImageView = binding.imgBackupRestoreBackground,
+            backgroundScrimView = binding.viewBackupRestoreBackgroundScrim
+        )
         binding.toolbarBackupRestore.setBackgroundColor(Color.TRANSPARENT)
         binding.toolbarBackupRestore.setTitleTextColor(g.primaryText)
         binding.toolbarBackupRestore.navigationIcon?.let { navIcon ->

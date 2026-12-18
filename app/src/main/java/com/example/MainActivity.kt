@@ -941,9 +941,16 @@ class MainActivity : AppCompatActivity(),
                 }
             }
             is ProfileFragment -> {
-                useTransparentSystemBars = false
-                statusBarBgColor = resolved.profile.statusBarColor
-                navBarBgColor = resolved.profile.screenBg
+                val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
+                useTransparentSystemBars = wpCfg.isCustom
+                if (wpCfg.isCustom) {
+                    val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
+                    statusBarBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(resolved.global.surface, barAlpha)
+                    navBarBgColor = statusBarBgColor
+                } else {
+                    statusBarBgColor = resolved.profile.statusBarColor
+                    navBarBgColor = resolved.profile.screenBg
+                }
             }
             is AppLockFragment -> {
                 val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
@@ -988,21 +995,39 @@ class MainActivity : AppCompatActivity(),
         val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
 
         when (currentFragment) {
-            is ProfileFragment -> {
-                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
-                window.decorView.setBackgroundColor(resolved.profile.screenBg)
-            }
-            is HomeFragment -> {
-                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
-                window.decorView.setBackgroundColor(resolved.global.background)
-            }
-            is ChatFragment -> {
-                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
-                window.decorView.setBackgroundColor(resolved.chat.chatBackground)
-            }
             is PostLoginSyncFragment -> {
                 AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
                 window.decorView.setBackgroundColor(resolved.global.background)
+            }
+            is HomeFragment -> {
+                window.decorView.setBackgroundColor(resolved.global.background)
+                AppBackgroundManager.applyBackground(
+                    imageView = binding.imgMainAppBackground,
+                    scrimView = binding.viewMainAppBackgroundScrim,
+                    config = wpCfg,
+                    isDark = resolved.isDark,
+                    forHome = true,
+                    blurRadiusDp = resolved.glass.wallpaperBlurDp
+                )
+            }
+            is ChatFragment -> {
+                val hasIndependentChatWallpaper =
+                    resolved.chat.effectiveWallpaper != resolved.global.wallpaper &&
+                        resolved.chat.effectiveWallpaper.toAppBackgroundConfig().isCustom
+                if (hasIndependentChatWallpaper) {
+                    AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
+                    window.decorView.setBackgroundColor(resolved.chat.chatBackground)
+                } else {
+                    window.decorView.setBackgroundColor(resolved.chat.chatBackground)
+                    AppBackgroundManager.applyBackground(
+                        imageView = binding.imgMainAppBackground,
+                        scrimView = binding.viewMainAppBackgroundScrim,
+                        config = wpCfg,
+                        isDark = resolved.isDark,
+                        forHome = false,
+                        blurRadiusDp = resolved.glass.wallpaperBlurDp
+                    )
+                }
             }
             else -> {
                 window.decorView.setBackgroundColor(resolved.global.background)

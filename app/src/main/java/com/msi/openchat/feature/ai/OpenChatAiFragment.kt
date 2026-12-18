@@ -626,13 +626,7 @@ class OpenChatAiFragment : Fragment() {
             298f * resources.displayMetrics.density
         }
         latestResolvedTheme?.let { resolved ->
-            com.msi.openchat.core.ui.AppBlurHelper.applyDrawerRegionBlur(
-                drawerView = drawer,
-                hostWindow = activity?.window,
-                resolved = resolved,
-                drawerWidthPx = width.toInt(),
-                rightCornerRadiusDp = 20f
-            )
+            applySeamlessSidebarSurface(drawer, resolved)
         }
         scrim.visibility = View.VISIBLE
         drawer.visibility = View.VISIBLE
@@ -895,12 +889,6 @@ class OpenChatAiFragment : Fragment() {
 
         val wpCfg = g.wallpaper.toAppBackgroundConfig()
         val hasWallpaper = wpCfg.isCustom
-        val barAlpha = AppBackgroundManager.computeBarAlpha(wpCfg)
-        val barBg = if (hasWallpaper) {
-            ColorUtils.setAlphaComponent(g.surface, barAlpha)
-        } else {
-            GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
-        }
 
         binding.layoutOpenchatAiRoot.setBackgroundColor(
             if (hasWallpaper) Color.TRANSPARENT else g.background
@@ -908,7 +896,13 @@ class OpenChatAiFragment : Fragment() {
         binding.recyclerOpenchatAiMessages.setBackgroundColor(Color.TRANSPARENT)
         binding.layoutOpenchatAiEmpty.setBackgroundColor(Color.TRANSPARENT)
 
-        binding.toolbarOpenchatAi.setBackgroundColor(barBg)
+        com.msi.openchat.core.ui.AppBlurHelper.applyChromeBarBlur(
+            barView = binding.toolbarOpenchatAi,
+            hostWindow = activity?.window,
+            resolved = resolved,
+            baseColor = g.surface,
+            isBottomBar = false
+        )
         binding.toolbarOpenchatAi.setTitleTextColor(g.primaryText)
         binding.toolbarOpenchatAi.setNavigationIconTint(g.primaryText)
         binding.textOpenchatAiTitle.setTextColor(g.primaryText)
@@ -939,7 +933,13 @@ class OpenChatAiFragment : Fragment() {
         binding.layoutOpenchatAiLogo.backgroundTintList = ColorStateList.valueOf(tonalBtn.backgroundColor)
         binding.imgOpenchatAiLogo.imageTintList = ColorStateList.valueOf(toggleFg)
 
-        binding.layoutOpenchatAiComposer.setBackgroundColor(barBg)
+        com.msi.openchat.core.ui.AppBlurHelper.applyChromeBarBlur(
+            barView = binding.layoutOpenchatAiComposer,
+            hostWindow = activity?.window,
+            resolved = resolved,
+            baseColor = g.surface,
+            isBottomBar = true
+        )
         binding.viewOpenchatAiComposerDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
         GlassEffectStyler.styleContainer(
             view = binding.layoutOpenchatAiComposerShell,
@@ -992,18 +992,7 @@ class OpenChatAiFragment : Fragment() {
         }
         binding.iconOpenchatAiHistoryDrawer.imageTintList = ColorStateList.valueOf(g.primaryText)
 
-        val drawerW = if (binding.layoutOpenchatAiHistoryDrawer.width > 0) {
-            binding.layoutOpenchatAiHistoryDrawer.width
-        } else {
-            (298f * density).toInt()
-        }
-        com.msi.openchat.core.ui.AppBlurHelper.applyDrawerRegionBlur(
-            drawerView = binding.layoutOpenchatAiHistoryDrawer,
-            hostWindow = activity?.window,
-            resolved = resolved,
-            drawerWidthPx = drawerW,
-            rightCornerRadiusDp = 20f
-        )
+        applySeamlessSidebarSurface(binding.layoutOpenchatAiHistoryDrawer, resolved)
         binding.badgeAiHistoryHeaderIcon.backgroundTintList = ColorStateList.valueOf(badgeTint)
         binding.iconAiHistoryHeaderSparkle.imageTintList = ColorStateList.valueOf(g.primary)
         binding.textAiHistoryTitle.setTextColor(g.primaryText)
@@ -1040,6 +1029,14 @@ class OpenChatAiFragment : Fragment() {
         latestAccentColor = g.primary
         latestResolvedTheme = resolved
         syncEmptyStateLottie()
+    }
+
+    private fun applySeamlessSidebarSurface(drawerView: View, resolved: ResolvedTheme) {
+        val g = resolved.global
+        drawerView.background = android.graphics.drawable.ColorDrawable(g.surface)
+        drawerView.outlineProvider = null
+        drawerView.clipToOutline = false
+        drawerView.elevation = 0f
     }
 
     private fun styleSuggestionCardChildren(

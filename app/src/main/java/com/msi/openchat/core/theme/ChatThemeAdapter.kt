@@ -8,8 +8,10 @@ import android.view.View
 import android.widget.EditText
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
+import com.example.R
 import com.example.databinding.FragmentChatBinding
 import com.msi.openchat.core.ui.AppBackgroundManager
+import com.msi.openchat.core.ui.AppBlurHelper
 
 object ChatThemeAdapter {
 
@@ -27,8 +29,24 @@ object ChatThemeAdapter {
             255
         }
 
-        // 1. Toolbar & Action Icons (keep exact ColorDrawable when !hasWallpaper)
-        binding.toolbarChat.setBackgroundColor(ColorUtils.setAlphaComponent(ch.toolbarBackground, chatBarAlpha))
+        val hasIndependentChatWallpaper = ch.effectiveWallpaper != g.wallpaper && hasWallpaper
+        val hostMainBg = binding.root.rootView?.findViewById<View>(R.id.img_main_app_background)
+        val hostMainScrim = binding.root.rootView?.findViewById<View>(R.id.view_main_app_background_scrim)
+        val useSharedHostBg = hasWallpaper && !hasIndependentChatWallpaper && hostMainBg != null
+        val hostWindow = (binding.root.context as? android.app.Activity)?.window
+        val blurBgView: View? = if (useSharedHostBg) hostMainBg else binding.imgChatBackground
+        val blurScrimView: View? = if (useSharedHostBg) hostMainScrim else binding.viewChatBackgroundScrim
+
+        // 1. Toolbar & Action Icons (subtle frosted blur over wallpaper)
+        AppBlurHelper.applyChromeBarBlur(
+            barView = binding.toolbarChat,
+            hostWindow = hostWindow,
+            resolved = resolved,
+            baseColor = ch.toolbarBackground,
+            isBottomBar = false,
+            backgroundImageView = blurBgView,
+            backgroundScrimView = blurScrimView
+        )
         binding.toolbarChat.navigationIcon?.let { icon ->
             val wrapped = icon.mutate()
             wrapped.setTint(ch.toolbarBackIcon)
@@ -47,20 +65,32 @@ object ChatThemeAdapter {
         binding.viewChatToolbarDivider.setBackgroundColor(ch.divider)
         binding.viewChatComposerDivider.setBackgroundColor(ch.divider)
 
-        // 2. Chat Background (solid color base + optional independent or global wallpaper)
-        binding.coordinatorChat.setBackgroundColor(ch.chatBackground)
-        AppBackgroundManager.applyBackground(
-            imageView = binding.imgChatBackground,
-            scrimView = binding.viewChatBackgroundScrim,
-            config = wallpaper,
-            isDark = resolved.isDark,
-            forHome = false,
-            blurRadiusDp = resolved.glass.wallpaperBlurDp
-        )
+        // 2. Chat Background (share MainActivity's fixed full-screen layer when inheriting global wallpaper)
+        binding.coordinatorChat.setBackgroundColor(if (useSharedHostBg) Color.TRANSPARENT else ch.chatBackground)
+        if (useSharedHostBg) {
+            AppBackgroundManager.clearBackground(binding.imgChatBackground, binding.viewChatBackgroundScrim)
+        } else {
+            AppBackgroundManager.applyBackground(
+                imageView = binding.imgChatBackground,
+                scrimView = binding.viewChatBackgroundScrim,
+                config = wallpaper,
+                isDark = resolved.isDark,
+                forHome = false,
+                blurRadiusDp = resolved.glass.wallpaperBlurDp
+            )
+        }
 
-        // 3. Composer Bar, Input Pill, Cursor & Buttons
+        // 3. Composer Bar, Input Pill, Cursor & Buttons (subtle frosted blur over wallpaper)
         val effectiveComposerBg = ColorUtils.setAlphaComponent(ch.composerBg, chatBarAlpha)
-        binding.layoutInputBar.setBackgroundColor(effectiveComposerBg)
+        AppBlurHelper.applyChromeBarBlur(
+            barView = binding.layoutInputBar,
+            hostWindow = hostWindow,
+            resolved = resolved,
+            baseColor = ch.composerBg,
+            isBottomBar = true,
+            backgroundImageView = blurBgView,
+            backgroundScrimView = blurScrimView
+        )
         binding.layoutRecordingBar.setBackgroundColor(effectiveComposerBg)
         binding.layoutDeletedUserNotice.setBackgroundColor(effectiveComposerBg)
         binding.textDeletedUserNotice.setTextColor(g.secondaryText)

@@ -253,6 +253,9 @@ object AppBackgroundManager {
         }
 
         val alphaFraction = computeBackgroundAlpha(config.opacityPercent)
+        if (imageView.scaleType != ImageView.ScaleType.CENTER_CROP) {
+            imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+        }
         if (imageView.alpha != alphaFraction) {
             imageView.alpha = alphaFraction
         }

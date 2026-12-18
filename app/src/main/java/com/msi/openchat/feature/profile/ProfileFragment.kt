@@ -428,7 +428,25 @@ class ProfileFragment : Fragment() {
             binding.btnProfileAddFriend.visibility = View.GONE
             binding.btnEditProfile.visibility = View.VISIBLE
 
+            if (lastRenderedEditMode != state.isEditMode) {
+                if (!com.msi.openchat.core.motion.AppMotion.isSystemReducedMotion(requireContext())) {
+                    val contentParent = binding.profileDetailsCard.parent as? ViewGroup
+                    if (contentParent != null) {
+                        androidx.transition.TransitionManager.beginDelayedTransition(
+                            contentParent,
+                            androidx.transition.AutoTransition().apply {
+                                duration = 180L
+                            }
+                        )
+                    }
+                }
+                if (!state.isEditMode) {
+                    hideKeyboard()
+                }
+            }
+
             if (state.isEditMode) {
+                binding.txtProfilePhotoHint.visibility = View.VISIBLE
                 binding.profileDetailsCard.visibility = View.GONE
                 binding.cardProfileEditForm.visibility = View.VISIBLE
                 binding.btnCancelEdit.visibility = View.VISIBLE
@@ -442,6 +460,7 @@ class ProfileFragment : Fragment() {
                     binding.etEditPhone.setText(profile.phoneNumber.orEmpty())
                 }
             } else {
+                binding.txtProfilePhotoHint.visibility = View.GONE
                 binding.profileDetailsCard.visibility = View.VISIBLE
                 binding.cardProfileEditForm.visibility = View.GONE
                 binding.btnCancelEdit.visibility = View.GONE
@@ -451,6 +470,7 @@ class ProfileFragment : Fragment() {
             lastRenderedEditMode = state.isEditMode
         } else {
             lastRenderedEditMode = false
+            binding.txtProfilePhotoHint.visibility = View.GONE
             binding.btnProfileMenu.visibility = View.GONE
             binding.btnChangePhoto.visibility = View.GONE
             binding.btnEditProfile.visibility = View.GONE
@@ -513,6 +533,14 @@ class ProfileFragment : Fragment() {
         activeProfilePopup?.dismiss()
         activeProfilePopup = null
         super.onPause()
+    }
+
+    private fun hideKeyboard() {
+        val currentFocus = activity?.currentFocus ?: binding.root
+        val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+            as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(currentFocus.windowToken, 0)
+        currentFocus.clearFocus()
     }
 
     override fun onDestroyView() {

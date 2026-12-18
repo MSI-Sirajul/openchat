@@ -325,6 +325,8 @@
     <string name="profile_label_status">Status</string>
     <string name="profile_edit_button">Edit Profile</string>
     <string name="profile_save_button">Save Changes</string>
+    <string name="profile_edit_section_subtitle">Update how your profile appears to others</string>
+    <string name="profile_tap_photo_hint">Tap photo to change</string>
 
     <!-- Settings & Theme -->
     <string name="settings_theme_system">System Default</string>

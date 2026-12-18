@@ -26,9 +26,11 @@ object ProfileThemeAdapter {
         val density = binding.root.resources.displayMetrics.density
         val cardRadiusPx = p.cardCornerRadiusDp * density
 
-        // 1. Screen Background + Decorative Waves
-        binding.root.setBackgroundColor(p.screenBg)
-        if (p.showHeaderWave) {
+        val hasCustomWallpaper = g.wallpaper.isCustom
+
+        // 1. Screen Background + Decorative Waves (transparent over fixed global wallpaper)
+        binding.root.setBackgroundColor(if (hasCustomWallpaper) Color.TRANSPARENT else p.screenBg)
+        if (p.showHeaderWave && !hasCustomWallpaper) {
             binding.imgProfileHeaderWave.visibility = View.VISIBLE
             binding.imgProfileHeaderWave.setImageDrawable(
                 ProfileHeaderWaveDrawable(
@@ -74,25 +76,23 @@ object ProfileThemeAdapter {
         // 4. Identity Texts
         binding.txtProfileName.setTextColor(p.nameText)
         binding.txtProfileUsername.setTextColor(p.usernameText)
+        binding.txtProfilePhotoHint.setTextColor(p.detailLabel)
+        binding.txtProfileEditHeading.setTextColor(p.nameText)
+        binding.txtProfileEditSubtitle.setTextColor(p.detailLabel)
         binding.txtProfileUnavailableTitle.setTextColor(p.nameText)
         binding.txtProfileUnavailableSubtitle.setTextColor(p.usernameText)
 
-        // 5. Flat List Sections (Details, Edit Form, Unavailable)
+        // 5. Borderless Transparent List Sections (no background behind Name/Username/Bio/Status)
         listOf(
             binding.profileDetailsCard,
             binding.cardProfileEditForm,
             binding.cardProfileUnavailable
         ).forEach { section ->
-            GlassEffectStyler.styleSurface(
-                view = section,
-                resolved = resolved,
-                customBg = p.cardBg,
-                customBorder = p.cardStroke,
-                cornerRadiusDp = 0f,
-                strokeWidthDp = 0f,
-                preserveExactBg = p.hasExplicitCardBg
-            )
+            section.setBackgroundColor(Color.TRANSPARENT)
+            section.outlineProvider = null
+            section.clipToOutline = false
         }
+        binding.viewProfileEditTopDivider.setBackgroundColor(ColorUtils.setAlphaComponent(p.divider, 150))
 
         // Style detail rows & internal hairline dividers
         styleDetailRow(binding.itemProfileName.root, p.detailIcon, p.detailLabel, p.detailValue)
@@ -122,15 +122,29 @@ object ProfileThemeAdapter {
         }
 
         // Style Edit Form inputs
+        val inputFill = if (hasCustomWallpaper) {
+            GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
+        } else {
+            ColorUtils.setAlphaComponent(g.surfaceVariant, if (resolved.isDark) 150 else 190)
+        }
+        val inputStroke = ColorUtils.setAlphaComponent(p.divider, if (resolved.isDark) 190 else 210)
+        val strokeStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(p.actionButtonBg, inputStroke)
+        )
         listOf(
             binding.tilEditName,
             binding.tilEditUsername,
             binding.tilEditBio,
             binding.tilEditPhone
         ).forEach { til ->
-            til.boxStrokeColor = p.actionButtonBg
+            til.setBoxStrokeColorStateList(strokeStates)
+            til.boxBackgroundColor = inputFill
             til.defaultHintTextColor = ColorStateList.valueOf(p.detailLabel)
+            til.hintTextColor = ColorStateList.valueOf(p.actionButtonBg)
             til.setPrefixTextColor(ColorStateList.valueOf(p.detailLabel))
+            til.setStartIconTintList(ColorStateList.valueOf(p.detailIcon))
+            til.setCounterTextColor(ColorStateList.valueOf(p.detailLabel))
         }
         listOf(
             binding.etEditName,
@@ -139,6 +153,7 @@ object ProfileThemeAdapter {
             binding.etEditPhone
         ).forEach { et ->
             et.setTextColor(p.detailValue)
+            et.setHintTextColor(p.detailLabel)
         }
 
         // 6. Action Buttons

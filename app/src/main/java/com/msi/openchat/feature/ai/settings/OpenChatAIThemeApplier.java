@@ -96,7 +96,16 @@ public final class OpenChatAIThemeApplier {
         b.aiSettingsRoot.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
         b.scrollAiSettings.setBackgroundColor(Color.TRANSPARENT);
 
-        b.layoutAiSettingsHeader.setBackgroundColor(barBg);
+        com.msi.openchat.core.ui.AppBlurHelper.applyChromeBarBlur(
+                b.layoutAiSettingsHeader,
+                activity.getWindow(),
+                resolved,
+                g.getSurface(),
+                false,
+                null,
+                b.imgAiSettingsBackground,
+                b.viewAiSettingsScrim
+        );
         b.toolbarAiSettings.setBackgroundColor(Color.TRANSPARENT);
         b.toolbarAiSettings.setTitleTextColor(g.getPrimaryText());
         Drawable nav = b.toolbarAiSettings.getNavigationIcon();

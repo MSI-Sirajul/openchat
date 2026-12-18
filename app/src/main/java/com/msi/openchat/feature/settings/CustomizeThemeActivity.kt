@@ -399,7 +399,15 @@ class CustomizeThemeActivity : ThemedActivity() {
             if (hasWallpaper) android.graphics.Color.TRANSPARENT else g.background
         )
         binding.textPinnedBubblesPreviewTitle.setTextColor(g.secondaryText)
-        binding.layoutCustomizeHeader.setBackgroundColor(barBg)
+        AppBlurHelper.applyChromeBarBlur(
+            barView = binding.layoutCustomizeHeader,
+            hostWindow = window,
+            resolved = resolved,
+            baseColor = g.surface,
+            isBottomBar = false,
+            backgroundImageView = binding.imgCustomizeThemeBackground,
+            backgroundScrimView = binding.viewCustomizeThemeBackgroundScrim
+        )
         binding.toolbarCustomizeTheme.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
         binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
@@ -480,7 +488,15 @@ class CustomizeThemeActivity : ThemedActivity() {
         val iconPx = (14.5f * density).toInt()
         val iconGapPx = (5f * density).toInt()
 
-        tabLayout.setBackgroundColor(barBg)
+        AppBlurHelper.applyChromeBarBlur(
+            barView = tabLayout,
+            hostWindow = window,
+            resolved = resolved,
+            baseColor = g.surface,
+            isBottomBar = false,
+            backgroundImageView = binding.imgCustomizeThemeBackground,
+            backgroundScrimView = binding.viewCustomizeThemeBackgroundScrim
+        )
         tabLayout.setSelectedTabIndicator(null as android.graphics.drawable.Drawable?)
         tabLayout.setTabTextColors(g.secondaryText, g.onPrimary)
         tabLayout.tabIconTint = ColorStateList(

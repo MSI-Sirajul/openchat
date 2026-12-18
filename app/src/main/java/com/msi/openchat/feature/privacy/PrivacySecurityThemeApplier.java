@@ -73,7 +73,7 @@ public final class PrivacySecurityThemeApplier {
         b.scrollPrivacySecurity.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
         b.layoutPrivacyContent.setBackgroundColor(Color.TRANSPARENT);
 
-        styleToolbar(b.layoutPrivacyHeader, b.toolbarPrivacySecurity, b.viewPrivacyToolbarDivider, barBg, g);
+        styleToolbar(activity, b.layoutPrivacyHeader, b.toolbarPrivacySecurity, b.viewPrivacyToolbarDivider, resolved, b.imgPrivacyBackground, b.viewPrivacyBackgroundScrim);
 
         // Status header strip (transparent over main background)
         float density = b.getRoot().getResources().getDisplayMetrics().density;
@@ -345,7 +345,7 @@ public final class PrivacySecurityThemeApplier {
         );
 
         b.protectedChatsRoot.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
-        styleToolbar(b.layoutProtectedChatsHeader, b.toolbarProtectedChats, b.viewProtectedToolbarDivider, barBg, g);
+        styleToolbar(activity, b.layoutProtectedChatsHeader, b.toolbarProtectedChats, b.viewProtectedToolbarDivider, resolved, b.imgProtectedChatsBackground, b.viewProtectedChatsBackgroundScrim);
         b.layoutProtectedNotice.setBackgroundColor(Color.TRANSPARENT);
         b.imgProtectedNotice.setImageTintList(ColorStateList.valueOf(g.getSecondaryText()));
         b.textProtectedNotice.setTextColor(g.getSecondaryText());
@@ -394,7 +394,7 @@ public final class PrivacySecurityThemeApplier {
         );
 
         b.privateVaultRoot.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
-        styleToolbar(b.layoutPrivateVaultHeader, b.toolbarPrivateVault, b.viewVaultToolbarDivider, barBg, g);
+        styleToolbar(activity, b.layoutPrivateVaultHeader, b.toolbarPrivateVault, b.viewVaultToolbarDivider, resolved, b.imgPrivateVaultBackground, b.viewPrivateVaultBackgroundScrim);
         b.layoutVaultNotice.setBackgroundColor(Color.TRANSPARENT);
         b.imgVaultNotice.setImageTintList(ColorStateList.valueOf(g.getPrimary()));
         b.textVaultNotice.setTextColor(g.getSecondaryText());
@@ -408,13 +408,25 @@ public final class PrivacySecurityThemeApplier {
     }
 
     private static void styleToolbar(
+            @NonNull Activity activity,
             @NonNull View header,
             @NonNull com.google.android.material.appbar.MaterialToolbar toolbar,
             @NonNull View divider,
-            int barBg,
-            @NonNull ResolvedGlobalTheme g
+            @NonNull ResolvedTheme resolved,
+            @NonNull View backgroundImageView,
+            @NonNull View backgroundScrimView
     ) {
-        header.setBackgroundColor(barBg);
+        ResolvedGlobalTheme g = resolved.getGlobal();
+        com.msi.openchat.core.ui.AppBlurHelper.applyChromeBarBlur(
+                header,
+                activity.getWindow(),
+                resolved,
+                g.getSurface(),
+                false,
+                null,
+                backgroundImageView,
+                backgroundScrimView
+        );
         toolbar.setBackgroundColor(Color.TRANSPARENT);
         toolbar.setTitleTextColor(g.getPrimaryText());
         Drawable nav = toolbar.getNavigationIcon();

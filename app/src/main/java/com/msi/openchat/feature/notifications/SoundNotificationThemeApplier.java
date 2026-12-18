@@ -72,7 +72,16 @@ public final class SoundNotificationThemeApplier {
         binding.scrollSoundNotification.setBackgroundColor(hasWallpaper ? Color.TRANSPARENT : g.getBackground());
         binding.layoutSoundNotifContent.setBackgroundColor(Color.TRANSPARENT);
 
-        binding.layoutSoundNotifHeader.setBackgroundColor(barBg);
+        com.msi.openchat.core.ui.AppBlurHelper.applyChromeBarBlur(
+                binding.layoutSoundNotifHeader,
+                activity.getWindow(),
+                resolved,
+                g.getSurface(),
+                false,
+                null,
+                binding.imgSoundNotifBackground,
+                binding.viewSoundNotifBackgroundScrim
+        );
         binding.toolbarSoundNotification.setBackgroundColor(Color.TRANSPARENT);
         binding.toolbarSoundNotification.setTitleTextColor(g.getPrimaryText());
         Drawable navIcon = binding.toolbarSoundNotification.getNavigationIcon();

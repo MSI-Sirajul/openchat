@@ -18,8 +18,12 @@ object SettingsThemeAdapter {
 
         binding.scrollSettingsRoot.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else g.background)
 
-        binding.toolbarSettings.setBackgroundColor(
-            if (hasWallpaper) ColorUtils.setAlphaComponent(g.surface, barAlpha) else g.surface
+        com.msi.openchat.core.ui.AppBlurHelper.applyChromeBarBlur(
+            barView = binding.toolbarSettings,
+            hostWindow = (binding.root.context as? android.app.Activity)?.window,
+            resolved = resolved,
+            baseColor = g.surface,
+            isBottomBar = false
         )
         binding.toolbarSettings.setTitleTextColor(g.primaryText)
         binding.toolbarSettings.navigationIcon?.let { icon ->

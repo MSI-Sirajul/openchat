@@ -1011,7 +1011,7 @@ class ThemeEngineAndCustomizationTest {
                 val pBinding = FragmentProfileBinding.bind(profileFragment.requireView())
                 assertEquals(customScreenBg, (pBinding.root.background as ColorDrawable).color)
                 assertEquals(View.GONE, pBinding.imgProfileHeaderWave.visibility)
-                assertEquals(customCardBg, (pBinding.profileDetailsCard.background as ColorDrawable).color)
+                assertEquals(Color.TRANSPARENT, (pBinding.profileDetailsCard.background as ColorDrawable).color)
                 assertEquals(28f, vm.draftResolved.value.profile.cardCornerRadiusDp, 0.01f)
                 assertEquals(customBtnBg, (pBinding.btnEditProfile.background as GradientDrawable).color?.defaultColor)
                 assertEquals(customBtnText, pBinding.btnEditProfile.currentTextColor)
@@ -1297,17 +1297,17 @@ class ThemeEngineAndCustomizationTest {
                 val lockScroll = mainActivity.findViewById<View>(R.id.scroll_app_lock)
                 assertEquals(Color.TRANSPARENT, (lockScroll.background as ColorDrawable).color)
 
-                // ProfileFragment -> MUST strictly exclude global custom background
+                // ProfileFragment -> shares the fixed full-screen global background with transparent root
                 mainActivity.supportFragmentManager.commit(allowStateLoss = true) {
                     replace(R.id.fragment_container, ProfileFragment())
                 }
                 pumpMainLooper(5)
-                assertEquals(View.GONE, mainBg.visibility)
+                assertEquals(View.VISIBLE, mainBg.visibility)
+                assertNotNull(mainBg.drawable)
                 val profileRoot = mainActivity.supportFragmentManager
                     .findFragmentById(R.id.fragment_container)!!
                     .requireView()
-                val resolvedProfileBg = ServiceLocator.themeRuntime.resolvedTheme.value.profile.screenBg
-                assertEquals(resolvedProfileBg, (profileRoot.background as ColorDrawable).color)
+                assertEquals(Color.TRANSPARENT, (profileRoot.background as ColorDrawable).color)
             } finally {
                 mainController.pause().stop().destroy()
                 shadowOf(Looper.getMainLooper()).idle()

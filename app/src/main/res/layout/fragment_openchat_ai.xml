@@ -522,7 +522,7 @@
             android:focusable="true"
             android:visibility="gone" />
 
-        <!-- Slide-out Blurred Glass Left Sidebar Drawer (inside AI content stage) -->
+        <!-- Slide-out Seamless Flat Left Sidebar Drawer (inside AI content stage) -->
         <com.msi.openchat.feature.ai.SwipeableSidebarLayout
             android:id="@+id/layout_openchat_ai_history_drawer"
             android:layout_width="298dp"
@@ -530,7 +530,7 @@
             android:layout_gravity="start"
             android:background="@color/color_surface"
             android:clickable="true"
-            android:elevation="12dp"
+            android:elevation="0dp"
             android:focusable="true"
             android:orientation="vertical"
             android:visibility="gone">

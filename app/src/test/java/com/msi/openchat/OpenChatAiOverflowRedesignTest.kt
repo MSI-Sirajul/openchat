@@ -455,8 +455,9 @@ class OpenChatAiOverflowRedesignTest {
         val historyContainer = historyRecycler.parent as View
         val newChatBtn = root.findViewById<View>(R.id.btn_ai_history_new_chat)
         val footer = root.findViewById<View>(R.id.layout_ai_history_footer)
-        assertTrue(drawerPanel.background is android.graphics.drawable.GradientDrawable ||
-            drawerPanel.background is android.graphics.drawable.LayerDrawable)
+        assertTrue(drawerPanel.background is android.graphics.drawable.ColorDrawable)
+        assertFalse(drawerPanel.clipToOutline)
+        assertEquals(0f, drawerPanel.elevation, 0.01f)
         assertTrue(footer.top >= historyContainer.bottom)
         val newChatBg = newChatBtn.background as? android.graphics.drawable.GradientDrawable
         assertNotNull(newChatBg)

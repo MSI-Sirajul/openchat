@@ -10,6 +10,7 @@ import android.graphics.Outline
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ShapeDrawable
@@ -22,6 +23,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.PopupWindow
+import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
 import com.example.R
 import com.msi.openchat.core.performance.DevicePerformanceTier
@@ -46,8 +48,23 @@ object AppBlurHelper {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val blurBitmapCache = LruCache<String, Bitmap>(6)
+    private val chromeBlurCache = LruCache<String, Bitmap>(16)
     private val appliedRenderEffectDp = java.util.WeakHashMap<ImageView, Float>()
     private var isCapturingPopupRegionBlur = false
+
+    private val backgroundViewPairs = listOf(
+        R.id.img_main_app_background to R.id.view_main_app_background_scrim,
+        R.id.img_home_background to R.id.view_home_background_scrim,
+        R.id.img_chat_background to R.id.view_chat_background_scrim,
+        R.id.img_customize_theme_background to R.id.view_customize_theme_background_scrim,
+        R.id.img_sound_notif_background to R.id.view_sound_notif_background_scrim,
+        R.id.img_backup_restore_background to R.id.view_backup_restore_background_scrim,
+        R.id.img_ai_settings_background to R.id.view_ai_settings_scrim,
+        R.id.img_privacy_background to R.id.view_privacy_background_scrim,
+        R.id.img_privacy_auth_background to R.id.view_privacy_auth_background_scrim,
+        R.id.img_protected_chats_background to R.id.view_protected_chats_background_scrim,
+        R.id.img_private_vault_background to R.id.view_private_vault_background_scrim
+    )
 
     @JvmStatic
     fun canUseGpuRenderEffect(context: Context?): Boolean {
@@ -405,8 +422,8 @@ object AppBlurHelper {
     }
 
     /**
-     * Captures and blurs strictly the left drawer's underlying region BEFORE the drawer opens,
-     * layering a translucent frosted tint + right-side glass rim without touching FLAG_BLUR_BEHIND.
+     * Applies a seamless, flat, zero-radius, borderless, blur-free surface to the AI history drawer
+     * so it blends continuously with the AI title bar and composer.
      */
     @JvmStatic
     @JvmOverloads
@@ -415,83 +432,166 @@ object AppBlurHelper {
         hostWindow: Window?,
         resolved: ResolvedTheme,
         drawerWidthPx: Int,
-        rightCornerRadiusDp: Float = 20f
+        rightCornerRadiusDp: Float = 0f
     ) {
         if (drawerView == null) return
+        drawerView.background = ColorDrawable(resolved.global.surface)
+        drawerView.outlineProvider = null
+        drawerView.clipToOutline = false
+        drawerView.elevation = 0f
+    }
+
+    /**
+     * Applies a subtle frosted blur to title bars and bottom navigation bars.
+     * When a custom wallpaper/color background is active, captures strictly the background layer
+     * directly beneath the bar (never the bar's own text/icons), applies a soft CPU box blur,
+     * caches the blurred slice, and overlays a translucent surface tint with an optional hairline
+     * divider so icons and titles stay crisp.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun applyChromeBarBlur(
+        barView: View?,
+        hostWindow: Window?,
+        resolved: ResolvedTheme,
+        @ColorInt baseColor: Int = resolved.global.surface,
+        isBottomBar: Boolean = false,
+        @ColorInt dividerColor: Int? = null,
+        backgroundImageView: View? = null,
+        backgroundScrimView: View? = null
+    ) {
+        if (barView == null) return
         val g = resolved.global
-        val density = drawerView.resources.displayMetrics.density
-        val r = rightCornerRadiusDp * density
-        val radii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
-        val borderColor = GlassEffectStyler.computeGlassBorderColor(g.divider, resolved)
-        val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
+        val wpCfg = g.wallpaper.toAppBackgroundConfig()
+        val hasCustomWallpaper = wpCfg.isCustom
+        val density = barView.resources.displayMetrics.density
+        val dividerPx = density.toInt().coerceAtLeast(1)
 
-        val panelTintColor = if (resolved.isDark) {
-            ColorUtils.setAlphaComponent(
-                ColorUtils.blendARGB(g.surface, Color.WHITE, 0.05f),
-                (186 + (28 * (1f - resolved.glass.strengthFraction))).roundToInt().coerceIn(172, 224)
-            )
+        val effectiveAlpha = if (hasCustomWallpaper) {
+            val opacityFrac = AppBackgroundManager.computeBackgroundAlpha(wpCfg.opacityPercent)
+            if (resolved.glass.enabled) {
+                (238f - (86f * opacityFrac)).roundToInt().coerceIn(138, 240)
+            } else {
+                AppBackgroundManager.computeBarAlpha(wpCfg).coerceIn(136, 240)
+            }
         } else {
-            ColorUtils.setAlphaComponent(
-                ColorUtils.blendARGB(g.surface, Color.WHITE, 0.16f),
-                (198 + (28 * (1f - resolved.glass.strengthFraction))).roundToInt().coerceIn(184, 232)
-            )
+            255
         }
 
-        val overlayTintLayer = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadii = radii
-            setColor(panelTintColor)
-            setStroke(strokePx, borderColor)
+        val blendedBase = if (hasCustomWallpaper && resolved.glass.enabled) {
+            ColorUtils.blendARGB(baseColor, Color.WHITE, if (resolved.isDark) 0.04f else 0.14f)
+        } else {
+            baseColor
+        }
+        val tintColor = ColorUtils.setAlphaComponent(blendedBase, effectiveAlpha)
+
+        fun buildBarDrawable(blurLayer: ShapeDrawable?): android.graphics.drawable.Drawable {
+            val layers = mutableListOf<android.graphics.drawable.Drawable>()
+            if (dividerColor != null) {
+                layers.add(ColorDrawable(dividerColor))
+            }
+            if (blurLayer != null) {
+                layers.add(blurLayer)
+            }
+            layers.add(ColorDrawable(tintColor))
+            val drawable = if (layers.size == 1) {
+                layers[0]
+            } else {
+                LayerDrawable(layers.toTypedArray()).apply {
+                    if (dividerColor != null) {
+                        val insetTop = if (isBottomBar) dividerPx else 0
+                        val insetBottom = if (isBottomBar) 0 else dividerPx
+                        for (idx in 1 until numberOfLayers) {
+                            setLayerInset(idx, 0, insetTop, 0, insetBottom)
+                        }
+                    }
+                }
+            }
+            return drawable
         }
 
-        drawerView.background = overlayTintLayer
-        drawerView.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                if (view.width > 0 && view.height > 0) {
-                    outline.setRoundRect(-r.roundToInt(), 0, view.width, view.height, r)
+        // Apply crisp immediate fill (preserves LayerDrawable contract for bars with dividers)
+        barView.background = buildBarDrawable(null)
+
+        if (!hasCustomWallpaper || !resolved.glass.enabled) return
+        if (DevicePerformanceTier.isRobolectric()) return
+        if (isCapturingPopupRegionBlur) return
+
+        val captureAndApply = {
+            if (barView.isAttachedToWindow && barView.width > 0 && barView.height > 0 && !isCapturingPopupRegionBlur) {
+                val searchRoot = hostWindow?.decorView ?: barView.rootView
+                val resolvedPair: Pair<View, View?>? = resolveVisibleBackgroundPair(
+                    searchRoot = searchRoot,
+                    explicitBg = backgroundImageView,
+                    explicitScrim = backgroundScrimView
+                )
+                if (resolvedPair != null) {
+                    val (bgView, scrimView) = resolvedPair
+                    if (bgView.width > 0 && bgView.height > 0) {
+                        val barLoc = IntArray(2)
+                        val bgLoc = IntArray(2)
+                        barView.getLocationOnScreen(barLoc)
+                        bgView.getLocationOnScreen(bgLoc)
+                        val localLeft = barLoc[0] - bgLoc[0]
+                        val localTop = barLoc[1] - bgLoc[1]
+                        val barW = barView.width
+                        val barH = barView.height
+                        val blurRadius = (6 + 5 * resolved.glass.strengthFraction).roundToInt().coerceIn(5, 12)
+                        val bgImage = bgView as? ImageView
+                        val drawableId = bgImage?.drawable?.let { System.identityHashCode(it) } ?: System.identityHashCode(bgView)
+                        val cacheKey = "${bgView.id}:$drawableId:${bgView.width}x${bgView.height}:$localLeft,$localTop:${barW}x${barH}:$blurRadius:${wpCfg.type}:${wpCfg.value}:${wpCfg.opacityPercent}:${resolved.isDark}"
+
+                        val blurredBmp = chromeBlurCache.get(cacheKey)?.takeIf { !it.isRecycled }
+                            ?: captureViewsAndBlurRect(
+                                rootWidth = bgView.width,
+                                rootHeight = bgView.height,
+                                views = listOfNotNull(bgView, scrimView?.takeIf { it.visibility == View.VISIBLE }),
+                                localLeft = localLeft,
+                                localTop = localTop,
+                                widthPx = barW,
+                                heightPx = barH,
+                                blurRadius = blurRadius
+                            )?.also { chromeBlurCache.put(cacheKey, it) }
+
+                        if (blurredBmp != null && !blurredBmp.isRecycled) {
+                            val zeroRadii = FloatArray(8) { 0f }
+                            val blurLayer = createBlurredShaderDrawable(
+                                blurredBmp = blurredBmp,
+                                targetWidthPx = barW,
+                                targetHeightPx = barH,
+                                radii = zeroRadii
+                            )
+                            barView.background = buildBarDrawable(blurLayer)
+                        }
+                    }
                 }
             }
         }
-        drawerView.clipToOutline = true
 
-        if (DevicePerformanceTier.isRobolectric()) return
-        if (!resolved.glass.enabled || resolved.glass.dialogBlurPx <= 0) return
-        if (isCapturingPopupRegionBlur) return
-        val decorView = hostWindow?.decorView ?: return
-        val parentView = drawerView.parent as? View
-        val targetW = drawerWidthPx.coerceAtLeast((280f * density).roundToInt())
-        val targetH = parentView?.height?.takeIf { it > 0 } ?: decorView.height
-        if (decorView.width <= 0 || targetH <= 0) return
-
-        val stageView = parentView?.takeIf { it.width > 0 && it.height > 0 && it.isAttachedToWindow }
-        var localLeft = 0
-        var localTop = 0
-        if (stageView != null) {
-            val stageLoc = IntArray(2)
-            val decorLoc = IntArray(2)
-            stageView.getLocationOnScreen(stageLoc)
-            decorView.getLocationOnScreen(decorLoc)
-            localLeft = (stageLoc[0] - decorLoc[0]).coerceAtLeast(0)
-            localTop = (stageLoc[1] - decorLoc[1]).coerceAtLeast(0)
+        if (barView.width > 0 && barView.height > 0 && barView.isAttachedToWindow) {
+            captureAndApply()
+        } else {
+            barView.post { captureAndApply() }
         }
+    }
 
-        // Capture strictly while drawer is still hidden so we blur the live AI chat / wallpaper underneath
-        val blurredBmp = captureAndBlurPopupRect(
-            decorView = decorView,
-            localLeft = localLeft,
-            localTop = localTop,
-            widthPx = targetW.coerceAtMost(decorView.width - localLeft),
-            heightPx = targetH.coerceAtMost(decorView.height - localTop),
-            blurRadius = (6 + 5 * resolved.glass.strengthFraction).roundToInt().coerceIn(5, 12)
-        ) ?: return
-
-        val blurLayer = createBlurredShaderDrawable(
-            blurredBmp = blurredBmp,
-            targetWidthPx = targetW.coerceAtMost((decorView.width - localLeft).coerceAtLeast(1)),
-            targetHeightPx = targetH.coerceAtMost((decorView.height - localTop).coerceAtLeast(1)),
-            radii = radii
-        )
-        drawerView.background = LayerDrawable(arrayOf(blurLayer, overlayTintLayer))
+    private fun resolveVisibleBackgroundPair(
+        searchRoot: View?,
+        explicitBg: View?,
+        explicitScrim: View?
+    ): Pair<View, View?>? {
+        if (explicitBg != null && explicitBg.visibility == View.VISIBLE && explicitBg.width > 0 && explicitBg.height > 0) {
+            return explicitBg to explicitScrim
+        }
+        if (searchRoot == null) return null
+        for ((bgId, scrimId) in backgroundViewPairs) {
+            val bg = searchRoot.findViewById<View>(bgId)
+            if (bg != null && bg.visibility == View.VISIBLE && bg.width > 0 && bg.height > 0) {
+                val scrim = searchRoot.findViewById<View>(scrimId)
+                return bg to scrim
+            }
+        }
+        return null
     }
 
     private fun createBlurredShaderDrawable(
