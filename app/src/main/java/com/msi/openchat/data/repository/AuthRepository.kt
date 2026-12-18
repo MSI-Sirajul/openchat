@@ -1415,19 +1415,44 @@ class AuthRepository(
 
                 // 2. Wipe user-owned Firebase RTDB nodes while auth.uid is still valid
                 val userSnap = getSingleSnapshotAwait(FirebaseManager.usersRef.child(uid))
-                val username = userSnap?.child("username")?.value?.toString()?.trim()
+                val username = userSnap?.child("username")?.value?.toString()?.trim()?.removePrefix("@")
                 val phone = userSnap?.child("phone_number")?.value?.toString()?.trim()
                 val cleanPhone = phone?.replace(Regex("[^0-9+]"), "")?.replace("+", "p_")
+                val phoneDigits = phone?.replace(Regex("[^0-9]"), "").orEmpty()
+                val phoneLookupKeys = LinkedHashSet<String>().apply {
+                    if (!cleanPhone.isNullOrBlank() && isSafeRtdbKey("phone_$cleanPhone")) {
+                        add("phone_$cleanPhone")
+                    }
+                    if (phoneDigits.length >= 6 && isSafeRtdbKey(phoneDigits)) {
+                        add("phone_$phoneDigits")
+                        add("phone_p_$phoneDigits")
+                        if (phoneDigits.length >= 10) {
+                            add("phone_tail_${phoneDigits.takeLast(10)}")
+                        }
+                    }
+                }
+                val usernameLookupKeys = LinkedHashSet<String>().apply {
+                    if (!username.isNullOrBlank()) {
+                        val lower = username.lowercase()
+                        val escaped = escapeLookupSegment(lower)
+                        if (isSafeRtdbKey("uname_$escaped")) add("uname_$escaped")
+                        if (isSafeRtdbKey("uname_$lower")) add("uname_$lower")
+                    }
+                }
 
                 val updates = HashMap<String, Any?>()
                 updates["/users/$uid"] = null
                 if (!username.isNullOrBlank() && isSafeRtdbKey(username.lowercase())) {
                     updates["/usernames/${username.lowercase()}"] = null
-                    updates["/login_lookup/uname_${username.lowercase()}"] = null
+                }
+                usernameLookupKeys.forEach { key ->
+                    updates["/login_lookup/$key"] = null
                 }
                 if (!cleanPhone.isNullOrBlank() && isSafeRtdbKey(cleanPhone)) {
                     updates["/phone_numbers/$cleanPhone"] = null
-                    updates["/login_lookup/phone_$cleanPhone"] = null
+                }
+                phoneLookupKeys.forEach { key ->
+                    updates["/login_lookup/$key"] = null
                 }
                 updates["/friends/$uid"] = null
                 updates["/friend_requests/$uid"] = null
@@ -1442,11 +1467,15 @@ class AuthRepository(
                     removeValueAwait(FirebaseManager.usersRef.child(uid))
                     if (!username.isNullOrBlank() && isSafeRtdbKey(username.lowercase())) {
                         removeValueAwait(FirebaseManager.usernamesRef.child(username.lowercase()))
-                        removeValueAwait(FirebaseManager.getLoginLookupRef().child("uname_${username.lowercase()}"))
+                    }
+                    usernameLookupKeys.forEach { key ->
+                        removeValueAwait(FirebaseManager.getLoginLookupRef().child(key))
                     }
                     if (!cleanPhone.isNullOrBlank() && isSafeRtdbKey(cleanPhone)) {
                         removeValueAwait(FirebaseManager.phoneNumbersRef.child(cleanPhone))
-                        removeValueAwait(FirebaseManager.getLoginLookupRef().child("phone_$cleanPhone"))
+                    }
+                    phoneLookupKeys.forEach { key ->
+                        removeValueAwait(FirebaseManager.getLoginLookupRef().child(key))
                     }
                     removeValueAwait(FirebaseManager.friendsRef.child(uid))
                     removeValueAwait(FirebaseManager.friendRequestsRef.child(uid))

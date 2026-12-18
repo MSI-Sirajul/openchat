@@ -176,28 +176,15 @@ open class FriendRepository(
             updates["/friends/$currentUserId/$targetUserId"] = null
             updates["/friends/$targetUserId/$currentUserId"] = null
 
-            val (currentReqSnap, targetReqSnap) = coroutineScope {
-                val currentDeferred = async {
-                    try {
-                        withTimeoutOrNull(2000L) {
-                            getSingleSnapshot(friendRequestsRef.child(currentUserId))
-                        }
-                    } catch (_: Exception) {
-                        null
-                    }
+            val currentReqSnap = try {
+                withTimeoutOrNull(2000L) {
+                    getSingleSnapshot(friendRequestsRef.child(currentUserId))
                 }
-                val targetDeferred = async {
-                    try {
-                        withTimeoutOrNull(2000L) {
-                            getSingleSnapshot(friendRequestsRef.child(targetUserId))
-                        }
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                currentDeferred.await() to targetDeferred.await()
+            } catch (_: Exception) {
+                null
             }
 
+            val peerRequestIdsToRemove = mutableListOf<String>()
             if (currentReqSnap != null) {
                 for (child in currentReqSnap.children) {
                     val reqId = child.key ?: continue
@@ -207,27 +194,23 @@ open class FriendRepository(
                         (sId == targetUserId && rId == currentUserId)
                     ) {
                         updates["/friend_requests/$currentUserId/$reqId"] = null
-                        updates["/friend_requests/$targetUserId/$reqId"] = null
-                    }
-                }
-            }
-
-            if (targetReqSnap != null) {
-                for (child in targetReqSnap.children) {
-                    val reqId = child.key ?: continue
-                    val sId = child.child("sender_id").getValue(String::class.java).orEmpty()
-                    val rId = child.child("receiver_id").getValue(String::class.java).orEmpty()
-                    if ((sId == currentUserId && rId == targetUserId) ||
-                        (sId == targetUserId && rId == currentUserId)
-                    ) {
-                        updates["/friend_requests/$targetUserId/$reqId"] = null
-                        updates["/friend_requests/$currentUserId/$reqId"] = null
+                        peerRequestIdsToRemove.add(reqId)
                     }
                 }
             }
 
             withTimeoutOrNull(2500L) {
                 FirebaseManager.database.reference.updateChildren(updates).awaitTask()
+            }
+
+            if (peerRequestIdsToRemove.isNotEmpty()) {
+                val peerUpdates = HashMap<String, Any?>()
+                for (reqId in peerRequestIdsToRemove) {
+                    peerUpdates["/friend_requests/$targetUserId/$reqId"] = null
+                }
+                withTimeoutOrNull(2000L) {
+                    FirebaseManager.database.reference.updateChildren(peerUpdates).awaitTask()
+                }
             }
             Resource.Success(Unit)
         } catch (e: Exception) {
@@ -497,18 +480,16 @@ open class FriendRepository(
                 else -> ""
             }
 
-            val updates = HashMap<String, Any?>()
-            updates["/friend_requests/$currentUserId/$requestId/status"] = "declined"
-            if (otherId.isNotBlank()) {
-                val otherExists = withTimeoutOrNull(1500L) {
-                    getSingleSnapshot(friendRequestsRef.child(otherId).child(requestId))
-                }?.exists() == true
-                if (otherExists) {
-                    updates["/friend_requests/$otherId/$requestId/status"] = "declined"
+            val ownerUpdates = HashMap<String, Any?>()
+            ownerUpdates["/friend_requests/$currentUserId/$requestId/status"] = "declined"
+            val success = FirebaseManager.database.reference.updateChildren(ownerUpdates).awaitTask()
+            if (success && otherId.isNotBlank()) {
+                // Best-effort update of sender's copy without violating friend_requests/$otherId read restriction
+                withTimeoutOrNull(2000L) {
+                    friendRequestsRef.child(otherId).child(requestId).child("status")
+                        .setValue("declined").awaitTask()
                 }
             }
-
-            val success = FirebaseManager.database.reference.updateChildren(updates).awaitTask()
             if (success) Resource.Success(Unit)
             else Resource.Error(ServiceLocator.getString(R.string.friends_decline_failed))
         } catch (e: Exception) {
@@ -532,13 +513,13 @@ open class FriendRepository(
                 else -> ""
             }
 
-            val updates = HashMap<String, Any?>()
-            updates["/friend_requests/$currentUserId/$requestId"] = null
-            if (otherId.isNotBlank()) {
-                updates["/friend_requests/$otherId/$requestId"] = null
+            val success = friendRequestsRef.child(currentUserId).child(requestId).removeValue().awaitTask()
+            if (success && otherId.isNotBlank()) {
+                // Best-effort removal of peer copy so a previously deleted peer copy never fails cancellation
+                withTimeoutOrNull(2000L) {
+                    friendRequestsRef.child(otherId).child(requestId).removeValue().awaitTask()
+                }
             }
-
-            val success = FirebaseManager.database.reference.updateChildren(updates).awaitTask()
             if (success) Resource.Success(Unit)
             else Resource.Error(ServiceLocator.getString(R.string.friends_cancel_failed))
         } catch (e: Exception) {
