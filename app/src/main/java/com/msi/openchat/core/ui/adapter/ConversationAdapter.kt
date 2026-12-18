@@ -28,6 +28,7 @@ class ConversationAdapter(
 ) : ListAdapter<Conversation, ConversationAdapter.ConversationViewHolder>(DiffCallback) {
 
     private var selectedIds: Set<String> = emptySet()
+    private var typingIds: Set<String> = emptySet()
     private var resolvedTheme: ResolvedTheme? = null
     private var paintCache: ThemePaintCache? = null
     private var cachedSelectableBgResId: Int = UNRESOLVED_BG
@@ -38,6 +39,7 @@ class ConversationAdapter(
         val nameColor: Int,
         val subColor: Int,
         val subColorTint: ColorStateList,
+        val typingColor: Int,
         val avatarTextColor: Int,
         val avatarBgTint: ColorStateList?,
         val lockTint: ColorStateList,
@@ -137,6 +139,18 @@ class ConversationAdapter(
         }
     }
 
+    fun submitTypingIds(ids: Set<String>) {
+        if (typingIds == ids) return
+        val previous = typingIds
+        typingIds = ids
+        for (i in 0 until currentList.size) {
+            val id = currentList[i].id
+            if (previous.contains(id) != ids.contains(id)) {
+                notifyItemChanged(i)
+            }
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ConversationViewHolder {
         val binding = ItemChatConversationBinding.inflate(
             LayoutInflater.from(parent.context),
@@ -150,7 +164,8 @@ class ConversationAdapter(
     override fun onBindViewHolder(holder: ConversationViewHolder, position: Int) {
         val item = getItem(position)
         val paints = obtainPaintCache(holder.itemView.context)
-        holder.bind(item, selectedIds.contains(item.id), paints)
+        val isTyping = item.isPeerTyping || typingIds.contains(item.id)
+        holder.bind(item, selectedIds.contains(item.id), paints, isTyping)
     }
 
     class ConversationViewHolder(
@@ -183,13 +198,14 @@ class ConversationAdapter(
             conversation: Conversation,
             isSelected: Boolean = false
         ) {
-            bind(conversation, isSelected, createPaintCache(binding.root.context, null, 0))
+            bind(conversation, isSelected, createPaintCache(binding.root.context, null, 0), conversation.isPeerTyping)
         }
 
         internal fun bind(
             conversation: Conversation,
             isSelected: Boolean,
-            paints: ThemePaintCache
+            paints: ThemePaintCache,
+            isPeerTyping: Boolean = conversation.isPeerTyping
         ) {
             boundConversation = conversation
             val context = binding.root.context
@@ -227,10 +243,19 @@ class ConversationAdapter(
             val isMuted = ConversationMuteManager.isMuted(context, conversation.id)
 
             binding.chatTitle.text = displayName
-            binding.chatLastMessage.text = if (shouldRedact) {
-                context.getString(R.string.privacy_chat_preview_redacted)
+            val showTyping = isPeerTyping && other?.isDeleted != true && !shouldRedact
+            if (showTyping) {
+                binding.chatLastMessage.text = context.getString(R.string.home_typing_indicator)
+                binding.chatLastMessage.setTextColor(paints.typingColor)
+                binding.chatLastMessage.setTypeface(null, android.graphics.Typeface.BOLD)
             } else {
-                conversation.lastMessageText ?: context.getString(R.string.home_started_conversation)
+                binding.chatLastMessage.setTextColor(paints.subColor)
+                binding.chatLastMessage.setTypeface(null, android.graphics.Typeface.NORMAL)
+                binding.chatLastMessage.text = if (shouldRedact) {
+                    context.getString(R.string.privacy_chat_preview_redacted)
+                } else {
+                    resolvePreviewText(context, conversation)
+                }
             }
             binding.chatTimestamp.text = DateTimeUtils.formatConversationTime(
                 context,
@@ -308,11 +333,13 @@ class ConversationAdapter(
                 Color.TRANSPARENT
             }
             val primaryColor = theme?.global?.primary
+            val typingColor = primaryColor ?: ContextCompat.getColor(context, R.color.oc_blue)
             return ThemePaintCache(
                 configKey = key,
                 nameColor = nameColor,
                 subColor = subColor,
                 subColorTint = ColorStateList.valueOf(subColor),
+                typingColor = typingColor,
                 avatarTextColor = avatarTextColor,
                 avatarBgTint = theme?.global?.avatarBg?.let { ColorStateList.valueOf(it) },
                 lockTint = ColorStateList.valueOf(primaryColor ?: subColor),
@@ -325,6 +352,24 @@ class ConversationAdapter(
             )
         }
 
+        internal fun resolvePreviewText(context: Context, conversation: Conversation): String {
+            val rawText = conversation.lastMessageText?.trim()
+            if (!rawText.isNullOrEmpty() &&
+                !rawText.equals("Started conversation", ignoreCase = true)
+            ) {
+                return conversation.lastMessageText.orEmpty()
+            }
+            val clearedFlag = conversation.isClearedConversation || runCatching {
+                com.msi.openchat.core.di.ServiceLocator.database.userEnvironmentStore()
+                    .getClearedAtMs(conversation.id) > 0L
+            }.getOrDefault(false)
+            return if (clearedFlag) {
+                context.getString(R.string.home_start_new_conversation)
+            } else {
+                context.getString(R.string.home_say_hi_friend)
+            }
+        }
+
         override fun areItemsTheSame(oldItem: Conversation, newItem: Conversation): Boolean {
             return oldItem.id == newItem.id
         }
@@ -333,6 +378,8 @@ class ConversationAdapter(
             return oldItem.lastMessageAt == newItem.lastMessageAt &&
                 oldItem.lastMessageText == newItem.lastMessageText &&
                 oldItem.unreadCount == newItem.unreadCount &&
+                oldItem.isPeerTyping == newItem.isPeerTyping &&
+                oldItem.isClearedConversation == newItem.isClearedConversation &&
                 oldItem.otherUser?.isDeleted == newItem.otherUser?.isDeleted &&
                 oldItem.otherUser?.displayName == newItem.otherUser?.displayName &&
                 oldItem.otherUser?.name == newItem.otherUser?.name &&

@@ -88,11 +88,19 @@ class ChatFragment : Fragment() {
     private lateinit var chatMessageAdapter: ChatMessageAdapter
     private var interactionController: com.msi.openchat.feature.chat.interaction.MessageInteractionController? = null
     private var composerEmojiPicker: com.msi.openchat.feature.emoji.EmojiPickerSheet? = null
+    private var isEmojiPanelOpen: Boolean = false
+    private var lastNavBarBottomInset: Int = 0
+    private var lastImeBottomInset: Int = 0
+    private var inputBasePaddingLeft: Int = 0
+    private var inputBasePaddingTop: Int = 0
+    private var inputBasePaddingRight: Int = 0
+    private var inputBasePaddingBottom: Int = 0
     private var hasSyncedInitialTranslations: Boolean = false
     private val interactionBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             val state = chatViewModel.uiState.value
             when {
+                isEmojiPanelOpen -> hideInlineEmojiPanel()
                 state.isSelectionMode -> chatViewModel.clearSelection()
                 state.editingMessage != null || state.replyTarget != null -> {
                     val wasEditing = state.editingMessage != null
@@ -307,10 +315,15 @@ class ChatFragment : Fragment() {
         val tbRight = binding.toolbarChat.paddingRight
         val tbBottom = binding.toolbarChat.paddingBottom
 
-        val inputLeft = binding.layoutInputBar.paddingLeft
-        val inputTop = binding.layoutInputBar.paddingTop
-        val inputRight = binding.layoutInputBar.paddingRight
-        val inputBottom = binding.layoutInputBar.paddingBottom
+        val selLeft = binding.layoutSelectionToolbar.paddingLeft
+        val selTop = binding.layoutSelectionToolbar.paddingTop
+        val selRight = binding.layoutSelectionToolbar.paddingRight
+        val selBottom = binding.layoutSelectionToolbar.paddingBottom
+
+        inputBasePaddingLeft = binding.layoutInputBar.paddingLeft
+        inputBasePaddingTop = binding.layoutInputBar.paddingTop
+        inputBasePaddingRight = binding.layoutInputBar.paddingRight
+        inputBasePaddingBottom = binding.layoutInputBar.paddingBottom
 
         val recLeft = binding.layoutRecordingBar.paddingLeft
         val recTop = binding.layoutRecordingBar.paddingTop
@@ -334,16 +347,64 @@ class ChatFragment : Fragment() {
             )
             val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            lastNavBarBottomInset = navBars.bottom
+            lastImeBottomInset = ime.bottom
             val bottomInset = maxOf(navBars.bottom, ime.bottom)
 
             binding.toolbarChat.setPadding(tbLeft, tbTop + topBars.top, tbRight, tbBottom)
-            binding.layoutInputBar.setPadding(inputLeft, inputTop, inputRight, inputBottom + bottomInset)
+            binding.layoutSelectionToolbar.setPadding(selLeft, selTop + topBars.top, selRight, selBottom)
+            applyBottomInsetsForComposer()
             binding.layoutRecordingBar.setPadding(recLeft, recTop, recRight, recBottom + bottomInset)
             binding.layoutDeletedUserNotice.setPadding(delLeft, delTop, delRight, delBottom + bottomInset)
             previewHeader.setPadding(prevLeft, prevTop + topBars.top, prevRight, prevBottom)
+
+            if (ime.bottom > 0 && isEmojiPanelOpen) {
+                hideInlineEmojiPanel()
+            }
+            if (chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+                scrollToLatestMessage()
+            }
             insets
         }
         ViewCompat.requestApplyInsets(binding.coordinatorChat)
+    }
+
+    private fun applyBottomInsetsForComposer() {
+        val b = _binding ?: return
+        val bottomInset = maxOf(lastNavBarBottomInset, lastImeBottomInset)
+        if (isEmojiPanelOpen) {
+            b.layoutInputBar.setPadding(
+                inputBasePaddingLeft,
+                inputBasePaddingTop,
+                inputBasePaddingRight,
+                inputBasePaddingBottom
+            )
+            b.containerInlineEmojiPanel.setPadding(0, 0, 0, lastNavBarBottomInset)
+        } else {
+            b.layoutInputBar.setPadding(
+                inputBasePaddingLeft,
+                inputBasePaddingTop,
+                inputBasePaddingRight,
+                inputBasePaddingBottom + bottomInset
+            )
+            b.containerInlineEmojiPanel.setPadding(0, 0, 0, 0)
+        }
+    }
+
+    private fun scrollToLatestMessage() {
+        val b = _binding ?: return
+        b.recyclerMessages.post {
+            val safe = _binding ?: return@post
+            val count = chatMessageAdapter.itemCount
+            if (count > 0) {
+                val lm = safe.recyclerMessages.layoutManager as? LinearLayoutManager
+                if (lm != null) {
+                    lm.scrollToPositionWithOffset(count - 1, -10000)
+                } else {
+                    safe.recyclerMessages.scrollToPosition(count - 1)
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -722,17 +783,21 @@ class ChatFragment : Fragment() {
             )
             androidx.recyclerview.widget.ItemTouchHelper(swipeCallback).attachToRecyclerView(this)
             addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
-                if (bottom != oldBottom && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 2)) {
-                    post {
-                        val b = _binding ?: return@post
-                        val count = chatMessageAdapter.itemCount
-                        if (count > 0) {
-                            b.recyclerMessages.scrollToPosition(count - 1)
-                        }
-                    }
+                if (bottom != oldBottom && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+                    scrollToLatestMessage()
                 }
             }
         }
+        val composerLayoutWatcher = View.OnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val newH = bottom - top
+            val oldH = oldBottom - oldTop
+            if (newH > oldH && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+                scrollToLatestMessage()
+            }
+        }
+        binding.layoutInputBar.addOnLayoutChangeListener(composerLayoutWatcher)
+        binding.layoutReplyEditBar.addOnLayoutChangeListener(composerLayoutWatcher)
+        binding.containerInlineEmojiPanel.addOnLayoutChangeListener(composerLayoutWatcher)
         val initialResolved = ServiceLocator.themeRuntime.resolvedTheme.value
         chatMessageAdapter.updateResolvedTheme(initialResolved)
         ChatThemeAdapter.apply(binding, initialResolved)
@@ -784,14 +849,18 @@ class ChatFragment : Fragment() {
         })
 
         binding.etMessageInput.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
-                binding.recyclerMessages.post {
-                    val b = _binding ?: return@post
-                    val count = chatMessageAdapter.itemCount
-                    if (count > 0) {
-                        b.recyclerMessages.scrollToPosition(count - 1)
-                    }
+            if (hasFocus) {
+                if (isEmojiPanelOpen) {
+                    hideInlineEmojiPanel()
                 }
+                if (chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+                    scrollToLatestMessage()
+                }
+            }
+        }
+        binding.etMessageInput.setOnClickListener {
+            if (isEmojiPanelOpen) {
+                hideInlineEmojiPanel()
             }
         }
 
@@ -804,12 +873,14 @@ class ChatFragment : Fragment() {
             if (text.isNotBlank()) {
                 chatViewModel.sendTextMessage()
                 binding.etMessageInput.setText("")
+                scrollToLatestMessage()
             } else {
                 val hasMicPermission = ContextCompat.checkSelfPermission(
                     requireContext(),
                     Manifest.permission.RECORD_AUDIO
                 ) == PackageManager.PERMISSION_GRANTED
                 if (hasMicPermission) {
+                    hideInlineEmojiPanel()
                     chatViewModel.startVoiceRecording()
                 } else {
                     micRecordingLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -818,31 +889,14 @@ class ChatFragment : Fragment() {
         }
 
         binding.btnChatEmoji.setOnClickListener {
-            composerEmojiPicker?.dismiss()
-            val picker = com.msi.openchat.feature.emoji.EmojiPickerSheet(
-                context = requireContext(),
-                scope = viewLifecycleOwner.lifecycleScope,
-                repository = ServiceLocator.emojiRepository,
-                mode = com.msi.openchat.feature.emoji.EmojiPickerSheet.Mode.COMPOSER,
-                onEmojiSelected = { emoji ->
-                    val input = binding.etMessageInput
-                    val editable = input.text ?: return@EmojiPickerSheet
-                    val start = input.selectionStart.coerceAtLeast(0).coerceAtMost(editable.length)
-                    val end = input.selectionEnd.coerceAtLeast(0).coerceAtMost(editable.length)
-                    editable.replace(minOf(start, end), maxOf(start, end), emoji)
-                    input.requestFocus()
-                },
-                onBackspace = {
-                    binding.etMessageInput.dispatchKeyEvent(
-                        android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL)
-                    )
-                    binding.etMessageInput.dispatchKeyEvent(
-                        android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DEL)
-                    )
-                }
-            )
-            composerEmojiPicker = picker
-            picker.show()
+            if (isEmojiPanelOpen) {
+                hideInlineEmojiPanel()
+                binding.etMessageInput.requestFocus()
+                val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.showSoftInput(binding.etMessageInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            } else {
+                showInlineEmojiPanel()
+            }
         }
 
         binding.btnChatAttach.setOnClickListener { v ->
@@ -1280,6 +1334,7 @@ class ChatFragment : Fragment() {
                     ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
                         ChatThemeAdapter.apply(binding, resolved)
                         chatMessageAdapter.updateResolvedTheme(resolved)
+                        composerEmojiPicker?.applyTheme(resolved)
                         val state = vm.uiState.value
                         val isOnline = !state.isContactDeleted && PresenceHelper.isUserOnline(state.contactProfile)
                         binding.textChatContactStatus.setTextColor(
@@ -1350,7 +1405,7 @@ class ChatFragment : Fragment() {
             val cached = chatViewModel.getCachedTranslationsForLoadedMessages()
             if (cached.isNotEmpty()) chatMessageAdapter.updateTranslations(cached)
         }
-        interactionBackCallback.isEnabled = state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
+        interactionBackCallback.isEnabled = isEmojiPanelOpen || state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
 
         if (state.isSelectionMode) {
             binding.toolbarChat.visibility = View.GONE
@@ -1416,9 +1471,8 @@ class ChatFragment : Fragment() {
             lastTailMessageId = newTailId
             lastSubmittedMessages = state.messages
             chatMessageAdapter.submitList(state.messages) {
-                val b = _binding ?: return@submitList
                 if (shouldScrollToBottom && chatMessageAdapter.itemCount > 0) {
-                    b.recyclerMessages.scrollToPosition(chatMessageAdapter.itemCount - 1)
+                    scrollToLatestMessage()
                 }
             }
         }
@@ -1483,6 +1537,7 @@ class ChatFragment : Fragment() {
 
         // Composer / Recording / Deleted account bar
         if (isContactDeleted) {
+            hideInlineEmojiPanel()
             binding.layoutInputBar.visibility = View.GONE
             binding.layoutRecordingBar.visibility = View.GONE
             binding.layoutAiSmartReplies.visibility = View.GONE
@@ -1588,32 +1643,109 @@ class ChatFragment : Fragment() {
         }
     }
 
+    private fun showInlineEmojiPanel() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(b.etMessageInput.windowToken, 0)
+
+        if (composerEmojiPicker == null) {
+            val picker = com.msi.openchat.feature.emoji.EmojiPickerSheet(
+                context = ctx,
+                scope = viewLifecycleOwner.lifecycleScope,
+                repository = ServiceLocator.emojiRepository,
+                mode = com.msi.openchat.feature.emoji.EmojiPickerSheet.Mode.COMPOSER,
+                onEmojiSelected = { emoji ->
+                    val input = _binding?.etMessageInput ?: return@EmojiPickerSheet
+                    val editable = input.text ?: return@EmojiPickerSheet
+                    val start = input.selectionStart.coerceAtLeast(0).coerceAtMost(editable.length)
+                    val end = input.selectionEnd.coerceAtLeast(0).coerceAtMost(editable.length)
+                    editable.replace(minOf(start, end), maxOf(start, end), emoji)
+                },
+                onBackspace = {
+                    val input = _binding?.etMessageInput ?: return@EmojiPickerSheet
+                    input.dispatchKeyEvent(
+                        android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL)
+                    )
+                    input.dispatchKeyEvent(
+                        android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DEL)
+                    )
+                },
+                onCloseRequested = {
+                    hideInlineEmojiPanel()
+                }
+            )
+            composerEmojiPicker = picker
+        }
+
+        isEmojiPanelOpen = true
+        interactionBackCallback.isEnabled = true
+        val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
+        b.btnChatEmoji.imageTintList = android.content.res.ColorStateList.valueOf(resolved.global.primary)
+        composerEmojiPicker?.attachInline(b.containerInlineEmojiPanel)
+        b.containerInlineEmojiPanel.visibility = View.VISIBLE
+        applyBottomInsetsForComposer()
+
+        if (!AppMotion.isSystemReducedMotion(ctx)) {
+            b.containerInlineEmojiPanel.alpha = 0f
+            b.containerInlineEmojiPanel.translationY = 18f * resources.displayMetrics.density
+            b.containerInlineEmojiPanel.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(180L)
+                .setInterpolator(android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f))
+                .start()
+        }
+        scrollToLatestMessage()
+    }
+
+    private fun hideInlineEmojiPanel() {
+        val b = _binding ?: return
+        if (!isEmojiPanelOpen && b.containerInlineEmojiPanel.visibility == View.GONE) return
+        isEmojiPanelOpen = false
+        val state = chatViewModel.uiState.value
+        interactionBackCallback.isEnabled = state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
+        val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
+        b.btnChatEmoji.imageTintList = android.content.res.ColorStateList.valueOf(resolved.chat.composerAttachIcon)
+        b.containerInlineEmojiPanel.animate().cancel()
+        b.containerInlineEmojiPanel.alpha = 1f
+        b.containerInlineEmojiPanel.translationY = 0f
+        b.containerInlineEmojiPanel.visibility = View.GONE
+        composerEmojiPicker?.dismiss()
+        applyBottomInsetsForComposer()
+    }
+
     private fun startTypingAnimation() {
         if (typingAnimator != null) return
-        val d1 = binding.dotTyping1
-        val d2 = binding.dotTyping2
-        val d3 = binding.dotTyping3
+        val b = _binding ?: return
+        if (AppMotion.isSystemReducedMotion(b.root.context)) return
+        val d1 = b.dotTyping1
+        val d2 = b.dotTyping2
+        val d3 = b.dotTyping3
+        val bouncePx = -2.5f * b.root.resources.displayMetrics.density
 
-        val a1 = ObjectAnimator.ofFloat(d1, "translationY", 0f, -8f, 0f).apply {
-            duration = 600
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-        val a2 = ObjectAnimator.ofFloat(d2, "translationY", 0f, -8f, 0f).apply {
-            duration = 600
-            repeatCount = ValueAnimator.INFINITE
-            startDelay = 150
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-        val a3 = ObjectAnimator.ofFloat(d3, "translationY", 0f, -8f, 0f).apply {
-            duration = 600
-            repeatCount = ValueAnimator.INFINITE
-            startDelay = 300
-            interpolator = AccelerateDecelerateInterpolator()
+        fun dotAnimator(target: View, delayMs: Long): AnimatorSet {
+            val move = ObjectAnimator.ofFloat(target, "translationY", 0f, bouncePx, 0f).apply {
+                duration = 620L
+                repeatCount = ValueAnimator.INFINITE
+                startDelay = delayMs
+                interpolator = AccelerateDecelerateInterpolator()
+            }
+            val fade = ObjectAnimator.ofFloat(target, "alpha", 0.45f, 1f, 0.45f).apply {
+                duration = 620L
+                repeatCount = ValueAnimator.INFINITE
+                startDelay = delayMs
+                interpolator = AccelerateDecelerateInterpolator()
+            }
+            return AnimatorSet().apply { playTogether(move, fade) }
         }
 
         typingAnimator = AnimatorSet().apply {
-            playTogether(a1, a2, a3)
+            playTogether(
+                dotAnimator(d1, 0L),
+                dotAnimator(d2, 140L),
+                dotAnimator(d3, 280L)
+            )
             start()
         }
     }
@@ -1621,9 +1753,10 @@ class ChatFragment : Fragment() {
     private fun stopTypingAnimation() {
         typingAnimator?.cancel()
         typingAnimator = null
-        _binding?.dotTyping1?.translationY = 0f
-        _binding?.dotTyping2?.translationY = 0f
-        _binding?.dotTyping3?.translationY = 0f
+        listOf(_binding?.dotTyping1, _binding?.dotTyping2, _binding?.dotTyping3).forEach { dot ->
+            dot?.translationY = 0f
+            dot?.alpha = 1f
+        }
     }
 
     private fun syncEmptyStateLottie() {
@@ -1652,6 +1785,7 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        isEmojiPanelOpen = false
         composerEmojiPicker?.dismiss()
         composerEmojiPicker = null
         interactionController?.release()

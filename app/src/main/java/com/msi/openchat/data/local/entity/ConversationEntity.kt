@@ -25,7 +25,8 @@ data class ConversationEntity(
     val otherUserAvatar: String? = null,
     val otherUserOnlineStatus: String? = null,
     val otherUserLastSeen: String? = null,
-    val unreadCount: Int = 0
+    val unreadCount: Int = 0,
+    val isClearedConversation: Boolean = false
 ) {
     fun toDomain(): Conversation = Conversation(
         id = id,
@@ -46,7 +47,8 @@ data class ConversationEntity(
                 lastSeen = otherUserLastSeen
             )
         } else null,
-        unreadCount = unreadCount
+        unreadCount = unreadCount,
+        isClearedConversation = isClearedConversation
     )
 
     companion object {
@@ -76,7 +78,8 @@ data class ConversationEntity(
                 otherUserAvatar = domain.otherUser?.avatarUrl ?: domain.otherUser?.avatar,
                 otherUserOnlineStatus = domain.otherUser?.onlineStatus,
                 otherUserLastSeen = domain.otherUser?.lastSeen,
-                unreadCount = domain.unreadCount
+                unreadCount = domain.unreadCount,
+                isClearedConversation = domain.isClearedConversation
             )
         }
     }

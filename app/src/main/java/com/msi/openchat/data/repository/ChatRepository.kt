@@ -486,7 +486,8 @@ class ChatRepository(
                     lastMessageText = reconciledLastText,
                     lastMessageAt = reconciledLastAt,
                     lastMessageSenderId = reconciledLastSender,
-                    unreadCount = if (isClearedPreview) 0 else conv.unreadCount
+                    unreadCount = if (isClearedPreview) 0 else conv.unreadCount,
+                    isClearedConversation = isClearedPreview
                 )
             }
 

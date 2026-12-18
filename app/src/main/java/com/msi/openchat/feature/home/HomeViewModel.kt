@@ -41,6 +41,7 @@ data class HomeUiState(
     val searchQuery: String = "",
     val networkStatus: NetworkStatus = NetworkStatus(),
     val selectedConversationIds: Set<String> = emptySet(),
+    val typingConversationIds: Set<String> = emptySet(),
     val isDeletingConversations: Boolean = false,
     val actionMessage: String? = null
 )
@@ -58,6 +59,11 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
     private var observedProfilesJob: Job? = null
     private var realtimeAttachedAtMs: Long = 0L
+    private var attachedUserId: String? = null
+    private var convListener: ValueEventListener? = null
+    private var friendListener: ValueEventListener? = null
+    private var reqListener: ValueEventListener? = null
+    private val typingListeners = HashMap<String, Pair<String, ValueEventListener>>()
 
     private fun buildInitialStateFromJsonStore(): HomeUiState {
         return try {
@@ -139,6 +145,7 @@ class HomeViewModel(
                 if (enriched.isNotEmpty()) {
                     refreshObservedContactProfiles()
                 }
+                syncTypingListeners(enriched, currentUserId)
             }
         }
     }
@@ -466,10 +473,58 @@ class HomeViewModel(
         }
     }
 
-    private var attachedUserId: String? = null
-    private var convListener: ValueEventListener? = null
-    private var friendListener: ValueEventListener? = null
-    private var reqListener: ValueEventListener? = null
+    private fun syncTypingListeners(conversations: List<Conversation>, currentUserId: String) {
+        if (currentUserId.isBlank()) return
+        val desired = conversations.associate { conv ->
+            val otherId = if (conv.participant1Id == currentUserId) conv.participant2Id else conv.participant1Id
+            conv.id to otherId
+        }.filter { (cid, oid) -> cid.isNotBlank() && oid.isNotBlank() && oid != currentUserId }
+
+        val toRemove = typingListeners.keys.filter { it !in desired.keys }
+        toRemove.forEach { cid ->
+            val removed = typingListeners.remove(cid) ?: return@forEach
+            runCatching {
+                FirebaseManager.typingRef.child(cid).child(removed.first).removeEventListener(removed.second)
+            }
+            val currentTyping = _uiState.value.typingConversationIds
+            if (cid in currentTyping) {
+                _uiState.value = _uiState.value.copy(typingConversationIds = currentTyping - cid)
+            }
+        }
+
+        desired.forEach { (cid, otherId) ->
+            val existing = typingListeners[cid]
+            if (existing != null && existing.first == otherId) return@forEach
+            if (existing != null) {
+                runCatching {
+                    FirebaseManager.typingRef.child(cid).child(existing.first).removeEventListener(existing.second)
+                }
+                typingListeners.remove(cid)
+            }
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val isTyping = snapshot.getValue(Boolean::class.java) == true
+                    val current = _uiState.value.typingConversationIds
+                    val alreadyTyping = cid in current
+                    if (isTyping && !alreadyTyping) {
+                        _uiState.value = _uiState.value.copy(typingConversationIds = current + cid)
+                    } else if (!isTyping && alreadyTyping) {
+                        _uiState.value = _uiState.value.copy(typingConversationIds = current - cid)
+                    }
+                }
+                override fun onCancelled(error: DatabaseError) {
+                    val current = _uiState.value.typingConversationIds
+                    if (cid in current) {
+                        _uiState.value = _uiState.value.copy(typingConversationIds = current - cid)
+                    }
+                }
+            }
+            typingListeners[cid] = otherId to listener
+            runCatching {
+                FirebaseManager.typingRef.child(cid).child(otherId).addValueEventListener(listener)
+            }
+        }
+    }
 
     private fun observeRealtime() {
         val currentUserId = sessionManager.getUserId() ?: FirebaseManager.auth.currentUser?.uid.orEmpty()
@@ -554,6 +609,12 @@ class HomeViewModel(
     }
 
     private fun removeFirebaseListeners() {
+        typingListeners.forEach { (cid, pair) ->
+            runCatching {
+                FirebaseManager.typingRef.child(cid).child(pair.first).removeEventListener(pair.second)
+            }
+        }
+        typingListeners.clear()
         val uid = attachedUserId
         if (!uid.isNullOrBlank()) {
             convListener?.let { FirebaseManager.conversationsRef.child(uid).removeEventListener(it) }

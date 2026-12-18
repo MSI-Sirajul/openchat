@@ -45,6 +45,7 @@ class ChatsTabFragment : Fragment() {
     private var lastRenderedConversationsSize: Int = -1
     private var lastRenderedQuery: String? = null
     private var lastRenderedSelection: Set<String>? = null
+    private var lastRenderedTypingIds: Set<String>? = null
     private var forceRecomputeChats: Boolean = true
 
     private val openHiddenChatLauncher = registerForActivityResult(
@@ -283,6 +284,11 @@ class ChatsTabFragment : Fragment() {
                 binding.swipeRefreshChats.isEnabled = isNotSelecting
             }
             syncFloatingAiLottie()
+        }
+
+        if (lastRenderedTypingIds != state.typingConversationIds) {
+            lastRenderedTypingIds = state.typingConversationIds
+            conversationAdapter.submitTypingIds(state.typingConversationIds)
         }
 
         if (binding.swipeRefreshChats.isRefreshing != state.isRefreshingChats) {

@@ -23,9 +23,9 @@
         android:visibility="gone" />
 
     <LinearLayout
+        android:id="@+id/layout_chat_root_column"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:animateLayoutChanges="true"
         android:orientation="vertical">
 
         <!-- Chat Header Toolbar (Edge-to-edge safe, flat 0dp elevation) -->
@@ -536,46 +536,51 @@
             android:id="@+id/layout_typing_indicator"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginBottom="6dp"
             android:background="@drawable/bg_bubble_incoming"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="14dp"
-            android:paddingEnd="16dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="14dp"
             android:paddingTop="8dp"
             android:paddingBottom="8dp"
             android:visibility="gone">
 
-            <!-- 3 Animated Bouncing Dots -->
+            <!-- 3 Small Animated Bouncing Dots (clip-free) -->
             <LinearLayout
                 android:id="@+id/layout_typing_dots"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginEnd="8dp">
+                android:paddingVertical="3dp"
+                android:layout_marginEnd="7dp">
 
                 <View
                     android:id="@+id/dot_typing_1"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
+                    android:layout_width="5dp"
+                    android:layout_height="5dp"
                     android:background="@drawable/bg_avatar_circle"
                     android:backgroundTint="@color/color_primary" />
 
                 <View
                     android:id="@+id/dot_typing_2"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_width="5dp"
+                    android:layout_height="5dp"
+                    android:layout_marginStart="3.5dp"
                     android:background="@drawable/bg_avatar_circle"
                     android:backgroundTint="@color/color_primary" />
 
                 <View
                     android:id="@+id/dot_typing_3"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_width="5dp"
+                    android:layout_height="5dp"
+                    android:layout_marginStart="3.5dp"
                     android:background="@drawable/bg_avatar_circle"
                     android:backgroundTint="@color/color_primary" />
             </LinearLayout>
@@ -584,9 +589,10 @@
                 android:id="@+id/text_typing_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:includeFontPadding="false"
                 android:text="@string/chat_status_typing"
                 android:textColor="@color/color_secondary_text"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:fontFamily="sans-serif-medium" />
         </LinearLayout>
 
@@ -867,6 +873,14 @@
                 android:contentDescription="@string/chat_send_or_record_cd"
                 app:tint="@color/color_composer_action_icon" />
         </LinearLayout>
+
+        <!-- Inline Flat Emoji Panel Container (tracks directly below composer so all composer elements rise with it) -->
+        <FrameLayout
+            android:id="@+id/container_inline_emoji_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/color_surface"
+            android:visibility="gone" />
 
         <!-- Deleted Account Messaging Disabled Notice -->
         <LinearLayout

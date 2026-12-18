@@ -160,7 +160,7 @@ object ChatThemeAdapter {
         // 5. Typing Indicator Bubble
         BubbleThemeAdapter.applyTypingIndicator(binding, resolved)
 
-        // 6. Selection Toolbar, Pinned Banner & Reply/Edit Composer Bar
+        // 6. Selection Toolbar, Pinned Banner, Reply/Edit Composer Bar & Inline Emoji Panel
         binding.layoutSelectionToolbar.setBackgroundColor(
             ColorUtils.setAlphaComponent(ch.toolbarBackground, chatBarAlpha)
         )
@@ -172,6 +172,7 @@ object ChatThemeAdapter {
             binding.btnSelectionCopy,
             binding.btnSelectionForward
         ).forEach { it.imageTintList = ColorStateList.valueOf(ch.toolbarOverflowIcon) }
+        binding.btnSelectionDelete.imageTintList = ColorStateList.valueOf(g.error)
 
         binding.layoutPinnedBanner.setBackgroundColor(
             GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
@@ -188,6 +189,8 @@ object ChatThemeAdapter {
         binding.textReplyEditTitle.setTextColor(g.primary)
         binding.textReplyEditSnippet.setTextColor(ch.composerHint)
         binding.btnCancelReplyEdit.imageTintList = ColorStateList.valueOf(ch.composerAttachIcon)
+
+        binding.containerInlineEmojiPanel.setBackgroundColor(g.surface)
     }
 
     fun applyCursorTint(editText: EditText, @ColorInt cursorColor: Int) {

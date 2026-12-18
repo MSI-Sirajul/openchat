@@ -1,0 +1,226 @@
+package com.msi.openchat
+
+import android.content.Context
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.view.ContextThemeWrapper
+import androidx.test.core.app.ApplicationProvider
+import com.example.R
+import com.example.databinding.ItemChatConversationBinding
+import com.msi.openchat.core.emoji.EmojiCategoryId
+import com.msi.openchat.core.emoji.EmojiDatasetParser
+import com.msi.openchat.core.emoji.EmojiPickerItem
+import com.msi.openchat.core.emoji.EmojiRepository
+import com.msi.openchat.core.ui.adapter.ConversationAdapter
+import com.msi.openchat.data.model.Conversation
+import com.msi.openchat.data.model.Profile
+import com.msi.openchat.feature.chat.interaction.MessageActionOverlayPopup
+import com.msi.openchat.feature.chat.interaction.ReactionCatalog
+import com.msi.openchat.feature.emoji.EmojiCategoryTabAdapter
+import com.msi.openchat.feature.emoji.EmojiPickerSheet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ChatUiAndInteractionsPolishTest {
+
+    private lateinit var context: Context
+    private lateinit var themedContext: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        themedContext = ContextThemeWrapper(
+            context,
+            com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar
+        )
+    }
+
+    @Test
+    fun messageActionMenu_placesBelowWhenRoomExists_andFlipsAboveWhenNearBottom() {
+        val screenH = 2400
+        val safeTop = 120
+        val safeBottom = 2280
+        val pillH = 120
+        val menuH = 600
+        val gap = 16
+
+        // Middle message: plenty of room below
+        val mid = MessageActionOverlayPopup.computeMenuPlacement(
+            screenHeight = screenH,
+            safeTop = safeTop,
+            safeBottom = safeBottom,
+            bubbleTop = 900,
+            bubbleBottom = 1040,
+            pillHeight = pillH,
+            naturalMenuHeight = menuH,
+            gapPx = gap
+        )
+        assertFalse("Middle message menu should stay below bubble", mid.menuPlacedAbove)
+        assertEquals(1040 + gap, mid.menuTop)
+        assertEquals(900 - gap - pillH, mid.pillTop)
+        assertEquals(menuH, mid.menuHeight)
+
+        // Last/bottom message: not enough room below -> menu moves ABOVE pill & bubble
+        val bottom = MessageActionOverlayPopup.computeMenuPlacement(
+            screenHeight = screenH,
+            safeTop = safeTop,
+            safeBottom = safeBottom,
+            bubbleTop = 1950,
+            bubbleBottom = 2100,
+            pillHeight = pillH,
+            naturalMenuHeight = menuH,
+            gapPx = gap
+        )
+        assertTrue("Bottom message menu must flip above bubble", bottom.menuPlacedAbove)
+        assertEquals(1950 - gap - pillH, bottom.pillTop)
+        assertTrue(
+            "Action menu must end above reaction pill",
+            bottom.menuTop + bottom.menuHeight <= bottom.pillTop - gap
+        )
+        assertTrue("Menu must stay below safeTop", bottom.menuTop >= safeTop)
+    }
+
+    @Test
+    fun emojiPicker_flatMinimalMode_omitsHeaders_andTabAdapterUpdatesSelectionImmediately() {
+        val stream = listOf(
+            File("src/main/assets/emoji-test.txt"),
+            File("app/src/main/assets/emoji-test.txt"),
+            File("../app/src/main/assets/emoji-test.txt")
+        ).first { it.exists() }.inputStream()
+        val dataset = stream.use { EmojiDatasetParser.parse(it) }
+
+        val repo = EmojiRepository(context = context, prefsName = "emoji_flat_${UUID.randomUUID()}")
+        repo.clearRecentEmojis()
+        repo.recordRecentEmoji("❤️")
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val picker = EmojiPickerSheet(
+            context = themedContext,
+            scope = scope,
+            repository = repo,
+            mode = EmojiPickerSheet.Mode.COMPOSER,
+            onEmojiSelected = {}
+        )
+        val (flatItems, anchors) = picker.buildFullCatalogItems(
+            dataset = dataset,
+            includeSkinToneVariants = false,
+            includeHeaders = false
+        )
+        assertTrue(flatItems.isNotEmpty())
+        assertTrue(
+            "Flat mode must contain zero CategoryHeader or SubcategoryHeader rows",
+            flatItems.all { it is EmojiPickerItem.EmojiCell }
+        )
+        assertTrue(anchors.containsKey(EmojiCategoryId.RECENT))
+        EmojiCategoryId.unicodeOrder.forEach { catId ->
+            assertTrue("Missing anchor for $catId", anchors.containsKey(catId))
+        }
+
+        // Verify minimal flat XML layout defaults
+        val root = LayoutInflater.from(themedContext).inflate(R.layout.sheet_emoji_picker, null)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.layoutEmojiSearchRow).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.viewEmojiDragHandle).visibility)
+
+        // Verify tab highlight switches immediately on click/set
+        val tabs = ReactionCatalog.tabOrder.map {
+            EmojiCategoryTabAdapter.TabItem(it, it.id, EmojiCategoryTabAdapter.iconFor(it))
+        }
+        val tabAdapter = EmojiCategoryTabAdapter(tabs, 0xFF0000FF.toInt(), 0xFF888888.toInt()) { _, _ -> }
+        assertEquals(EmojiCategoryId.RECENT, tabAdapter.getSelectedCategoryId())
+        tabAdapter.setSelectedCategory(EmojiCategoryId.FLAGS)
+        assertEquals(EmojiCategoryId.FLAGS, tabAdapter.getSelectedCategoryId())
+        assertEquals(tabs.indexOfFirst { it.id == EmojiCategoryId.FLAGS }, tabAdapter.getSelectedPosition())
+    }
+
+    @Test
+    fun fragmentChatLayout_hasInlineEmojiPanelAfterComposer_andUnclippedSmallTypingDots() {
+        val chatRoot = LayoutInflater.from(themedContext).inflate(R.layout.fragment_chat, null)
+        val column = chatRoot.findViewById<LinearLayout>(R.id.layout_chat_root_column)
+        val inputIdx = column.indexOfChild(chatRoot.findViewById(R.id.layout_input_bar))
+        val emojiIdx = column.indexOfChild(chatRoot.findViewById(R.id.container_inline_emoji_panel))
+        assertTrue("Inline emoji panel must be placed right after composer input bar", emojiIdx == inputIdx + 1)
+
+        val typingBubble = chatRoot.findViewById<ViewGroup>(R.id.layout_typing_indicator)
+        val typingDots = chatRoot.findViewById<ViewGroup>(R.id.layout_typing_dots)
+        assertFalse(typingBubble.clipChildren)
+        assertFalse(typingBubble.clipToPadding)
+        assertFalse(typingDots.clipChildren)
+        assertFalse(typingDots.clipToPadding)
+
+        val density = themedContext.resources.displayMetrics.density
+        val dot1 = chatRoot.findViewById<View>(R.id.dot_typing_1)
+        assertEquals((5 * density).toInt(), dot1.layoutParams.width)
+        assertEquals((5 * density).toInt(), dot1.layoutParams.height)
+    }
+
+    @Test
+    fun conversationAdapter_showsTypingAndExactDefaultPreviewTexts() {
+        val friend = Profile(id = "bob", displayName = "Bob")
+
+        val newFriendConv = Conversation(
+            id = "direct_alice_bob_new",
+            participant1Id = "alice",
+            participant2Id = "bob",
+            lastMessageText = null,
+            otherUser = friend,
+            isClearedConversation = false
+        )
+        assertEquals(
+            "Say hi to your friend",
+            ConversationAdapter.resolvePreviewText(themedContext, newFriendConv)
+        )
+
+        val legacyStartedConv = newFriendConv.copy(lastMessageText = "Started conversation")
+        assertEquals(
+            "Say hi to your friend",
+            ConversationAdapter.resolvePreviewText(themedContext, legacyStartedConv)
+        )
+
+        val clearedConv = newFriendConv.copy(
+            id = "direct_alice_bob_cleared",
+            lastMessageText = "",
+            isClearedConversation = true
+        )
+        assertEquals(
+            "Start with new conversation",
+            ConversationAdapter.resolvePreviewText(themedContext, clearedConv)
+        )
+
+        val activeConv = newFriendConv.copy(lastMessageText = "Hey there!")
+        assertEquals("Hey there!", ConversationAdapter.resolvePreviewText(themedContext, activeConv))
+
+        // Verify ViewHolder shows "Typing..." when peer is typing
+        val binding = ItemChatConversationBinding.inflate(
+            LayoutInflater.from(themedContext),
+            FrameLayout(themedContext),
+            false
+        )
+        val holder = ConversationAdapter.ConversationViewHolder(
+            binding = binding,
+            selectableBgResId = 0,
+            onConversationLongClick = {},
+            onConversationClick = {}
+        )
+        holder.bind(activeConv.copy(isPeerTyping = true), isSelected = false)
+        assertEquals("Typing...", binding.chatLastMessage.text.toString())
+        holder.bind(activeConv.copy(isPeerTyping = false), isSelected = false)
+        assertEquals("Hey there!", binding.chatLastMessage.text.toString())
+    }
+}

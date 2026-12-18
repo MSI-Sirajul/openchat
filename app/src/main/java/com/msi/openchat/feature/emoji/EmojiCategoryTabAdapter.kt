@@ -11,8 +11,8 @@ import com.example.R
 import com.msi.openchat.core.emoji.EmojiCategoryId
 
 /**
- * Horizontal category icon tab strip adapter inspired by WhatsApp/Telegram emoji keyboards.
- * Displays an active underline indicator tinted with OpenChat's theme primary accent color.
+ * Horizontal category icon tab strip adapter inspired by minimal emoji keyboards.
+ * Displays an active bottom underline indicator tinted with OpenChat's theme primary accent color.
  */
 class EmojiCategoryTabAdapter(
     private val tabs: List<TabItem>,
@@ -28,6 +28,8 @@ class EmojiCategoryTabAdapter(
     )
 
     private var selectedCategoryId: EmojiCategoryId = tabs.firstOrNull()?.id ?: EmojiCategoryId.SMILEYS_EMOTION
+
+    fun getSelectedCategoryId(): EmojiCategoryId = selectedCategoryId
 
     fun setSelectedCategory(categoryId: EmojiCategoryId) {
         if (selectedCategoryId == categoryId) return
@@ -56,6 +58,7 @@ class EmojiCategoryTabAdapter(
         val tab = tabs[position]
         val isSelected = tab.id == selectedCategoryId
         holder.bind(tab, isSelected, accentColor, inactiveColor) {
+            setSelectedCategory(tab.id)
             onTabClick(tab.id, position)
         }
     }

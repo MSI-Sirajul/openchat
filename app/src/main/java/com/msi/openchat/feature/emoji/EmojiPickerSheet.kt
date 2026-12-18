@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -36,6 +37,8 @@ import com.msi.openchat.core.emoji.EmojiDataset
 import com.msi.openchat.core.emoji.EmojiEntry
 import com.msi.openchat.core.emoji.EmojiPickerItem
 import com.msi.openchat.core.emoji.EmojiRepository
+import com.msi.openchat.core.theme.ResolvedTheme
+import com.msi.openchat.core.ui.AppBlurHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,18 +47,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Completely native Android XML-based Unicode Emoji 18.0 picker sheet powered by RecyclerView.
+ * Completely native Android XML-based Unicode Emoji 18.0 picker powered by RecyclerView.
  *
- * Features:
- * - Zero Jetpack Compose and zero WebView
- * - All 10 official Unicode 18.0 categories + Recent tab with underline icon navigation
- * - Every subcategory heading, flag, family combination, profession, gender variation, ZWJ sequence, and component
- * - Long-press skin-tone variation selector popup + "Tones" toggle to browse all variations inline
- * - Live multi-token search across names, subgroups, categories, and keywords
- * - Persistent recently-used emojis section
- * - Responsive column calculation adapting cleanly to phones, foldables, and tablets
- * - Two modes: [Mode.REACTION] (highlights current user's active reaction & dismisses on tap)
- *   and [Mode.COMPOSER] (shows backspace button & keeps sheet open for continuous typing)
+ * Supports two presentation modes sharing one flat, minimal layout (`sheet_emoji_picker.xml`):
+ * - [show] for reaction "More +" selection as a compact themed/blurred BottomSheetDialog.
+ * - [attachInline] for embedding directly below the chat composer so all composer elements
+ *   and messages smoothly track the emoji panel height.
  */
 class EmojiPickerSheet(
     private val context: Context,
@@ -64,7 +61,8 @@ class EmojiPickerSheet(
     private val mode: Mode = Mode.REACTION,
     private val selectedReactionEmoji: String? = null,
     private val onEmojiSelected: (emoji: String) -> Unit,
-    private val onBackspace: (() -> Unit)? = null
+    private val onBackspace: (() -> Unit)? = null,
+    private val onCloseRequested: (() -> Unit)? = null
 ) {
     enum class Mode {
         REACTION,
@@ -72,12 +70,32 @@ class EmojiPickerSheet(
     }
 
     private var dialog: BottomSheetDialog? = null
+    private var inlineRoot: View? = null
+    private var inlineContainer: ViewGroup? = null
     private var skinTonePopup: PopupWindow? = null
     private var searchJob: Job? = null
     private var loadJob: Job? = null
     private var showAllSkinTones = false
     private var isProgrammaticScroll = false
     private var activeDataset: EmojiDataset? = null
+
+    private var tabAdapter: EmojiCategoryTabAdapter? = null
+    private var gridAdapter: EmojiGridAdapter? = null
+    private var gridLayoutManager: GridLayoutManager? = null
+    private var searchRowRef: LinearLayout? = null
+    private var searchBoxRef: LinearLayout? = null
+    private var searchIconRef: ImageView? = null
+    private var searchInputRef: EditText? = null
+    private var btnClearSearchRef: ImageButton? = null
+    private var btnAllTonesRef: TextView? = null
+    private var dividerTabsRef: View? = null
+    private var dividerBottomRef: View? = null
+    private var btnBottomSearchRef: ImageButton? = null
+    private var textEmptyMessageRef: TextView? = null
+    private var btnBackspaceRef: ImageButton? = null
+    private var btnCloseRef: ImageButton? = null
+    private var dragHandleRef: View? = null
+    private var currentPalette: PickerPalette? = null
 
     private val categoryAnchorPositions = LinkedHashMap<EmojiCategoryId, Int>()
 
@@ -91,6 +109,10 @@ class EmojiPickerSheet(
         val accentSoft: Int
     )
 
+    val isShowing: Boolean
+        get() = dialog?.isShowing == true || inlineRoot != null
+
+    /** Shows as a compact themed & blurred BottomSheetDialog (used for message reactions). */
     fun show() {
         dismiss()
 
@@ -99,10 +121,67 @@ class EmojiPickerSheet(
         sheetDialog.setContentView(root)
         dialog = sheetDialog
 
-        val palette = resolvePalette()
+        val resolved = runCatching { ServiceLocator.themeRuntime.resolvedTheme.value }.getOrNull()
+        bindView(root, isInline = false, resolved = resolved)
 
-        // Bind views
+        sheetDialog.setOnDismissListener {
+            cleanupBindings()
+            dialog = null
+        }
+
+        sheetDialog.setOnShowListener {
+            val bottomSheet = sheetDialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            bottomSheet?.let { sheet ->
+                sheet.setBackgroundColor(Color.TRANSPARENT)
+                BottomSheetBehavior.from(sheet).apply {
+                    state = BottomSheetBehavior.STATE_EXPANDED
+                    skipCollapsed = true
+                }
+            }
+            val blurPx = resolved?.glass?.dialogBlurPx ?: 0
+            if (resolved?.glass?.enabled == true && blurPx > 0) {
+                AppBlurHelper.applyDialogWindowBlur(sheetDialog.window, blurPx)
+            }
+        }
+
+        sheetDialog.show()
+    }
+
+    /** Attaches the flat minimal emoji panel directly inside an inline host container below the composer. */
+    fun attachInline(container: ViewGroup): View {
+        dismiss()
+        val root = LayoutInflater.from(context).inflate(R.layout.sheet_emoji_picker, container, false)
+        container.removeAllViews()
+        container.addView(
+            root,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        inlineContainer = container
+        inlineRoot = root
+        val resolved = runCatching { ServiceLocator.themeRuntime.resolvedTheme.value }.getOrNull()
+        bindView(root, isInline = true, resolved = resolved)
+        return root
+    }
+
+    /** Live-syncs colors when OpenChat's theme changes while the inline panel is open. */
+    fun applyTheme(resolved: ResolvedTheme) {
+        val root = inlineRoot ?: dialog?.findViewById<View>(R.id.rootEmojiPickerSheet) ?: return
+        val palette = resolvePalette(resolved)
+        currentPalette = palette
+        applyPaletteToViews(root, palette, isInline = inlineRoot != null)
+        tabAdapter?.updatePalette(palette.accent, palette.secondaryText)
+        gridAdapter?.updatePalette(palette.primaryText, palette.secondaryText, palette.accent)
+    }
+
+    private fun bindView(root: View, isInline: Boolean, resolved: ResolvedTheme?) {
+        val palette = resolvePalette(resolved)
+        currentPalette = palette
+
         val dragHandle = root.findViewById<View>(R.id.viewEmojiDragHandle)
+        val searchRow = root.findViewById<LinearLayout>(R.id.layoutEmojiSearchRow)
         val searchBox = root.findViewById<LinearLayout>(R.id.layoutEmojiSearchBox)
         val searchIcon = root.findViewById<ImageView>(R.id.imgEmojiSearchIcon)
         val searchInput = root.findViewById<EditText>(R.id.editEmojiSearch)
@@ -110,70 +189,51 @@ class EmojiPickerSheet(
         val btnAllTones = root.findViewById<TextView>(R.id.btnToggleAllTones)
         val recyclerTabs = root.findViewById<RecyclerView>(R.id.recyclerEmojiCategoryTabs)
         val dividerTabs = root.findViewById<View>(R.id.dividerEmojiTabStrip)
+        val containerGrid = root.findViewById<FrameLayout>(R.id.containerEmojiGrid)
         val recyclerGrid = root.findViewById<RecyclerView>(R.id.recyclerEmojiGrid)
         val progressLoading = root.findViewById<ProgressBar>(R.id.progressEmojiLoading)
         val layoutEmpty = root.findViewById<LinearLayout>(R.id.layoutEmojiEmpty)
         val textEmptyMessage = root.findViewById<TextView>(R.id.textEmojiEmptyMessage)
         val dividerBottom = root.findViewById<View>(R.id.dividerEmojiBottomBar)
         val btnBottomSearch = root.findViewById<ImageButton>(R.id.btnEmojiBottomSearch)
-        val footerStatus = root.findViewById<TextView>(R.id.textEmojiFooterStatus)
         val btnBackspace = root.findViewById<ImageButton>(R.id.btnEmojiBackspace)
         val btnClose = root.findViewById<ImageButton>(R.id.btnEmojiClose)
 
-        // Apply OpenChat dynamic theme colors
-        val density = context.resources.displayMetrics.density
-        root.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadii = floatArrayOf(
-                22f * density, 22f * density,
-                22f * density, 22f * density,
-                0f, 0f, 0f, 0f
-            )
-            setColor(palette.surface)
-        }
-        dragHandle.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 99f * density
-            setColor(ColorUtils.setAlphaComponent(palette.secondaryText, 95))
-        }
-        searchBox.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f * density
-            setColor(palette.surfaceVariant)
-        }
-        searchIcon.imageTintList = ColorStateList.valueOf(palette.secondaryText)
-        searchInput.setTextColor(palette.primaryText)
-        searchInput.setHintTextColor(palette.secondaryText)
-        btnClearSearch.imageTintList = ColorStateList.valueOf(palette.secondaryText)
-        dividerTabs.setBackgroundColor(palette.divider)
-        dividerBottom.setBackgroundColor(palette.divider)
-        btnBottomSearch.imageTintList = ColorStateList.valueOf(palette.secondaryText)
-        footerStatus.setTextColor(palette.secondaryText)
-        textEmptyMessage.setTextColor(palette.secondaryText)
-        btnBackspace.imageTintList = ColorStateList.valueOf(palette.secondaryText)
-        btnClose.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        dragHandleRef = dragHandle
+        searchRowRef = searchRow
+        searchBoxRef = searchBox
+        searchIconRef = searchIcon
+        searchInputRef = searchInput
+        btnClearSearchRef = btnClearSearch
+        btnAllTonesRef = btnAllTones
+        dividerTabsRef = dividerTabs
+        dividerBottomRef = dividerBottom
+        btnBottomSearchRef = btnBottomSearch
+        textEmptyMessageRef = textEmptyMessage
+        btnBackspaceRef = btnBackspace
+        btnCloseRef = btnClose
+
+        dragHandle.visibility = if (isInline) View.GONE else View.VISIBLE
+        searchRow.visibility = View.GONE
         btnBackspace.visibility = if (mode == Mode.COMPOSER) View.VISIBLE else View.GONE
+        btnClose.visibility = if (isInline && mode == Mode.COMPOSER) View.GONE else View.VISIBLE
 
-        fun styleTonesButton() {
-            btnAllTones.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 18f * density
-                setColor(if (showAllSkinTones) palette.accentSoft else palette.surfaceVariant)
-                if (showAllSkinTones) {
-                    setStroke((1f * density).toInt().coerceAtLeast(1), palette.accent)
-                }
-            }
-            btnAllTones.setTextColor(if (showAllSkinTones) palette.accent else palette.secondaryText)
-            btnAllTones.isSelected = showAllSkinTones
+        // Compact flat keyboard height for inline mode; slightly roomier for reaction sheet
+        val density = context.resources.displayMetrics.density
+        val gridHeightDp = if (isInline) 208 else 260
+        containerGrid.layoutParams = containerGrid.layoutParams.apply {
+            height = (gridHeightDp * density).toInt()
         }
-        styleTonesButton()
 
-        // Responsive column count for phones, foldables, and tablets
+        applyPaletteToViews(root, palette, isInline)
+
+        // Responsive column count
         val availableWidthDp = context.resources.displayMetrics.widthPixels / density
-        val spanCount = ((availableWidthDp - 12f) / 48f).toInt().coerceIn(6, 12)
-        val gridLayoutManager = GridLayoutManager(context, spanCount)
+        val spanCount = ((availableWidthDp - 8f) / 48f).toInt().coerceIn(6, 12)
+        val glm = GridLayoutManager(context, spanCount)
+        gridLayoutManager = glm
 
-        val gridAdapter = EmojiGridAdapter(
+        val gAdapter = EmojiGridAdapter(
             primaryTextColor = palette.primaryText,
             secondaryTextColor = palette.secondaryText,
             accentColor = palette.accent,
@@ -183,65 +243,78 @@ class EmojiPickerSheet(
             onEmojiLongClick = { anchor, entry ->
                 val options = repository.getSkinToneOptions(entry.emoji)
                 if (options.size > 1) {
-                    showSkinTonePopup(anchor, options, palette)
+                    showSkinTonePopup(anchor, options, currentPalette ?: palette)
                     true
                 } else {
                     false
                 }
             }
         )
+        gridAdapter = gAdapter
 
-        gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+        glm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {
-                return if (gridAdapter.isFullSpan(position)) spanCount else 1
+                return if (gAdapter.isFullSpan(position)) spanCount else 1
             }
         }
 
         recyclerGrid.apply {
-            layoutManager = gridLayoutManager
-            adapter = gridAdapter
+            layoutManager = glm
+            adapter = gAdapter
             itemAnimator = null
             setItemViewCacheSize(48)
         }
 
-        // Category Tabs (Recent + all 10 Unicode 18.0 groups)
         val tabItems = buildTabItems()
-        val tabAdapter = EmojiCategoryTabAdapter(
+        val tAdapter = EmojiCategoryTabAdapter(
             tabs = tabItems,
             accentColor = palette.accent,
             inactiveColor = palette.secondaryText,
             onTabClick = { catId, tabPos ->
-                // Clear search if user jumps directly to a category tab
                 if (!searchInput.text.isNullOrEmpty()) {
                     searchInput.setText("")
                 }
                 val targetPos = categoryAnchorPositions[catId]
                 if (targetPos != null) {
                     isProgrammaticScroll = true
-                    gridLayoutManager.scrollToPositionWithOffset(targetPos, 0)
+                    tAdapterSafeSet(catId)
                     recyclerTabs.smoothScrollToPosition(tabPos)
-                    recyclerGrid.post { isProgrammaticScroll = false }
+                    glm.scrollToPositionWithOffset(targetPos, 0)
+                    recyclerGrid.postDelayed({ isProgrammaticScroll = false }, 220L)
                 }
             }
         )
+        tabAdapter = tAdapter
+
         recyclerTabs.apply {
             layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
-            adapter = tabAdapter
+            adapter = tAdapter
+            itemAnimator = null
         }
 
-        // Sync active category tab indicator as user scrolls
         recyclerGrid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    isProgrammaticScroll = false
+                } else if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    isProgrammaticScroll = false
+                }
+            }
+
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 if (isProgrammaticScroll) return
                 if (!searchInput.text.isNullOrBlank()) return
-                val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
+                val firstVisible = glm.findFirstVisibleItemPosition()
                 if (firstVisible == RecyclerView.NO_POSITION) return
                 val currentCategory = resolveCategoryForPosition(firstVisible) ?: return
-                tabAdapter.setSelectedCategory(currentCategory)
+                if (tAdapter.getSelectedCategoryId() != currentCategory) {
+                    tAdapter.setSelectedCategory(currentCategory)
+                    val selectedPos = tAdapter.getSelectedPosition()
+                    recyclerTabs.smoothScrollToPosition(selectedPos)
+                }
             }
         })
 
-        // Helper to rebuild full categorized list or filtered search results
         fun renderDataset(dataset: EmojiDataset, query: String) {
             val trimmed = query.trim()
             if (trimmed.isNotEmpty()) {
@@ -252,65 +325,51 @@ class EmojiPickerSheet(
                 )
                 categoryAnchorPositions.clear()
                 if (results.isEmpty()) {
-                    gridAdapter.submitList(emptyList())
+                    gAdapter.submitList(emptyList())
                     layoutEmpty.visibility = View.VISIBLE
                     textEmptyMessage.text = context.getString(R.string.emoji_picker_empty_search)
                 } else {
                     layoutEmpty.visibility = View.GONE
-                    val items = ArrayList<EmojiPickerItem>(results.size + 1)
-                    items.add(
-                        EmojiPickerItem.CategoryHeader(
-                            EmojiCategoryId.SMILEYS_EMOTION,
-                            context.getString(R.string.emoji_picker_search_results, results.size)
-                        )
-                    )
                     val canonicalSelected = selectedReactionEmoji?.let { repository.canonicalize(it, dataset) }
-                    results.forEach { entry ->
-                        items.add(
-                            EmojiPickerItem.EmojiCell(
-                                entry = entry,
-                                sectionKey = "search",
-                                hasSkinToneVariants = !dataset.skinToneVariantsByBase[entry.baseEmoji].isNullOrEmpty(),
-                                isSelectedReaction = canonicalSelected != null && entry.emoji == canonicalSelected
-                            )
+                    val items = results.map { entry ->
+                        EmojiPickerItem.EmojiCell(
+                            entry = entry,
+                            sectionKey = "search",
+                            hasSkinToneVariants = !dataset.skinToneVariantsByBase[entry.baseEmoji].isNullOrEmpty(),
+                            isSelectedReaction = canonicalSelected != null && entry.emoji == canonicalSelected
                         )
                     }
-                    gridAdapter.submitList(items) {
-                        gridLayoutManager.scrollToPositionWithOffset(0, 0)
+                    gAdapter.submitList(items) {
+                        glm.scrollToPositionWithOffset(0, 0)
                     }
                 }
-                footerStatus.text = context.getString(R.string.emoji_picker_search_results, results.size)
                 return
             }
 
             layoutEmpty.visibility = View.GONE
-            val (items, anchors) = buildFullCatalogItems(dataset, showAllSkinTones)
+            // Flat, minimal mode: zero category/subcategory text headers in the emoji bar
+            val (items, anchors) = buildFullCatalogItems(
+                dataset = dataset,
+                includeSkinToneVariants = showAllSkinTones,
+                includeHeaders = false
+            )
             categoryAnchorPositions.clear()
             categoryAnchorPositions.putAll(anchors)
-            gridAdapter.submitList(items)
+            gAdapter.submitList(items)
 
             val initialCategory = when {
                 repository.getRecentEmojis().isNotEmpty() -> EmojiCategoryId.RECENT
                 else -> EmojiCategoryId.SMILEYS_EMOTION
             }
-            tabAdapter.setSelectedCategory(initialCategory)
-
-            val totalCount = if (showAllSkinTones) dataset.allEntries.size else dataset.baseEntries.size
-            footerStatus.text = context.getString(
-                R.string.emoji_picker_footer_count,
-                dataset.unicodeVersion,
-                totalCount
-            )
+            tAdapter.setSelectedCategory(initialCategory)
         }
 
-        // Toggle between clean base view and showing every skin-tone variation inline
         btnAllTones.setOnClickListener {
             showAllSkinTones = !showAllSkinTones
-            styleTonesButton()
+            styleTonesButton(btnAllTones, currentPalette ?: palette, density)
             activeDataset?.let { renderDataset(it, searchInput.text?.toString().orEmpty()) }
         }
 
-        // Live search with light debounce for buttery typing
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -329,34 +388,25 @@ class EmojiPickerSheet(
             searchInput.setText("")
         }
         btnBottomSearch.setOnClickListener {
-            searchInput.requestFocus()
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
-        }
-        btnBackspace.setOnClickListener { onBackspace?.invoke() }
-        btnClose.setOnClickListener { dismiss() }
-
-        sheetDialog.setOnDismissListener {
-            dismissSkinTonePopup()
-            searchJob?.cancel()
-            loadJob?.cancel()
-            dialog = null
-        }
-
-        sheetDialog.setOnShowListener {
-            val bottomSheet = sheetDialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-            bottomSheet?.let { sheet ->
-                sheet.setBackgroundColor(Color.TRANSPARENT)
-                BottomSheetBehavior.from(sheet).apply {
-                    state = BottomSheetBehavior.STATE_EXPANDED
-                    skipCollapsed = true
-                }
+            val showing = searchRow.visibility == View.VISIBLE
+            if (showing) {
+                searchInput.setText("")
+                searchRow.visibility = View.GONE
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.hideSoftInputFromWindow(searchInput.windowToken, 0)
+            } else {
+                searchRow.visibility = View.VISIBLE
+                searchInput.requestFocus()
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
             }
         }
+        btnBackspace.setOnClickListener { onBackspace?.invoke() }
+        btnClose.setOnClickListener {
+            dismiss()
+            onCloseRequested?.invoke()
+        }
 
-        sheetDialog.show()
-
-        // Load official Unicode Emoji 18.0 dataset asynchronously (or instant if already cached)
         val cached = repository.getDatasetOrNull()
         if (cached != null) {
             activeDataset = cached
@@ -372,10 +422,11 @@ class EmojiPickerSheet(
                 }
                 withContext(Dispatchers.Main) {
                     progressLoading.visibility = View.GONE
-                    if (dataset != null && dialog?.isShowing == true) {
+                    val alive = dialog?.isShowing == true || inlineRoot != null
+                    if (dataset != null && alive) {
                         activeDataset = dataset
                         renderDataset(dataset, searchInput.text?.toString().orEmpty())
-                    } else if (dataset == null) {
+                    } else if (dataset == null && alive) {
                         layoutEmpty.visibility = View.VISIBLE
                         textEmptyMessage.text = context.getString(R.string.emoji_picker_load_error)
                     }
@@ -384,24 +435,81 @@ class EmojiPickerSheet(
         }
     }
 
+    private fun tAdapterSafeSet(catId: EmojiCategoryId) {
+        tabAdapter?.setSelectedCategory(catId)
+    }
+
+    private fun applyPaletteToViews(root: View, palette: PickerPalette, isInline: Boolean) {
+        val density = context.resources.displayMetrics.density
+        if (isInline) {
+            root.setBackgroundColor(palette.surface)
+        } else {
+            root.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(
+                    22f * density, 22f * density,
+                    22f * density, 22f * density,
+                    0f, 0f, 0f, 0f
+                )
+                setColor(palette.surface)
+            }
+        }
+        dragHandleRef?.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 99f * density
+            setColor(ColorUtils.setAlphaComponent(palette.secondaryText, 95))
+        }
+        searchBoxRef?.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 20f * density
+            setColor(palette.surfaceVariant)
+        }
+        searchIconRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        searchInputRef?.setTextColor(palette.primaryText)
+        searchInputRef?.setHintTextColor(palette.secondaryText)
+        btnClearSearchRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        dividerTabsRef?.setBackgroundColor(palette.divider)
+        dividerBottomRef?.setBackgroundColor(palette.divider)
+        btnBottomSearchRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        textEmptyMessageRef?.setTextColor(palette.secondaryText)
+        btnBackspaceRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        btnCloseRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        btnAllTonesRef?.let { styleTonesButton(it, palette, density) }
+    }
+
+    private fun styleTonesButton(btn: TextView, palette: PickerPalette, density: Float) {
+        btn.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 16f * density
+            setColor(if (showAllSkinTones) palette.accentSoft else palette.surfaceVariant)
+            if (showAllSkinTones) {
+                setStroke((1f * density).toInt().coerceAtLeast(1), palette.accent)
+            }
+        }
+        btn.setTextColor(if (showAllSkinTones) palette.accent else palette.secondaryText)
+        btn.isSelected = showAllSkinTones
+    }
+
     /**
      * Builds the ordered list of RecyclerView items for Recent + all 10 Unicode 18.0 categories.
-     * Exposed internally for unit testing.
+     * Passing [includeHeaders] = false produces the flat, minimal emoji grid without text headers.
      */
     internal fun buildFullCatalogItems(
         dataset: EmojiDataset,
-        includeSkinToneVariants: Boolean
+        includeSkinToneVariants: Boolean,
+        includeHeaders: Boolean = true
     ): Pair<List<EmojiPickerItem>, LinkedHashMap<EmojiCategoryId, Int>> {
         val items = ArrayList<EmojiPickerItem>(if (includeSkinToneVariants) 4200 else 2200)
         val anchors = LinkedHashMap<EmojiCategoryId, Int>()
         val canonicalSelected = selectedReactionEmoji?.let { repository.canonicalize(it, dataset) }
 
-        // Recent section
         val recentEmojis = repository.getRecentEmojis()
             .mapNotNull { dataset.entryByEmoji[repository.canonicalize(it, dataset)] }
         if (recentEmojis.isNotEmpty()) {
             anchors[EmojiCategoryId.RECENT] = items.size
-            items.add(EmojiPickerItem.CategoryHeader(EmojiCategoryId.RECENT, context.getString(R.string.emoji_cat_recent)))
+            if (includeHeaders) {
+                items.add(EmojiPickerItem.CategoryHeader(EmojiCategoryId.RECENT, context.getString(R.string.emoji_cat_recent)))
+            }
             recentEmojis.forEach { entry ->
                 items.add(
                     EmojiPickerItem.EmojiCell(
@@ -414,14 +522,15 @@ class EmojiPickerSheet(
             }
         }
 
-        // All 10 official Unicode 18.0 categories & every subgroup
         dataset.categories.forEach { category: EmojiCategory ->
             anchors[category.id] = items.size
-            items.add(EmojiPickerItem.CategoryHeader(category.id, category.displayTitle))
+            if (includeHeaders) {
+                items.add(EmojiPickerItem.CategoryHeader(category.id, category.displayTitle))
+            }
             category.subcategories.forEach { sub ->
                 val list = if (includeSkinToneVariants) sub.entries else sub.baseEntries
                 if (list.isEmpty()) return@forEach
-                if (category.subcategories.size > 1) {
+                if (includeHeaders && category.subcategories.size > 1) {
                     items.add(EmojiPickerItem.SubcategoryHeader(category.id, sub.id, sub.displayTitle))
                 }
                 list.forEach { entry ->
@@ -482,7 +591,7 @@ class EmojiPickerSheet(
                 contentDescription = variant.name
                 val outValue = TypedValue()
                 context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
-                setBackgroundResource(outValue.resourceId)
+                if (outValue.resourceId != 0) setBackgroundResource(outValue.resourceId)
                 setOnClickListener {
                     dismissSkinTonePopup()
                     handleEmojiPicked(variant.emoji)
@@ -517,8 +626,34 @@ class EmojiPickerSheet(
         skinTonePopup = null
     }
 
-    fun dismiss() {
+    private fun cleanupBindings() {
         dismissSkinTonePopup()
+        searchJob?.cancel()
+        loadJob?.cancel()
+        tabAdapter = null
+        gridAdapter = null
+        gridLayoutManager = null
+        dragHandleRef = null
+        searchRowRef = null
+        searchBoxRef = null
+        searchIconRef = null
+        searchInputRef = null
+        btnClearSearchRef = null
+        btnAllTonesRef = null
+        dividerTabsRef = null
+        dividerBottomRef = null
+        btnBottomSearchRef = null
+        textEmptyMessageRef = null
+        btnBackspaceRef = null
+        btnCloseRef = null
+        currentPalette = null
+    }
+
+    fun dismiss() {
+        cleanupBindings()
+        inlineContainer?.removeAllViews()
+        inlineContainer = null
+        inlineRoot = null
         try {
             dialog?.dismiss()
         } catch (_: Exception) {}
@@ -539,8 +674,7 @@ class EmojiPickerSheet(
         EmojiCategoryTabAdapter.TabItem(EmojiCategoryId.COMPONENT, context.getString(R.string.emoji_cat_component), EmojiCategoryTabAdapter.iconFor(EmojiCategoryId.COMPONENT))
     )
 
-    private fun resolvePalette(): PickerPalette {
-        val resolved = runCatching { ServiceLocator.themeRuntime.resolvedTheme.value }.getOrNull()
+    private fun resolvePalette(resolved: ResolvedTheme?): PickerPalette {
         val surface = resolved?.global?.surface ?: ContextCompat.getColor(context, R.color.color_surface)
         val surfaceVariant = resolved?.global?.surfaceVariant ?: ContextCompat.getColor(context, R.color.color_surface_variant)
         val primaryText = resolved?.global?.primaryText ?: ContextCompat.getColor(context, R.color.color_primary_text)

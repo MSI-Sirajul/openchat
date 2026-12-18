@@ -137,6 +137,9 @@
     <string name="home_openchat_caller">OpenChat Caller</string>
     <string name="home_conversation_fallback">Chat</string>
     <string name="home_started_conversation">Started conversation</string>
+    <string name="home_say_hi_friend">Say hi to your friend</string>
+    <string name="home_start_new_conversation">Start with new conversation</string>
+    <string name="home_typing_indicator">Typing...</string>
     <string name="oc_new_message">New message</string>
     <string name="oc_add_call">Add call</string>
     <string name="oc_add_friend">Add friend</string>

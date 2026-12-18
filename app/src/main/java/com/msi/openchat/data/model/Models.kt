@@ -85,7 +85,9 @@ data class Conversation(
     @param:Json(name = "created_at") val createdAt: String? = null,
     // Transient UI fields
     val otherUser: Profile? = null,
-    val unreadCount: Int = 0
+    val unreadCount: Int = 0,
+    val isPeerTyping: Boolean = false,
+    val isClearedConversation: Boolean = false
 )
 
 data class Message(
