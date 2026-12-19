@@ -34,8 +34,11 @@ import coil.load
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentChatBinding
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.motion.AppMotion
+import com.msi.openchat.core.motion.OpenChatMotionEngine
 import com.msi.openchat.core.performance.DevicePerformanceTier
 import com.msi.openchat.core.presence.PresenceHelper
 import com.msi.openchat.core.theme.BubbleThemeAdapter
@@ -43,6 +46,7 @@ import com.msi.openchat.core.theme.ChatThemeAdapter
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.adapter.ChatMessageAdapter
 import com.msi.openchat.data.model.Message
+import com.msi.openchat.feature.voice.AudioRecorderHelper
 import kotlinx.coroutines.launch
 
 class ChatFragment : Fragment() {
@@ -58,13 +62,25 @@ class ChatFragment : Fragment() {
     private var lastTailMessageId: String? = null
     private var lastSubmittedMessages: List<Message>? = null
     private var lastRenderedHeaderKey: Triple<String, String?, Boolean>? = null
-    private var lastPlaybackKey: Pair<String?, Float>? = null
+    private var lastPlaybackKey: Triple<String?, Float, Float>? = null
     private var lastSmartRepliesKey: Pair<Boolean, List<String>>? = null
     private var hasHandledConversationDeletion: Boolean = false
     private var pendingChatPrivacyAction: (() -> Unit)? = null
     private var latestAccentColor: Int? = null
     private var isChatEmptyVisible: Boolean = false
     private var activeOverflowPopup: PopupWindow? = null
+    private var isSearchBarOpen: Boolean = false
+    private var searchMatchMessageIds: List<String> = emptyList()
+    private var currentSearchMatchIndex: Int = -1
+    private var jumpUnreadCount: Int = 0
+    private var lastAnimatedSentId: String? = null
+    private var holdRecordStartX: Float = 0f
+    private var holdRecordStartY: Float = 0f
+    private var holdRecordStartTimeMs: Long = 0L
+    private var holdRecordCancelled: Boolean = false
+    private var holdRecordLocked: Boolean = false
+    private var holdRecordActive: Boolean = false
+    private var lastObservedRecState: AudioRecorderHelper.RecordingState = AudioRecorderHelper.RecordingState.IDLE
 
     private val createPinForChatLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -100,6 +116,7 @@ class ChatFragment : Fragment() {
         override fun handleOnBackPressed() {
             val state = chatViewModel.uiState.value
             when {
+                isSearchBarOpen -> closeInChatSearch()
                 isEmojiPanelOpen -> hideInlineEmojiPanel()
                 state.isSelectionMode -> chatViewModel.clearSelection()
                 state.editingMessage != null || state.replyTarget != null -> {
@@ -151,7 +168,7 @@ class ChatFragment : Fragment() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            chatViewModel.startVoiceRecording()
+            chatViewModel.startVoiceRecording(AudioRecorderHelper.RecordingState.RECORDING_LOCKED)
         } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
             com.msi.openchat.core.common.PermissionSettingsHelper.showPermissionSettingsDialog(
                 activity = requireActivity(),
@@ -292,6 +309,140 @@ class ChatFragment : Fragment() {
         binding.btnUnpinBanner.setOnClickListener {
             val pinned = chatViewModel.uiState.value.pinnedMessage ?: return@setOnClickListener
             chatViewModel.togglePinMessage(pinned)
+        }
+        binding.btnJumpToBottom.setOnClickListener {
+            jumpUnreadCount = 0
+            updateJumpToBottomUi(visible = false)
+            chatViewModel.clearUnreadDivider()
+            scrollToLatestMessage()
+        }
+        binding.etChatSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                updateInChatSearchMatches(s?.toString().orEmpty(), jumpToLatest = true)
+            }
+        })
+        binding.btnChatSearchPrev.setOnClickListener { navigateInChatSearch(delta = -1) }
+        binding.btnChatSearchNext.setOnClickListener { navigateInChatSearch(delta = 1) }
+        binding.btnChatSearchClose.setOnClickListener { closeInChatSearch() }
+    }
+
+    private fun openInChatSearch() {
+        val b = _binding ?: return
+        isSearchBarOpen = true
+        OpenChatMotionEngine.fadeZoomIn(
+            view = b.layoutChatSearchBar,
+            durationMs = OpenChatMotionEngine.DURATION_FAST + 20L,
+            startScale = 0.94f
+        )
+        b.etChatSearch.requestFocus()
+        val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.showSoftInput(b.etChatSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        updateInChatSearchMatches(b.etChatSearch.text?.toString().orEmpty(), jumpToLatest = false)
+        interactionBackCallback.isEnabled = true
+    }
+
+    private fun closeInChatSearch() {
+        val b = _binding ?: return
+        isSearchBarOpen = false
+        searchMatchMessageIds = emptyList()
+        currentSearchMatchIndex = -1
+        b.etChatSearch.setText("")
+        b.textChatSearchCount.visibility = View.GONE
+        OpenChatMotionEngine.fadeZoomOut(
+            view = b.layoutChatSearchBar,
+            durationMs = 130L,
+            endScale = 0.94f,
+            hideAfter = true
+        )
+        val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(b.etChatSearch.windowToken, 0)
+        val state = chatViewModel.uiState.value
+        interactionBackCallback.isEnabled = isEmojiPanelOpen || state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
+    }
+
+    private fun updateInChatSearchMatches(rawQuery: String, jumpToLatest: Boolean) {
+        val b = _binding ?: return
+        val q = rawQuery.trim()
+        if (q.isEmpty()) {
+            searchMatchMessageIds = emptyList()
+            currentSearchMatchIndex = -1
+            b.textChatSearchCount.visibility = View.GONE
+            b.btnChatSearchPrev.isEnabled = false
+            b.btnChatSearchNext.isEnabled = false
+            b.btnChatSearchPrev.alpha = 0.4f
+            b.btnChatSearchNext.alpha = 0.4f
+            return
+        }
+        val matches = chatViewModel.uiState.value.messages
+            .filter { !it.isDeletedForEveryone && it.content?.contains(q, ignoreCase = true) == true }
+            .map { it.id }
+        searchMatchMessageIds = matches
+        b.textChatSearchCount.visibility = View.VISIBLE
+        if (matches.isEmpty()) {
+            currentSearchMatchIndex = -1
+            b.textChatSearchCount.text = getString(R.string.chat_search_no_results)
+            b.btnChatSearchPrev.isEnabled = false
+            b.btnChatSearchNext.isEnabled = false
+            b.btnChatSearchPrev.alpha = 0.4f
+            b.btnChatSearchNext.alpha = 0.4f
+        } else {
+            currentSearchMatchIndex = if (jumpToLatest || currentSearchMatchIndex !in matches.indices) {
+                matches.lastIndex
+            } else {
+                currentSearchMatchIndex
+            }
+            b.textChatSearchCount.text = getString(R.string.chat_search_match_count, currentSearchMatchIndex + 1, matches.size)
+            val canNav = matches.size > 1
+            b.btnChatSearchPrev.isEnabled = canNav
+            b.btnChatSearchNext.isEnabled = canNav
+            b.btnChatSearchPrev.alpha = if (canNav) 1f else 0.4f
+            b.btnChatSearchNext.alpha = if (canNav) 1f else 0.4f
+            if (jumpToLatest) {
+                jumpToAndHighlightMessage(matches[currentSearchMatchIndex])
+            }
+        }
+    }
+
+    private fun navigateInChatSearch(delta: Int) {
+        val b = _binding ?: return
+        val matches = searchMatchMessageIds
+        if (matches.isEmpty()) return
+        currentSearchMatchIndex = ((currentSearchMatchIndex + delta) % matches.size + matches.size) % matches.size
+        b.textChatSearchCount.text = getString(R.string.chat_search_match_count, currentSearchMatchIndex + 1, matches.size)
+        jumpToAndHighlightMessage(matches[currentSearchMatchIndex])
+    }
+
+    private fun updateJumpToBottomUi(visible: Boolean) {
+        val b = _binding ?: return
+        val container = b.layoutJumpToBottom
+        if (visible) {
+            if (container.visibility != View.VISIBLE) {
+                OpenChatMotionEngine.fadeZoomIn(
+                    view = container,
+                    durationMs = OpenChatMotionEngine.DURATION_FAST,
+                    startScale = 0.82f,
+                    overshoot = true
+                )
+            }
+            if (jumpUnreadCount > 0) {
+                b.badgeJumpUnreadCount.visibility = View.VISIBLE
+                b.badgeJumpUnreadCount.text = if (jumpUnreadCount > 99) "99+" else jumpUnreadCount.toString()
+            } else {
+                b.badgeJumpUnreadCount.visibility = View.GONE
+            }
+        } else {
+            jumpUnreadCount = 0
+            b.badgeJumpUnreadCount.visibility = View.GONE
+            if (container.visibility == View.VISIBLE) {
+                OpenChatMotionEngine.fadeZoomOut(
+                    view = container,
+                    durationMs = 120L,
+                    endScale = 0.82f,
+                    hideAfter = true
+                )
+            }
         }
     }
 
@@ -555,7 +706,7 @@ class ChatFragment : Fragment() {
                 iconRes = R.drawable.ic_search_24,
                 dividerAbove = true
             ) {
-                Toast.makeText(requireContext(), getString(R.string.chat_toast_search), Toast.LENGTH_SHORT).show()
+                openInChatSearch()
             }
             items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
                 id = 3,
@@ -778,6 +929,9 @@ class ChatFragment : Fragment() {
             onReactionChipLongClick = { message ->
                 interactionController?.showReactionsInfoDialog(message)
             },
+            onReactionPillInspect = { anchorView, message, emoji ->
+                interactionController?.showReactionsPopupBelow(anchorView, message, emoji)
+            },
             onReplyQuoteClick = { replyToId ->
                 jumpToAndHighlightMessage(replyToId)
             },
@@ -818,6 +972,15 @@ class ChatFragment : Fragment() {
                     isStarred = isStarred,
                     displayMode = com.msi.openchat.feature.chat.interaction.MessageActionOverlayPopup.DisplayMode.MENU_ONLY
                 )
+            },
+            onRetryMessage = { message ->
+                chatViewModel.retryFailedMessage(message)
+            },
+            onSeekVoice = { message, fraction ->
+                chatViewModel.seekVoice(message, fraction)
+            },
+            onToggleVoiceSpeed = {
+                chatViewModel.cycleVoiceSpeed()
             }
         )
 
@@ -843,6 +1006,15 @@ class ChatFragment : Fragment() {
                 override fun onScrollStateChanged(recyclerView: androidx.recyclerview.widget.RecyclerView, newState: Int) {
                     if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING) {
                         chatMessageAdapter.hideQuickActions()
+                    }
+                }
+
+                override fun onScrolled(recyclerView: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                    val nearBottom = isMessagesNearBottom(threshold = 2)
+                    if (nearBottom) {
+                        updateJumpToBottomUi(visible = false)
+                    } else if (chatMessageAdapter.itemCount > 0) {
+                        updateJumpToBottomUi(visible = true)
                     }
                 }
             })
@@ -892,17 +1064,21 @@ class ChatFragment : Fragment() {
         BubbleThemeAdapter.applyTypingIndicator(binding, overridden)
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun setupInputBar() {
+        binding.btnChatSendOrMic.setTag(R.id.tag_motion_icon_res, R.drawable.ic_mic_24)
+        binding.btnChatEmoji.setTag(R.id.tag_motion_icon_res, R.drawable.ic_emoji_tab_smileys)
+
         binding.etMessageInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val text = s?.toString().orEmpty()
                 chatViewModel.onInputTextChanged(text)
                 if (text.isNotBlank()) {
-                    binding.btnChatSendOrMic.setImageResource(R.drawable.ic_send_24)
+                    OpenChatMotionEngine.animateIconSwap(binding.btnChatSendOrMic, R.drawable.ic_send_24)
                     binding.btnChatSendOrMic.contentDescription = getString(R.string.chat_send_message_cd)
                 } else {
-                    binding.btnChatSendOrMic.setImageResource(R.drawable.ic_mic_24)
+                    OpenChatMotionEngine.animateIconSwap(binding.btnChatSendOrMic, R.drawable.ic_mic_24)
                     binding.btnChatSendOrMic.contentDescription = getString(R.string.chat_record_voice_cd)
                 }
                 binding.btnChatSendOrMic.setColorFilter(
@@ -938,17 +1114,98 @@ class ChatFragment : Fragment() {
                 chatViewModel.sendTextMessage()
                 binding.etMessageInput.setText("")
                 scrollToLatestMessage()
-            } else {
-                val hasMicPermission = ContextCompat.checkSelfPermission(
-                    requireContext(),
-                    Manifest.permission.RECORD_AUDIO
-                ) == PackageManager.PERMISSION_GRANTED
-                if (hasMicPermission) {
+            }
+        }
+
+        val density = resources.displayMetrics.density
+        val cancelThresholdPx = 96f * density
+        val lockThresholdPx = 72f * density
+
+        binding.btnChatSendOrMic.setOnTouchListener { v, event ->
+            val hasText = !binding.etMessageInput.text.isNullOrBlank()
+            if (hasText) {
+                return@setOnTouchListener false
+            }
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val hasMicPermission = ContextCompat.checkSelfPermission(
+                        requireContext(),
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!hasMicPermission) {
+                        micRecordingLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        return@setOnTouchListener true
+                    }
                     hideInlineEmojiPanel()
-                    chatViewModel.startVoiceRecording()
-                } else {
-                    micRecordingLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    holdRecordStartX = event.rawX
+                    holdRecordStartY = event.rawY
+                    holdRecordStartTimeMs = System.currentTimeMillis()
+                    holdRecordCancelled = false
+                    holdRecordLocked = false
+                    holdRecordActive = chatViewModel.startVoiceRecording(
+                        AudioRecorderHelper.RecordingState.RECORDING_HOLD
+                    )
+                    if (holdRecordActive) {
+                        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        binding.textSlideToCancel.translationX = 0f
+                        binding.layoutRecordingLockPill.translationY = 0f
+                        OpenChatMotionEngine.fadeZoomIn(
+                            view = binding.layoutRecordingLockPill,
+                            durationMs = OpenChatMotionEngine.DURATION_FAST,
+                            startScale = 0.75f,
+                            overshoot = true
+                        )
+                        v.animate().scaleX(1.18f).scaleY(1.18f).setDuration(120L).start()
+                    }
+                    true
                 }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!holdRecordActive || holdRecordLocked || holdRecordCancelled) return@setOnTouchListener true
+                    val dx = event.rawX - holdRecordStartX
+                    val dy = event.rawY - holdRecordStartY
+                    binding.textSlideToCancel.translationX = dx.coerceIn(-cancelThresholdPx * 1.1f, 0f)
+                    binding.layoutRecordingLockPill.translationY = dy.coerceIn(-lockThresholdPx * 1.1f, 0f)
+
+                    if (dx <= -cancelThresholdPx) {
+                        holdRecordCancelled = true
+                        holdRecordActive = false
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+                        binding.textSlideToCancel.translationX = 0f
+                        OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 110L)
+                        chatViewModel.cancelVoiceRecording()
+                    } else if (dy <= -lockThresholdPx) {
+                        holdRecordLocked = true
+                        holdRecordActive = false
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+                        binding.layoutRecordingLockPill.translationY = 0f
+                        OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 110L)
+                        chatViewModel.lockVoiceRecording()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+                    binding.textSlideToCancel.translationX = 0f
+                    binding.layoutRecordingLockPill.translationY = 0f
+                    OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 110L)
+                    if (holdRecordActive && !holdRecordLocked && !holdRecordCancelled) {
+                        val elapsed = System.currentTimeMillis() - holdRecordStartTimeMs
+                        holdRecordActive = false
+                        if (event.actionMasked == MotionEvent.ACTION_CANCEL || elapsed < 250L) {
+                            chatViewModel.cancelVoiceRecording()
+                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                Toast.makeText(requireContext(), R.string.chat_voice_hold_hint, Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            chatViewModel.finishAndSendVoiceRecording()
+                        }
+                    }
+                    true
+                }
+                else -> false
             }
         }
 
@@ -1422,7 +1679,8 @@ class ChatFragment : Fragment() {
             val cached = chatViewModel.getCachedTranslationsForLoadedMessages()
             if (cached.isNotEmpty()) chatMessageAdapter.updateTranslations(cached)
         }
-        interactionBackCallback.isEnabled = isEmojiPanelOpen || state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
+        interactionBackCallback.isEnabled = isSearchBarOpen || isEmojiPanelOpen || state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
+        chatMessageAdapter.updateUnreadDivider(state.firstUnreadMessageId, state.unreadDividerCount)
 
         if (state.isSelectionMode) {
             binding.toolbarChat.visibility = View.GONE
@@ -1481,15 +1739,27 @@ class ChatFragment : Fragment() {
             val newTailId = state.messages.lastOrNull()?.id
             val tailSenderId = state.messages.lastOrNull()?.senderId
             val currentUid = ServiceLocator.sessionManager.getUserId()
-            val shouldScrollToBottom = state.messages.isNotEmpty() &&
-                newTailId != null &&
-                newTailId != lastTailMessageId &&
-                (tailSenderId == currentUid || isMessagesNearBottom(threshold = 3))
+            val nearBottom = isMessagesNearBottom(threshold = 3)
+            val isNewTail = state.messages.isNotEmpty() && newTailId != null && newTailId != lastTailMessageId
+            val shouldScrollToBottom = isNewTail && (tailSenderId == currentUid || nearBottom)
+            if (isNewTail && !nearBottom && tailSenderId != currentUid && previousMessages != null) {
+                val addedIncoming = (state.messages.size - previousMessages.size).coerceAtLeast(1)
+                jumpUnreadCount += addedIncoming
+                updateJumpToBottomUi(visible = true)
+            }
             lastTailMessageId = newTailId
             lastSubmittedMessages = state.messages
+            val sentId = state.lastSentMessageId
+            if (sentId != null && sentId != lastAnimatedSentId) {
+                lastAnimatedSentId = sentId
+                chatMessageAdapter.markNewlySentMessage(sentId)
+            }
             chatMessageAdapter.submitList(state.messages) {
                 if (shouldScrollToBottom && chatMessageAdapter.itemCount > 0) {
                     scrollToLatestMessage()
+                }
+                if (isSearchBarOpen) {
+                    updateInChatSearchMatches(binding.etChatSearch.text?.toString().orEmpty(), jumpToLatest = false)
                 }
             }
         }
@@ -1512,13 +1782,14 @@ class ChatFragment : Fragment() {
         }
         syncEmptyStateLottie()
 
-        // Playback progress update in adapter
-        val playbackKey = state.currentlyPlayingMessageId to state.playbackProgress
+        // Playback progress & speed update in adapter
+        val playbackKey = Triple(state.currentlyPlayingMessageId, state.playbackProgress, state.playbackSpeed)
         if (playbackKey != lastPlaybackKey) {
             lastPlaybackKey = playbackKey
             chatMessageAdapter.updatePlaybackState(
                 state.currentlyPlayingMessageId,
-                state.playbackProgress
+                state.playbackProgress,
+                state.playbackSpeed
             )
         }
 
@@ -1562,19 +1833,43 @@ class ChatFragment : Fragment() {
         } else {
             binding.layoutDeletedUserNotice.visibility = View.GONE
 
-            if (state.isRecordingVoice) {
+            val recState = state.recordingState
+            val isRecActive = state.isRecordingVoice || recState != AudioRecorderHelper.RecordingState.IDLE
+            if (isRecActive) {
                 if (binding.layoutRecordingBar.visibility != View.VISIBLE) {
-                    binding.layoutRecordingBar.visibility = View.VISIBLE
+                    binding.waveformLiveRecording.reset()
+                    OpenChatMotionEngine.fadeZoomIn(
+                        view = binding.layoutRecordingBar,
+                        durationMs = OpenChatMotionEngine.DURATION_FAST,
+                        startScale = 0.96f
+                    )
                 }
-                if (binding.layoutInputBar.visibility != View.GONE) {
+                if (binding.layoutInputBar.visibility != View.GONE && recState == AudioRecorderHelper.RecordingState.RECORDING_LOCKED) {
+                    binding.layoutInputBar.visibility = View.GONE
+                } else if (binding.layoutInputBar.visibility != View.GONE && recState == AudioRecorderHelper.RecordingState.RECORDING_HOLD) {
                     binding.layoutInputBar.visibility = View.GONE
                 }
                 val min = state.recordingDurationSeconds / 60
                 val sec = state.recordingDurationSeconds % 60
                 binding.textRecordingDuration.text = getString(R.string.chat_recording_timer, min, sec)
+                val isLocked = recState == AudioRecorderHelper.RecordingState.RECORDING_LOCKED
+                binding.waveformLiveRecording.setBarColor(
+                    if (isLocked) resolvedTheme.global.primary else resolvedTheme.global.error
+                )
+                binding.waveformLiveRecording.pushAmplitude(state.recordingAmplitude)
+                binding.textSlideToCancel.visibility = if (isLocked) View.GONE else View.VISIBLE
+                binding.btnCancelRecording.visibility = if (isLocked) View.VISIBLE else View.GONE
+                binding.btnSendRecording.visibility = if (isLocked) View.VISIBLE else View.GONE
+                if (isLocked && binding.layoutRecordingLockPill.visibility == View.VISIBLE) {
+                    OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 100L)
+                }
+                lastObservedRecState = recState
             } else {
-                if (binding.layoutRecordingBar.visibility != View.GONE) {
+                if (lastObservedRecState != AudioRecorderHelper.RecordingState.IDLE || binding.layoutRecordingBar.visibility != View.GONE) {
                     binding.layoutRecordingBar.visibility = View.GONE
+                    binding.layoutRecordingLockPill.visibility = View.GONE
+                    binding.waveformLiveRecording.reset()
+                    lastObservedRecState = AudioRecorderHelper.RecordingState.IDLE
                 }
                 if (binding.layoutInputBar.visibility != View.VISIBLE) {
                     binding.layoutInputBar.visibility = View.VISIBLE
@@ -1701,21 +1996,16 @@ class ChatFragment : Fragment() {
         isEmojiPanelOpen = true
         interactionBackCallback.isEnabled = true
         val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
+        OpenChatMotionEngine.animateIconSwap(b.btnChatEmoji, R.drawable.ic_keyboard_24)
+        b.btnChatEmoji.contentDescription = getString(R.string.chat_emoji_keyboard_cd)
         b.btnChatEmoji.imageTintList = android.content.res.ColorStateList.valueOf(resolved.global.primary)
         composerEmojiPicker?.attachInline(b.containerInlineEmojiPanel)
-        b.containerInlineEmojiPanel.visibility = View.VISIBLE
+        OpenChatMotionEngine.slideUpIn(
+            view = b.containerInlineEmojiPanel,
+            durationMs = OpenChatMotionEngine.DURATION_PANEL,
+            distanceDp = 260f
+        )
         applyBottomInsetsForComposer()
-
-        if (!AppMotion.isSystemReducedMotion(ctx)) {
-            b.containerInlineEmojiPanel.alpha = 0f
-            b.containerInlineEmojiPanel.translationY = 18f * resources.displayMetrics.density
-            b.containerInlineEmojiPanel.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(180L)
-                .setInterpolator(android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f))
-                .start()
-        }
         scrollToLatestMessage()
     }
 
@@ -1724,15 +2014,19 @@ class ChatFragment : Fragment() {
         if (!isEmojiPanelOpen && b.containerInlineEmojiPanel.visibility == View.GONE) return
         isEmojiPanelOpen = false
         val state = chatViewModel.uiState.value
-        interactionBackCallback.isEnabled = state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
+        interactionBackCallback.isEnabled = isSearchBarOpen || state.isSelectionMode || state.replyTarget != null || state.editingMessage != null
         val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
+        OpenChatMotionEngine.animateIconSwap(b.btnChatEmoji, R.drawable.ic_emoji_tab_smileys)
+        b.btnChatEmoji.contentDescription = getString(R.string.chat_emoji_picker_cd)
         b.btnChatEmoji.imageTintList = android.content.res.ColorStateList.valueOf(resolved.chat.composerAttachIcon)
-        b.containerInlineEmojiPanel.animate().cancel()
-        b.containerInlineEmojiPanel.alpha = 1f
-        b.containerInlineEmojiPanel.translationY = 0f
-        b.containerInlineEmojiPanel.visibility = View.GONE
         composerEmojiPicker?.dismiss()
-        applyBottomInsetsForComposer()
+        OpenChatMotionEngine.slideDownOut(
+            view = b.containerInlineEmojiPanel,
+            durationMs = 190L,
+            distanceDp = 240f
+        ) {
+            applyBottomInsetsForComposer()
+        }
     }
 
     private fun startTypingAnimation() {
@@ -1821,6 +2115,15 @@ class ChatFragment : Fragment() {
         activeOverflowPopup = null
         stopTypingAnimation()
         AppMotion.releaseLottie(_binding?.lottieChatEmpty)
+        isSearchBarOpen = false
+        searchMatchMessageIds = emptyList()
+        currentSearchMatchIndex = -1
+        jumpUnreadCount = 0
+        lastAnimatedSentId = null
+        lastObservedRecState = AudioRecorderHelper.RecordingState.IDLE
+        holdRecordActive = false
+        holdRecordLocked = false
+        holdRecordCancelled = false
         lastTailMessageId = null
         lastSubmittedMessages = null
         lastRenderedHeaderKey = null

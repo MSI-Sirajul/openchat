@@ -27,27 +27,37 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Global Network Offline / Reconnecting Banner -->
-        <FrameLayout
+        <!-- Global Network Offline / Reconnecting / Connected Banner -->
+        <LinearLayout
             android:id="@+id/layout_network_banner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="#D32F2F"
+            android:gravity="center"
+            android:orientation="horizontal"
             android:paddingHorizontal="@dimen/oc_page_padding_h"
             android:paddingVertical="6dp"
             android:visibility="gone">
+
+            <ProgressBar
+                android:id="@+id/progress_network_banner"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="8dp"
+                android:indeterminateTint="#FFFFFF"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/text_network_banner"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
                 android:gravity="center"
-                android:text="@string/home_offline_banner"
+                android:text="@string/network_no_internet_connection"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:fontFamily="sans-serif-medium" />
-        </FrameLayout>
+        </LinearLayout>
 
         <!-- Global In-App Active Call Status Bar (Audio & Video) -->
         <LinearLayout

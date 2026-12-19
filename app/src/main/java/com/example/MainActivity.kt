@@ -309,32 +309,95 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
+    private var lastObservedNetConnected: Boolean? = null
+    private var networkBannerAutoHideJob: kotlinx.coroutines.Job? = null
+    private var currentBannerState: BannerNetState = BannerNetState.HIDDEN
+
+    private enum class BannerNetState {
+        HIDDEN,
+        NO_INTERNET,
+        RECONNECTING,
+        CONNECTED
+    }
+
     private fun observeNetwork() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ServiceLocator.networkMonitor.status.collect { status ->
-                    val wasVisible = binding.layoutNetworkBanner.visibility == View.VISIBLE
-                    val nowVisible = !status.isConnected || status.isUnstable
+                    val wasConnected = lastObservedNetConnected
+                    lastObservedNetConnected = status.isConnected
+
                     val refreshInsets = Runnable {
                         if (::binding.isInitialized) {
                             ViewCompat.requestApplyInsets(binding.rootCoordinator)
                         }
                     }
-                    if (!status.isConnected) {
-                        binding.textNetworkBanner.text = getString(R.string.home_offline_banner)
-                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
-                    } else if (status.isUnstable) {
-                        binding.textNetworkBanner.text = getString(R.string.common_connection_unstable)
-                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
-                    } else {
-                        com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(
-                            binding.layoutNetworkBanner,
-                            false,
-                            onEnd = refreshInsets
-                        )
-                    }
-                    if (wasVisible != nowVisible && nowVisible) {
-                        refreshInsets.run()
+
+                    when {
+                        !status.isConnected -> {
+                            networkBannerAutoHideJob?.cancel()
+                            currentBannerState = BannerNetState.NO_INTERNET
+                            binding.layoutNetworkBanner.setBackgroundColor(android.graphics.Color.parseColor("#D32F2F"))
+                            binding.progressNetworkBanner.visibility = View.GONE
+                            binding.textNetworkBanner.text = getString(R.string.network_no_internet_connection)
+                            com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(
+                                binding.layoutNetworkBanner,
+                                true,
+                                onEnd = refreshInsets
+                            )
+                            refreshInsets.run()
+                        }
+                        status.isUnstable -> {
+                            networkBannerAutoHideJob?.cancel()
+                            currentBannerState = BannerNetState.RECONNECTING
+                            binding.layoutNetworkBanner.setBackgroundColor(android.graphics.Color.parseColor("#ED6C02"))
+                            binding.progressNetworkBanner.visibility = View.VISIBLE
+                            binding.textNetworkBanner.text = getString(R.string.network_reconnecting)
+                            com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(
+                                binding.layoutNetworkBanner,
+                                true,
+                                onEnd = refreshInsets
+                            )
+                            refreshInsets.run()
+                        }
+                        wasConnected == false || currentBannerState == BannerNetState.NO_INTERNET || currentBannerState == BannerNetState.RECONNECTING -> {
+                            networkBannerAutoHideJob?.cancel()
+                            currentBannerState = BannerNetState.RECONNECTING
+                            binding.layoutNetworkBanner.setBackgroundColor(android.graphics.Color.parseColor("#ED6C02"))
+                            binding.progressNetworkBanner.visibility = View.VISIBLE
+                            binding.textNetworkBanner.text = getString(R.string.network_reconnecting)
+                            com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(binding.layoutNetworkBanner, true)
+                            refreshInsets.run()
+                            try {
+                                com.msi.openchat.core.backend.BackendManager.outbox.retryAllFailedAndDrain()
+                            } catch (_: Exception) {}
+                            networkBannerAutoHideJob = lifecycleScope.launch {
+                                kotlinx.coroutines.delay(900L)
+                                if (!::binding.isInitialized) return@launch
+                                currentBannerState = BannerNetState.CONNECTED
+                                binding.layoutNetworkBanner.setBackgroundColor(android.graphics.Color.parseColor("#2E7D32"))
+                                binding.progressNetworkBanner.visibility = View.GONE
+                                binding.textNetworkBanner.text = getString(R.string.network_connected)
+                                kotlinx.coroutines.delay(1800L)
+                                if (!::binding.isInitialized) return@launch
+                                currentBannerState = BannerNetState.HIDDEN
+                                com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(
+                                    binding.layoutNetworkBanner,
+                                    false,
+                                    onEnd = refreshInsets
+                                )
+                            }
+                        }
+                        else -> {
+                            if (currentBannerState != BannerNetState.CONNECTED && binding.layoutNetworkBanner.visibility == View.VISIBLE) {
+                                currentBannerState = BannerNetState.HIDDEN
+                                com.msi.openchat.core.motion.AppMotion.setVisibleAnimated(
+                                    binding.layoutNetworkBanner,
+                                    false,
+                                    onEnd = refreshInsets
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -35,6 +35,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.example.R
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.motion.AppMotion
+import com.msi.openchat.core.motion.OpenChatMotionEngine
 import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.ui.AppBlurHelper
@@ -72,8 +73,9 @@ class MessageActionOverlayPopup(
     private var popupWindow: PopupWindow? = null
     private var isDismissing = false
     private var bubbleSnapshotBitmap: Bitmap? = null
-    private var blurredBackdropBitmap: Bitmap? = null
     private var bubblePreviewView: ImageView? = null
+    private var reactionPillView: View? = null
+    private var menuScrollView: View? = null
     private var origBubbleTopLocal: Float = 0f
     private var originalBubbleVisibility: Int = View.VISIBLE
     private val density = context.resources.displayMetrics.density
@@ -94,6 +96,8 @@ class MessageActionOverlayPopup(
         val menuScroll = root.findViewById<ScrollView>(R.id.scrollActionMenu)
         val menuCard = root.findViewById<LinearLayout>(R.id.cardActionMenu)
         bubblePreviewView = bubblePreview
+        reactionPillView = reactionPill
+        menuScrollView = menuScroll
 
         val resolvedTheme = resolveTheme()
         val palette = resolvePalette(resolvedTheme)
@@ -101,24 +105,13 @@ class MessageActionOverlayPopup(
         val hostWindow = findHostWindow(anchorParent.context) ?: findHostWindow(context)
         val reducedMotion = AppMotion.isSystemReducedMotion(context)
 
-        // Capture full-screen blurred backdrop BEFORE displaying popup so the whole screen blurs smoothly
-        val blurBmp = AppBlurHelper.captureFullScreenBlur(
-            decorView = hostWindow?.decorView,
-            blurRadius = if (isDark) 11 else 9
-        )
-        blurredBackdropBitmap = blurBmp
-        if (blurBmp != null) {
-            blurredBackdrop.setImageBitmap(blurBmp)
-            blurredBackdrop.visibility = View.VISIBLE
-        } else {
-            blurredBackdrop.visibility = View.GONE
-        }
+        // Keep background chat sharp and readable — NO full-screen blur.
+        // Frosted blur is applied strictly to the reaction pill and action menu cards below.
+        blurredBackdrop.setImageDrawable(null)
+        blurredBackdrop.visibility = View.GONE
 
-        // Clean borderless translucent scrim over the blurred chat screen
-        val scrimColor = Color.argb(
-            if (blurBmp != null) (if (isDark) 0x7A else 0x48) else (if (isDark) 0xA8 else 0x6E),
-            0, 0, 0
-        )
+        // Light borderless translucent scrim so the selected bubble stands out cleanly
+        val scrimColor = Color.argb(if (isDark) 0x52 else 0x26, 0, 0, 0)
         scrimView.setBackgroundColor(scrimColor)
 
         // Capture crisp snapshot of the bubble (no border, no stroke, no 4-sided highlight)
@@ -331,7 +324,7 @@ class MessageActionOverlayPopup(
                     View.MeasureSpec.makeMeasureSpec((containerW - sideMargin * 2).coerceAtLeast(1), View.MeasureSpec.AT_MOST),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
                 )
-                reactionPill.measuredHeight.coerceAtLeast(dp(52))
+                reactionPill.measuredHeight.coerceAtLeast(dp(56))
             } else {
                 0
             }
@@ -458,38 +451,29 @@ class MessageActionOverlayPopup(
                 applyPlacement(animateBubble = true)
 
                 if (reducedMotion) {
-                    blurredBackdrop.alpha = 1f
                     scrimView.alpha = 1f
                     bubblePreview.alpha = 1f
                     if (showReactions) reactionPill.alpha = 1f
                     if (showMenu) menuScroll.alpha = 1f
                 } else {
-                    val decel = PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f)
-                    blurredBackdrop.animate().alpha(1f).setDuration(170L).start()
-                    scrimView.animate().alpha(1f).setDuration(170L).start()
+                    scrimView.animate().alpha(1f).setDuration(OpenChatMotionEngine.DURATION_FAST).start()
                     bubblePreview.alpha = 1f
 
                     if (showReactions) {
-                        reactionPill.scaleX = 0.88f
-                        reactionPill.scaleY = 0.88f
-                        reactionPill.animate()
-                            .alpha(1f)
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(190L)
-                            .setInterpolator(OvershootInterpolator(1.22f))
-                            .start()
+                        OpenChatMotionEngine.fadeZoomIn(
+                            view = reactionPill,
+                            durationMs = OpenChatMotionEngine.DURATION_MEDIUM,
+                            startScale = 0.84f,
+                            overshoot = true
+                        )
                     }
                     if (showMenu) {
-                        menuScroll.scaleX = 0.92f
-                        menuScroll.scaleY = 0.92f
-                        menuScroll.animate()
-                            .alpha(1f)
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(185L)
-                            .setInterpolator(decel)
-                            .start()
+                        OpenChatMotionEngine.fadeZoomIn(
+                            view = menuScroll,
+                            durationMs = OpenChatMotionEngine.DURATION_MEDIUM,
+                            startScale = 0.88f,
+                            overshoot = false
+                        )
                     }
                 }
             }
@@ -520,9 +504,17 @@ class MessageActionOverlayPopup(
                 .setDuration(120L)
                 .start()
         }
+        val pill = reactionPillView
+        val menu = menuScrollView
+        if (pill != null && pill.visibility == View.VISIBLE) {
+            OpenChatMotionEngine.fadeZoomOut(pill, durationMs = 125L, endScale = 0.86f, hideAfter = false)
+        }
+        if (menu != null && menu.visibility == View.VISIBLE) {
+            OpenChatMotionEngine.fadeZoomOut(menu, durationMs = 125L, endScale = 0.88f, hideAfter = false)
+        }
         root.animate()
             .alpha(0f)
-            .setDuration(125L)
+            .setDuration(135L)
             .withEndAction {
                 isDismissing = false
                 popupWindow = null
@@ -540,8 +532,9 @@ class MessageActionOverlayPopup(
             bubbleView.visibility = originalBubbleVisibility
         } catch (_: Exception) {}
         bubbleSnapshotBitmap = null
-        blurredBackdropBitmap = null
         bubblePreviewView = null
+        reactionPillView = null
+        menuScrollView = null
     }
 
     private fun captureBubbleSnapshot(view: View): Bitmap? {

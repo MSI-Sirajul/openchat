@@ -191,6 +191,30 @@ object ChatThemeAdapter {
         binding.btnCancelReplyEdit.imageTintList = ColorStateList.valueOf(ch.composerAttachIcon)
 
         binding.containerInlineEmojiPanel.setBackgroundColor(g.surface)
+
+        // 7. In-Chat Search Bar & Jump-to-Bottom Button
+        binding.layoutChatSearchBar.setBackgroundColor(
+            GlassEffectStyler.computeGlassPanelColor(g.surface, resolved)
+        )
+        binding.iconChatSearch.imageTintList = ColorStateList.valueOf(g.secondaryText)
+        binding.etChatSearch.setTextColor(g.primaryText)
+        binding.etChatSearch.setHintTextColor(g.secondaryText)
+        applyCursorTint(binding.etChatSearch, ch.composerCursor)
+        binding.textChatSearchCount.setTextColor(g.secondaryText)
+        listOf(
+            binding.btnChatSearchPrev,
+            binding.btnChatSearchNext,
+            binding.btnChatSearchClose
+        ).forEach { it.imageTintList = ColorStateList.valueOf(g.secondaryText) }
+
+        val jumpBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(GlassEffectStyler.computeGlassSurfaceColor(g.surface, resolved))
+            setStroke((1f * density).toInt().coerceAtLeast(1), g.divider)
+        }
+        binding.btnJumpToBottom.background = jumpBg
+        binding.btnJumpToBottom.imageTintList = ColorStateList.valueOf(g.primaryText)
+        binding.badgeJumpUnreadCount.backgroundTintList = ColorStateList.valueOf(g.primary)
     }
 
     fun applyCursorTint(editText: EditText, @ColorInt cursorColor: Int) {

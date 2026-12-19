@@ -261,6 +261,83 @@
             app:dividerColor="@color/color_divider"
             app:dividerThickness="1dp" />
 
+        <!-- Inline In-Chat Search Bar -->
+        <LinearLayout
+            android:id="@+id/layout_chat_search_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
+            android:background="@color/color_surface"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="4dp"
+            android:paddingVertical="2dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/icon_chat_search"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_search_24"
+                app:tint="@color/color_secondary_text" />
+
+            <EditText
+                android:id="@+id/et_chat_search"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:background="@null"
+                android:hint="@string/chat_search_hint"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:minHeight="48dp"
+                android:textColor="@color/color_primary_text"
+                android:textColorHint="@color/color_secondary_text"
+                android:textSize="14.5sp" />
+
+            <TextView
+                android:id="@+id/text_chat_search_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/btn_chat_search_prev"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_prev_cd"
+                android:rotation="180"
+                android:src="@drawable/ic_keyboard_arrow_down_24"
+                app:tint="@color/color_secondary_text" />
+
+            <ImageButton
+                android:id="@+id/btn_chat_search_next"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_next_cd"
+                android:src="@drawable/ic_keyboard_arrow_down_24"
+                app:tint="@color/color_secondary_text" />
+
+            <ImageButton
+                android:id="@+id/btn_chat_search_close"
+                android:layout_width="@dimen/oc_min_touch_target"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_close_cd"
+                android:src="@drawable/ic_close_24"
+                app:tint="@color/color_secondary_text" />
+        </LinearLayout>
+
         <!-- Pinned Message Banner -->
         <LinearLayout
             android:id="@+id/layout_pinned_banner"
@@ -529,6 +606,49 @@
                     </LinearLayout>
                 </androidx.constraintlayout.widget.ConstraintLayout>
             </ScrollView>
+
+            <!-- Floating Jump-to-Bottom Button with Unread Count Badge -->
+            <FrameLayout
+                android:id="@+id/layout_jump_to_bottom"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="12dp"
+                android:layout_marginBottom="10dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:visibility="gone">
+
+                <ImageButton
+                    android:id="@+id/btn_jump_to_bottom"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_avatar_circle"
+                    android:contentDescription="@string/chat_jump_to_bottom_cd"
+                    android:elevation="4dp"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_keyboard_arrow_down_24"
+                    app:tint="@color/color_primary_text" />
+
+                <TextView
+                    android:id="@+id/badge_jump_unread_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|end"
+                    android:minWidth="20dp"
+                    android:minHeight="20dp"
+                    android:background="@drawable/bg_avatar_circle"
+                    android:backgroundTint="@color/color_primary"
+                    android:elevation="6dp"
+                    android:fontFamily="sans-serif-bold"
+                    android:gravity="center"
+                    android:paddingHorizontal="5dp"
+                    android:textColor="@color/white"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+            </FrameLayout>
         </FrameLayout>
 
         <!-- Realtime Animated Typing Indicator Bubble -->
@@ -596,7 +716,7 @@
                 android:fontFamily="sans-serif-medium" />
         </LinearLayout>
 
-        <!-- Audio Recording Overlay Bar (visible during voice recording) -->
+        <!-- Live Waveform Audio Recording Bar (supports hold-to-record + locked modes) -->
         <LinearLayout
             android:id="@+id/layout_recording_bar"
             android:layout_width="match_parent"
@@ -620,22 +740,41 @@
 
             <View
                 android:id="@+id/dot_recording_blink"
-                android:layout_width="10dp"
-                android:layout_height="10dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginStart="6dp"
                 android:background="@drawable/bg_avatar_circle"
                 android:backgroundTint="@color/color_error" />
 
             <TextView
                 android:id="@+id/text_recording_duration"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:text="@string/chat_recording_initial"
                 android:textColor="@color/color_error"
-                android:textSize="14sp"
+                android:textSize="13.5sp"
                 android:fontFamily="sans-serif-medium" />
+
+            <com.msi.openchat.feature.voice.LiveWaveformView
+                android:id="@+id/waveform_live_recording"
+                android:layout_width="0dp"
+                android:layout_height="28dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="10dp" />
+
+            <TextView
+                android:id="@+id/text_slide_to_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="@string/chat_voice_slide_to_cancel"
+                android:textColor="@color/color_secondary_text"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_send_recording"
@@ -910,6 +1049,42 @@
                 android:textSize="14sp"
                 android:fontFamily="sans-serif-medium" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- Floating Lock Indicator Pill (slides up above mic button during hold-to-record) -->
+    <LinearLayout
+        android:id="@+id/layout_recording_lock_pill"
+        android:layout_width="44dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="78dp"
+        android:background="@drawable/bg_glass_pill"
+        android:contentDescription="@string/chat_voice_lock_cd"
+        android:elevation="12dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingVertical="10dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/icon_recording_lock"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_lock_24"
+            app:tint="@color/color_primary" />
+
+        <TextView
+            android:id="@+id/text_recording_lock_arrow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:text="▲"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="10sp" />
     </LinearLayout>
 
     <!-- Fullscreen Media Preview Overlay (Photo / Video Viewer) -->

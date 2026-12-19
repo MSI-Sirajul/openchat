@@ -179,6 +179,65 @@ class ConversationOutboxQueue(
     }
 
     /**
+     * Resets a single failed outgoing message back to pending and resumes its conversation lane.
+     */
+    suspend fun retryFailedMessage(conversationId: String, messageId: String): Boolean {
+        val existing = messageDao.getMessageById(messageId) ?: return false
+        if (existing.outboxStatus != "failed" && existing.status != "failed") {
+            triggerConversationOutbox(conversationId)
+            return false
+        }
+        val nextOutbox = if (existing.mediaUrl.isNullOrBlank() && !existing.localFilePath.isNullOrBlank()) {
+            "uploading"
+        } else {
+            "pending"
+        }
+        messageDao.updateOutboxStatus(
+            id = existing.id,
+            outboxStatus = nextOutbox,
+            status = "sending",
+            retryCount = existing.retryCount,
+            lastAttemptMs = System.currentTimeMillis()
+        )
+        Log.i(tag, "Manually queued retry for failed message $messageId in conv $conversationId")
+        triggerConversationOutbox(conversationId)
+        return true
+    }
+
+    /**
+     * Resets all failed messages across all conversations back to pending and drains every lane.
+     */
+    fun retryAllFailedAndDrain() {
+        scope.launch {
+            try {
+                val pending = messageDao.getAllPendingOutboxMessages()
+                val now = System.currentTimeMillis()
+                pending.filter { it.outboxStatus == "failed" || it.status == "failed" }.forEach { entity ->
+                    val nextOutbox = if (entity.mediaUrl.isNullOrBlank() && !entity.localFilePath.isNullOrBlank()) {
+                        "uploading"
+                    } else {
+                        "pending"
+                    }
+                    messageDao.updateOutboxStatus(
+                        id = entity.id,
+                        outboxStatus = nextOutbox,
+                        status = "sending",
+                        retryCount = entity.retryCount,
+                        lastAttemptMs = now
+                    )
+                }
+                val distinctConvs = pending.map { it.conversationId }.distinct()
+                Log.i(tag, "Retrying failed/pending outboxes for ${distinctConvs.size} conversations")
+                distinctConvs.forEach { convId ->
+                    triggerConversationOutbox(convId)
+                }
+            } catch (e: Exception) {
+                Log.w(tag, "retryAllFailedAndDrain error: ${e.message}")
+            }
+        }
+    }
+
+    /**
      * Dedicated worker loop for a single conversation.
      * Enforces serial in-order dispatch for this conversation while remaining fully concurrent
      * with all other conversations.

@@ -20,21 +20,36 @@ class AudioRecorderHelper(
     private val context: Context,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 ) {
+    enum class RecordingState {
+        IDLE,
+        RECORDING_HOLD,
+        RECORDING_LOCKED
+    }
+
     private var mediaRecorder: MediaRecorder? = null
     private var outputFile: File? = null
     private var timerJob: Job? = null
+    private var amplitudeJob: Job? = null
+    private var startedAtMs: Long = 0L
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
 
+    private val _recordingState = MutableStateFlow(RecordingState.IDLE)
+    val recordingState: StateFlow<RecordingState> = _recordingState.asStateFlow()
+
     private val _recordingDurationSeconds = MutableStateFlow(0)
     val recordingDurationSeconds: StateFlow<Int> = _recordingDurationSeconds.asStateFlow()
 
-    fun startRecording(): Boolean {
+    private val _amplitudeFlow = MutableStateFlow(0f)
+    val amplitudeFlow: StateFlow<Float> = _amplitudeFlow.asStateFlow()
+
+    @JvmOverloads
+    fun startRecording(initialState: RecordingState = RecordingState.RECORDING_HOLD): Boolean {
         if (mediaRecorder != null || _isRecording.value) {
             stopRecording(discard = true)
         }
-        try {
+        return try {
             val file = File(context.cacheDir, "record_${System.currentTimeMillis()}.m4a")
             outputFile = file
 
@@ -57,8 +72,15 @@ class AudioRecorderHelper(
             }
 
             mediaRecorder = recorder
+            startedAtMs = System.currentTimeMillis()
             _isRecording.value = true
+            _recordingState.value = if (initialState == RecordingState.IDLE) {
+                RecordingState.RECORDING_HOLD
+            } else {
+                initialState
+            }
             _recordingDurationSeconds.value = 0
+            _amplitudeFlow.value = 0f
 
             timerJob?.cancel()
             timerJob = scope.launch {
@@ -67,17 +89,53 @@ class AudioRecorderHelper(
                     _recordingDurationSeconds.value += 1
                 }
             }
-            return true
+
+            amplitudeJob?.cancel()
+            var smoothed = 0f
+            amplitudeJob = scope.launch {
+                while (isActive && _isRecording.value) {
+                    val raw = try {
+                        mediaRecorder?.maxAmplitude ?: 0
+                    } catch (_: Exception) {
+                        0
+                    }
+                    val norm = (raw / 18000f).coerceIn(0f, 1f)
+                    smoothed = smoothed * 0.35f + norm * 0.65f
+                    _amplitudeFlow.value = smoothed
+                    delay(AMPLITUDE_SAMPLE_INTERVAL_MS)
+                }
+            }
+            true
         } catch (e: Exception) {
             Log.e("AudioRecorderHelper", "Failed to start recording: ${e.message}")
             stopRecording(discard = true)
-            return false
+            false
+        }
+    }
+
+    fun lockRecording() {
+        if (_recordingState.value == RecordingState.RECORDING_HOLD) {
+            _recordingState.value = RecordingState.RECORDING_LOCKED
+        }
+    }
+
+    fun getElapsedMs(): Long {
+        return if (_isRecording.value && startedAtMs > 0L) {
+            (System.currentTimeMillis() - startedAtMs).coerceAtLeast(0L)
+        } else {
+            0L
         }
     }
 
     fun stopRecording(discard: Boolean = false): File? {
         timerJob?.cancel()
+        timerJob = null
+        amplitudeJob?.cancel()
+        amplitudeJob = null
         _isRecording.value = false
+        _recordingState.value = RecordingState.IDLE
+        _amplitudeFlow.value = 0f
+        startedAtMs = 0L
 
         try {
             mediaRecorder?.apply {
@@ -100,5 +158,9 @@ class AudioRecorderHelper(
         val result = outputFile
         outputFile = null
         return result
+    }
+
+    companion object {
+        const val AMPLITUDE_SAMPLE_INTERVAL_MS = 50L
     }
 }

@@ -33,6 +33,26 @@
         tools:text="Today"
         tools:visibility="visible" />
 
+    <!-- Flat Unread Messages Divider Pill -->
+    <TextView
+        android:id="@+id/textUnreadDivider"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_date_capsule"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:paddingStart="14dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="5dp"
+        android:textColor="@color/color_primary"
+        android:textSize="11.5sp"
+        android:visibility="gone"
+        tools:text="3 unread messages" />
+
     <!-- Row Host with optional Multi-Select Checkbox -->
     <LinearLayout
         android:id="@+id/layoutMessageRowHost"
@@ -256,39 +276,64 @@
 
             <ImageButton
                 android:id="@+id/btnPlayVoice"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_chat_voice_play_btn"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/chat_play_voice_cd"
-                android:padding="9dp"
+                android:padding="5dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_play_24"
                 app:tint="@color/color_voice_seek_active" />
 
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/progressVoice"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="10dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="2dp"
                 android:layout_weight="1"
-                android:max="100"
-                android:progress="0"
-                app:indicatorColor="@color/color_voice_seek_active"
-                app:trackColor="#22000000"
-                app:trackCornerRadius="4dp"
-                app:trackThickness="4dp"
-                tools:progress="42" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/textVoiceDuration"
+                <com.msi.openchat.feature.voice.VoiceWaveformView
+                    android:id="@+id/waveformVoice"
+                    android:layout_width="match_parent"
+                    android:layout_height="28dp" />
+
+                <TextView
+                    android:id="@+id/textVoiceDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/color_bubble_outgoing_text"
+                    android:textSize="11sp"
+                    tools:text="0:18" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/btnVoiceSpeed"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:textColor="@color/color_bubble_outgoing_text"
-                android:textSize="12sp"
-                tools:text="0:18" />
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/chat_voice_speed_cd"
+                android:focusable="true">
+
+                <TextView
+                    android:id="@+id/textVoiceSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_date_capsule"
+                    android:fontFamily="sans-serif-bold"
+                    android:includeFontPadding="false"
+                    android:paddingHorizontal="7dp"
+                    android:paddingVertical="3dp"
+                    android:text="1x"
+                    android:textColor="@color/color_bubble_outgoing_text"
+                    android:textSize="10.5sp" />
+            </FrameLayout>
         </LinearLayout>
 
         <!-- Embedded Material 3 Tonal Document / File Card -->
@@ -618,6 +663,25 @@
             android:textColor="@color/color_timestamp_outgoing"
             android:textSize="11sp"
             tools:text="14:32" />
+
+        <TextView
+            android:id="@+id/btnRetryFailedMessage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:layout_marginEnd="2dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/chat_message_retry_cd"
+            android:focusable="true"
+            android:fontFamily="sans-serif-bold"
+            android:gravity="center"
+            android:paddingHorizontal="6dp"
+            android:text="@string/chat_message_retry"
+            android:textColor="@color/color_error"
+            android:textSize="11sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/textSeenStatus"

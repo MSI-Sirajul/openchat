@@ -34,8 +34,64 @@ class AudioPlayerHelper(
     private val _playbackProgress = MutableStateFlow(0f)
     val playbackProgress: StateFlow<Float> = _playbackProgress.asStateFlow()
 
-    fun playAudio(messageId: String, audioUrl: String, onCompletion: () -> Unit = {}) {
+    private val _playbackSpeed = MutableStateFlow(1.0f)
+    val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
+
+    private val supportedSpeeds = listOf(1.0f, 1.5f, 2.0f)
+    private var pendingSeekFraction: Float? = null
+
+    fun cyclePlaybackSpeed(): Float {
+        val current = _playbackSpeed.value
+        val currentIndex = supportedSpeeds.indexOfFirst { kotlin.math.abs(it - current) < 0.05f }
+        val next = supportedSpeeds[(currentIndex + 1) % supportedSpeeds.size]
+        setPlaybackSpeed(next)
+        return next
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val normalized = supportedSpeeds.minByOrNull { kotlin.math.abs(it - speed) } ?: 1.0f
+        _playbackSpeed.value = normalized
+        applySpeedToPlayer(mediaPlayer, normalized)
+    }
+
+    fun seekToFraction(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        val mp = mediaPlayer
+        if (mp == null || _currentlyPlayingId.value == null) {
+            pendingSeekFraction = clamped
+            _playbackProgress.value = clamped
+            return
+        }
+        try {
+            val duration = mp.duration
+            if (duration > 0) {
+                val targetMs = (duration * clamped).toInt().coerceIn(0, duration)
+                mp.seekTo(targetMs)
+                _playbackProgress.value = clamped
+            } else {
+                pendingSeekFraction = clamped
+            }
+        } catch (e: Exception) {
+            Log.w("AudioPlayerHelper", "seekToFraction failed: ${e.message}")
+        }
+    }
+
+    private fun applySpeedToPlayer(player: MediaPlayer?, speed: Float) {
+        if (player == null) return
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            try {
+                val params = player.playbackParams
+                params.speed = speed
+                player.playbackParams = params
+            } catch (e: Exception) {
+                Log.w("AudioPlayerHelper", "PlaybackParams speed apply skipped: ${e.message}")
+            }
+        }
+    }
+
+    fun playAudio(messageId: String, audioUrl: String, initialSeekFraction: Float? = null, onCompletion: () -> Unit = {}) {
         stopAudio()
+        pendingSeekFraction = initialSeekFraction?.coerceIn(0f, 1f)
 
         try {
             val player = MediaPlayer()
@@ -48,16 +104,24 @@ class AudioPlayerHelper(
                     .build()
             )
             player.setOnPreparedListener { mp ->
+                applySpeedToPlayer(mp, _playbackSpeed.value)
+                val duration = mp.duration.toFloat()
+                pendingSeekFraction?.let { frac ->
+                    if (duration > 0f) {
+                        mp.seekTo((duration * frac).toInt().coerceIn(0, mp.duration))
+                        _playbackProgress.value = frac
+                    }
+                    pendingSeekFraction = null
+                }
                 mp.start()
                 _currentlyPlayingId.value = messageId
-                val duration = mp.duration.toFloat()
 
                 progressJob?.cancel()
                 progressJob = scope.launch {
                     while (isActive && mp.isPlaying) {
                         val current = mp.currentPosition.toFloat()
                         _playbackProgress.value = if (duration > 0f) (current / duration).coerceIn(0f, 1f) else 0f
-                        delay(100)
+                        delay(80)
                     }
                 }
             }

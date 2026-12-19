@@ -38,10 +38,18 @@ data class ChatUiState(
     val isContactTyping: Boolean = false,
     val errorMessage: String? = null,
     val isRecordingVoice: Boolean = false,
+    val recordingState: AudioRecorderHelper.RecordingState = AudioRecorderHelper.RecordingState.IDLE,
     val recordingDurationSeconds: Int = 0,
+    val recordingAmplitude: Float = 0f,
+    val lastSentMessageId: String? = null,
     val currentlyPlayingMessageId: String? = null,
     val playbackProgress: Float = 0f,
+    val playbackSpeed: Float = 1.0f,
     val networkStatus: NetworkStatus = NetworkStatus(),
+    val queuedOutgoingCount: Int = 0,
+    val failedOutgoingCount: Int = 0,
+    val firstUnreadMessageId: String? = null,
+    val unreadDividerCount: Int = 0,
     val smartReplies: List<String> = emptyList(),
     val isGeneratingSmartReplies: Boolean = false,
     val isSummarizingChat: Boolean = false,
@@ -117,6 +125,16 @@ class ChatViewModel(
 
     private val initialHiddenIds: Set<String> = localStateStore?.getHiddenMessageIds(conversationId) ?: emptySet()
     private val initialStarredIds: Set<String> = localStateStore?.getStarredMessageIds() ?: emptySet()
+    private val initialVisibleMessages: List<Message> = initialCachedMessages.filterNot { initialHiddenIds.contains(it.id) }
+    private val initialCurrentUid: String? = sessionManager.getUserId()
+    private val initialUnreadMessages: List<Message> = initialVisibleMessages.filter {
+        !initialCurrentUid.isNullOrBlank() &&
+            it.senderId != initialCurrentUid &&
+            it.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ
+    }
+    private val initialFirstUnreadId: String? = initialUnreadMessages.firstOrNull()?.id
+    private val initialUnreadCount: Int = initialUnreadMessages.size
+    private var lastObservedConnected: Boolean? = null
 
     private val _uiState = MutableStateFlow(
         ChatUiState(
@@ -128,11 +146,40 @@ class ChatViewModel(
             },
             contactId = contactId,
             contactProfile = initialCachedProfile,
-            messages = initialCachedMessages.filterNot { initialHiddenIds.contains(it.id) },
-            starredMessageIds = initialStarredIds
+            messages = initialVisibleMessages,
+            starredMessageIds = initialStarredIds,
+            firstUnreadMessageId = initialFirstUnreadId,
+            unreadDividerCount = initialUnreadCount,
+            queuedOutgoingCount = countQueuedOutgoing(initialVisibleMessages, initialCurrentUid),
+            failedOutgoingCount = countFailedOutgoing(initialVisibleMessages, initialCurrentUid),
+            playbackSpeed = audioPlayerHelper.playbackSpeed.value
         )
     )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private fun countQueuedOutgoing(list: List<Message>, currentUid: String?): Int {
+        if (currentUid.isNullOrBlank()) return 0
+        return list.count {
+            it.senderId == currentUid &&
+                (it.outboxStatus in setOf("pending", "uploading", "sending", "failed") || it.status == "failed")
+        }
+    }
+
+    private fun countFailedOutgoing(list: List<Message>, currentUid: String?): Int {
+        if (currentUid.isNullOrBlank()) return 0
+        return list.count {
+            it.senderId == currentUid && (it.status == "failed" || it.outboxStatus == "failed")
+        }
+    }
+
+    fun clearUnreadDivider() {
+        if (_uiState.value.firstUnreadMessageId != null || _uiState.value.unreadDividerCount != 0) {
+            _uiState.value = _uiState.value.copy(
+                firstUnreadMessageId = null,
+                unreadDividerCount = 0
+            )
+        }
+    }
 
     init {
         observeContactProfile()
@@ -237,6 +284,8 @@ class ChatViewModel(
                 }
                 _uiState.value = _uiState.value.copy(
                     messages = visibleList,
+                    queuedOutgoingCount = countQueuedOutgoing(visibleList, currentUid),
+                    failedOutgoingCount = countFailedOutgoing(visibleList, currentUid),
                     isLoading = false
                 )
                 if (hasUnreadIncoming) {
@@ -267,7 +316,24 @@ class ChatViewModel(
     private fun observeNetwork() {
         viewModelScope.launch {
             networkMonitor.status.collect { status ->
+                val wasConnected = lastObservedConnected
+                lastObservedConnected = status.isConnected
                 _uiState.value = _uiState.value.copy(networkStatus = status)
+                if (wasConnected == false && status.isConnected) {
+                    try {
+                        com.msi.openchat.core.backend.BackendManager.outbox.retryAllFailedAndDrain()
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    fun retryFailedMessage(message: Message) {
+        viewModelScope.launch {
+            try {
+                com.msi.openchat.core.backend.BackendManager.outbox.retryFailedMessage(conversationId, message.id)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(errorMessage = e.message)
             }
         }
     }
@@ -401,8 +467,18 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
+            audioRecorderHelper.recordingState.collect { recState ->
+                _uiState.value = _uiState.value.copy(recordingState = recState)
+            }
+        }
+        viewModelScope.launch {
             audioRecorderHelper.recordingDurationSeconds.collect { sec ->
                 _uiState.value = _uiState.value.copy(recordingDurationSeconds = sec)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.amplitudeFlow.collect { amp ->
+                _uiState.value = _uiState.value.copy(recordingAmplitude = amp)
             }
         }
         viewModelScope.launch {
@@ -415,6 +491,19 @@ class ChatViewModel(
                 _uiState.value = _uiState.value.copy(playbackProgress = prog)
             }
         }
+        viewModelScope.launch {
+            audioPlayerHelper.playbackSpeed.collect { speed ->
+                _uiState.value = _uiState.value.copy(playbackSpeed = speed)
+            }
+        }
+    }
+
+    fun seekVoice(message: Message, fraction: Float) {
+        audioPlayerHelper.seekToFraction(fraction)
+    }
+
+    fun cycleVoiceSpeed() {
+        audioPlayerHelper.cyclePlaybackSpeed()
     }
 
     private fun guardContactNotDeleted(): Boolean {
@@ -487,7 +576,13 @@ class ChatViewModel(
             else target.senderName ?: _uiState.value.contactName
         }
 
-        _uiState.value = _uiState.value.copy(inputText = "", replyTarget = null, isSending = true)
+        _uiState.value = _uiState.value.copy(
+            inputText = "",
+            replyTarget = null,
+            isSending = true,
+            firstUnreadMessageId = null,
+            unreadDividerCount = 0
+        )
         viewModelScope.launch {
             when (val res = chatRepository.sendTextMessage(
                 conversationId = conversationId,
@@ -500,7 +595,8 @@ class ChatViewModel(
                     val merged = mergeSortedMessages(_uiState.value.messages, res.data)
                     _uiState.value = _uiState.value.copy(
                         messages = merged,
-                        isSending = false
+                        isSending = false,
+                        lastSentMessageId = res.data.id
                     )
                 }
                 is Resource.Error -> {
@@ -754,7 +850,8 @@ class ChatViewModel(
                     val merged = mergeSortedMessages(_uiState.value.messages, res.data)
                     _uiState.value = _uiState.value.copy(
                         messages = merged,
-                        isSending = false
+                        isSending = false,
+                        lastSentMessageId = res.data.id
                     )
                 }
                 is Resource.Error -> {
@@ -768,10 +865,19 @@ class ChatViewModel(
         }
     }
 
-    fun startVoiceRecording() {
-        if (!guardContactNotDeleted()) return
-        audioRecorderHelper.startRecording()
+    @JvmOverloads
+    fun startVoiceRecording(
+        initialState: AudioRecorderHelper.RecordingState = AudioRecorderHelper.RecordingState.RECORDING_HOLD
+    ): Boolean {
+        if (!guardContactNotDeleted()) return false
+        return audioRecorderHelper.startRecording(initialState)
     }
+
+    fun lockVoiceRecording() {
+        audioRecorderHelper.lockRecording()
+    }
+
+    fun getRecordingElapsedMs(): Long = audioRecorderHelper.getElapsedMs()
 
     fun cancelVoiceRecording() {
         audioRecorderHelper.stopRecording(discard = true)
@@ -786,12 +892,14 @@ class ChatViewModel(
             return
         }
         val duration = _uiState.value.recordingDurationSeconds
+        val elapsedMs = audioRecorderHelper.getElapsedMs()
         val audioFile = audioRecorderHelper.stopRecording(discard = false) ?: return
 
-        if (duration < 1) {
+        if (duration < 1 && elapsedMs < 800L) {
             audioFile.delete()
             return
         }
+        val sendDuration = duration.coerceAtLeast(1)
 
         // Cache permanently in offline media directory before sending
         val persistentAudio = com.msi.openchat.data.local.OfflineMediaManager.saveMediaLocally(
@@ -803,13 +911,14 @@ class ChatViewModel(
 
         _uiState.value = _uiState.value.copy(isSending = true)
         viewModelScope.launch {
-            when (val res = chatRepository.sendVoiceMessage(conversationId, persistentAudio, duration)) {
+            when (val res = chatRepository.sendVoiceMessage(conversationId, persistentAudio, sendDuration)) {
                 is Resource.Success -> {
                     val messageWithLocal = res.data.copy(localFilePath = persistentAudio.absolutePath)
                     ServiceLocator.messageDao.updateLocalFilePath(res.data.id, persistentAudio.absolutePath)
                     _uiState.value = _uiState.value.copy(
                         messages = mergeSortedMessages(_uiState.value.messages, messageWithLocal),
-                        isSending = false
+                        isSending = false,
+                        lastSentMessageId = res.data.id
                     )
                 }
                 is Resource.Error -> {

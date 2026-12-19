@@ -15,6 +15,7 @@ import coil.load
 import com.example.R
 import com.example.databinding.ItemChatMessageBinding
 import com.msi.openchat.core.common.DateTimeUtils
+import com.msi.openchat.core.motion.OpenChatMotionEngine
 import com.msi.openchat.core.theme.BubbleCornerStyle
 import com.msi.openchat.core.theme.BubbleThemeAdapter
 import com.msi.openchat.core.theme.BubbleThemeTokens
@@ -38,17 +39,24 @@ class ChatMessageAdapter(
     private val onMessageDoubleTap: (message: Message) -> Unit = { _ -> },
     private val onReactionChipClick: (message: Message, emoji: String) -> Unit = { _, _ -> },
     private val onReactionChipLongClick: (message: Message) -> Unit = { _ -> },
+    private val onReactionPillInspect: (anchorView: View, message: Message, emoji: String) -> Unit = { _, _, _ -> },
     private val onReplyQuoteClick: (replyToMessageId: String) -> Unit = { _ -> },
     private val onLinkPreviewClick: (url: String) -> Unit = { _ -> },
     private val onHideTranslationClick: (messageId: String) -> Unit = { _ -> },
     private val onSelectionToggle: (message: Message) -> Unit = { _ -> },
     private val onRequestLinkPreview: (url: String, callback: (com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData?) -> Unit) -> Unit = { _, _ -> },
     private val onQuickEmojiClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> },
-    private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> }
+    private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> },
+    private val onRetryMessage: (Message) -> Unit = { _ -> },
+    private val onSeekVoice: (message: Message, fraction: Float) -> Unit = { _, _ -> },
+    private val onToggleVoiceSpeed: () -> Unit = {}
 ) : ListAdapter<Message, ChatMessageAdapter.ChatMessageViewHolder>(DiffCallback) {
 
     private var currentlyPlayingId: String? = null
     private var playbackProgress: Float = 0f
+    private var playbackSpeed: Float = 1.0f
+    private var firstUnreadMessageId: String? = null
+    private var unreadDividerCount: Int = 0
     private var bubbleCornerRadiusDp: Float = initialBubbleCornerRadiusDp
     private var bubbleSizeScale: Float = initialBubbleSizeScale
     private var bubbleTransparencyPercent: Float = initialBubbleTransparencyPercent
@@ -61,10 +69,19 @@ class ChatMessageAdapter(
     private var translationsMap: Map<String, Pair<String, String>> = emptyMap()
     private var highlightedMessageId: String? = null
     private var highlightToken: Long = 0L
+    private var pendingSentMessageId: String? = null
+    private val animatedSentMessageIds = mutableSetOf<String>()
     private var quickActionsMessageId: String? = null
     private var quickActionsAnimateToken: Long = 0L
     private val quickActionsHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val quickActionsHideRunnable = Runnable { hideQuickActions() }
+
+    fun markNewlySentMessage(messageId: String) {
+        if (messageId.isBlank() || animatedSentMessageIds.contains(messageId)) return
+        pendingSentMessageId = messageId
+        val idx = currentList.indexOfFirst { it.id == messageId }
+        if (idx != -1) notifyItemChanged(idx)
+    }
 
     fun getQuickActionsMessageId(): String? = quickActionsMessageId
 
@@ -204,12 +221,39 @@ class ChatMessageAdapter(
     fun getBubbleSizeScale(): Float = bubbleSizeScale
     fun getBubbleTransparencyPercent(): Float = bubbleTransparencyPercent
 
-    fun updatePlaybackState(playingId: String?, progress: Float) {
+    fun updateUnreadDivider(firstUnreadId: String?, count: Int) {
+        val normalizedId = if (count > 0) firstUnreadId else null
+        val normalizedCount = if (normalizedId != null) count.coerceAtLeast(1) else 0
+        if (firstUnreadMessageId == normalizedId && unreadDividerCount == normalizedCount) return
+        val oldId = firstUnreadMessageId
+        firstUnreadMessageId = normalizedId
+        unreadDividerCount = normalizedCount
+        if (oldId != null) {
+            val oldPos = currentList.indexOfFirst { it.id == oldId }
+            if (oldPos != -1) notifyItemChanged(oldPos)
+        }
+        if (normalizedId != null && normalizedId != oldId) {
+            val newPos = currentList.indexOfFirst { it.id == normalizedId }
+            if (newPos != -1) notifyItemChanged(newPos)
+        }
+    }
+
+    fun updatePlaybackState(playingId: String?, progress: Float, speed: Float = playbackSpeed) {
         val previousId = currentlyPlayingId
-        if (previousId == playingId && playbackProgress == progress) return
+        val speedChanged = kotlin.math.abs(playbackSpeed - speed) > 0.01f
+        if (previousId == playingId && playbackProgress == progress && !speedChanged) return
         currentlyPlayingId = playingId
         playbackProgress = progress
+        playbackSpeed = speed
 
+        if (speedChanged) {
+            currentList.forEachIndexed { index, msg ->
+                if (msg.type == "audio" || msg.type == "voice") {
+                    notifyItemChanged(index)
+                }
+            }
+            return
+        }
         if (previousId != null) {
             val prevPos = currentList.indexOfFirst { it.id == previousId }
             if (prevPos != -1) notifyItemChanged(prevPos)
@@ -250,6 +294,7 @@ class ChatMessageAdapter(
             onMessageDoubleTap = onMessageDoubleTap,
             onReactionChipClick = onReactionChipClick,
             onReactionChipLongClick = onReactionChipLongClick,
+            onReactionPillInspect = onReactionPillInspect,
             onReplyQuoteClick = onReplyQuoteClick,
             onLinkPreviewClick = onLinkPreviewClick,
             onHideTranslationClick = onHideTranslationClick,
@@ -258,7 +303,10 @@ class ChatMessageAdapter(
             onToggleQuickActions = ::toggleQuickActions,
             onHideQuickActions = ::hideQuickActions,
             onQuickEmojiClick = onQuickEmojiClick,
-            onQuickMoreClick = onQuickMoreClick
+            onQuickMoreClick = onQuickMoreClick,
+            onRetryMessage = onRetryMessage,
+            onSeekVoice = onSeekVoice,
+            onToggleVoiceSpeed = onToggleVoiceSpeed
         )
     }
 
@@ -266,6 +314,7 @@ class ChatMessageAdapter(
         val message = getItem(position)
         val showDateSeparator = position == 0 ||
                 DateTimeUtils.isDifferentDay(getItem(position - 1).createdAt, message.createdAt)
+        val showUnreadDivider = firstUnreadMessageId != null && message.id == firstUnreadMessageId && unreadDividerCount > 0
         val isPlaying = currentlyPlayingId == message.id
         val shouldHighlight = highlightedMessageId == message.id &&
             (System.currentTimeMillis() - highlightToken) < 2200L
@@ -274,11 +323,20 @@ class ChatMessageAdapter(
             !message.isDeletedForEveryone
         val animateQuickActions = showQuickActions &&
             (System.currentTimeMillis() - quickActionsAnimateToken) < 350L
+        val animateAsNewSend = pendingSentMessageId == message.id &&
+            message.senderId == currentUserId &&
+            animatedSentMessageIds.add(message.id)
+        if (animateAsNewSend) {
+            pendingSentMessageId = null
+        }
         holder.bind(
             message = message,
             showDateSeparator = showDateSeparator,
+            showUnreadDivider = showUnreadDivider,
+            unreadDividerCount = unreadDividerCount,
             isPlaying = isPlaying,
             progress = if (isPlaying) playbackProgress else 0f,
+            playbackSpeed = playbackSpeed,
             cornerRadiusDp = bubbleCornerRadiusDp,
             sizeScale = bubbleSizeScale,
             transparencyPercent = bubbleTransparencyPercent,
@@ -290,7 +348,8 @@ class ChatMessageAdapter(
             translation = translationsMap[message.id],
             shouldHighlight = shouldHighlight,
             showQuickActions = showQuickActions,
-            animateQuickActions = animateQuickActions
+            animateQuickActions = animateQuickActions,
+            animateAsNewSend = animateAsNewSend
         )
         if (shouldHighlight) {
             highlightedMessageId = null
@@ -309,6 +368,7 @@ class ChatMessageAdapter(
         private val onMessageDoubleTap: (message: Message) -> Unit,
         private val onReactionChipClick: (message: Message, emoji: String) -> Unit,
         private val onReactionChipLongClick: (message: Message) -> Unit,
+        private val onReactionPillInspect: (anchorView: View, message: Message, emoji: String) -> Unit,
         private val onReplyQuoteClick: (replyToMessageId: String) -> Unit,
         private val onLinkPreviewClick: (url: String) -> Unit,
         private val onHideTranslationClick: (messageId: String) -> Unit,
@@ -317,7 +377,10 @@ class ChatMessageAdapter(
         private val onToggleQuickActions: (messageId: String) -> Unit,
         private val onHideQuickActions: () -> Unit,
         private val onQuickEmojiClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit,
-        private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit
+        private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit,
+        private val onRetryMessage: (Message) -> Unit,
+        private val onSeekVoice: (message: Message, fraction: Float) -> Unit,
+        private val onToggleVoiceSpeed: () -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var lastScale: Float = Float.NaN
@@ -392,8 +455,11 @@ class ChatMessageAdapter(
         fun bind(
             message: Message,
             showDateSeparator: Boolean,
+            showUnreadDivider: Boolean = false,
+            unreadDividerCount: Int = 0,
             isPlaying: Boolean,
             progress: Float,
+            playbackSpeed: Float = 1.0f,
             cornerRadiusDp: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP,
             sizeScale: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_SIZE_SCALE,
             transparencyPercent: Float = com.msi.openchat.core.security.SessionManager.DEFAULT_BUBBLE_TRANSPARENCY_PERCENT,
@@ -405,7 +471,8 @@ class ChatMessageAdapter(
             translation: Pair<String, String>? = null,
             shouldHighlight: Boolean = false,
             showQuickActions: Boolean = false,
-            animateQuickActions: Boolean = false
+            animateQuickActions: Boolean = false,
+            animateAsNewSend: Boolean = false
         ) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
@@ -468,6 +535,30 @@ class ChatMessageAdapter(
                 binding.textDateSeparator.text = DateTimeUtils.formatDateSeparator(message.createdAt)
             } else if (binding.textDateSeparator.visibility != View.GONE) {
                 binding.textDateSeparator.visibility = View.GONE
+            }
+
+            // Unread Messages Divider Pill
+            val dividerAccent = resolvedTheme?.global?.primary
+                ?: ContextCompat.getColor(context, R.color.color_primary)
+            if (showUnreadDivider && unreadDividerCount > 0) {
+                binding.textUnreadDivider.visibility = View.VISIBLE
+                binding.textUnreadDivider.text = if (unreadDividerCount == 1) {
+                    context.getString(R.string.chat_unread_divider_one)
+                } else {
+                    context.getString(R.string.chat_unread_divider_many, unreadDividerCount)
+                }
+                binding.textUnreadDivider.setTextColor(dividerAccent)
+                binding.textUnreadDivider.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 14f * density
+                    setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(dividerAccent, 30))
+                    setStroke(
+                        (1f * density).toInt().coerceAtLeast(1),
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(dividerAccent, 72)
+                    )
+                }
+            } else if (binding.textUnreadDivider.visibility != View.GONE) {
+                binding.textUnreadDivider.visibility = View.GONE
             }
 
             val isOutgoing = message.senderId == currentUserId
@@ -587,27 +678,26 @@ class ChatMessageAdapter(
                     binding.layoutBubbleRow.post(positionBesideBubble)
                 }
                 if (animateQuickActions) {
-                    quickActionsContainer.animate().cancel()
-                    quickActionsContainer.alpha = 0f
-                    quickActionsContainer.scaleX = 0.78f
-                    quickActionsContainer.scaleY = 0.78f
-                    quickActionsContainer.animate()
-                        .alpha(1f)
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(170L)
-                        .setInterpolator(android.view.animation.OvershootInterpolator(1.25f))
-                        .start()
+                    OpenChatMotionEngine.fadeZoomIn(
+                        view = quickActionsContainer,
+                        durationMs = OpenChatMotionEngine.DURATION_FAST + 20L,
+                        startScale = 0.78f,
+                        overshoot = true
+                    )
                 } else {
                     quickActionsContainer.alpha = 1f
                     quickActionsContainer.scaleX = 1f
                     quickActionsContainer.scaleY = 1f
                 }
             } else if (quickActionsContainer.visibility != View.GONE) {
-                quickActionsContainer.animate().cancel()
-                quickActionsContainer.visibility = View.GONE
                 binding.btnQuickTapEmoji.setOnClickListener(null)
                 binding.btnQuickTapMore.setOnClickListener(null)
+                OpenChatMotionEngine.fadeZoomOut(
+                    view = quickActionsContainer,
+                    durationMs = 120L,
+                    endScale = 0.80f,
+                    hideAfter = true
+                )
             }
 
             // Align reactions bar & external timestamp + tick row cleanly below the bubble
@@ -716,7 +806,10 @@ class ChatMessageAdapter(
             if (lastVoiceAccent != activeBubbleTheme.voiceAccent) {
                 lastVoiceAccent = activeBubbleTheme.voiceAccent
                 binding.btnPlayVoice.setColorFilter(activeBubbleTheme.voiceAccent)
-                binding.progressVoice.progressTintList = ColorStateList.valueOf(activeBubbleTheme.voiceAccent)
+                binding.waveformVoice.setColors(
+                    activeColor = activeBubbleTheme.voiceAccent,
+                    inactiveColor = androidx.core.graphics.ColorUtils.setAlphaComponent(activeBubbleTheme.voiceAccent, 78)
+                )
             }
             if (lastFileIconColor != activeBubbleTheme.fileIcon) {
                 lastFileIconColor = activeBubbleTheme.fileIcon
@@ -769,7 +862,7 @@ class ChatMessageAdapter(
                         "failed" -> {
                             binding.imageMessageStatus.setImageResource(R.drawable.ic_clock_16)
                             binding.imageMessageStatus.setColorFilter(statusColor)
-                            binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_status_sending)
+                            binding.imageMessageStatus.contentDescription = context.getString(R.string.chat_message_retry_cd)
                         }
                         else -> {
                             binding.imageMessageStatus.setImageResource(R.drawable.ic_check_single_16)
@@ -778,8 +871,22 @@ class ChatMessageAdapter(
                         }
                     }
                 }
-            } else if (binding.imageMessageStatus.visibility != View.GONE) {
-                binding.imageMessageStatus.visibility = View.GONE
+                if (effectiveStatus == "failed" && !message.isDeletedForEveryone) {
+                    binding.btnRetryFailedMessage.visibility = View.VISIBLE
+                    binding.btnRetryFailedMessage.setTextColor(activeBubbleTheme.failedIndicator)
+                    binding.btnRetryFailedMessage.setOnClickListener { onRetryMessage(message) }
+                } else {
+                    binding.btnRetryFailedMessage.visibility = View.GONE
+                    binding.btnRetryFailedMessage.setOnClickListener(null)
+                }
+            } else {
+                if (binding.imageMessageStatus.visibility != View.GONE) {
+                    binding.imageMessageStatus.visibility = View.GONE
+                }
+                if (binding.btnRetryFailedMessage.visibility != View.GONE) {
+                    binding.btnRetryFailedMessage.visibility = View.GONE
+                    binding.btnRetryFailedMessage.setOnClickListener(null)
+                }
             }
 
             // Bind Pin, Star & Edited indicators in meta row (always keeping imageMessageStatus BEFORE textMessageTime)
@@ -895,7 +1002,37 @@ class ChatMessageAdapter(
                     binding.btnPlayVoice.setImageResource(
                         if (isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_24
                     )
-                    binding.progressVoice.progress = (progress * 100).toInt()
+                    binding.waveformVoice.setWaveformSeed(message.id)
+                    binding.waveformVoice.setColors(
+                        activeColor = activeBubbleTheme.voiceAccent,
+                        inactiveColor = androidx.core.graphics.ColorUtils.setAlphaComponent(activeBubbleTheme.voiceAccent, 78)
+                    )
+                    binding.waveformVoice.progress = if (isPlaying) progress else 0f
+                    binding.waveformVoice.onSeekFinished = { fraction ->
+                        if (isPlaying) {
+                            onSeekVoice(message, fraction)
+                        } else {
+                            onPlayVoice(message)
+                            onSeekVoice(message, fraction)
+                        }
+                    }
+
+                    val speedFormatted = when {
+                        kotlin.math.abs(playbackSpeed - 1.5f) < 0.05f -> "1.5"
+                        kotlin.math.abs(playbackSpeed - 2.0f) < 0.05f -> "2"
+                        else -> "1"
+                    }
+                    binding.textVoiceSpeed.text = context.getString(R.string.chat_voice_speed_label, speedFormatted)
+                    binding.textVoiceSpeed.setTextColor(bubbleTextColor)
+                    binding.textVoiceSpeed.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 12f * density
+                        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(activeBubbleTheme.voiceAccent, 38))
+                    }
+                    binding.btnVoiceSpeed.contentDescription = context.getString(R.string.chat_voice_speed_cd, speedFormatted)
+                    binding.btnVoiceSpeed.setOnClickListener {
+                        onToggleVoiceSpeed()
+                    }
 
                     val durationSec = message.mediaDurationSeconds
                     binding.textVoiceDuration.text = if (durationSec > 0) {
@@ -1167,7 +1304,11 @@ class ChatMessageAdapter(
                 binding.layoutTranslationBox.visibility = View.GONE
             }
 
-            // Reactions Chip Row (outside bubble) — strictly ONE reaction per user
+            // Unified Minimal Reactions Pill (outside bubble) — ONE compact rounded pill containing
+            // all distinct emojis side-by-side (count shown when > 1).
+            // Tap rule:
+            // - Emoji the current user reacted with -> remove user's reaction
+            // - Emoji only other user(s) reacted with -> show compact who-reacted popup below pill
             val reactionChips = com.msi.openchat.feature.chat.interaction.ReactionManager.buildReactionChips(
                 message.reactions,
                 currentUserId
@@ -1181,25 +1322,41 @@ class ChatMessageAdapter(
                     ?: ContextCompat.getColor(context, R.color.color_primary_text)
                 val dividerColor = resolvedTheme?.global?.divider
                     ?: ContextCompat.getColor(context, R.color.color_divider)
+                val strokePx = (1f * density).toInt().coerceAtLeast(1)
+                binding.layoutReactionsRow.setPadding(
+                    (6f * density).toInt(),
+                    (2f * density).toInt(),
+                    (6f * density).toInt(),
+                    (2f * density).toInt()
+                )
+                binding.layoutReactionsRow.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * density
+                    setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(surfaceColor, 242))
+                    setStroke(strokePx, dividerColor)
+                }
                 val inflater = LayoutInflater.from(context)
                 reactionChips.take(6).forEach { chipUi ->
                     val chip = inflater.inflate(R.layout.item_reaction_chip, binding.layoutReactionsRow, false) as android.widget.TextView
                     chip.text = if (chipUi.count > 1) "${chipUi.emoji} ${chipUi.count}" else chipUi.emoji
                     chip.setTextColor(if (chipUi.reactedByCurrentUser) accentColor else primaryText)
                     chip.isSelected = chipUi.reactedByCurrentUser
-                    chip.background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 999f * density
-                        setColor(
-                            if (chipUi.reactedByCurrentUser) androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 42)
-                            else surfaceColor
-                        )
-                        setStroke(
-                            (1f * density).toInt().coerceAtLeast(1),
-                            if (chipUi.reactedByCurrentUser) accentColor else dividerColor
-                        )
+                    chip.background = if (chipUi.reactedByCurrentUser) {
+                        GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 999f * density
+                            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 34))
+                        }
+                    } else {
+                        null
                     }
-                    chip.setOnClickListener { onReactionChipClick(message, chipUi.emoji) }
+                    chip.setOnClickListener {
+                        if (chipUi.reactedByCurrentUser) {
+                            onReactionChipClick(message, chipUi.emoji)
+                        } else {
+                            onReactionPillInspect(binding.layoutReactionsRow, message, chipUi.emoji)
+                        }
+                    }
                     chip.setOnLongClickListener {
                         onReactionChipLongClick(message)
                         true
@@ -1209,6 +1366,11 @@ class ChatMessageAdapter(
             } else {
                 binding.layoutReactionsRow.visibility = View.GONE
                 binding.layoutReactionsRow.removeAllViews()
+                binding.layoutReactionsRow.background = null
+            }
+
+            if (animateAsNewSend) {
+                OpenChatMotionEngine.animateMessageSend(binding.layoutBubbleContainer)
             }
 
             // Jump-to-message Highlight Pulse

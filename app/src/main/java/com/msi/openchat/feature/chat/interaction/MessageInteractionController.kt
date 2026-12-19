@@ -12,8 +12,12 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -22,6 +26,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.motion.OpenChatMotionEngine
+import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.data.model.Message
 import com.msi.openchat.feature.emoji.EmojiPickerSheet
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +63,7 @@ class MessageInteractionController(
     private val ttsController = MessageTtsController(context, onSpeakingStateChanged)
     private var activeOverlay: MessageActionOverlayPopup? = null
     private var activeEmojiPicker: EmojiPickerSheet? = null
+    private var activeReactionsPopup: PopupWindow? = null
 
     fun showActionOverlay(
         anchorParent: View,
@@ -209,6 +216,119 @@ class MessageInteractionController(
             .setItems(items.toTypedArray(), null)
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    /**
+     * Compact anchored popup shown right below (or above if near screen bottom) the unified
+     * reaction pill when tapping an emoji that only other user(s) reacted with.
+     */
+    fun showReactionsPopupBelow(
+        anchorView: View,
+        message: Message,
+        emojiFilter: String? = null
+    ) {
+        activeReactionsPopup?.dismiss()
+        val currentUid = currentUserIdProvider()
+        val normalized = ReactionManager.normalizeSingleReactionPerUser(message.reactions)
+        val entries = mutableListOf<Pair<String, String>>()
+        normalized.forEach { (emoji, users) ->
+            if (emojiFilter != null && emoji != emojiFilter) return@forEach
+            users.filter { it.value }.keys.forEach { uid ->
+                val displayName = if (uid == currentUid) {
+                    context.getString(R.string.msg_action_you)
+                } else {
+                    senderNameResolver(uid)
+                }
+                entries.add(emoji to displayName)
+            }
+        }
+        if (entries.isEmpty()) return
+
+        val density = context.resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+        val resolvedTheme = runCatching { ServiceLocator.themeRuntime.resolvedTheme.value }.getOrNull()
+        val surfaceColor = resolvedTheme?.global?.surface ?: ContextCompat.getColor(context, R.color.color_surface)
+        val textColor = resolvedTheme?.global?.primaryText ?: ContextCompat.getColor(context, R.color.color_primary_text)
+        val dividerColor = resolvedTheme?.global?.divider ?: ContextCompat.getColor(context, R.color.color_divider)
+
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            elevation = dp(10).toFloat()
+            if (resolvedTheme != null) {
+                GlassEffectStyler.stylePopupMenuContainer(this, resolvedTheme, hostWindow = null, cornerRadiusDp = 16f)
+            } else {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(16).toFloat()
+                    setColor(surfaceColor)
+                    setStroke(dp(1).coerceAtLeast(1), dividerColor)
+                }
+            }
+        }
+
+        entries.take(8).forEachIndexed { idx, (emoji, name) ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(32)
+                setPadding(dp(2), dp(3), dp(4), dp(3))
+            }
+            val emojiTv = TextView(context).apply {
+                text = emoji
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setPadding(0, 0, dp(8), 0)
+            }
+            val nameTv = TextView(context).apply {
+                text = name
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextColor(textColor)
+                maxLines = 1
+            }
+            row.addView(emojiTv)
+            row.addView(nameTv)
+            container.addView(row)
+            if (idx < entries.take(8).lastIndex) {
+                val sep = View(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        1
+                    ).apply { setMargins(0, dp(2), 0, dp(2)) }
+                    setBackgroundColor(dividerColor)
+                    alpha = 0.45f
+                }
+                container.addView(sep)
+            }
+        }
+
+        container.measure(
+            View.MeasureSpec.makeMeasureSpec(dp(240), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(dp(260), View.MeasureSpec.AT_MOST)
+        )
+        val popupW = container.measuredWidth.coerceAtLeast(dp(110))
+        val popupH = container.measuredHeight.coerceAtLeast(dp(44))
+
+        val loc = IntArray(2)
+        anchorView.getLocationOnScreen(loc)
+        val screenH = context.resources.displayMetrics.heightPixels
+        val gap = dp(6)
+        val yOffset = if (loc[1] + anchorView.height + gap + popupH > screenH - dp(80)) {
+            -(anchorView.height + popupH + gap)
+        } else {
+            gap
+        }
+
+        val popup = PopupWindow(container, popupW, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            isOutsideTouchable = true
+            isFocusable = true
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            elevation = dp(10).toFloat()
+            animationStyle = 0
+            setOnDismissListener { activeReactionsPopup = null }
+        }
+        activeReactionsPopup = popup
+        popup.showAsDropDown(anchorView, 0, yOffset, Gravity.START)
+        OpenChatMotionEngine.fadeZoomIn(container, durationMs = OpenChatMotionEngine.DURATION_FAST, startScale = 0.88f)
     }
 
     // ---- Delete Confirmation ----
@@ -435,6 +555,8 @@ class MessageInteractionController(
 
     fun release() {
         dismissOverlay()
+        activeReactionsPopup?.dismiss()
+        activeReactionsPopup = null
         activeEmojiPicker?.dismiss()
         activeEmojiPicker = null
         ttsController.release()

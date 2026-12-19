@@ -1749,4 +1749,30 @@
     <string name="emoji_cat_symbols">Symbols</string>
     <string name="emoji_cat_flags">Flags</string>
     <string name="emoji_cat_component">Components</string>
+    <!-- Offline Reliability, Jump-to-Bottom, Unread Divider, Search & Voice Controls -->
+    <string name="network_offline_banner">Offline — messages will send when back online</string>
+    <string name="network_offline_queued_banner">Offline — %1$d queued</string>
+    <string name="network_back_online_syncing">Back online — syncing…</string>
+    <string name="chat_message_retry">Retry</string>
+    <string name="chat_message_retry_cd">Retry sending failed message</string>
+    <string name="chat_jump_to_bottom_cd">Jump to latest message</string>
+    <string name="chat_unread_divider_one">1 unread message</string>
+    <string name="chat_unread_divider_many">%1$d unread messages</string>
+    <string name="chat_search_hint">Search in chat…</string>
+    <string name="chat_search_prev_cd">Previous match</string>
+    <string name="chat_search_next_cd">Next match</string>
+    <string name="chat_search_close_cd">Close search</string>
+    <string name="chat_search_no_results">0 / 0</string>
+    <string name="chat_search_match_count">%1$d / %2$d</string>
+    <string name="chat_voice_speed_label">%1$sx</string>
+    <string name="chat_voice_speed_cd">Playback speed %1$sx. Tap to change.</string>
+    <string name="chat_voice_waveform_cd">Voice message waveform scrubber</string>
+    <string name="network_no_internet_connection">No internet connection</string>
+    <string name="network_reconnecting">Reconnecting…</string>
+    <string name="network_connected">Connected</string>
+    <string name="chat_voice_slide_to_cancel">◀ Slide to cancel</string>
+    <string name="chat_voice_locked_label">Locked</string>
+    <string name="chat_voice_lock_cd">Slide up to lock recording</string>
+    <string name="chat_voice_hold_hint">Hold mic to record voice message</string>
+    <string name="chat_emoji_keyboard_cd">Switch to keyboard</string>
 </resources>
