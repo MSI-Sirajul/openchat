@@ -5,19 +5,19 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
@@ -41,15 +41,13 @@ import com.msi.openchat.core.ui.AppBlurHelper
 import com.msi.openchat.data.model.Message
 
 /**
- * Floating focused Reaction Pill + Vertical Action Menu overlay with a real-time
- * spotlight cutout around the held [bubbleView] so the selected message stays
- * bright, highlighted, clearly visible, and completely stationary:
- * - Default (enough room below): reaction pill above bubble, action menu below bubble.
- * - Bottom message (not enough room below): reaction pill above bubble, action menu stacked
- *   above the reaction pill.
- *
- * Fully synchronized with OpenChat's theme engine, frosted glass blur ([AppBlurHelper]),
- * and reduced-motion-aware animations ([AppMotion]).
+ * Full-screen blurred Message Interaction overlay popup with zero overlap and zero 4-sided border:
+ * - [DisplayMode.BOTH] (long press): Message ALWAYS sits cleanly in the middle between the
+ *   reaction pill and the action menu:
+ *   - Upper/middle messages: `[Reaction Pill] -> gap -> [Message] -> gap -> [Action Menu]`
+ *   - Lower/bottom messages: `[Action Menu] -> gap -> [Message] -> gap -> [Reaction Pill]`
+ * - [DisplayMode.EMOJI_ONLY] (single-tap -> emoji icon): Shows ONLY the reaction pill + message.
+ * - [DisplayMode.MENU_ONLY] (single-tap -> 3-dot icon): Shows ONLY the action menu + message.
  */
 class MessageActionOverlayPopup(
     private val context: Context,
@@ -60,12 +58,24 @@ class MessageActionOverlayPopup(
     private val currentUserId: String?,
     private val isStarred: Boolean,
     private val isCurrentlySpeaking: Boolean,
+    private val displayMode: DisplayMode = DisplayMode.BOTH,
     private val onReactionSelected: (emoji: String) -> Unit,
     private val onMoreReactions: () -> Unit,
     private val onActionSelected: (action: MessageAction) -> Unit
 ) {
+    enum class DisplayMode {
+        BOTH,
+        EMOJI_ONLY,
+        MENU_ONLY
+    }
+
     private var popupWindow: PopupWindow? = null
     private var isDismissing = false
+    private var bubbleSnapshotBitmap: Bitmap? = null
+    private var blurredBackdropBitmap: Bitmap? = null
+    private var bubblePreviewView: ImageView? = null
+    private var origBubbleTopLocal: Float = 0f
+    private var originalBubbleVisibility: Int = View.VISIBLE
     private val density = context.resources.displayMetrics.density
 
     private fun dp(value: Int): Int = (value * density).toInt()
@@ -75,12 +85,15 @@ class MessageActionOverlayPopup(
         val inflater = LayoutInflater.from(context)
         val root = inflater.inflate(R.layout.popup_message_interaction, null) as FrameLayout
 
-        val scrimPlaceholder = root.findViewById<View>(R.id.viewBubbleSpotlightScrim)
+        val blurredBackdrop = root.findViewById<ImageView>(R.id.imgOverlayBlurredBackdrop)
+        val scrimView = root.findViewById<View>(R.id.viewBubbleSpotlightScrim)
+        val bubblePreview = root.findViewById<ImageView>(R.id.imgBubblePreview)
         val reactionPill = root.findViewById<LinearLayout>(R.id.cardReactionPill)
         val quickRow = root.findViewById<LinearLayout>(R.id.layoutQuickReactionsRow)
         val btnMoreReactions = root.findViewById<ImageButton>(R.id.btnMoreReactions)
         val menuScroll = root.findViewById<ScrollView>(R.id.scrollActionMenu)
         val menuCard = root.findViewById<LinearLayout>(R.id.cardActionMenu)
+        bubblePreviewView = bubblePreview
 
         val resolvedTheme = resolveTheme()
         val palette = resolvePalette(resolvedTheme)
@@ -88,49 +101,36 @@ class MessageActionOverlayPopup(
         val hostWindow = findHostWindow(anchorParent.context) ?: findHostWindow(context)
         val reducedMotion = AppMotion.isSystemReducedMotion(context)
 
-        // Exact bubble coordinates on screen (never moves or hides the original bubble)
-        val bubbleLoc = IntArray(2)
-        bubbleView.getLocationOnScreen(bubbleLoc)
-        val bubbleLeft = bubbleLoc[0]
-        val bubbleTop = bubbleLoc[1]
-        val bubbleRight = bubbleLeft + bubbleView.width
-        val bubbleBottom = bubbleTop + bubbleView.height
-        val bubbleCornerRadiusPx = ((resolvedTheme?.bubbles?.cornerRadiusDp ?: 18f).coerceIn(10f, 24f)) * density
-
-        // Replace scrim placeholder with hardware-layer spotlight cutout highlighting the held bubble
-        val scrimColor = Color.argb(if (isDark) 0x9C else 0x6E, 0, 0, 0)
-        val glowColor = ColorUtils.setAlphaComponent(palette.accentColor, if (isDark) 130 else 105)
-        val ringColor = ColorUtils.setAlphaComponent(
-            if (isDark) ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.35f) else palette.accentColor,
-            if (isDark) 235 else 210
+        // Capture full-screen blurred backdrop BEFORE displaying popup so the whole screen blurs smoothly
+        val blurBmp = AppBlurHelper.captureFullScreenBlur(
+            decorView = hostWindow?.decorView,
+            blurRadius = if (isDark) 11 else 9
         )
-        val spotlightView = BubbleSpotlightScrimView(
-            context = context,
-            scrimColor = scrimColor,
-            glowColor = glowColor,
-            ringColor = ringColor,
-            targetScreenRect = RectF(
-                bubbleLeft.toFloat(),
-                bubbleTop.toFloat(),
-                bubbleRight.toFloat(),
-                bubbleBottom.toFloat()
-            ),
-            cornerRadiusPx = bubbleCornerRadiusPx
-        )
-        val placeholderIdx = root.indexOfChild(scrimPlaceholder)
-        if (placeholderIdx >= 0) {
-            root.removeViewAt(placeholderIdx)
-            root.addView(
-                spotlightView,
-                placeholderIdx,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
+        blurredBackdropBitmap = blurBmp
+        if (blurBmp != null) {
+            blurredBackdrop.setImageBitmap(blurBmp)
+            blurredBackdrop.visibility = View.VISIBLE
+        } else {
+            blurredBackdrop.visibility = View.GONE
         }
 
-        // Style reaction pill & action menu with OpenChat theme + frosted blur
+        // Clean borderless translucent scrim over the blurred chat screen
+        val scrimColor = Color.argb(
+            if (blurBmp != null) (if (isDark) 0x7A else 0x48) else (if (isDark) 0xA8 else 0x6E),
+            0, 0, 0
+        )
+        scrimView.setBackgroundColor(scrimColor)
+
+        // Capture crisp snapshot of the bubble (no border, no stroke, no 4-sided highlight)
+        val bubbleLocScreen = IntArray(2)
+        bubbleView.getLocationOnScreen(bubbleLocScreen)
+        val bubbleWidth = bubbleView.width
+        val bubbleHeight = bubbleView.height
+        val snapshot = captureBubbleSnapshot(bubbleView)
+        bubbleSnapshotBitmap = snapshot
+        originalBubbleVisibility = bubbleView.visibility
+
+        // Style reaction pill & action menu with OpenChat theme + frosted glass
         if (resolvedTheme != null) {
             AppBlurHelper.applyCardRegionBlur(reactionPill, hostWindow, resolvedTheme, cornerRadiusDp = 999f)
             AppBlurHelper.applyCardRegionBlur(menuScroll, hostWindow, resolvedTheme, cornerRadiusDp = 18f)
@@ -153,8 +153,10 @@ class MessageActionOverlayPopup(
         }
         btnMoreReactions.imageTintList = ColorStateList.valueOf(palette.secondaryTextColor)
 
-        val canReact = MessageInteractionPolicy.canReact(message)
-        if (canReact) {
+        val showReactions = displayMode != DisplayMode.MENU_ONLY && MessageInteractionPolicy.canReact(message)
+        val showMenu = displayMode != DisplayMode.EMOJI_ONLY
+
+        if (showReactions) {
             reactionPill.visibility = View.VISIBLE
             val activeEmoji = ReactionManager.activeEmojiForUser(message, currentUserId)
             ReactionCatalog.quickEmojis.forEachIndexed { idx, emoji ->
@@ -203,79 +205,15 @@ class MessageActionOverlayPopup(
             reactionPill.visibility = View.GONE
         }
 
-        // Compute safe vertical bounds from window insets so overlays never overlap status/nav bars
-        val dm = context.resources.displayMetrics
-        val rootInsets = ViewCompat.getRootWindowInsets(anchorParent)
-        val sysBars = rootInsets?.getInsets(
-            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        )
-        val safeTop = (sysBars?.top ?: dp(24)) + dp(8)
-        val safeBottom = dm.heightPixels - (sysBars?.bottom ?: 0) - dp(12)
-        val sideMargin = dp(12)
-        val gapPx = dp(8)
-
-        fun applyPlacement() {
-            val pillHeight = if (canReact) {
-                reactionPill.measure(
-                    View.MeasureSpec.makeMeasureSpec((dm.widthPixels - sideMargin * 2).coerceAtLeast(1), View.MeasureSpec.AT_MOST),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-                )
-                reactionPill.measuredHeight
-            } else {
-                0
-            }
-
-            menuScroll.layoutParams = menuScroll.layoutParams.apply {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-            menuScroll.measure(
-                View.MeasureSpec.makeMeasureSpec((dm.widthPixels - sideMargin * 2).coerceAtLeast(1), View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-            val naturalMenuHeight = menuScroll.measuredHeight
-
-            val placement = computeMenuPlacement(
-                screenHeight = dm.heightPixels,
-                safeTop = safeTop,
-                safeBottom = safeBottom,
-                bubbleTop = bubbleTop,
-                bubbleBottom = bubbleBottom,
-                pillHeight = pillHeight,
-                naturalMenuHeight = naturalMenuHeight,
-                gapPx = gapPx
-            )
-
-            val horizGravity = if (isOutgoing) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.START
-
-            if (canReact) {
-                val pillLp = (reactionPill.layoutParams as FrameLayout.LayoutParams).apply {
-                    gravity = horizGravity
-                    topMargin = placement.pillTop
-                    marginStart = sideMargin
-                    marginEnd = sideMargin
-                }
-                reactionPill.layoutParams = pillLp
-            }
-
-            val menuLp = (menuScroll.layoutParams as FrameLayout.LayoutParams).apply {
-                gravity = horizGravity
-                topMargin = placement.menuTop
-                height = placement.menuHeight
-                marginStart = sideMargin
-                marginEnd = sideMargin
-            }
-            menuScroll.layoutParams = menuLp
-
-            // Pivot animations from the edge closest to the message bubble
-            menuScroll.pivotX = if (isOutgoing) dp(232).toFloat() else 0f
-            menuScroll.pivotY = if (placement.menuPlacedAbove) placement.menuHeight.toFloat() else 0f
-            reactionPill.pivotX = if (isOutgoing) reactionPill.measuredWidth.toFloat() else 0f
-            reactionPill.pivotY = pillHeight.toFloat()
-        }
-
-        // Populate vertical action menu
+        // Populate vertical action menu only when requested
         var expanded = startExpanded
+        var applyPlacementRef: ((animateBubble: Boolean) -> Unit)? = null
         fun renderMenu() {
+            if (!showMenu) {
+                menuScroll.visibility = View.GONE
+                return
+            }
+            menuScroll.visibility = View.VISIBLE
             menuCard.removeAllViews()
             val actions = if (expanded) {
                 MessageInteractionPolicy.completeActions(message, currentUserId, isStarred)
@@ -335,7 +273,7 @@ class MessageActionOverlayPopup(
                     if (action == MessageAction.MORE) {
                         expanded = true
                         renderMenu()
-                        applyPlacement()
+                        applyPlacementRef?.invoke(true)
                         AppMotion.animateOverflowPopupContent(menuCard)
                     } else {
                         dismiss(immediate = true)
@@ -363,41 +301,125 @@ class MessageActionOverlayPopup(
             }
         }
         renderMenu()
-        applyPlacement()
+
+        val sideMargin = dp(12)
+        val gapPx = dp(10)
+
+        fun applyPlacement(animateBubble: Boolean) {
+            val rootLoc = IntArray(2)
+            root.getLocationOnScreen(rootLoc)
+            val dm = context.resources.displayMetrics
+            val containerW = if (root.width > 0) root.width else dm.widthPixels
+            val containerH = if (root.height > 0) root.height else dm.heightPixels
+
+            val rootInsets = ViewCompat.getRootWindowInsets(anchorParent)
+            val sysBars = rootInsets?.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            // Convert screen inset bounds strictly into popup root's local coordinate space
+            val safeTop = ((sysBars?.top ?: dp(24)) - rootLoc[1]).coerceAtLeast(0) + dp(8)
+            val safeBottom = (containerH - (sysBars?.bottom ?: 0) - dp(12)).coerceAtLeast(safeTop + 1)
+
+            // Exact bubble position relative to popup root (100% immune to status bar / cutout shifts)
+            val bubbleLeftLocal = bubbleLocScreen[0] - rootLoc[0]
+            val bubbleTopLocal = bubbleLocScreen[1] - rootLoc[1]
+            val bubbleBottomLocal = bubbleTopLocal + bubbleHeight
+            origBubbleTopLocal = bubbleTopLocal.toFloat()
+
+            val pillHeight = if (showReactions) {
+                reactionPill.measure(
+                    View.MeasureSpec.makeMeasureSpec((containerW - sideMargin * 2).coerceAtLeast(1), View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                reactionPill.measuredHeight.coerceAtLeast(dp(52))
+            } else {
+                0
+            }
+
+            val naturalMenuHeight = if (showMenu) {
+                menuScroll.layoutParams = menuScroll.layoutParams.apply {
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                }
+                menuScroll.measure(
+                    View.MeasureSpec.makeMeasureSpec((containerW - sideMargin * 2).coerceAtLeast(1), View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                menuScroll.measuredHeight
+            } else {
+                0
+            }
+
+            val placement = computeMenuPlacement(
+                screenHeight = containerH,
+                safeTop = safeTop,
+                safeBottom = safeBottom,
+                bubbleTop = bubbleTopLocal,
+                bubbleBottom = bubbleBottomLocal,
+                pillHeight = pillHeight,
+                naturalMenuHeight = naturalMenuHeight,
+                gapPx = gapPx,
+                displayMode = displayMode
+            )
+
+            // Render crisp borderless floating bubble snapshot cleanly in the middle slot
+            if (snapshot != null && bubbleWidth > 0 && bubbleHeight > 0) {
+                bubblePreview.setImageBitmap(snapshot)
+                bubblePreview.visibility = View.VISIBLE
+                val previewLp = (bubblePreview.layoutParams as FrameLayout.LayoutParams).apply {
+                    width = bubbleWidth
+                    height = bubbleHeight
+                    gravity = Gravity.TOP or Gravity.START
+                    leftMargin = bubbleLeftLocal.coerceIn(0, (containerW - bubbleWidth).coerceAtLeast(0))
+                    topMargin = if (animateBubble) placement.adjustedBubbleTop else bubbleTopLocal
+                }
+                bubblePreview.layoutParams = previewLp
+                if (animateBubble && !reducedMotion) {
+                    val startOffset = (bubbleTopLocal - placement.adjustedBubbleTop).toFloat()
+                    bubblePreview.translationY = startOffset
+                    bubblePreview.animate()
+                        .translationY(0f)
+                        .setDuration(190L)
+                        .setInterpolator(PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f))
+                        .start()
+                } else {
+                    bubblePreview.translationY = 0f
+                }
+                bubbleView.visibility = View.INVISIBLE
+            } else {
+                bubblePreview.visibility = View.GONE
+            }
+
+            val horizGravity = if (isOutgoing) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.START
+
+            if (showReactions) {
+                val pillLp = (reactionPill.layoutParams as FrameLayout.LayoutParams).apply {
+                    gravity = horizGravity
+                    topMargin = placement.pillTop
+                    marginStart = sideMargin
+                    marginEnd = sideMargin
+                }
+                reactionPill.layoutParams = pillLp
+                reactionPill.pivotX = if (isOutgoing) reactionPill.measuredWidth.toFloat() else 0f
+                reactionPill.pivotY = if (placement.pillPlacedBelow) 0f else pillHeight.toFloat()
+            }
+
+            if (showMenu) {
+                val menuLp = (menuScroll.layoutParams as FrameLayout.LayoutParams).apply {
+                    gravity = horizGravity
+                    topMargin = placement.menuTop
+                    height = placement.menuHeight
+                    marginStart = sideMargin
+                    marginEnd = sideMargin
+                }
+                menuScroll.layoutParams = menuLp
+                menuScroll.pivotX = if (isOutgoing) dp(232).toFloat() else 0f
+                menuScroll.pivotY = if (placement.menuPlacedAbove) placement.menuHeight.toFloat() else 0f
+            }
+        }
+        applyPlacementRef = ::applyPlacement
 
         // Dismiss on outside tap
         root.setOnClickListener { dismiss() }
-
-        // Entrance animation synced with AppMotion curves
-        if (!reducedMotion) {
-            val decel = PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f)
-            spotlightView.alpha = 0f
-            spotlightView.animate().alpha(1f).setDuration(150L).start()
-
-            if (canReact) {
-                reactionPill.alpha = 0f
-                reactionPill.scaleX = 0.88f
-                reactionPill.scaleY = 0.88f
-                reactionPill.animate()
-                    .alpha(1f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(190L)
-                    .setInterpolator(OvershootInterpolator(1.25f))
-                    .start()
-            }
-
-            menuScroll.alpha = 0f
-            menuScroll.scaleX = 0.92f
-            menuScroll.scaleY = 0.92f
-            menuScroll.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(180L)
-                .setInterpolator(decel)
-                .start()
-        }
 
         val popup = PopupWindow(
             root,
@@ -407,97 +429,147 @@ class MessageActionOverlayPopup(
         ).apply {
             isOutsideTouchable = true
             isFocusable = true
+            isClippingEnabled = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                isAttachedInDecor = false
+            }
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             elevation = dp(16).toFloat()
             animationStyle = 0
+            setOnDismissListener {
+                restoreOriginalBubbleAndBitmaps()
+            }
         }
         popupWindow = popup
+
+        // Hide content briefly until exact post-layout popup root origin is known (eliminates jump/overlap)
+        bubblePreview.alpha = 0f
+        reactionPill.alpha = 0f
+        menuScroll.alpha = 0f
+        blurredBackdrop.alpha = 0f
+        scrimView.alpha = 0f
+
         popup.showAtLocation(anchorParent, Gravity.NO_GRAVITY, 0, 0)
+
+        root.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (root.width <= 0 || root.height <= 0) return
+                root.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                applyPlacement(animateBubble = true)
+
+                if (reducedMotion) {
+                    blurredBackdrop.alpha = 1f
+                    scrimView.alpha = 1f
+                    bubblePreview.alpha = 1f
+                    if (showReactions) reactionPill.alpha = 1f
+                    if (showMenu) menuScroll.alpha = 1f
+                } else {
+                    val decel = PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f)
+                    blurredBackdrop.animate().alpha(1f).setDuration(170L).start()
+                    scrimView.animate().alpha(1f).setDuration(170L).start()
+                    bubblePreview.alpha = 1f
+
+                    if (showReactions) {
+                        reactionPill.scaleX = 0.88f
+                        reactionPill.scaleY = 0.88f
+                        reactionPill.animate()
+                            .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(190L)
+                            .setInterpolator(OvershootInterpolator(1.22f))
+                            .start()
+                    }
+                    if (showMenu) {
+                        menuScroll.scaleX = 0.92f
+                        menuScroll.scaleY = 0.92f
+                        menuScroll.animate()
+                            .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(185L)
+                            .setInterpolator(decel)
+                            .start()
+                    }
+                }
+            }
+        })
     }
 
     fun dismiss(immediate: Boolean = false) {
         val popup = popupWindow ?: return
         if (isDismissing) return
-        if (immediate || AppMotion.isSystemReducedMotion(context)) {
+        val root = popup.contentView
+        if (immediate || root == null || AppMotion.isSystemReducedMotion(context)) {
             popupWindow = null
             try {
                 popup.dismiss()
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                restoreOriginalBubbleAndBitmaps()
+            }
             return
         }
         isDismissing = true
-        val content = popup.contentView
-        if (content == null || !content.isAttachedToWindow) {
-            isDismissing = false
-            popupWindow = null
-            try {
-                popup.dismiss()
-            } catch (_: Exception) {}
-            return
+        val preview = bubblePreviewView
+        if (preview != null && preview.visibility == View.VISIBLE) {
+            val lp = preview.layoutParams as? FrameLayout.LayoutParams
+            val deltaY = origBubbleTopLocal - (lp?.topMargin ?: origBubbleTopLocal.toInt())
+            preview.animate()
+                .translationY(deltaY)
+                .alpha(0.95f)
+                .setDuration(120L)
+                .start()
         }
-        content.animate()
+        root.animate()
             .alpha(0f)
-            .setDuration(120L)
+            .setDuration(125L)
             .withEndAction {
                 isDismissing = false
                 popupWindow = null
                 try {
                     popup.dismiss()
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    restoreOriginalBubbleAndBitmaps()
+                }
             }
             .start()
     }
 
+    private fun restoreOriginalBubbleAndBitmaps() {
+        try {
+            bubbleView.visibility = originalBubbleVisibility
+        } catch (_: Exception) {}
+        bubbleSnapshotBitmap = null
+        blurredBackdropBitmap = null
+        bubblePreviewView = null
+    }
+
+    private fun captureBubbleSnapshot(view: View): Bitmap? {
+        if (view.width <= 0 || view.height <= 0) return null
+        return try {
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            view.draw(canvas)
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     /**
-     * Fullscreen scrim that punches out a bright rounded-rect spotlight window directly over
-     * the held message bubble and outlines it with a crisp theme-primary highlight ring.
+     * Legacy-compatible borderless scrim view (no 4-sided highlight stroke/border).
      */
     internal class BubbleSpotlightScrimView(
         context: Context,
         private val scrimColor: Int,
-        private val glowColor: Int,
-        private val ringColor: Int,
+        @Suppress("UNUSED_PARAMETER") glowColor: Int = Color.TRANSPARENT,
+        @Suppress("UNUSED_PARAMETER") ringColor: Int = Color.TRANSPARENT,
         internal val targetScreenRect: RectF,
         internal val cornerRadiusPx: Float
     ) : View(context) {
-        private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-        }
-        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = glowColor
-            strokeWidth = 5f * resources.displayMetrics.density
-        }
-        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = ringColor
-            strokeWidth = 1.75f * resources.displayMetrics.density
-        }
-        private val drawRect = RectF()
-        private val viewLoc = IntArray(2)
-        private val padPx = 3f * resources.displayMetrics.density
-
-        init {
-            // Software/offscreen layer ensures PorterDuff.Mode.CLEAR cuts out the scrim cleanly
-            setLayerType(LAYER_TYPE_SOFTWARE, null)
-        }
-
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             canvas.drawColor(scrimColor)
-            if (targetScreenRect.width() <= 0f || targetScreenRect.height() <= 0f) return
-
-            getLocationOnScreen(viewLoc)
-            drawRect.set(
-                targetScreenRect.left - viewLoc[0] - padPx,
-                targetScreenRect.top - viewLoc[1] - padPx,
-                targetScreenRect.right - viewLoc[0] + padPx,
-                targetScreenRect.bottom - viewLoc[1] + padPx
-            )
-            val radius = cornerRadiusPx + padPx
-            canvas.drawRoundRect(drawRect, radius, radius, clearPaint)
-            canvas.drawRoundRect(drawRect, radius, radius, glowPaint)
-            canvas.drawRoundRect(drawRect, radius, radius, ringPaint)
         }
     }
 
@@ -562,7 +634,7 @@ class MessageActionOverlayPopup(
         val accent = resolved?.global?.primary ?: ContextCompat.getColor(context, R.color.color_primary)
         val error = resolved?.global?.error ?: Color.parseColor("#E53935")
         return OverlayPalette(
-            surfaceColor = ColorUtils.setAlphaComponent(surface, 238),
+            surfaceColor = ColorUtils.setAlphaComponent(surface, 240),
             textColor = text,
             secondaryTextColor = secondary,
             dividerColor = divider,
@@ -584,16 +656,25 @@ class MessageActionOverlayPopup(
         val pillTop: Int,
         val menuTop: Int,
         val menuHeight: Int,
-        val menuPlacedAbove: Boolean
+        val adjustedBubbleTop: Int,
+        val menuPlacedAbove: Boolean,
+        val pillPlacedBelow: Boolean
     )
 
     companion object {
         /**
-         * Pure placement calculator guaranteeing the message bubble itself is never moved:
-         * - If there is enough space below [bubbleBottom] for the menu, place the pill above
-         *   the bubble and the menu directly below the bubble.
-         * - Otherwise (e.g., last/bottom messages), keep the pill just above the bubble and
-         *   stack the action menu cleanly ABOVE the pill.
+         * Pure non-overlapping placement calculator ensuring the message bubble ALWAYS sits
+         * cleanly between the reaction pill and action menu in [DisplayMode.BOTH]:
+         * - Upper/middle message (`menuPlacedAbove = false`):
+         *   `[Reaction Pill] -> gap -> [Bubble] -> gap -> [Action Menu]`
+         * - Lower/bottom message (`menuPlacedAbove = true`):
+         *   `[Action Menu] -> gap -> [Bubble] -> gap -> [Reaction Pill]`
+         * - [DisplayMode.EMOJI_ONLY]: pill above bubble if room, else below bubble.
+         * - [DisplayMode.MENU_ONLY]: menu below bubble if room, else above bubble.
+         *
+         * If the bubble starts too close to the top or bottom edge to fit its neighbors inside
+         * `[safeTop, safeBottom]`, `adjustedBubbleTop` gently shifts it into the safe region
+         * so nothing ever overlaps.
          */
         internal fun computeMenuPlacement(
             screenHeight: Int,
@@ -603,47 +684,131 @@ class MessageActionOverlayPopup(
             bubbleBottom: Int,
             pillHeight: Int,
             naturalMenuHeight: Int,
-            gapPx: Int
+            gapPx: Int,
+            displayMode: DisplayMode = DisplayMode.BOTH
         ): MenuPlacement {
             val effectiveBottom = safeBottom.coerceAtLeast(safeTop + 1).coerceAtMost(screenHeight)
-            val spaceBelow = (effectiveBottom - bubbleBottom - gapPx).coerceAtLeast(0)
-            val pillSpace = if (pillHeight > 0) pillHeight + gapPx else 0
-            val spaceAboveForMenu = (bubbleTop - pillSpace - gapPx - safeTop).coerceAtLeast(0)
+            val safeHeight = (effectiveBottom - safeTop).coerceAtLeast(1)
+            val bubbleH = (bubbleBottom - bubbleTop).coerceAtLeast(1)
+            val effPillH = if (displayMode == DisplayMode.MENU_ONLY) 0 else pillHeight.coerceAtLeast(0)
+            val effNatMenuH = if (displayMode == DisplayMode.EMOJI_ONLY) 0 else naturalMenuHeight.coerceAtLeast(0)
 
-            val placeAbove = spaceBelow < naturalMenuHeight && spaceAboveForMenu >= spaceBelow
-
-            return if (!placeAbove) {
-                val menuHeight = naturalMenuHeight.coerceAtMost(spaceBelow.coerceAtLeast(1))
-                val maxMenuTop = (effectiveBottom - menuHeight).coerceAtLeast(safeTop)
-                val menuTop = (bubbleBottom + gapPx).coerceIn(safeTop, maxMenuTop)
-                val pillTop = if (pillHeight > 0) {
-                    (bubbleTop - gapPx - pillHeight).coerceAtLeast(safeTop)
+            // Handle EMOJI_ONLY mode cleanly
+            if (displayMode == DisplayMode.EMOJI_ONLY) {
+                val roomAbove = bubbleTop - gapPx - safeTop
+                val roomBelow = effectiveBottom - bubbleBottom - gapPx
+                val placePillBelow = roomAbove < effPillH && roomBelow >= roomAbove
+                var adjTop = bubbleTop
+                if (!placePillBelow) {
+                    val neededTop = safeTop + effPillH + gapPx
+                    if (adjTop < neededTop) adjTop = neededTop
+                    val maxTop = effectiveBottom - bubbleH
+                    if (adjTop > maxTop) adjTop = maxTop.coerceAtLeast(safeTop)
+                    val pillTop = (adjTop - gapPx - effPillH).coerceAtLeast(safeTop)
+                    return MenuPlacement(
+                        pillTop = pillTop,
+                        menuTop = 0,
+                        menuHeight = 0,
+                        adjustedBubbleTop = adjTop,
+                        menuPlacedAbove = false,
+                        pillPlacedBelow = false
+                    )
                 } else {
-                    safeTop
+                    val maxBottom = effectiveBottom - effPillH - gapPx
+                    if (adjTop + bubbleH > maxBottom) adjTop = (maxBottom - bubbleH).coerceAtLeast(safeTop)
+                    val pillTop = (adjTop + bubbleH + gapPx).coerceAtMost((effectiveBottom - effPillH).coerceAtLeast(safeTop))
+                    return MenuPlacement(
+                        pillTop = pillTop,
+                        menuTop = 0,
+                        menuHeight = 0,
+                        adjustedBubbleTop = adjTop,
+                        menuPlacedAbove = false,
+                        pillPlacedBelow = true
+                    )
                 }
+            }
+
+            // Handle MENU_ONLY mode cleanly
+            if (displayMode == DisplayMode.MENU_ONLY) {
+                val roomBelow = (effectiveBottom - bubbleBottom - gapPx).coerceAtLeast(0)
+                val roomAbove = (bubbleTop - gapPx - safeTop).coerceAtLeast(0)
+                val placeMenuAbove = roomBelow < effNatMenuH && roomAbove > roomBelow
+                var adjTop = bubbleTop
+                if (!placeMenuAbove) {
+                    val menuH = effNatMenuH.coerceAtMost((safeHeight - bubbleH - gapPx).coerceAtLeast(1))
+                    val overflowBottom = (adjTop + bubbleH + gapPx + menuH) - effectiveBottom
+                    if (overflowBottom > 0) adjTop = (adjTop - overflowBottom).coerceAtLeast(safeTop)
+                    val menuTop = adjTop + bubbleH + gapPx
+                    return MenuPlacement(
+                        pillTop = 0,
+                        menuTop = menuTop,
+                        menuHeight = menuH.coerceAtMost((effectiveBottom - menuTop).coerceAtLeast(1)),
+                        adjustedBubbleTop = adjTop,
+                        menuPlacedAbove = false,
+                        pillPlacedBelow = false
+                    )
+                } else {
+                    val menuH = effNatMenuH.coerceAtMost((safeHeight - bubbleH - gapPx).coerceAtLeast(1))
+                    val neededTop = safeTop + menuH + gapPx
+                    if (adjTop < neededTop) adjTop = neededTop.coerceAtMost((effectiveBottom - bubbleH).coerceAtLeast(safeTop))
+                    val availAbove = (adjTop - gapPx - safeTop).coerceAtLeast(1)
+                    val finalMenuH = menuH.coerceAtMost(availAbove)
+                    val menuTop = (adjTop - gapPx - finalMenuH).coerceAtLeast(safeTop)
+                    return MenuPlacement(
+                        pillTop = 0,
+                        menuTop = menuTop,
+                        menuHeight = finalMenuH,
+                        adjustedBubbleTop = adjTop,
+                        menuPlacedAbove = true,
+                        pillPlacedBelow = false
+                    )
+                }
+            }
+
+            // BOTH mode: message is ALWAYS strictly between pill and menu with ZERO overlap!
+            val spaceBelowRaw = (effectiveBottom - bubbleBottom - gapPx).coerceAtLeast(0)
+            val spaceAboveRaw = (bubbleTop - gapPx - safeTop).coerceAtLeast(0)
+            val placeMenuAbove = spaceBelowRaw < effNatMenuH && spaceAboveRaw >= spaceBelowRaw
+
+            val pillReserve = if (effPillH > 0) effPillH + gapPx else 0
+            val maxMenuBudget = (safeHeight - bubbleH - pillReserve - (if (effNatMenuH > 0) gapPx else 0)).coerceAtLeast(1)
+            val resolvedMenuH = effNatMenuH.coerceAtMost(maxMenuBudget)
+
+            return if (!placeMenuAbove) {
+                // Upper / middle message: [Reaction Pill] -> gap -> [Bubble] -> gap -> [Action Menu]
+                val minBubbleTop = safeTop + pillReserve
+                val maxBubbleTop = (effectiveBottom - resolvedMenuH - (if (resolvedMenuH > 0) gapPx else 0) - bubbleH)
+                    .coerceAtLeast(minBubbleTop)
+                val adjBubbleTop = bubbleTop.coerceIn(minBubbleTop, maxBubbleTop)
+                val adjBubbleBottom = adjBubbleTop + bubbleH
+                val pillTop = (adjBubbleTop - gapPx - effPillH).coerceAtLeast(safeTop)
+                val menuTop = adjBubbleBottom + gapPx
+                val finalMenuH = resolvedMenuH.coerceAtMost((effectiveBottom - menuTop).coerceAtLeast(1))
                 MenuPlacement(
                     pillTop = pillTop,
                     menuTop = menuTop,
-                    menuHeight = menuHeight,
-                    menuPlacedAbove = false
+                    menuHeight = finalMenuH,
+                    adjustedBubbleTop = adjBubbleTop,
+                    menuPlacedAbove = false,
+                    pillPlacedBelow = false
                 )
             } else {
-                val pillTop = if (pillHeight > 0) {
-                    (bubbleTop - gapPx - pillHeight).coerceAtLeast(safeTop)
-                } else {
-                    bubbleTop.coerceAtLeast(safeTop)
-                }
-                val availableAbove = (pillTop - gapPx - safeTop).coerceAtLeast(0)
-                val maxAllowedHeight = availableAbove.coerceAtLeast((bubbleTop - safeTop - gapPx).coerceAtLeast(1))
-                val menuHeight = naturalMenuHeight.coerceAtMost(
-                    if (availableAbove > 0) availableAbove else maxAllowedHeight
-                )
-                val menuTop = (pillTop - gapPx - menuHeight).coerceAtLeast(safeTop)
+                // Lower / bottom message (exact opposite!): [Action Menu] -> gap -> [Bubble] -> gap -> [Reaction Pill]
+                val minBubbleTop = safeTop + resolvedMenuH + (if (resolvedMenuH > 0) gapPx else 0)
+                val maxBubbleTop = (effectiveBottom - pillReserve - bubbleH).coerceAtLeast(minBubbleTop)
+                val adjBubbleTop = bubbleTop.coerceIn(minBubbleTop, maxBubbleTop)
+                val adjBubbleBottom = adjBubbleTop + bubbleH
+                val availAbove = (adjBubbleTop - gapPx - safeTop).coerceAtLeast(1)
+                val finalMenuH = resolvedMenuH.coerceAtMost(availAbove)
+                val menuTop = (adjBubbleTop - gapPx - finalMenuH).coerceAtLeast(safeTop)
+                val pillTop = (adjBubbleBottom + gapPx).coerceAtMost((effectiveBottom - effPillH).coerceAtLeast(safeTop))
                 MenuPlacement(
                     pillTop = pillTop,
                     menuTop = menuTop,
-                    menuHeight = menuHeight,
-                    menuPlacedAbove = true
+                    menuHeight = finalMenuH,
+                    adjustedBubbleTop = adjBubbleTop,
+                    menuPlacedAbove = true,
+                    pillPlacedBelow = true
                 )
             }
         }

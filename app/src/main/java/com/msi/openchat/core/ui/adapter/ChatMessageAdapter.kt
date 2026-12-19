@@ -42,7 +42,9 @@ class ChatMessageAdapter(
     private val onLinkPreviewClick: (url: String) -> Unit = { _ -> },
     private val onHideTranslationClick: (messageId: String) -> Unit = { _ -> },
     private val onSelectionToggle: (message: Message) -> Unit = { _ -> },
-    private val onRequestLinkPreview: (url: String, callback: (com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData?) -> Unit) -> Unit = { _, _ -> }
+    private val onRequestLinkPreview: (url: String, callback: (com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData?) -> Unit) -> Unit = { _, _ -> },
+    private val onQuickEmojiClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> },
+    private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> }
 ) : ListAdapter<Message, ChatMessageAdapter.ChatMessageViewHolder>(DiffCallback) {
 
     private var currentlyPlayingId: String? = null
@@ -59,8 +61,49 @@ class ChatMessageAdapter(
     private var translationsMap: Map<String, Pair<String, String>> = emptyMap()
     private var highlightedMessageId: String? = null
     private var highlightToken: Long = 0L
+    private var quickActionsMessageId: String? = null
+    private var quickActionsAnimateToken: Long = 0L
+    private val quickActionsHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val quickActionsHideRunnable = Runnable { hideQuickActions() }
+
+    fun getQuickActionsMessageId(): String? = quickActionsMessageId
+
+    fun toggleQuickActions(messageId: String) {
+        if (isSelectionMode) {
+            hideQuickActions()
+            return
+        }
+        val prevId = quickActionsMessageId
+        quickActionsHandler.removeCallbacks(quickActionsHideRunnable)
+        if (prevId == messageId) {
+            quickActionsMessageId = null
+            val prevIdx = currentList.indexOfFirst { it.id == prevId }
+            if (prevIdx != -1) notifyItemChanged(prevIdx)
+            return
+        }
+        quickActionsMessageId = messageId
+        quickActionsAnimateToken = System.currentTimeMillis()
+        if (prevId != null) {
+            val prevIdx = currentList.indexOfFirst { it.id == prevId }
+            if (prevIdx != -1) notifyItemChanged(prevIdx)
+        }
+        val currIdx = currentList.indexOfFirst { it.id == messageId }
+        if (currIdx != -1) notifyItemChanged(currIdx)
+        quickActionsHandler.postDelayed(quickActionsHideRunnable, QUICK_ACTIONS_AUTO_HIDE_MS)
+    }
+
+    fun hideQuickActions() {
+        quickActionsHandler.removeCallbacks(quickActionsHideRunnable)
+        val prevId = quickActionsMessageId ?: return
+        quickActionsMessageId = null
+        val prevIdx = currentList.indexOfFirst { it.id == prevId }
+        if (prevIdx != -1) notifyItemChanged(prevIdx)
+    }
 
     fun updateSelectionState(active: Boolean, ids: Set<String>) {
+        if (active && quickActionsMessageId != null) {
+            hideQuickActions()
+        }
         if (isSelectionMode == active && selectedIds == ids) return
         val changedMode = isSelectionMode != active
         val diffIds = (selectedIds - ids) + (ids - selectedIds)
@@ -211,7 +254,11 @@ class ChatMessageAdapter(
             onLinkPreviewClick = onLinkPreviewClick,
             onHideTranslationClick = onHideTranslationClick,
             onSelectionToggle = onSelectionToggle,
-            onRequestLinkPreview = onRequestLinkPreview
+            onRequestLinkPreview = onRequestLinkPreview,
+            onToggleQuickActions = ::toggleQuickActions,
+            onHideQuickActions = ::hideQuickActions,
+            onQuickEmojiClick = onQuickEmojiClick,
+            onQuickMoreClick = onQuickMoreClick
         )
     }
 
@@ -222,6 +269,11 @@ class ChatMessageAdapter(
         val isPlaying = currentlyPlayingId == message.id
         val shouldHighlight = highlightedMessageId == message.id &&
             (System.currentTimeMillis() - highlightToken) < 2200L
+        val showQuickActions = quickActionsMessageId == message.id &&
+            !isSelectionMode &&
+            !message.isDeletedForEveryone
+        val animateQuickActions = showQuickActions &&
+            (System.currentTimeMillis() - quickActionsAnimateToken) < 350L
         holder.bind(
             message = message,
             showDateSeparator = showDateSeparator,
@@ -236,7 +288,9 @@ class ChatMessageAdapter(
             isSelected = selectedIds.contains(message.id),
             isStarred = starredIds.contains(message.id),
             translation = translationsMap[message.id],
-            shouldHighlight = shouldHighlight
+            shouldHighlight = shouldHighlight,
+            showQuickActions = showQuickActions,
+            animateQuickActions = animateQuickActions
         )
         if (shouldHighlight) {
             highlightedMessageId = null
@@ -259,7 +313,11 @@ class ChatMessageAdapter(
         private val onLinkPreviewClick: (url: String) -> Unit,
         private val onHideTranslationClick: (messageId: String) -> Unit,
         private val onSelectionToggle: (message: Message) -> Unit,
-        private val onRequestLinkPreview: (url: String, callback: (com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData?) -> Unit) -> Unit
+        private val onRequestLinkPreview: (url: String, callback: (com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.LinkPreviewData?) -> Unit) -> Unit,
+        private val onToggleQuickActions: (messageId: String) -> Unit,
+        private val onHideQuickActions: () -> Unit,
+        private val onQuickEmojiClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit,
+        private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var lastScale: Float = Float.NaN
@@ -291,6 +349,10 @@ class ChatMessageAdapter(
                         onSelectionToggle(msg)
                         return true
                     }
+                    if (!msg.isDeletedForEveryone) {
+                        onToggleQuickActions(msg.id)
+                        return true
+                    }
                     return false
                 }
 
@@ -301,6 +363,7 @@ class ChatMessageAdapter(
                         return true
                     }
                     if (!msg.isDeletedForEveryone) {
+                        onHideQuickActions()
                         binding.layoutBubbleContainer.animate()
                             .scaleX(1.06f).scaleY(1.06f).setDuration(90L)
                             .withEndAction {
@@ -316,6 +379,7 @@ class ChatMessageAdapter(
                 override fun onLongPress(e: android.view.MotionEvent) {
                     val msg = boundMessage ?: return
                     binding.root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    onHideQuickActions()
                     if (boundSelectionMode) {
                         onSelectionToggle(msg)
                     } else {
@@ -339,7 +403,9 @@ class ChatMessageAdapter(
             isSelected: Boolean = false,
             isStarred: Boolean = false,
             translation: Pair<String, String>? = null,
-            shouldHighlight: Boolean = false
+            shouldHighlight: Boolean = false,
+            showQuickActions: Boolean = false,
+            animateQuickActions: Boolean = false
         ) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
@@ -408,7 +474,7 @@ class ChatMessageAdapter(
             boundMessage = message
             boundIsOutgoing = isOutgoing
             boundSelectionMode = isSelectionMode
-            val params = binding.layoutBubbleContainer.layoutParams as LinearLayout.LayoutParams
+            val params = binding.layoutBubbleContainer.layoutParams as android.widget.FrameLayout.LayoutParams
 
             // Selection Mode checkbox & subtle row highlight
             val accentColor = resolvedTheme?.global?.primary
@@ -465,6 +531,83 @@ class ChatMessageAdapter(
                 params.marginStart = targetMarginStart
                 params.marginEnd = targetMarginEnd
                 binding.layoutBubbleContainer.layoutParams = params
+            }
+
+            // Bind floating single-tap quick actions (Emoji + Three-Dot menu) right beside the bubble
+            val quickActionsContainer = binding.layoutBubbleQuickActions
+            if (showQuickActions) {
+                val surfaceClr = resolvedTheme?.global?.surface
+                    ?: ContextCompat.getColor(context, R.color.color_surface)
+                val dividerClr = resolvedTheme?.global?.divider
+                    ?: ContextCompat.getColor(context, R.color.color_divider)
+                val iconClr = resolvedTheme?.global?.secondaryText
+                    ?: ContextCompat.getColor(context, R.color.color_secondary_text)
+                val badgeInsetPx = (8f * density).toInt()
+                val strokePx = (1f * density).toInt().coerceAtLeast(1)
+                fun createCompactCircleBg(): android.graphics.drawable.Drawable {
+                    val circle = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(surfaceClr, 232))
+                        setStroke(strokePx, dividerClr)
+                    }
+                    return android.graphics.drawable.LayerDrawable(arrayOf(circle)).apply {
+                        setLayerInset(0, badgeInsetPx, badgeInsetPx, badgeInsetPx, badgeInsetPx)
+                    }
+                }
+                binding.btnQuickTapEmoji.background = createCompactCircleBg()
+                binding.btnQuickTapMore.background = createCompactCircleBg()
+                binding.btnQuickTapEmoji.imageTintList = ColorStateList.valueOf(iconClr)
+                binding.btnQuickTapMore.imageTintList = ColorStateList.valueOf(iconClr)
+                binding.btnQuickTapEmoji.setOnClickListener {
+                    onHideQuickActions()
+                    onQuickEmojiClick(message, binding.layoutBubbleContainer, isOutgoing)
+                }
+                binding.btnQuickTapMore.setOnClickListener {
+                    onHideQuickActions()
+                    onQuickMoreClick(message, binding.layoutBubbleContainer, isOutgoing)
+                }
+                quickActionsContainer.visibility = View.VISIBLE
+                val positionBesideBubble = {
+                    val rowW = binding.layoutBubbleRow.width
+                    val bubbleView = binding.layoutBubbleContainer
+                    val qaW = quickActionsContainer.width.takeIf { it > 0 } ?: (96f * density).toInt()
+                    val gapPx = (2f * density).toInt()
+                    if (rowW > 0) {
+                        val targetX = if (isOutgoing) {
+                            (bubbleView.left - qaW - gapPx).coerceAtLeast(0)
+                        } else {
+                            (bubbleView.right + gapPx).coerceAtMost((rowW - qaW).coerceAtLeast(0))
+                        }
+                        quickActionsContainer.translationX = targetX.toFloat()
+                    }
+                }
+                if (binding.layoutBubbleRow.width > 0 && binding.layoutBubbleContainer.width > 0) {
+                    positionBesideBubble()
+                } else {
+                    binding.layoutBubbleRow.post(positionBesideBubble)
+                }
+                if (animateQuickActions) {
+                    quickActionsContainer.animate().cancel()
+                    quickActionsContainer.alpha = 0f
+                    quickActionsContainer.scaleX = 0.78f
+                    quickActionsContainer.scaleY = 0.78f
+                    quickActionsContainer.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(170L)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.25f))
+                        .start()
+                } else {
+                    quickActionsContainer.alpha = 1f
+                    quickActionsContainer.scaleX = 1f
+                    quickActionsContainer.scaleY = 1f
+                }
+            } else if (quickActionsContainer.visibility != View.GONE) {
+                quickActionsContainer.animate().cancel()
+                quickActionsContainer.visibility = View.GONE
+                binding.btnQuickTapEmoji.setOnClickListener(null)
+                binding.btnQuickTapMore.setOnClickListener(null)
             }
 
             // Align reactions bar & external timestamp + tick row cleanly below the bubble
@@ -1208,6 +1351,8 @@ class ChatMessageAdapter(
     }
 
     companion object DiffCallback : DiffUtil.ItemCallback<Message>() {
+        const val QUICK_ACTIONS_AUTO_HIDE_MS = 4000L
+
         override fun areItemsTheSame(oldItem: Message, newItem: Message): Boolean {
             return oldItem.id == newItem.id
         }

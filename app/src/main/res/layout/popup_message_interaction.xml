@@ -7,14 +7,34 @@
     android:clickable="true"
     android:focusable="true">
 
-    <!-- Dynamic spotlight scrim cutting a rounded-rect window over the held message bubble -->
+    <!-- Full-screen blurred snapshot of the underlying chat screen -->
+    <ImageView
+        android:id="@+id/imgOverlayBlurredBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <!-- Borderless translucent scrim over the blurred chat backdrop -->
     <View
         android:id="@+id/viewBubbleSpotlightScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no" />
 
-    <!-- Reaction pill positioned strictly relative to the real bubbleView (never moves the message) -->
+    <!-- Crisp floating snapshot of the selected message bubble (no 4-sided border highlight) -->
+    <ImageView
+        android:id="@+id/imgBubblePreview"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:adjustViewBounds="false"
+        android:elevation="12dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
+    <!-- Reaction pill positioned strictly above or below the bubble with zero overlap -->
     <LinearLayout
         android:id="@+id/cardReactionPill"
         android:layout_width="wrap_content"
@@ -46,7 +66,7 @@
             app:tint="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 
-    <!-- Floating vertical action menu anchored either below bubble (default) or above bubble+pill (when near bottom) -->
+    <!-- Floating vertical action menu anchored strictly below or above the bubble with zero overlap -->
     <ScrollView
         android:id="@+id/scrollActionMenu"
         android:layout_width="wrap_content"

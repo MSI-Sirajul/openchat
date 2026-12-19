@@ -209,6 +209,38 @@ object AppBlurHelper {
     }
 
     /**
+     * Captures the full window decorView into a compact downscaled buffer and applies a soft
+     * box blur so overlays (such as the message interaction sheet) show a smooth full-screen
+     * blurred backdrop across all Android versions and emulators.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun captureFullScreenBlur(
+        decorView: View?,
+        blurRadius: Int = 10
+    ): Bitmap? {
+        if (decorView == null || DevicePerformanceTier.isRobolectric()) return null
+        if (isCapturingPopupRegionBlur) return null
+        if (decorView.width <= 4 || decorView.height <= 4) return null
+        isCapturingPopupRegionBlur = true
+        return try {
+            val scale = 0.16f
+            val bmpW = (decorView.width * scale).roundToInt().coerceIn(48, 220)
+            val bmpH = (decorView.height * scale).roundToInt().coerceIn(80, 380)
+            val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.scale(bmpW.toFloat() / decorView.width.toFloat(), bmpH.toFloat() / decorView.height.toFloat())
+            decorView.draw(canvas)
+            fastBoxBlurInPlace(bmp, blurRadius.coerceIn(4, 14))
+            bmp
+        } catch (_: Throwable) {
+            null
+        } finally {
+            isCapturingPopupRegionBlur = false
+        }
+    }
+
+    /**
      * Captures ONLY the screen rectangle directly beneath the overflow menu card, runs a light
      * CPU StackBlur on a compact downscaled buffer, and renders it clipped inside the menu card's
      * rounded outline underneath a translucent glass tint + hairline border.

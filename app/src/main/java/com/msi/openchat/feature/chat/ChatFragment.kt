@@ -796,6 +796,28 @@ class ChatFragment : Fragment() {
                     val data = com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.fetchPreview(url)
                     callback(data)
                 }
+            },
+            onQuickEmojiClick = { message, bubbleView, isOutgoing ->
+                val isStarred = chatViewModel.uiState.value.starredMessageIds.contains(message.id)
+                interactionController?.showActionOverlay(
+                    anchorParent = binding.root,
+                    bubbleView = bubbleView,
+                    message = message,
+                    isOutgoing = isOutgoing,
+                    isStarred = isStarred,
+                    displayMode = com.msi.openchat.feature.chat.interaction.MessageActionOverlayPopup.DisplayMode.EMOJI_ONLY
+                )
+            },
+            onQuickMoreClick = { message, bubbleView, isOutgoing ->
+                val isStarred = chatViewModel.uiState.value.starredMessageIds.contains(message.id)
+                interactionController?.showActionOverlay(
+                    anchorParent = binding.root,
+                    bubbleView = bubbleView,
+                    message = message,
+                    isOutgoing = isOutgoing,
+                    isStarred = isStarred,
+                    displayMode = com.msi.openchat.feature.chat.interaction.MessageActionOverlayPopup.DisplayMode.MENU_ONLY
+                )
             }
         )
 
@@ -817,6 +839,13 @@ class ChatFragment : Fragment() {
                 }
             )
             androidx.recyclerview.widget.ItemTouchHelper(swipeCallback).attachToRecyclerView(this)
+            addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: androidx.recyclerview.widget.RecyclerView, newState: Int) {
+                    if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING) {
+                        chatMessageAdapter.hideQuickActions()
+                    }
+                }
+            })
             addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
                 if (bottom != oldBottom && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
                     scrollToLatestMessage()
@@ -1764,6 +1793,9 @@ class ChatFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        if (::chatMessageAdapter.isInitialized) {
+            chatMessageAdapter.hideQuickActions()
+        }
         activeOverflowPopup?.dismiss()
         activeOverflowPopup = null
         chatViewModel.setChatForeground(false)
@@ -1776,6 +1808,9 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        if (::chatMessageAdapter.isInitialized) {
+            chatMessageAdapter.hideQuickActions()
+        }
         isEmojiPanelOpen = false
         composerEmojiPicker?.dismiss()
         composerEmojiPicker = null

@@ -64,7 +64,8 @@ class MessageInteractionController(
         message: Message,
         isOutgoing: Boolean,
         isStarred: Boolean,
-        startExpanded: Boolean = false
+        startExpanded: Boolean = false,
+        displayMode: MessageActionOverlayPopup.DisplayMode = MessageActionOverlayPopup.DisplayMode.BOTH
     ) {
         activeOverlay?.dismiss()
         val overlay = MessageActionOverlayPopup(
@@ -76,6 +77,7 @@ class MessageInteractionController(
             currentUserId = currentUserIdProvider(),
             isStarred = isStarred,
             isCurrentlySpeaking = ttsController.currentlySpeakingMessageId == message.id,
+            displayMode = displayMode,
             onReactionSelected = { emoji -> onToggleReaction(message, emoji) },
             onMoreReactions = { showCustomEmojiPicker(message) },
             onActionSelected = { action -> handleAction(message, action) }

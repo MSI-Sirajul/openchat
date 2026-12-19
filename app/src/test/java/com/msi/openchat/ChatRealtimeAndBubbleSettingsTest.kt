@@ -659,9 +659,10 @@ class ChatRealtimeAndBubbleSettingsTest {
             assertEquals(null, bubbleContainer.findViewById<View>(R.id.textMessageTime))
             assertEquals(null, bubbleContainer.findViewById<View>(R.id.imageMessageStatus))
 
-            // Timestamp row sits below bubble container inside their shared message column
-            val messageColumn = bubbleContainer.parent as LinearLayout
-            val bubbleIndex = messageColumn.indexOfChild(bubbleContainer)
+            // Timestamp row sits below bubble row inside their shared message column
+            val bubbleRow = bubbleContainer.parent as android.widget.FrameLayout
+            val messageColumn = bubbleRow.parent as LinearLayout
+            val bubbleIndex = messageColumn.indexOfChild(bubbleRow)
             val metaIndex = messageColumn.indexOfChild(metaContainer)
             assertTrue("Expected meta row below bubble container", bubbleIndex >= 0 && metaIndex > bubbleIndex)
 

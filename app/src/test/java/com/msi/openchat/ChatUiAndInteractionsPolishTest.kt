@@ -57,48 +57,96 @@ class ChatUiAndInteractionsPolishTest {
     }
 
     @Test
-    fun messageActionMenu_placesBelowWhenRoomExists_andFlipsAboveWhenNearBottom() {
+    fun messageActionMenu_keepsBubbleCenteredWithZeroOverlap_andFlipsOrderForBottomMessages() {
         val screenH = 2400
         val safeTop = 120
         val safeBottom = 2280
         val pillH = 120
         val menuH = 600
-        val gap = 16
+        val gap = 20
 
-        // Middle message: plenty of room below
+        // Upper/middle message: [Reaction Pill] -> gap -> [Bubble] -> gap -> [Action Menu]
+        val midBubbleH = 140
         val mid = MessageActionOverlayPopup.computeMenuPlacement(
             screenHeight = screenH,
             safeTop = safeTop,
             safeBottom = safeBottom,
             bubbleTop = 900,
-            bubbleBottom = 1040,
+            bubbleBottom = 900 + midBubbleH,
             pillHeight = pillH,
             naturalMenuHeight = menuH,
-            gapPx = gap
+            gapPx = gap,
+            displayMode = MessageActionOverlayPopup.DisplayMode.BOTH
         )
         assertFalse("Middle message menu should stay below bubble", mid.menuPlacedAbove)
-        assertEquals(1040 + gap, mid.menuTop)
-        assertEquals(900 - gap - pillH, mid.pillTop)
+        assertFalse("Middle message pill should stay above bubble", mid.pillPlacedBelow)
+        assertEquals(900, mid.adjustedBubbleTop)
+        assertTrue(
+            "Reaction pill must finish strictly above bubble",
+            mid.pillTop + pillH <= mid.adjustedBubbleTop - gap
+        )
+        assertTrue(
+            "Action menu must start strictly below bubble",
+            mid.menuTop >= mid.adjustedBubbleTop + midBubbleH + gap
+        )
         assertEquals(menuH, mid.menuHeight)
 
-        // Last/bottom message: not enough room below -> menu moves ABOVE pill & bubble
+        // Bottom message (very close to composer/bottom edge):
+        // Exact opposite order: [Action Menu] -> gap -> [Bubble] -> gap -> [Reaction Pill]
+        val bottomBubbleH = 150
         val bottom = MessageActionOverlayPopup.computeMenuPlacement(
             screenHeight = screenH,
             safeTop = safeTop,
             safeBottom = safeBottom,
-            bubbleTop = 1950,
-            bubbleBottom = 2100,
+            bubbleTop = 2100,
+            bubbleBottom = 2100 + bottomBubbleH,
             pillHeight = pillH,
             naturalMenuHeight = menuH,
-            gapPx = gap
+            gapPx = gap,
+            displayMode = MessageActionOverlayPopup.DisplayMode.BOTH
         )
-        assertTrue("Bottom message menu must flip above bubble", bottom.menuPlacedAbove)
-        assertEquals(1950 - gap - pillH, bottom.pillTop)
+        assertTrue("Bottom message menu must flip ABOVE bubble", bottom.menuPlacedAbove)
+        assertTrue("Bottom message reaction pill must flip BELOW bubble", bottom.pillPlacedBelow)
         assertTrue(
-            "Action menu must end above reaction pill",
-            bottom.menuTop + bottom.menuHeight <= bottom.pillTop - gap
+            "Action menu must finish strictly above bubble",
+            bottom.menuTop + bottom.menuHeight <= bottom.adjustedBubbleTop - gap
         )
-        assertTrue("Menu must stay below safeTop", bottom.menuTop >= safeTop)
+        assertTrue(
+            "Reaction pill must start strictly below bubble",
+            bottom.pillTop >= bottom.adjustedBubbleTop + bottomBubbleH + gap
+        )
+        assertTrue("Reaction pill must stay inside safeBottom", bottom.pillTop + pillH <= safeBottom)
+        assertTrue("Action menu must stay below safeTop", bottom.menuTop >= safeTop)
+
+        // EMOJI_ONLY mode: no menu, zero overlap with bubble
+        val emojiOnly = MessageActionOverlayPopup.computeMenuPlacement(
+            screenHeight = screenH,
+            safeTop = safeTop,
+            safeBottom = safeBottom,
+            bubbleTop = 1000,
+            bubbleBottom = 1140,
+            pillHeight = pillH,
+            naturalMenuHeight = menuH,
+            gapPx = gap,
+            displayMode = MessageActionOverlayPopup.DisplayMode.EMOJI_ONLY
+        )
+        assertEquals(0, emojiOnly.menuHeight)
+        assertTrue(emojiOnly.pillTop + pillH <= emojiOnly.adjustedBubbleTop - gap)
+
+        // MENU_ONLY mode: no pill, zero overlap with bubble
+        val menuOnly = MessageActionOverlayPopup.computeMenuPlacement(
+            screenHeight = screenH,
+            safeTop = safeTop,
+            safeBottom = safeBottom,
+            bubbleTop = 1000,
+            bubbleBottom = 1140,
+            pillHeight = pillH,
+            naturalMenuHeight = menuH,
+            gapPx = gap,
+            displayMode = MessageActionOverlayPopup.DisplayMode.MENU_ONLY
+        )
+        assertEquals(0, menuOnly.pillTop)
+        assertTrue(menuOnly.menuTop >= menuOnly.adjustedBubbleTop + 140 + gap)
     }
 
     @Test
@@ -229,22 +277,58 @@ class ChatUiAndInteractionsPolishTest {
     }
 
     @Test
-    fun messageInteractionOverlay_hasSpotlightScrim_andInitializesCutoutView() {
+    fun messageInteractionOverlay_hasBlurBackdropAndBorderlessBubblePreview() {
         val root = LayoutInflater.from(themedContext).inflate(R.layout.popup_message_interaction, null)
+        assertNotNull(root.findViewById<View>(R.id.imgOverlayBlurredBackdrop))
         assertNotNull(root.findViewById<View>(R.id.viewBubbleSpotlightScrim))
+        assertNotNull(root.findViewById<View>(R.id.imgBubblePreview))
 
         val rect = RectF(100f, 400f, 620f, 540f)
         val scrim = MessageActionOverlayPopup.BubbleSpotlightScrimView(
             context = themedContext,
-            scrimColor = Color.argb(0x9C, 0, 0, 0),
-            glowColor = Color.argb(130, 0, 122, 255),
-            ringColor = Color.argb(235, 0, 122, 255),
+            scrimColor = Color.argb(0x7A, 0, 0, 0),
             targetScreenRect = rect,
             cornerRadiusPx = 36f
         )
         assertEquals(rect, scrim.targetScreenRect)
         assertEquals(36f, scrim.cornerRadiusPx, 0.01f)
-        assertEquals(View.LAYER_TYPE_SOFTWARE, scrim.layerType)
+    }
+
+    @Test
+    fun chatMessageItem_hasHiddenQuickTapActionsWith48dpTargets_andAdapterAutoHidesAfter4s() {
+        val root = LayoutInflater.from(themedContext).inflate(R.layout.item_chat_message, null)
+        val row = root.findViewById<FrameLayout>(R.id.layoutBubbleRow)
+        val qa = root.findViewById<LinearLayout>(R.id.layoutBubbleQuickActions)
+        val emojiBtn = root.findViewById<View>(R.id.btnQuickTapEmoji)
+        val moreBtn = root.findViewById<View>(R.id.btnQuickTapMore)
+        assertNotNull(row)
+        assertNotNull(qa)
+        assertEquals(View.GONE, qa.visibility)
+
+        val minTouchPx = (48 * themedContext.resources.displayMetrics.density).toInt()
+        assertEquals(minTouchPx, emojiBtn.layoutParams.width)
+        assertEquals(minTouchPx, emojiBtn.layoutParams.height)
+        assertEquals(minTouchPx, moreBtn.layoutParams.width)
+        assertEquals(minTouchPx, moreBtn.layoutParams.height)
+
+        val adapter = com.msi.openchat.core.ui.adapter.ChatMessageAdapter(
+            currentUserId = "u1",
+            onPlayVoice = {},
+            onResolveUrl = { _, _ -> }
+        )
+        assertNull(adapter.getQuickActionsMessageId())
+        adapter.toggleQuickActions("m1")
+        assertEquals("m1", adapter.getQuickActionsMessageId())
+        adapter.toggleQuickActions("m2")
+        assertEquals("m2", adapter.getQuickActionsMessageId())
+        adapter.toggleQuickActions("m2")
+        assertNull(adapter.getQuickActionsMessageId())
+
+        adapter.toggleQuickActions("m3")
+        assertEquals("m3", adapter.getQuickActionsMessageId())
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(java.time.Duration.ofMillis(com.msi.openchat.core.ui.adapter.ChatMessageAdapter.QUICK_ACTIONS_AUTO_HIDE_MS + 50L))
+        assertNull("Quick actions must auto-hide after 4 seconds", adapter.getQuickActionsMessageId())
     }
 
     @Test

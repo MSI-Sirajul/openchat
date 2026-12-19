@@ -60,19 +60,27 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <!-- Message Bubble Container (Dynamic Corner Style, Tint & Elevation) -->
-            <LinearLayout
-                android:id="@+id/layoutBubbleContainer"
-                android:layout_width="wrap_content"
+            <!-- Bubble Row Host (allows floating single-tap emoji & 3-dot buttons beside the bubble without reflowing) -->
+            <FrameLayout
+                android:id="@+id/layoutBubbleRow"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:background="@drawable/bg_bubble_outgoing"
-                android:elevation="1dp"
-                android:orientation="vertical"
-                android:paddingStart="13dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="13dp"
-                android:paddingBottom="8dp">
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <!-- Message Bubble Container (Dynamic Corner Style, Tint & Elevation) -->
+                <LinearLayout
+                    android:id="@+id/layoutBubbleContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:background="@drawable/bg_bubble_outgoing"
+                    android:elevation="1dp"
+                    android:orientation="vertical"
+                    android:paddingStart="13dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="13dp"
+                    android:paddingBottom="8dp">
 
                 <!-- Forwarded Indicator -->
                 <LinearLayout
@@ -496,6 +504,41 @@
                 tools:text="অনুবাদিত মেসেজ" />
         </LinearLayout>
     </LinearLayout>
+
+                <!-- Floating Single-Tap Quick Actions (Emoji + Three-Dot Menu; auto-hides after 4s) -->
+                <LinearLayout
+                    android:id="@+id/layoutBubbleQuickActions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical|start"
+                    android:elevation="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageButton
+                        android:id="@+id/btnQuickTapEmoji"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/msg_action_add_reaction"
+                        android:padding="15dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_add_reaction_24"
+                        app:tint="@color/color_secondary_text" />
+
+                    <ImageButton
+                        android:id="@+id/btnQuickTapMore"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_more_options_cd"
+                        android:padding="15dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_more_vert_24"
+                        app:tint="@color/color_secondary_text" />
+                </LinearLayout>
+            </FrameLayout>
 
     <!-- Reactions Chips Row (Outside Bubble, Right Below Bubble) -->
     <LinearLayout
