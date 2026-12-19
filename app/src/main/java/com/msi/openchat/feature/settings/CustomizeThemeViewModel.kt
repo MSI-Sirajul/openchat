@@ -6,6 +6,7 @@ import androidx.annotation.ColorInt
 import androidx.lifecycle.ViewModel
 import java.lang.ref.WeakReference
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.theme.AiStudioThemeTokens
 import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.theme.BubbleCornerStyle
 import com.msi.openchat.core.theme.BubbleThemeTokens
@@ -30,6 +31,7 @@ enum class PreviewMode {
     CHAT_BUBBLES,
     CHAT_COMPOSER,
     PROFILE,
+    AI_STUDIO,
     COMPONENT
 }
 
@@ -72,6 +74,7 @@ class CustomizeThemeViewModel(
             ThemeCategory.BUBBLES -> PreviewMode.CHAT_BUBBLES
             ThemeCategory.COMPOSER -> PreviewMode.CHAT_COMPOSER
             ThemeCategory.PROFILE -> PreviewMode.PROFILE
+            ThemeCategory.AI_STUDIO -> PreviewMode.AI_STUDIO
             ThemeCategory.COMPONENTS -> PreviewMode.COMPONENT
         }
     }
@@ -328,6 +331,20 @@ class CustomizeThemeViewModel(
         val clean = kotlin.math.round(radiusDp)
         if (_draftConfig.value.profile.cardCornerRadiusDp == clean) return
         updateDraft { cfg -> cfg.copy(profile = cfg.profile.copy(cardCornerRadiusDp = clean)) }
+    }
+
+    fun setAiMediaCornerRadius(radiusDp: Float) {
+        val clean = kotlin.math.round(radiusDp).coerceIn(
+            AiStudioThemeTokens.MIN_MEDIA_CORNER_RADIUS_DP,
+            AiStudioThemeTokens.MAX_MEDIA_CORNER_RADIUS_DP
+        )
+        if (_draftConfig.value.aiStudio.mediaCornerRadiusDp == clean) return
+        updateDraft { cfg -> cfg.copy(aiStudio = cfg.aiStudio.copy(mediaCornerRadiusDp = clean)) }
+    }
+
+    fun setAiShowMediaBorders(show: Boolean) {
+        if (_draftConfig.value.aiStudio.showMediaBorders == show) return
+        updateDraft { cfg -> cfg.copy(aiStudio = cfg.aiStudio.copy(showMediaBorders = show)) }
     }
 
     fun updateComponentOverride(

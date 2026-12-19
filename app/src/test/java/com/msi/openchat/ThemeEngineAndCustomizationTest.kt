@@ -397,48 +397,51 @@ class ThemeEngineAndCustomizationTest {
         try {
             pumpMainLooper(6)
             val studioVm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
-            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
-            assertEquals(8, tabs.tabCount)
-            assertTrue("Category tabs must render icon and name side by side", tabs.isInlineLabel)
+            val chipGroup = studio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
+            assertEquals(ThemeCategory.values().size, chipGroup.childCount)
             ThemeCategory.values().forEach { cat ->
-                val tab = tabs.getTabAt(cat.ordinal)
-                assertNotNull("Missing tab for $cat", tab)
-                assertNotNull("Expected icon for tab $cat", tab!!.icon)
-                assertEquals(studio.getString(cat.titleRes), tab.text?.toString())
-                assertTrue("Expected pill RippleDrawable background on tab $cat", tab.view.background is android.graphics.drawable.RippleDrawable)
+                val chip = chipGroup.getChildAt(cat.ordinal) as? Chip
+                assertNotNull("Missing chip for $cat", chip)
+                assertNotNull("Expected icon for chip $cat", chip!!.chipIcon)
+                assertEquals(studio.getString(cat.titleRes), chip.text?.toString())
+                assertTrue("Expected capsule chip corner radius", chip.chipCornerRadius >= 900f)
             }
             assertEquals(0, studio.resources.getIdentifier("card_theme_preview", "id", studio.packageName))
 
-            // Switch tabs -> updates selectedCategory & previewMode cleanly
-            tabs.getTabAt(ThemeCategory.CHAT_BAR.ordinal)?.select()
+            // Switch chips -> updates selectedCategory & previewMode cleanly
+            chipGroup.getChildAt(ThemeCategory.CHAT_BAR.ordinal).performClick()
             pumpMainLooper(3)
             assertEquals(PreviewMode.CHAT_TITLE_BAR, studioVm.previewMode.value)
 
-            tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
+            chipGroup.getChildAt(ThemeCategory.BUBBLES.ordinal).performClick()
             pumpMainLooper(3)
             assertEquals(PreviewMode.CHAT_BUBBLES, studioVm.previewMode.value)
 
-            tabs.getTabAt(ThemeCategory.COMPOSER.ordinal)?.select()
+            chipGroup.getChildAt(ThemeCategory.COMPOSER.ordinal).performClick()
             pumpMainLooper(3)
             assertEquals(PreviewMode.CHAT_COMPOSER, studioVm.previewMode.value)
 
-            tabs.getTabAt(ThemeCategory.PROFILE.ordinal)?.select()
+            chipGroup.getChildAt(ThemeCategory.PROFILE.ordinal).performClick()
             pumpMainLooper(3)
             assertEquals(PreviewMode.PROFILE, studioVm.previewMode.value)
 
-            tabs.getTabAt(ThemeCategory.TITLE_BAR.ordinal)?.select()
+            chipGroup.getChildAt(ThemeCategory.AI_STUDIO.ordinal).performClick()
+            pumpMainLooper(3)
+            assertEquals(PreviewMode.AI_STUDIO, studioVm.previewMode.value)
+
+            chipGroup.getChildAt(ThemeCategory.TITLE_BAR.ordinal).performClick()
             pumpMainLooper(3)
             assertEquals(PreviewMode.HOME_TITLE_BAR, studioVm.previewMode.value)
 
-            tabs.getTabAt(ThemeCategory.BOTTOM_NAV.ordinal)?.select()
+            chipGroup.getChildAt(ThemeCategory.BOTTOM_NAV.ordinal).performClick()
             pumpMainLooper(3)
             assertEquals(PreviewMode.HOME_BOTTOM_NAV, studioVm.previewMode.value)
 
-            tabs.getTabAt(ThemeCategory.COMPONENTS.ordinal)?.select()
+            chipGroup.getChildAt(ThemeCategory.COMPONENTS.ordinal).performClick()
             pumpMainLooper(3)
             assertEquals(PreviewMode.COMPONENT, studioVm.previewMode.value)
 
-            tabs.getTabAt(ThemeCategory.HOME.ordinal)?.select()
+            chipGroup.getChildAt(ThemeCategory.HOME.ordinal).performClick()
             pumpMainLooper(2)
             assertEquals(PreviewMode.HOME_SCREEN, studioVm.previewMode.value)
 
@@ -789,8 +792,8 @@ class ThemeEngineAndCustomizationTest {
         try {
             pumpMainLooper(5)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
-            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
-            tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
+            val chipGroup = studio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
+            chipGroup.getChildAt(ThemeCategory.BUBBLES.ordinal).performClick()
             pumpMainLooper(4)
 
             val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
@@ -963,8 +966,8 @@ class ThemeEngineAndCustomizationTest {
         try {
             pumpMainLooper(5)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
-            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
-            tabs.getTabAt(ThemeCategory.PROFILE.ordinal)?.select()
+            val chipGroup = studio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
+            chipGroup.getChildAt(ThemeCategory.PROFILE.ordinal).performClick()
             pumpMainLooper(4)
             assertEquals(PreviewMode.PROFILE, vm.previewMode.value)
 
@@ -1092,7 +1095,7 @@ class ThemeEngineAndCustomizationTest {
                 val darkVm = ViewModelProvider(darkStudio)[CustomizeThemeViewModel::class.java]
                 val darkToolbar = darkStudio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
                 val darkSaveBtn = darkToolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
-                val darkTabs = darkStudio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+                val darkTabs = darkStudio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
                 val darkSectionContent = darkStudio.findViewById<View>(R.id.layout_theme_section_content)
 
                 assertTrue(darkSaveBtn.strokeWidth > 0)
@@ -1118,9 +1121,10 @@ class ThemeEngineAndCustomizationTest {
                     ThemeCategory.CHAT_BAR,
                     ThemeCategory.BUBBLES,
                     ThemeCategory.COMPOSER,
-                    ThemeCategory.PROFILE
+                    ThemeCategory.PROFILE,
+                    ThemeCategory.AI_STUDIO
                 ).forEach { category ->
-                    darkTabs.getTabAt(category.ordinal)?.select()
+                    darkTabs.getChildAt(category.ordinal).performClick()
                     pumpMainLooper(3)
                     val expectedTokens = ThemeRegistry.colorTokens.filter { it.category == category }
                     assertTrue("Expected tokens for $category", expectedTokens.isNotEmpty())
@@ -1136,7 +1140,7 @@ class ThemeEngineAndCustomizationTest {
                 }
 
                 // Components tab: verify component selector chips and color rows carry icons
-                darkTabs.getTabAt(ThemeCategory.COMPONENTS.ordinal)?.select()
+                darkTabs.getChildAt(ThemeCategory.COMPONENTS.ordinal).performClick()
                 pumpMainLooper(3)
                 val chips = findViewsOfType(darkSectionContent, Chip::class.java)
                 assertEquals(ThemeRegistry.componentSpecs.size, chips.size)
@@ -1168,7 +1172,7 @@ class ThemeEngineAndCustomizationTest {
         try {
             pumpMainLooper(5)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
-            val tabs = studio.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
+            val tabs = studio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
             val scrollView = studio.findViewById<ScrollView>(R.id.scroll_theme_sections)
             val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
             val pinnedContainer = studio.findViewById<LinearLayout>(R.id.layout_pinned_bubbles_preview_container)
@@ -1178,26 +1182,19 @@ class ThemeEngineAndCustomizationTest {
             assertNull(sectionContent.findViewById<View>(R.id.layout_pinned_bubbles_preview_container))
             assertNull(scrollView.findViewById<View>(R.id.layout_pinned_bubbles_preview_container))
 
-            // 1. Pill category tabs must remain compact & minimal
-            val tabCount = tabs.tabCount
+            // 1. Pill category chips must match AI Intelligence capsule design with icons and 48dp touch targets
+            val tabCount = tabs.childCount
             assertEquals(ThemeCategory.values().size, tabCount)
-            assertTrue("Expected compact TabLayout minHeight <= 42dp", tabs.minimumHeight <= (42f * density).toInt())
             for (i in 0 until tabCount) {
-                val tabView = tabs.getTabAt(i)!!.view
-                assertEquals((30f * density).toInt(), tabView.minimumHeight)
-                assertEquals((11f * density).toInt(), tabView.paddingLeft)
-                assertEquals((4f * density).toInt(), tabView.paddingTop)
-                val labels = findViewsOfType(tabView, TextView::class.java)
-                assertTrue(labels.isNotEmpty())
-                labels.forEach { tv ->
-                    assertFalse("Tab label should disable font padding for compact pill alignment", tv.includeFontPadding)
-                    assertEquals(11f * studio.resources.displayMetrics.scaledDensity, tv.textSize, 1.5f)
-                }
+                val chip = tabs.getChildAt(i) as Chip
+                assertTrue("Expected chip icon visible", chip.isChipIconVisible)
+                assertEquals(16f * density, chip.chipIconSize, 0.5f)
+                assertEquals(999f * density, chip.chipCornerRadius, 1f)
             }
 
             // 2. Pinned live preview must NOT be visible in any non-Bubbles category
             ThemeCategory.values().filter { it != ThemeCategory.BUBBLES }.forEach { category ->
-                tabs.getTabAt(category.ordinal)?.select()
+                tabs.getChildAt(category.ordinal).performClick()
                 pumpMainLooper(3)
                 assertEquals(
                     "Pinned bubble preview must stay GONE in $category tab",
@@ -1211,7 +1208,7 @@ class ThemeEngineAndCustomizationTest {
             }
 
             // 3. Pinned live bubble preview MUST appear exclusively in Bubbles tab outside ScrollView and update live
-            tabs.getTabAt(ThemeCategory.BUBBLES.ordinal)?.select()
+            tabs.getChildAt(ThemeCategory.BUBBLES.ordinal).performClick()
             pumpMainLooper(4)
             assertEquals(View.VISIBLE, pinnedContainer.visibility)
             assertNull(sectionContent.findViewWithTag<View>("inline_bubbles_live_preview"))
@@ -1420,6 +1417,86 @@ class ThemeEngineAndCustomizationTest {
             cropped?.recycle()
             sample.recycle()
             AppBackgroundManager.clearSavedBackgroundFiles(context)
+        }
+    }
+
+    @Test
+    fun `AI Studio theme tokens persist, resolve, and render sleek top bar icons and live AI preview`() {
+        val customAccent = Color.parseColor("#FF7C3AED")
+        val customGreen = Color.parseColor("#FF059669")
+        val customSidebar = Color.parseColor("#FF1E1B4B")
+        val customMediaBg = Color.parseColor("#FF312E81")
+        val customActionBtn = Color.parseColor("#FFEC4899")
+        val customCodeBg = Color.parseColor("#FF0F172A")
+
+        ServiceLocator.themeRuntime.resetAll()
+        val controller = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+        val studio = controller.get()
+        try {
+            pumpMainLooper(5)
+            val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
+            val density = studio.resources.displayMetrics.density
+
+            // Verify refined capsule top bar action icons maintain 48dp accessible touch targets
+            val resetBtn = studio.findViewById<MaterialButton>(R.id.btn_reset_all_theme)
+            val applyBtn = studio.findViewById<MaterialButton>(R.id.btn_apply_theme)
+            assertEquals((16f * density).toInt(), resetBtn.iconSize)
+            assertEquals((16f * density).toInt(), applyBtn.iconSize)
+            assertTrue(resetBtn.minWidth >= (48f * density).toInt())
+            assertTrue(applyBtn.minWidth >= (48f * density).toInt())
+
+            // Select AI Studio chip
+            val chipGroup = studio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
+            chipGroup.getChildAt(ThemeCategory.AI_STUDIO.ordinal).performClick()
+            pumpMainLooper(4)
+            assertEquals(PreviewMode.AI_STUDIO, vm.previewMode.value)
+
+            val sectionContent = studio.findViewById<View>(R.id.layout_theme_section_content)
+            assertNotNull("Expected live AI preview card", sectionContent.findViewWithTag<View>("ai_studio_live_preview"))
+            assertNotNull("Expected open AI Intelligence shortcut button", sectionContent.findViewWithTag<View>("btn_open_ai_intelligence_from_theme"))
+
+            // Update AI Studio tokens & verify live resolution + persistence
+            vm.updateTokenColor("aiStudio.accentColor", customAccent)
+            vm.updateTokenColor("aiStudio.activeGreenColor", customGreen)
+            vm.updateTokenColor("aiStudio.sidebarBgColor", customSidebar)
+            vm.updateTokenColor("aiStudio.mediaCardBgColor", customMediaBg)
+            vm.updateTokenColor("aiStudio.actionButtonColor", customActionBtn)
+            vm.updateTokenColor("aiStudio.codeBlockBgColor", customCodeBg)
+            vm.setAiMediaCornerRadius(22f)
+            vm.setAiShowMediaBorders(false)
+            vm.applyTheme()
+            pumpMainLooper(3)
+
+            val persisted = ThemeRepository(context).loadConfig()
+            assertEquals(customAccent, persisted.aiStudio.accentColor)
+            assertEquals(customGreen, persisted.aiStudio.activeGreenColor)
+            assertEquals(customSidebar, persisted.aiStudio.sidebarBgColor)
+            assertEquals(customMediaBg, persisted.aiStudio.mediaCardBgColor)
+            assertEquals(customActionBtn, persisted.aiStudio.actionButtonColor)
+            assertEquals(customCodeBg, persisted.aiStudio.codeBlockBgColor)
+            assertEquals(22f, persisted.aiStudio.mediaCornerRadiusDp, 0.01f)
+            assertFalse(persisted.aiStudio.showMediaBorders)
+
+            val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
+            assertEquals(customAccent, resolved.aiStudio.accent)
+            assertEquals(customGreen, com.msi.openchat.feature.ai.settings.OpenChatAIThemeApplier.resolveActiveGreen(context, resolved))
+            assertEquals(customSidebar, resolved.aiStudio.sidebarBg)
+            assertEquals(customMediaBg, resolved.aiStudio.mediaCardBg)
+            assertEquals(customActionBtn, resolved.aiStudio.actionButton)
+            assertEquals(customCodeBg, resolved.aiStudio.codeBlockBg)
+            assertEquals(22f, resolved.aiStudio.mediaCornerRadiusDp, 0.01f)
+            assertFalse(resolved.aiStudio.showMediaBorders)
+
+            // Reset AI Studio section restores defaults cleanly
+            vm.resetCurrentSection()
+            vm.applyTheme()
+            pumpMainLooper(2)
+            val resetCfg = ServiceLocator.themeRuntime.config.value
+            assertNull(resetCfg.aiStudio.accentColor)
+            assertTrue(resetCfg.aiStudio.showMediaBorders)
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 

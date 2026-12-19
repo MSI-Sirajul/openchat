@@ -31,7 +31,7 @@ object ThemePreviewRenderer {
             previewMode == PreviewMode.CHAT_BUBBLES ||
             previewMode == PreviewMode.CHAT_COMPOSER
         val isProfile = previewMode == PreviewMode.PROFILE
-        val isComponent = previewMode == PreviewMode.COMPONENT
+        val isComponent = previewMode == PreviewMode.COMPONENT || previewMode == PreviewMode.AI_STUDIO
 
         binding.layoutPreviewHomeCanvas.visibility = if (isHomeCanvas) View.VISIBLE else View.GONE
         binding.layoutPreviewChatCanvas.visibility = if (isChatCanvas) View.VISIBLE else View.GONE

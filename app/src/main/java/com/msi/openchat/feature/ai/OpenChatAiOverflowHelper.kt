@@ -403,10 +403,7 @@ internal class OpenChatAiOverflowHelper(
 
         val inflater = LayoutInflater.from(ctx)
         val density = ctx.resources.displayMetrics.density
-        val activeGreen = ContextCompat.getColor(
-            ctx,
-            if (resolved.isDark) R.color.oc_ai_active_green_dark else R.color.oc_ai_active_green
-        )
+        val activeGreen = resolved.aiStudio.activeGreen
         val greenText = if (resolved.isDark) {
             ColorUtils.blendARGB(activeGreen, Color.WHITE, 0.25f)
         } else {

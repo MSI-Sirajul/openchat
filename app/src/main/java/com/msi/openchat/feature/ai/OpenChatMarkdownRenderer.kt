@@ -99,11 +99,7 @@ object OpenChatMarkdownRenderer {
         val density = context.resources.displayMetrics.density
         val opaqueSurface = ColorUtils.setAlphaComponent(surfaceBg, 255)
         val isDarkBubble = resolved.isDark || ColorUtils.calculateLuminance(opaqueSurface) < 0.36
-        val codeBg = if (isDarkBubble) {
-            ColorUtils.blendARGB(opaqueSurface, Color.BLACK, 0.36f)
-        } else {
-            ColorUtils.blendARGB(g.surfaceVariant, g.primary, 0.05f)
-        }
+        val codeBg = resolved.aiStudio.codeBlockBg
         val codeHeaderBg = if (isDarkBubble) {
             ColorUtils.blendARGB(codeBg, Color.WHITE, 0.08f)
         } else {

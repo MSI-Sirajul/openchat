@@ -142,6 +142,20 @@ data class ResolvedProfileTheme(
     val hasExplicitCardBg: Boolean = false
 )
 
+data class ResolvedAiStudioTheme(
+    @ColorInt val accent: Int,
+    @ColorInt val activeGreen: Int,
+    @ColorInt val surface: Int,
+    @ColorInt val cardStroke: Int,
+    @ColorInt val sidebarBg: Int,
+    @ColorInt val mediaCardBg: Int,
+    @ColorInt val mediaCardStroke: Int,
+    @ColorInt val actionButton: Int,
+    @ColorInt val codeBlockBg: Int,
+    val mediaCornerRadiusDp: Float,
+    val showMediaBorders: Boolean
+)
+
 data class ResolvedComponentTheme(
     @ColorInt val backgroundColor: Int,
     @ColorInt val textColor: Int,
@@ -185,6 +199,21 @@ data class ResolvedTheme(
         rimStrokeAlpha = 113,
         wallpaperBlurDp = 3.94f,
         dialogBlurPx = 16
+    ),
+    val aiStudio: ResolvedAiStudioTheme = ResolvedAiStudioTheme(
+        accent = global.primary,
+        activeGreen = if (isDark) Color.parseColor("#22C55E") else Color.parseColor("#16A34A"),
+        surface = global.surface,
+        cardStroke = global.cardStroke,
+        sidebarBg = global.surface,
+        mediaCardBg = if (isDark) ColorUtils.blendARGB(global.surface, Color.WHITE, 0.05f)
+            else ColorUtils.blendARGB(global.surface, Color.BLACK, 0.02f),
+        mediaCardStroke = ColorUtils.setAlphaComponent(global.divider, if (isDark) 150 else 170),
+        actionButton = global.primary,
+        codeBlockBg = if (isDark) ColorUtils.blendARGB(global.surfaceVariant, Color.BLACK, 0.42f)
+            else ColorUtils.blendARGB(global.surfaceVariant, global.primary, 0.05f),
+        mediaCornerRadiusDp = AiStudioThemeTokens.DEFAULT_MEDIA_CORNER_RADIUS_DP,
+        showMediaBorders = true
     )
 ) {
     fun component(componentId: String): ResolvedComponentTheme {
@@ -654,6 +683,37 @@ class ThemeResolver {
             dialogBlurPx = if (!glassEnabled) 0 else kotlin.math.round(8f + 20f * s).toInt()
         )
 
+        val aiCfg = config.aiStudio
+        val defaultAiActiveGreen = c(if (isDark) R.color.oc_ai_active_green_dark else R.color.oc_ai_active_green)
+        val defaultAiMediaBg = if (isDark) {
+            ColorUtils.blendARGB(resolvedSurface, Color.WHITE, 0.05f)
+        } else {
+            ColorUtils.blendARGB(resolvedSurface, Color.BLACK, 0.02f)
+        }
+        val defaultAiMediaStroke = ColorUtils.setAlphaComponent(resolvedDivider, if (isDark) 150 else 170)
+        val defaultAiCodeBg = if (isDark) {
+            ColorUtils.blendARGB(resolvedSurfaceVariant, Color.BLACK, 0.42f)
+        } else {
+            ColorUtils.blendARGB(resolvedSurfaceVariant, resolvedPrimary, 0.05f)
+        }
+        val resolvedAiAccent = aiCfg.accentColor ?: resolvedPrimary
+        val resolvedAiStudio = ResolvedAiStudioTheme(
+            accent = resolvedAiAccent,
+            activeGreen = aiCfg.activeGreenColor ?: defaultAiActiveGreen,
+            surface = aiCfg.surfaceColor ?: resolvedSurface,
+            cardStroke = aiCfg.cardStrokeColor ?: resolvedCardStroke,
+            sidebarBg = aiCfg.sidebarBgColor ?: aiCfg.surfaceColor ?: resolvedSurface,
+            mediaCardBg = aiCfg.mediaCardBgColor ?: defaultAiMediaBg,
+            mediaCardStroke = aiCfg.mediaCardStrokeColor ?: defaultAiMediaStroke,
+            actionButton = aiCfg.actionButtonColor ?: resolvedAiAccent,
+            codeBlockBg = aiCfg.codeBlockBgColor ?: defaultAiCodeBg,
+            mediaCornerRadiusDp = aiCfg.mediaCornerRadiusDp.coerceIn(
+                AiStudioThemeTokens.MIN_MEDIA_CORNER_RADIUS_DP,
+                AiStudioThemeTokens.MAX_MEDIA_CORNER_RADIUS_DP
+            ),
+            showMediaBorders = aiCfg.showMediaBorders
+        )
+
         return ResolvedTheme(
             mode = config.mode,
             isDark = isDark,
@@ -665,7 +725,8 @@ class ThemeResolver {
             bubbles = resolvedBubbles,
             profile = resolvedProfile,
             components = resolvedComponents,
-            glass = resolvedGlass
+            glass = resolvedGlass,
+            aiStudio = resolvedAiStudio
         )
     }
 

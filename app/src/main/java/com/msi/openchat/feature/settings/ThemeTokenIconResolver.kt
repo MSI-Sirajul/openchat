@@ -95,6 +95,17 @@ object ThemeTokenIconResolver {
         "profile.actionButtonBgColor" -> TokenIconSpec(R.drawable.ic_edit_24, isSurface = true)
         "profile.actionButtonTextColor" -> TokenIconSpec(R.drawable.ic_theme_token_text_24, isSurface = false)
 
+        // AI Studio & AI Chat
+        "aiStudio.accentColor" -> TokenIconSpec(R.drawable.ic_sparkles_24, isSurface = false)
+        "aiStudio.activeGreenColor" -> TokenIconSpec(R.drawable.ic_check_double_16, isSurface = false)
+        "aiStudio.surfaceColor" -> TokenIconSpec(R.drawable.ic_theme_token_surface_24, isSurface = true)
+        "aiStudio.cardStrokeColor" -> TokenIconSpec(R.drawable.ic_theme_token_border_24, isSurface = false)
+        "aiStudio.sidebarBgColor" -> TokenIconSpec(R.drawable.ic_theme_token_toolbar_24, isSurface = true)
+        "aiStudio.mediaCardBgColor" -> TokenIconSpec(R.drawable.ic_image_24, isSurface = true)
+        "aiStudio.mediaCardStrokeColor" -> TokenIconSpec(R.drawable.ic_theme_token_border_24, isSurface = false)
+        "aiStudio.actionButtonColor" -> TokenIconSpec(R.drawable.ic_theme_token_pill_24, isSurface = false)
+        "aiStudio.codeBlockBgColor" -> TokenIconSpec(R.drawable.ic_edit_24, isSurface = true)
+
         else -> TokenIconSpec(R.drawable.ic_palette_24, isSurface = false)
     }
 

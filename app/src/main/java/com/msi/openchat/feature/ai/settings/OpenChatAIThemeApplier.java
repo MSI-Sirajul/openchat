@@ -28,6 +28,7 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.textfield.TextInputLayout;
 import com.msi.openchat.core.theme.GlassEffectStyler;
+import com.msi.openchat.core.theme.ResolvedAiStudioTheme;
 import com.msi.openchat.core.theme.ResolvedComponentTheme;
 import com.msi.openchat.core.theme.ResolvedGlobalTheme;
 import com.msi.openchat.core.theme.ResolvedTheme;
@@ -67,11 +68,12 @@ public final class OpenChatAIThemeApplier {
             @NonNull Set<OpenChatAISettingsSection> themedSections
     ) {
         ResolvedGlobalTheme g = resolved.getGlobal();
+        ResolvedAiStudioTheme ai = resolved.getAiStudio();
         AppBackgroundConfig wpCfg = g.getWallpaper().toAppBackgroundConfig();
         boolean hasWallpaper = wpCfg.isCustom();
         int barBg = hasWallpaper
-                ? ColorUtils.setAlphaComponent(g.getSurface(), AppBackgroundManager.INSTANCE.computeBarAlpha(wpCfg))
-                : GlassEffectStyler.computeGlassPanelColor(g.getSurface(), resolved, false);
+                ? ColorUtils.setAlphaComponent(ai.getSurface(), AppBackgroundManager.INSTANCE.computeBarAlpha(wpCfg))
+                : GlassEffectStyler.computeGlassPanelColor(ai.getSurface(), resolved, false);
 
         SystemBarsThemeAdapter.INSTANCE.apply(
                 activity,
@@ -100,7 +102,7 @@ public final class OpenChatAIThemeApplier {
                 b.layoutAiSettingsHeader,
                 activity.getWindow(),
                 resolved,
-                g.getSurface(),
+                ai.getSurface(),
                 false,
                 null,
                 b.imgAiSettingsBackground,
@@ -149,10 +151,7 @@ public final class OpenChatAIThemeApplier {
 
     @ColorInt
     public static int resolveActiveGreen(@NonNull Context context, @NonNull ResolvedTheme resolved) {
-        return ContextCompat.getColor(
-                context,
-                resolved.isDark() ? R.color.oc_ai_active_green_dark : R.color.oc_ai_active_green
-        );
+        return resolved.getAiStudio().getActiveGreen();
     }
 
     public static void applyActiveCardHighlight(
@@ -252,15 +251,16 @@ public final class OpenChatAIThemeApplier {
     }
 
     public static void styleTabChips(@NonNull ViewGroup group, @NonNull ResolvedTheme resolved) {
-        ResolvedGlobalTheme g = resolved.getGlobal();
+        ResolvedAiStudioTheme ai = resolved.getAiStudio();
         ResolvedComponentTheme tonal = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL);
+        int onAccent = com.msi.openchat.core.theme.ThemeResolver.Companion.suggestReadableOnColor(ai.getAccent());
         int[][] states = new int[][]{
                 new int[]{android.R.attr.state_checked},
                 new int[]{}
         };
-        ColorStateList bg = new ColorStateList(states, new int[]{g.getPrimary(), tonal.getBackgroundColor()});
-        ColorStateList txt = new ColorStateList(states, new int[]{g.getOnPrimary(), tonal.getTextColor()});
-        ColorStateList stroke = new ColorStateList(states, new int[]{g.getPrimary(), g.getDivider()});
+        ColorStateList bg = new ColorStateList(states, new int[]{ai.getAccent(), tonal.getBackgroundColor()});
+        ColorStateList txt = new ColorStateList(states, new int[]{onAccent, tonal.getTextColor()});
+        ColorStateList stroke = new ColorStateList(states, new int[]{ai.getAccent(), ai.getCardStroke()});
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child instanceof Chip) {
@@ -270,15 +270,16 @@ public final class OpenChatAIThemeApplier {
     }
 
     private static void styleSingleChip(@NonNull Chip chip, @NonNull ResolvedTheme resolved) {
-        ResolvedGlobalTheme g = resolved.getGlobal();
+        ResolvedAiStudioTheme ai = resolved.getAiStudio();
         ResolvedComponentTheme tonal = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL);
+        int onAccent = com.msi.openchat.core.theme.ThemeResolver.Companion.suggestReadableOnColor(ai.getAccent());
         int[][] states = new int[][]{
                 new int[]{android.R.attr.state_checked},
                 new int[]{}
         };
-        ColorStateList bg = new ColorStateList(states, new int[]{g.getPrimary(), tonal.getBackgroundColor()});
-        ColorStateList txt = new ColorStateList(states, new int[]{g.getOnPrimary(), tonal.getTextColor()});
-        ColorStateList stroke = new ColorStateList(states, new int[]{g.getPrimary(), g.getDivider()});
+        ColorStateList bg = new ColorStateList(states, new int[]{ai.getAccent(), tonal.getBackgroundColor()});
+        ColorStateList txt = new ColorStateList(states, new int[]{onAccent, tonal.getTextColor()});
+        ColorStateList stroke = new ColorStateList(states, new int[]{ai.getAccent(), ai.getCardStroke()});
         applyChipColors(chip, bg, txt, stroke);
     }
 
@@ -316,13 +317,13 @@ public final class OpenChatAIThemeApplier {
             et.setHintTextColor(g.getSecondaryText());
         } else if (view instanceof LinearProgressIndicator) {
             LinearProgressIndicator lpi = (LinearProgressIndicator) view;
-            lpi.setIndicatorColor(g.getPrimary());
+            lpi.setIndicatorColor(resolved.getAiStudio().getAccent());
             lpi.setTrackColor(ColorUtils.setAlphaComponent(g.getDivider(), 150));
         } else if (view instanceof MaterialSwitch) {
-            styleSwitch((MaterialSwitch) view, g);
+            styleSwitch((MaterialSwitch) view, g, resolved.getAiStudio());
         } else if (view instanceof RadioButton) {
             ((RadioButton) view).setTextColor(g.getPrimaryText());
-            ((RadioButton) view).setButtonTintList(ColorStateList.valueOf(g.getPrimary()));
+            ((RadioButton) view).setButtonTintList(ColorStateList.valueOf(resolved.getAiStudio().getAccent()));
         } else if (view instanceof Chip) {
             styleSingleChip((Chip) view, resolved);
         } else if (view instanceof MaterialButton) {
@@ -346,7 +347,7 @@ public final class OpenChatAIThemeApplier {
                 } else if (id == R.id.img_ai_nav_chevron) {
                     iv.setImageTintList(ColorStateList.valueOf(g.getSecondaryText()));
                 } else {
-                    iv.setImageTintList(ColorStateList.valueOf(g.getPrimary()));
+                    iv.setImageTintList(ColorStateList.valueOf(resolved.getAiStudio().getAccent()));
                 }
             }
         }
@@ -364,13 +365,14 @@ public final class OpenChatAIThemeApplier {
             @NonNull ResolvedGlobalTheme g,
             @NonNull ResolvedTheme resolved
     ) {
+        int accent = resolved.getAiStudio().getAccent();
         int[][] states = new int[][]{
                 new int[]{android.R.attr.state_focused},
                 new int[]{}
         };
-        int strokeUnfocused = ColorUtils.setAlphaComponent(g.getDivider(), 220);
-        til.setBoxStrokeColorStateList(new ColorStateList(states, new int[]{g.getPrimary(), strokeUnfocused}));
-        til.setHintTextColor(ColorStateList.valueOf(g.getPrimary()));
+        int strokeUnfocused = ColorUtils.setAlphaComponent(resolved.getAiStudio().getCardStroke(), 220);
+        til.setBoxStrokeColorStateList(new ColorStateList(states, new int[]{accent, strokeUnfocused}));
+        til.setHintTextColor(ColorStateList.valueOf(accent));
         til.setDefaultHintTextColor(ColorStateList.valueOf(g.getSecondaryText()));
         til.setEndIconTintList(ColorStateList.valueOf(g.getSecondaryText()));
         til.setBoxBackgroundColor(Color.TRANSPARENT);
@@ -378,13 +380,14 @@ public final class OpenChatAIThemeApplier {
 
     private static void styleCapsuleButton(@NonNull MaterialButton btn, @NonNull ResolvedTheme resolved) {
         ResolvedGlobalTheme g = resolved.getGlobal();
+        ResolvedAiStudioTheme ai = resolved.getAiStudio();
         int id = btn.getId();
         if (btn.getStrokeWidth() > 0) {
-            int fg = (id == R.id.btn_auto_item_delete) ? g.getError() : g.getPrimary();
+            int fg = (id == R.id.btn_auto_item_delete) ? g.getError() : ai.getAccent();
             btn.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
             btn.setTextColor(fg);
             btn.setIconTint(ColorStateList.valueOf(fg));
-            btn.setStrokeColor(ColorStateList.valueOf(g.getDivider()));
+            btn.setStrokeColor(ColorStateList.valueOf(ai.getCardStroke()));
             return;
         }
         boolean isPrimaryFilled = id == R.id.btn_custom_test_save
@@ -394,9 +397,10 @@ public final class OpenChatAIThemeApplier {
                 || id == R.id.btn_providers_cloud_sync
                 || id == R.id.btn_ai_global_sync_now;
         if (isPrimaryFilled) {
-            btn.setBackgroundTintList(ColorStateList.valueOf(g.getPrimary()));
-            btn.setTextColor(g.getOnPrimary());
-            btn.setIconTint(ColorStateList.valueOf(g.getOnPrimary()));
+            int onAccent = com.msi.openchat.core.theme.ThemeResolver.Companion.suggestReadableOnColor(ai.getAccent());
+            btn.setBackgroundTintList(ColorStateList.valueOf(ai.getAccent()));
+            btn.setTextColor(onAccent);
+            btn.setIconTint(ColorStateList.valueOf(onAccent));
         } else {
             ResolvedComponentTheme tonal = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL);
             btn.setBackgroundTintList(ColorStateList.valueOf(tonal.getBackgroundColor()));
@@ -405,15 +409,16 @@ public final class OpenChatAIThemeApplier {
         }
     }
 
-    private static void styleSwitch(@NonNull MaterialSwitch sw, @NonNull ResolvedGlobalTheme g) {
+    private static void styleSwitch(@NonNull MaterialSwitch sw, @NonNull ResolvedGlobalTheme g, @NonNull ResolvedAiStudioTheme ai) {
         sw.setTextColor(g.getPrimaryText());
+        int onAccent = com.msi.openchat.core.theme.ThemeResolver.Companion.suggestReadableOnColor(ai.getAccent());
         int[][] states = new int[][]{
                 new int[]{android.R.attr.state_checked},
                 new int[]{}
         };
-        sw.setThumbTintList(new ColorStateList(states, new int[]{g.getOnPrimary(), g.getSecondaryText()}));
+        sw.setThumbTintList(new ColorStateList(states, new int[]{onAccent, g.getSecondaryText()}));
         sw.setTrackTintList(new ColorStateList(states,
-                new int[]{g.getPrimary(), ColorUtils.setAlphaComponent(g.getSurfaceVariant(), 220)}));
-        sw.setTrackDecorationTintList(new ColorStateList(states, new int[]{g.getPrimary(), g.getDivider()}));
+                new int[]{ai.getAccent(), ColorUtils.setAlphaComponent(g.getSurfaceVariant(), 220)}));
+        sw.setTrackDecorationTintList(new ColorStateList(states, new int[]{ai.getAccent(), ai.getCardStroke()}));
     }
 }

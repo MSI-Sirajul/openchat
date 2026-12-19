@@ -96,6 +96,8 @@ internal class AiChatHistoryAdapter(
 
             resolvedTheme?.let { resolved ->
                 val g = resolved.global
+                val accent = resolved.aiStudio.accent
+                val onAccent = com.msi.openchat.core.theme.ThemeResolver.suggestReadableOnColor(accent)
                 val density = b.root.resources.displayMetrics.density
                 val badgeStrokePx = (1.5f * density).toInt().coerceAtLeast(1)
 
@@ -103,14 +105,14 @@ internal class AiChatHistoryAdapter(
                     b.badgeAiHistorySelected.background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         if (isSelected) {
-                            setColor(g.primary)
-                            setStroke(badgeStrokePx, g.primary)
+                            setColor(accent)
+                            setStroke(badgeStrokePx, accent)
                         } else {
                             setColor(Color.TRANSPARENT)
                             setStroke(badgeStrokePx, ColorUtils.setAlphaComponent(g.secondaryText, 160))
                         }
                     }
-                    b.iconAiHistorySelectedCheck.imageTintList = ColorStateList.valueOf(g.onPrimary)
+                    b.iconAiHistorySelectedCheck.imageTintList = ColorStateList.valueOf(onAccent)
                 }
 
                 when {
@@ -118,26 +120,26 @@ internal class AiChatHistoryAdapter(
                         GlassEffectStyler.styleSurface(
                             view = b.rowAiHistoryItem,
                             resolved = resolved,
-                            customBg = ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 58 else 32),
-                            customBorder = ColorUtils.setAlphaComponent(g.primary, 175),
+                            customBg = ColorUtils.setAlphaComponent(accent, if (resolved.isDark) 58 else 32),
+                            customBorder = ColorUtils.setAlphaComponent(accent, 175),
                             cornerRadiusDp = 12f,
                             strokeWidthDp = 1.25f,
                             preserveExactBg = true
                         )
-                        b.textAiHistoryTitle.setTextColor(g.primary)
+                        b.textAiHistoryTitle.setTextColor(accent)
                     }
                     isActive -> {
                         GlassEffectStyler.styleSurface(
                             view = b.rowAiHistoryItem,
                             resolved = resolved,
-                            customBg = ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 38 else 20),
-                            customBorder = ColorUtils.setAlphaComponent(g.primary, 95),
+                            customBg = ColorUtils.setAlphaComponent(accent, if (resolved.isDark) 38 else 20),
+                            customBorder = ColorUtils.setAlphaComponent(accent, 95),
                             cornerRadiusDp = 12f,
                             strokeWidthDp = 1f,
                             preserveExactBg = true
                         )
-                        b.iconAiHistoryItem.imageTintList = ColorStateList.valueOf(g.primary)
-                        b.textAiHistoryTitle.setTextColor(g.primary)
+                        b.iconAiHistoryItem.imageTintList = ColorStateList.valueOf(accent)
+                        b.textAiHistoryTitle.setTextColor(accent)
                     }
                     else -> {
                         b.rowAiHistoryItem.setBackgroundColor(Color.TRANSPARENT)

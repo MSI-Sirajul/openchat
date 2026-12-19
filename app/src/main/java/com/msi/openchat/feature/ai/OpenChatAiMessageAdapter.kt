@@ -94,14 +94,11 @@ class OpenChatAiMessageAdapter private constructor(
             isDialog = false,
             preserveExact = false
         )
-        val modelStroke = GlassEffectStyler.computeGlassBorderColor(g.cardStroke, theme)
+        val ai = theme.aiStudio
+        val modelStroke = GlassEffectStyler.computeGlassBorderColor(ai.cardStroke, theme)
         val headerTextColor = ColorUtils.blendARGB(g.secondaryText, g.primaryText, 0.35f)
 
-        val codeBg = if (theme.isDark) {
-            ColorUtils.blendARGB(g.surfaceVariant, Color.BLACK, 0.42f)
-        } else {
-            ColorUtils.blendARGB(g.surfaceVariant, g.primary, 0.05f)
-        }
+        val codeBg = ai.codeBlockBg
         val codeHeaderBg = if (theme.isDark) {
             ColorUtils.blendARGB(codeBg, Color.WHITE, 0.06f)
         } else {
@@ -129,8 +126,8 @@ class OpenChatAiMessageAdapter private constructor(
             modelStroke = modelStroke,
             modelText = bubbles.incomingText,
             glassEnabled = theme.glass.enabled,
-            primaryColor = g.primary,
-            primaryTint = ColorStateList.valueOf(g.primary),
+            primaryColor = ai.accent,
+            primaryTint = ColorStateList.valueOf(ai.accent),
             headerTextColor = headerTextColor,
             copyIconTint = ColorStateList.valueOf(g.secondaryText),
             codeBg = codeBg,
@@ -147,6 +144,7 @@ class OpenChatAiMessageAdapter private constructor(
         h = 31 * h + if (resolved.isAmoled) 1 else 0
         h = 31 * h + resolved.bubbles.hashCode()
         h = 31 * h + resolved.glass.hashCode()
+        h = 31 * h + resolved.aiStudio.hashCode()
         return h
     }
 
@@ -241,12 +239,9 @@ class OpenChatAiMessageAdapter private constructor(
             val bubbles = resolved.bubbles
             val ctx = binding.root.context
             val density = ctx.resources.displayMetrics.density
+            val ai = resolved.aiStudio
             val modelBg = GlassEffectStyler.computeGlassSurfaceColor(bubbles.incomingBg, resolved)
-            val codeBg = if (resolved.isDark) {
-                ColorUtils.blendARGB(g.surfaceVariant, Color.BLACK, 0.42f)
-            } else {
-                ColorUtils.blendARGB(g.surfaceVariant, g.primary, 0.05f)
-            }
+            val codeBg = ai.codeBlockBg
             val codeHeaderBg = if (resolved.isDark) {
                 ColorUtils.blendARGB(codeBg, Color.WHITE, 0.06f)
             } else {
@@ -268,11 +263,11 @@ class OpenChatAiMessageAdapter private constructor(
                 userStroke = GlassEffectStyler.computeGlassBorderColor(g.divider, resolved),
                 userText = bubbles.outgoingText,
                 modelBg = modelBg,
-                modelStroke = GlassEffectStyler.computeGlassBorderColor(g.cardStroke, resolved),
+                modelStroke = GlassEffectStyler.computeGlassBorderColor(ai.cardStroke, resolved),
                 modelText = bubbles.incomingText,
                 glassEnabled = resolved.glass.enabled,
-                primaryColor = g.primary,
-                primaryTint = ColorStateList.valueOf(g.primary),
+                primaryColor = ai.accent,
+                primaryTint = ColorStateList.valueOf(ai.accent),
                 headerTextColor = ColorUtils.blendARGB(g.secondaryText, g.primaryText, 0.35f),
                 copyIconTint = ColorStateList.valueOf(g.secondaryText),
                 codeBg = codeBg,
@@ -375,13 +370,14 @@ class OpenChatAiMessageAdapter private constructor(
                     binding.btnOpenchatAiCopy.imageTintList = paints.copyIconTint
                     binding.btnOpenchatAiRegenerate.imageTintList = paints.copyIconTint
                     binding.btnOpenchatAiShare.imageTintList = paints.copyIconTint
-                    binding.btnOpenchatAiModelAction.setTextColor(paints.primaryColor)
-                    binding.btnOpenchatAiModelAction.iconTint = paints.primaryTint
+                    val actionColor = paints.resolved.aiStudio.actionButton
+                    binding.btnOpenchatAiModelAction.setTextColor(actionColor)
+                    binding.btnOpenchatAiModelAction.iconTint = ColorStateList.valueOf(actionColor)
                     binding.btnOpenchatAiModelAction.strokeColor = ColorStateList.valueOf(
-                        ColorUtils.setAlphaComponent(paints.primaryColor, 130)
+                        ColorUtils.setAlphaComponent(actionColor, 130)
                     )
                     binding.btnOpenchatAiModelAction.backgroundTintList = ColorStateList.valueOf(
-                        ColorUtils.setAlphaComponent(paints.primaryColor, 20)
+                        ColorUtils.setAlphaComponent(actionColor, 20)
                     )
                     binding.textOpenchatAiModelMsg.setTextColor(paints.modelText)
                     binding.textOpenchatAiModelMsg.highlightColor = OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT

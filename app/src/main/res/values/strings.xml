@@ -915,7 +915,32 @@
     <string name="theme_tab_bubbles">Bubbles</string>
     <string name="theme_tab_composer">Composer</string>
     <string name="theme_tab_profile">Profile</string>
+    <string name="theme_tab_ai_studio">AI Studio</string>
     <string name="theme_tab_components">Component</string>
+
+    <string name="theme_section_ai_preview">Live AI Preview</string>
+    <string name="theme_section_ai_studio">AI Intelligence &amp; Studio</string>
+    <string name="theme_section_ai_chat_surfaces">AI Chat, Sidebar &amp; Code</string>
+    <string name="theme_section_ai_media">Media Preview Cards</string>
+    <string name="theme_token_ai_accent">AI Accent &amp; Highlights</string>
+    <string name="theme_token_ai_active_green">Active Status Highlight</string>
+    <string name="theme_token_ai_surface">AI Studio Surface</string>
+    <string name="theme_token_ai_card_stroke">AI Card Border</string>
+    <string name="theme_token_ai_sidebar_bg">History Sidebar Background</string>
+    <string name="theme_token_ai_media_card_bg">Media Card Fill</string>
+    <string name="theme_token_ai_media_card_stroke">Media Card Border</string>
+    <string name="theme_token_ai_action_button">Model Action Pill Color</string>
+    <string name="theme_token_ai_code_block_bg">Code Block Background</string>
+    <string name="theme_ai_media_borders_title">Media Card Borders</string>
+    <string name="theme_ai_media_borders_desc">Show subtle outline stroke around video, audio, image, and link cards</string>
+    <string name="theme_ai_media_radius_title">Media Card Corner Radius</string>
+    <string name="theme_ai_open_studio_btn">Open AI Intelligence</string>
+    <string name="theme_ai_preview_model_name">OpenChat AI</string>
+    <string name="theme_ai_preview_active">Active</string>
+    <string name="theme_ai_preview_sample_msg">Real-time search and media cards adapt live to your theme.</string>
+    <string name="theme_ai_preview_action_btn">Change Model</string>
+    <string name="theme_ai_preview_media_title">Media Card Preview</string>
+    <string name="theme_ai_preview_code_sample">theme.aiStudio.accent</string>
 
     <string name="theme_preview_component_sample_title">Sample Card Title</string>
     <string name="theme_preview_component_sample_subtitle">Clean adaptive component preview</string>

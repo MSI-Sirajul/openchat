@@ -283,8 +283,8 @@ class ChatRealtimeAndBubbleSettingsTest {
         try {
             pumpMainLooper(6)
 
-            val tabs = activity.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
-            tabs.getTabAt(com.msi.openchat.core.theme.ThemeCategory.BUBBLES.ordinal)?.select()
+            val chipGroup = activity.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
+            chipGroup.getChildAt(com.msi.openchat.core.theme.ThemeCategory.BUBBLES.ordinal).performClick()
             pumpMainLooper(6)
 
             val sectionContainer = activity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
@@ -386,8 +386,8 @@ class ChatRealtimeAndBubbleSettingsTest {
         try {
             pumpMainLooper(6)
 
-            val tabs = activity.findViewById<TabLayout>(R.id.tab_layout_theme_categories)
-            tabs.getTabAt(com.msi.openchat.core.theme.ThemeCategory.BUBBLES.ordinal)?.select()
+            val chipGroup = activity.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
+            chipGroup.getChildAt(com.msi.openchat.core.theme.ThemeCategory.BUBBLES.ordinal).performClick()
             pumpMainLooper(6)
 
             val sectionContainer = activity.findViewById<LinearLayout>(R.id.layout_theme_section_content)

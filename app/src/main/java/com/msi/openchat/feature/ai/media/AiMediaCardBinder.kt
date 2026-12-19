@@ -50,6 +50,8 @@ object AiMediaCardBinder {
         val signature = buildString {
             append(theme.configHash)
             append('|')
+            append(theme.aiStudio.hashCode())
+            append('|')
             items.forEach {
                 append(it::class.simpleName)
                 append(':')
@@ -110,18 +112,14 @@ object AiMediaCardBinder {
     }
 
     private fun buildCardBackground(theme: ResolvedTheme, density: Float): GradientDrawable {
-        val g = theme.global
-        val bg = if (theme.isDark) {
-            ColorUtils.blendARGB(g.surface, Color.WHITE, 0.05f)
-        } else {
-            ColorUtils.blendARGB(g.surface, Color.BLACK, 0.02f)
-        }
-        val stroke = ColorUtils.setAlphaComponent(g.divider, if (theme.isDark) 150 else 170)
+        val ai = theme.aiStudio
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 14f * density
-            setColor(bg)
-            setStroke((1f * density).toInt().coerceAtLeast(1), stroke)
+            cornerRadius = ai.mediaCornerRadiusDp * density
+            setColor(ai.mediaCardBg)
+            if (ai.showMediaBorders) {
+                setStroke((1f * density).toInt().coerceAtLeast(1), ai.mediaCardStroke)
+            }
         }
     }
 
@@ -132,8 +130,9 @@ object AiMediaCardBinder {
     ): View {
         val ctx = parent.context
         val g = theme.global
+        val accent = theme.aiStudio.accent
         val density = ctx.resources.displayMetrics.density
-        val radiusPx = 14f * density
+        val radiusPx = theme.aiStudio.mediaCornerRadiusDp * density
 
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -202,7 +201,7 @@ object AiMediaCardBinder {
             thumbFrame.addView(playBadge)
             addView(thumbFrame)
 
-            addView(buildCaptionRow(ctx, item.title.ifBlank { "YouTube Video" }, "YouTube • Tap to watch", R.drawable.baseline_videocam_24, g.primary, g.primaryText, g.secondaryText))
+            addView(buildCaptionRow(ctx, item.title.ifBlank { "YouTube Video" }, "YouTube • Tap to watch", R.drawable.baseline_videocam_24, accent, g.primaryText, g.secondaryText))
         }
     }
 
@@ -231,13 +230,13 @@ object AiMediaCardBinder {
                 layoutParams = LinearLayout.LayoutParams(badgeSz, badgeSz)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(ColorUtils.setAlphaComponent(g.primary, 32))
+                    setColor(ColorUtils.setAlphaComponent(theme.aiStudio.accent, 32))
                 }
                 addView(ImageView(ctx).apply {
                     val iconSz = (22 * density).toInt()
                     layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
                     setImageResource(R.drawable.ic_play_24)
-                    imageTintList = ColorStateList.valueOf(g.primary)
+                    imageTintList = ColorStateList.valueOf(theme.aiStudio.accent)
                     contentDescription = "Play video"
                 })
             })
@@ -271,8 +270,9 @@ object AiMediaCardBinder {
     ): View {
         val ctx = parent.context
         val g = theme.global
+        val accent = theme.aiStudio.accent
         val density = ctx.resources.displayMetrics.density
-        val radiusPx = 14f * density
+        val radiusPx = theme.aiStudio.mediaCornerRadiusDp * density
 
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -309,7 +309,7 @@ object AiMediaCardBinder {
                     item.title.ifBlank { "Image" },
                     "Image • Tap to expand",
                     R.drawable.ic_image_24,
-                    g.primary,
+                    accent,
                     g.primaryText,
                     g.secondaryText
                 )
@@ -342,8 +342,8 @@ object AiMediaCardBinder {
             ).apply {
                 topMargin = (2 * density).toInt()
             }
-            progressTintList = ColorStateList.valueOf(g.primary)
-            thumbTintList = ColorStateList.valueOf(g.primary)
+            progressTintList = ColorStateList.valueOf(theme.aiStudio.accent)
+            thumbTintList = ColorStateList.valueOf(theme.aiStudio.accent)
         }
 
         playBtn = ImageButton(ctx).apply {
@@ -355,10 +355,10 @@ object AiMediaCardBinder {
                 if (AiMediaAudioController.isPlaying(item.url)) R.drawable.ic_pause_24
                 else R.drawable.ic_play_24
             )
-            imageTintList = ColorStateList.valueOf(g.primary)
+            imageTintList = ColorStateList.valueOf(theme.aiStudio.accent)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(ColorUtils.setAlphaComponent(g.primary, 28))
+                setColor(ColorUtils.setAlphaComponent(theme.aiStudio.accent, 28))
             }
             contentDescription = "Play or pause audio"
             setOnClickListener {
@@ -419,13 +419,13 @@ object AiMediaCardBinder {
                 layoutParams = LinearLayout.LayoutParams(badgeSz, badgeSz)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(ColorUtils.setAlphaComponent(g.primary, 24))
+                    setColor(ColorUtils.setAlphaComponent(theme.aiStudio.accent, 24))
                 }
                 addView(ImageView(ctx).apply {
                     val iconSz = (20 * density).toInt()
                     layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
                     setImageResource(R.drawable.ic_public_globe_24)
-                    imageTintList = ColorStateList.valueOf(g.primary)
+                    imageTintList = ColorStateList.valueOf(theme.aiStudio.accent)
                     contentDescription = "Web link"
                 })
             })

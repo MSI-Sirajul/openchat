@@ -261,6 +261,9 @@ class ThemeRuntime(
                 ThemeCategory.PROFILE -> config.copy(
                     profile = ProfileThemeTokens()
                 )
+                ThemeCategory.AI_STUDIO -> config.copy(
+                    aiStudio = AiStudioThemeTokens()
+                )
                 ThemeCategory.COMPONENTS -> config.copy(
                     componentOverrides = emptyMap()
                 )

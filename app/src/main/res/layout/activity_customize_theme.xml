@@ -93,18 +93,18 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/theme_reset_all"
-                    android:insetLeft="4dp"
-                    android:insetTop="6dp"
-                    android:insetRight="4dp"
-                    android:insetBottom="6dp"
+                    android:insetLeft="7dp"
+                    android:insetTop="9dp"
+                    android:insetRight="7dp"
+                    android:insetBottom="9dp"
                     android:minWidth="48dp"
                     android:minHeight="48dp"
                     android:padding="0dp"
-                    app:cornerRadius="20dp"
+                    app:cornerRadius="999dp"
                     app:icon="@drawable/baseline_reset_alt_24"
                     app:iconGravity="textStart"
                     app:iconPadding="0dp"
-                    app:iconSize="18dp"
+                    app:iconSize="16dp"
                     app:iconTint="@color/amoled_error"
                     app:strokeWidth="1dp" />
 
@@ -113,59 +113,46 @@
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:layout_marginStart="2dp"
+                    android:layout_marginStart="0dp"
                     android:contentDescription="@string/theme_apply_button"
-                    android:insetLeft="4dp"
-                    android:insetTop="6dp"
-                    android:insetRight="4dp"
-                    android:insetBottom="6dp"
+                    android:insetLeft="7dp"
+                    android:insetTop="9dp"
+                    android:insetRight="7dp"
+                    android:insetBottom="9dp"
                     android:minWidth="48dp"
                     android:minHeight="48dp"
                     android:padding="0dp"
-                    app:cornerRadius="20dp"
+                    app:cornerRadius="999dp"
                     app:icon="@drawable/baseline_save_24"
                     app:iconGravity="textStart"
                     app:iconPadding="0dp"
-                    app:iconSize="18dp"
+                    app:iconSize="16dp"
                     app:strokeWidth="1dp" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
+
+        <!-- Quick Horizontal Pill Chip Bar matching AI Intelligence Studio -->
+        <HorizontalScrollView
+            android:id="@+id/scroll_theme_category_tabs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:paddingHorizontal="12dp"
+            android:paddingBottom="8dp"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chip_group_theme_categories"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true" />
+        </HorizontalScrollView>
     </LinearLayout>
 
     <com.google.android.material.divider.MaterialDivider
         android:id="@+id/view_customize_toolbar_divider"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:alpha="0.45"
-        app:dividerColor="@color/color_divider"
-        app:dividerThickness="0.5dp" />
-
-    <!-- Material 3 Compact Minimal Pill Category Tab Bar (Icon + Name Side-by-Side) -->
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tab_layout_theme_categories"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="38dp"
-        android:background="@color/color_surface"
-        android:clipToPadding="false"
-        android:paddingHorizontal="@dimen/oc_page_padding_h"
-        android:paddingVertical="5dp"
-        app:tabGravity="start"
-        app:tabIconTint="@color/color_secondary_text"
-        app:tabIndicator="@null"
-        app:tabIndicatorHeight="0dp"
-        app:tabInlineLabel="true"
-        app:tabMinWidth="0dp"
-        app:tabMode="scrollable"
-        app:tabPaddingBottom="0dp"
-        app:tabPaddingEnd="0dp"
-        app:tabPaddingStart="0dp"
-        app:tabPaddingTop="0dp"
-        app:tabRippleColor="@android:color/transparent"
-        app:tabTextAppearance="@style/TextAppearance.OpenChat.PillTab" />
-
-    <com.google.android.material.divider.MaterialDivider
-        android:id="@+id/view_customize_tab_divider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:alpha="0.45"

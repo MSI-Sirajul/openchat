@@ -38,6 +38,8 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.msi.openchat.core.security.SessionManager
+import android.content.Intent
+import com.msi.openchat.core.theme.AiStudioThemeTokens
 import com.msi.openchat.core.theme.AppThemeMode
 import com.msi.openchat.core.theme.BubbleCornerStyle
 import com.msi.openchat.core.theme.BubbleThemeTokens
@@ -83,6 +85,7 @@ class ThemeSectionBuilder(
             ThemeCategory.BUBBLES -> buildBubblesSection(container, config, resolved)
             ThemeCategory.COMPOSER -> buildComposerSection(container, config, resolved)
             ThemeCategory.PROFILE -> buildProfileSection(container, config, resolved)
+            ThemeCategory.AI_STUDIO -> buildAiStudioSection(container, config, resolved)
             ThemeCategory.COMPONENTS -> buildComponentsSection(container, config, resolved, selectedComponentId)
         }
         updateSection(config, resolved)
@@ -759,6 +762,287 @@ class ThemeSectionBuilder(
         container.addView(tokenListCard(profileTokens.filter { it.id in actionIds }) {
             PreviewMode.PROFILE
         })
+    }
+
+    private fun buildAiStudioSection(
+        container: LinearLayout,
+        @Suppress("UNUSED_PARAMETER") config: ThemeConfig,
+        @Suppress("UNUSED_PARAMETER") resolved: ResolvedTheme
+    ) {
+        val aiTokens = ThemeRegistry.tokensForCategory(ThemeCategory.AI_STUDIO)
+        val studioIds = setOf(
+            "aiStudio.accentColor",
+            "aiStudio.activeGreenColor",
+            "aiStudio.surfaceColor",
+            "aiStudio.cardStrokeColor"
+        )
+        val chatSurfaceIds = setOf(
+            "aiStudio.sidebarBgColor",
+            "aiStudio.actionButtonColor",
+            "aiStudio.codeBlockBgColor"
+        )
+        val mediaIds = setOf(
+            "aiStudio.mediaCardBgColor",
+            "aiStudio.mediaCardStrokeColor"
+        )
+
+        // 1. Live AI Preview Card (reflects accent, active green, surface, sidebar, code, action pill & media card live)
+        container.addView(sectionLabel(R.string.theme_section_ai_preview))
+        val previewCard = FrameLayout(context).apply {
+            tag = "ai_studio_live_preview"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        val previewCol = verticalColumn()
+
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        val sparkleIcon = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) }
+            setImageResource(R.drawable.ic_sparkles_24)
+            contentDescription = null
+        }
+        val modelTitle = TextView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            text = context.getString(R.string.theme_ai_preview_model_name)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val activePill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }
+        val activeDot = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(5) }
+        }
+        val activeLabel = TextView(context).apply {
+            text = context.getString(R.string.theme_ai_preview_active)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        activePill.addView(activeDot)
+        activePill.addView(activeLabel)
+        headerRow.addView(sparkleIcon)
+        headerRow.addView(modelTitle)
+        headerRow.addView(activePill)
+        previewCol.addView(headerRow)
+
+        val sampleBubble = verticalColumn().apply {
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val sampleMsg = TextView(context).apply {
+            text = context.getString(R.string.theme_ai_preview_sample_msg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+        val sampleCode = TextView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            text = context.getString(R.string.theme_ai_preview_code_sample)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+        }
+        sampleBubble.addView(sampleMsg)
+        sampleBubble.addView(sampleCode)
+        previewCol.addView(sampleBubble)
+
+        val actionMediaRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        val actionPillPreview = TextView(context).apply {
+            text = context.getString(R.string.theme_ai_preview_action_btn)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        val mediaPreviewCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(8)
+            }
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val mediaPreviewIcon = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(5) }
+            setImageResource(R.drawable.ic_play_24)
+            contentDescription = null
+        }
+        val mediaPreviewText = TextView(context).apply {
+            text = context.getString(R.string.theme_ai_preview_media_title)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            maxLines = 1
+        }
+        mediaPreviewCard.addView(mediaPreviewIcon)
+        mediaPreviewCard.addView(mediaPreviewText)
+        actionMediaRow.addView(actionPillPreview)
+        actionMediaRow.addView(mediaPreviewCard)
+        previewCol.addView(actionMediaRow)
+
+        previewCard.addView(previewCol)
+        updaters.add { _, res ->
+            val ai = res.aiStudio
+            val g = res.global
+            val strokePx = dp(1).coerceAtLeast(1)
+            previewCard.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(16f)
+                setColor(ai.surface)
+                setStroke(strokePx, ai.cardStroke)
+            }
+            sparkleIcon.imageTintList = ColorStateList.valueOf(ai.accent)
+            modelTitle.setTextColor(g.primaryText)
+
+            activePill.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(999f)
+                setColor(ColorUtils.setAlphaComponent(ai.activeGreen, if (res.isDark) 40 else 24))
+                setStroke(strokePx, ColorUtils.setAlphaComponent(ai.activeGreen, if (res.isDark) 145 else 120))
+            }
+            activeDot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ai.activeGreen)
+            }
+            activeLabel.setTextColor(
+                if (res.isDark) ColorUtils.blendARGB(ai.activeGreen, Color.WHITE, 0.25f)
+                else ColorUtils.blendARGB(ai.activeGreen, Color.BLACK, 0.18f)
+            )
+
+            sampleBubble.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(12f)
+                setColor(res.bubbles.incomingBg)
+                setStroke(strokePx, ColorUtils.setAlphaComponent(ai.cardStroke, 150))
+            }
+            sampleMsg.setTextColor(res.bubbles.incomingText)
+            sampleCode.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(8f)
+                setColor(ai.codeBlockBg)
+                setStroke(strokePx, ColorUtils.setAlphaComponent(g.divider, 160))
+            }
+            sampleCode.setTextColor(
+                if (ColorUtils.calculateContrast(res.bubbles.incomingText, ColorUtils.setAlphaComponent(ai.codeBlockBg, 255)) >= 4.5) {
+                    res.bubbles.incomingText
+                } else if (res.isDark) Color.WHITE else Color.parseColor("#111B21")
+            )
+
+            actionPillPreview.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(999f)
+                setColor(ColorUtils.setAlphaComponent(ai.actionButton, 24))
+                setStroke(strokePx, ColorUtils.setAlphaComponent(ai.actionButton, 135))
+            }
+            actionPillPreview.setTextColor(ai.actionButton)
+
+            mediaPreviewCard.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(ai.mediaCornerRadiusDp)
+                setColor(ai.mediaCardBg)
+                if (ai.showMediaBorders) {
+                    setStroke(strokePx, ai.mediaCardStroke)
+                }
+            }
+            mediaPreviewIcon.imageTintList = ColorStateList.valueOf(ai.accent)
+            mediaPreviewText.setTextColor(g.primaryText)
+        }
+        container.addView(previewCard)
+
+        // 2. AI Studio & Highlights tokens
+        container.addView(sectionLabel(R.string.theme_section_ai_studio))
+        container.addView(tokenListCard(aiTokens.filter { it.id in studioIds }) {
+            PreviewMode.AI_STUDIO
+        })
+
+        // 3. AI Chat, Sidebar & Code tokens
+        container.addView(sectionLabel(R.string.theme_section_ai_chat_surfaces))
+        container.addView(tokenListCard(aiTokens.filter { it.id in chatSurfaceIds }) {
+            PreviewMode.AI_STUDIO
+        })
+
+        // 4. Media Cards shape, borders & colors
+        container.addView(sectionLabel(R.string.theme_section_ai_media))
+        container.addView(styledCard().apply {
+            val inner = verticalColumn()
+            inner.addView(
+                switchRow(
+                    title = { context.getString(R.string.theme_ai_media_borders_title) },
+                    subtitle = { context.getString(R.string.theme_ai_media_borders_desc) },
+                    iconRes = R.drawable.ic_theme_token_border_24,
+                    switchTag = "switch_ai_media_borders",
+                    readChecked = { it.aiStudio.showMediaBorders },
+                    readEnabled = { true },
+                    onToggle = { enabled -> viewModel.setAiShowMediaBorders(enabled) }
+                )
+            )
+            inner.addView(divider())
+            inner.addView(
+                sliderRow(
+                    title = context.getString(R.string.theme_ai_media_radius_title),
+                    from = AiStudioThemeTokens.MIN_MEDIA_CORNER_RADIUS_DP,
+                    to = AiStudioThemeTokens.MAX_MEDIA_CORNER_RADIUS_DP,
+                    sliderTag = "slider_ai_media_corner_radius",
+                    readValue = { cfg, _ -> cfg.aiStudio.mediaCornerRadiusDp },
+                    formatValue = { "${round(it).toInt()} dp" },
+                    onChange = { radius -> viewModel.setAiMediaCornerRadius(radius) }
+                )
+            )
+            addView(inner)
+        })
+        container.addView(tokenListCard(aiTokens.filter { it.id in mediaIds }) {
+            PreviewMode.AI_STUDIO
+        })
+
+        // 5. Quick shortcut button to open AI Intelligence Studio
+        val openAiStudioBtn = MaterialButton(
+            context,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            tag = "btn_open_ai_intelligence_from_theme"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(4)
+            }
+            minimumHeight = dp(48)
+            cornerRadius = dp(999)
+            text = context.getString(R.string.theme_ai_open_studio_btn)
+            setIconResource(R.drawable.ic_sparkles_24)
+            iconSize = dp(18)
+            setOnClickListener {
+                val intent = Intent(
+                    context,
+                    com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity::class.java
+                )
+                context.startActivity(intent)
+            }
+        }
+        updaters.add { _, res ->
+            openAiStudioBtn.setTextColor(res.aiStudio.accent)
+            openAiStudioBtn.iconTint = ColorStateList.valueOf(res.aiStudio.accent)
+            openAiStudioBtn.strokeColor = ColorStateList.valueOf(res.aiStudio.cardStroke)
+        }
+        container.addView(openAiStudioBtn)
     }
 
     private fun buildComponentsSection(

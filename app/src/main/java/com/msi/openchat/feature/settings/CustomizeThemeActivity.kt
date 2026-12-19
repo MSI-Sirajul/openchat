@@ -3,12 +3,9 @@ package com.msi.openchat.feature.settings
 import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -25,8 +22,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.example.databinding.ActivityCustomizeThemeBinding
+import android.graphics.drawable.GradientDrawable
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.tabs.TabLayout
 import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.SystemBarsThemeAdapter
@@ -54,6 +52,8 @@ class CustomizeThemeActivity : ThemedActivity() {
     private var lastStructureKey: SectionStructureKey? = null
     private var sectionEpoch: Int = 0
     private var pendingWallpaperTargetIsGlobal: Boolean = true
+    private val categoryChips = LinkedHashMap<ThemeCategory, Chip>()
+    private var bindingChipBar: Boolean = false
 
     override val themeDomains: Set<ThemeDomain> = ThemeDomain.values().toSet()
 
@@ -204,33 +204,66 @@ class CustomizeThemeActivity : ThemedActivity() {
     }
 
     private fun setupTabs() {
-        binding.tabLayoutThemeCategories.isInlineLabel = true
-        binding.tabLayoutThemeCategories.setSelectedTabIndicator(null as android.graphics.drawable.Drawable?)
+        val group = binding.chipGroupThemeCategories
+        group.removeAllViews()
+        categoryChips.clear()
+        val density = resources.displayMetrics.density
+        val iconSizePx = 16f * density
+        val initialCategory = viewModel.selectedCategory.value
+
         ThemeCategory.values().forEach { cat ->
             val label = getString(cat.titleRes)
-            val tab = binding.tabLayoutThemeCategories.newTab()
-                .setIcon(cat.iconRes)
-                .setText(label)
-                .setContentDescription(label)
-                .setTag(cat)
-            binding.tabLayoutThemeCategories.addTab(tab)
-            TooltipCompat.setTooltipText(tab.view, label)
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                text = label
+                contentDescription = label
+                tag = cat
+                setChipIconResource(cat.iconRes)
+                isChipIconVisible = true
+                chipIconSize = iconSizePx
+                chipCornerRadius = 999f * density
+                chipStrokeWidth = 1f * density
+                isCheckable = true
+                isClickable = true
+                isCheckedIconVisible = false
+                setEnsureMinTouchTargetSize(true)
+                isChecked = (cat == initialCategory)
+                setOnClickListener {
+                    if (!bindingChipBar) {
+                        selectCategoryChip(cat, scroll = true)
+                    }
+                }
+            }
+            TooltipCompat.setTooltipText(chip, label)
+            group.addView(chip)
+            categoryChips[cat] = chip
         }
         styleCategoryTabs(viewModel.draftResolved.value)
-        binding.tabLayoutThemeCategories.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                val category = tab.tag as? ThemeCategory ?: return
-                viewModel.selectCategory(category)
-                styleCategoryTabs(viewModel.draftResolved.value)
-                binding.scrollThemeSections.smoothScrollTo(0, 0)
+    }
+
+    private fun selectCategoryChip(category: ThemeCategory, scroll: Boolean) {
+        viewModel.selectCategory(category)
+        syncSelectedChip(category, scroll)
+        styleCategoryTabs(viewModel.draftResolved.value)
+        binding.scrollThemeSections.smoothScrollTo(0, 0)
+    }
+
+    private fun syncSelectedChip(category: ThemeCategory, scroll: Boolean) {
+        val chip = categoryChips[category] ?: return
+        bindingChipBar = true
+        try {
+            if (!chip.isChecked) {
+                chip.isChecked = true
             }
-            override fun onTabUnselected(tab: TabLayout.Tab) {
-                styleCategoryTabs(viewModel.draftResolved.value)
+        } finally {
+            bindingChipBar = false
+        }
+        if (scroll) {
+            binding.scrollThemeCategoryTabs.post {
+                val targetX = chip.left - (binding.scrollThemeCategoryTabs.width - chip.width) / 2
+                binding.scrollThemeCategoryTabs.smoothScrollTo(targetX.coerceAtLeast(0), 0)
             }
-            override fun onTabReselected(tab: TabLayout.Tab) {
-                styleCategoryTabs(viewModel.draftResolved.value)
-            }
-        })
+        }
     }
 
     private fun setupBackNavigation() {
@@ -337,6 +370,7 @@ class CustomizeThemeActivity : ThemedActivity() {
                         StudioRenderSnapshot(cfg, res, cat, preview, compId)
                     }.collect { snap ->
                         applyStudioChrome(snap.resolved)
+                        syncSelectedChip(snap.category, scroll = false)
                         binding.textThemeSectionHeading.text = getString(snap.category.titleRes)
                         renderSectionIfNeeded(snap.category, snap.config, snap.resolved, snap.componentId)
                         renderPinnedBubblesPreview(snap.category, snap.config, snap.resolved)
@@ -410,35 +444,27 @@ class CustomizeThemeActivity : ThemedActivity() {
         )
         binding.toolbarCustomizeTheme.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         binding.toolbarCustomizeTheme.setNavigationIconTint(g.primaryText)
-        binding.viewCustomizeToolbarDivider.setBackgroundColor(g.divider)
+        binding.viewCustomizeToolbarDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 130))
         binding.textCustomizeToolbarTitle.setTextColor(g.primaryText)
 
-        // Adaptive Reset All button tint & border across Light / Dark / System / AMOLED
-        val resetBgAlpha = when {
-            resolved.isAmoled -> 40
-            resolved.isDark -> 34
-            else -> 20
+        // Adaptive compact capsule Reset All button styling matching AI Intelligence top bar
+        val tonal = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
+        val resetBg = if (resolved.isAmoled) {
+            g.surfaceVariant
+        } else {
+            ColorUtils.blendARGB(tonal.backgroundColor, g.error, if (resolved.isDark) 0.14f else 0.08f)
         }
-        val resetStrokeAlpha = when {
-            resolved.isAmoled -> 115
-            resolved.isDark -> 76
-            else -> 52
-        }
-        binding.btnResetAllTheme.backgroundTintList = ColorStateList.valueOf(
-            ColorUtils.setAlphaComponent(g.error, resetBgAlpha)
-        )
-        binding.btnResetAllTheme.strokeColor = ColorStateList.valueOf(
-            ColorUtils.setAlphaComponent(g.error, resetStrokeAlpha)
-        )
+        val resetStroke = ColorUtils.setAlphaComponent(g.error, if (resolved.isAmoled) 115 else if (resolved.isDark) 78 else 56)
+        binding.btnResetAllTheme.backgroundTintList = ColorStateList.valueOf(resetBg)
+        binding.btnResetAllTheme.strokeColor = ColorStateList.valueOf(resetStroke)
         binding.btnResetAllTheme.strokeWidth = strokePx
         binding.btnResetAllTheme.setTextColor(g.error)
         binding.btnResetAllTheme.iconTint = ColorStateList.valueOf(g.error)
         binding.btnResetAllTheme.rippleColor = ColorStateList.valueOf(
-            ColorUtils.setAlphaComponent(g.error, 48)
+            ColorUtils.setAlphaComponent(g.error, 40)
         )
 
         styleCategoryTabs(resolved)
-        binding.viewCustomizeTabDivider.setBackgroundColor(g.divider)
 
         binding.textThemeSectionHeading.setTextColor(g.primaryText)
         binding.btnResetSectionTheme.setTextColor(g.primary)
@@ -471,103 +497,22 @@ class CustomizeThemeActivity : ThemedActivity() {
 
     private fun styleCategoryTabs(resolved: ResolvedTheme) {
         val g = resolved.global
-        val wpCfg = g.wallpaper.toAppBackgroundConfig()
-        val barBg = if (wpCfg.isCustom) {
-            ColorUtils.setAlphaComponent(g.surface, AppBackgroundManager.computeBarAlpha(wpCfg))
-        } else {
-            g.surface
-        }
-        val tabLayout = binding.tabLayoutThemeCategories
-        val density = resources.displayMetrics.density
-        val pillRadius = 999f * density
-        val strokePx = (1f * density).toInt().coerceAtLeast(1)
-        val padH = (11f * density).toInt()
-        val padV = (4f * density).toInt()
-        val gapEnd = (6f * density).toInt()
-        val minPillHeight = (30f * density).toInt()
-        val iconPx = (14.5f * density).toInt()
-        val iconGapPx = (5f * density).toInt()
-
-        AppBlurHelper.applyChromeBarBlur(
-            barView = tabLayout,
-            hostWindow = window,
-            resolved = resolved,
-            baseColor = g.surface,
-            isBottomBar = false,
-            backgroundImageView = binding.imgCustomizeThemeBackground,
-            backgroundScrimView = binding.viewCustomizeThemeBackgroundScrim
+        val tonal = resolved.component(ThemeConfig.COMPONENT_BUTTON_TONAL)
+        val states = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf()
         )
-        tabLayout.setSelectedTabIndicator(null as android.graphics.drawable.Drawable?)
-        tabLayout.setTabTextColors(g.secondaryText, g.onPrimary)
-        tabLayout.tabIconTint = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
-            intArrayOf(g.onPrimary, g.secondaryText)
-        )
-
-        val selectedIndex = tabLayout.selectedTabPosition
-        for (i in 0 until tabLayout.tabCount) {
-            val tab = tabLayout.getTabAt(i) ?: continue
-            val tabView = tab.view
-            val isSelected = i == selectedIndex || tab.isSelected
-            tabView.minimumWidth = 0
-            tabView.minimumHeight = minPillHeight
-            tabView.setPadding(padH, padV, padH, padV)
-            compactTabViewChildren(tabView, iconPx, iconGapPx)
-
-            val lp = tabView.layoutParams as? ViewGroup.MarginLayoutParams
-            if (lp != null) {
-                val targetEnd = if (i < tabLayout.tabCount - 1) gapEnd else 0
-                if (lp.marginEnd != targetEnd) {
-                    lp.marginEnd = targetEnd
-                    tabView.layoutParams = lp
-                }
-            }
-
-            val pillDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = pillRadius
-                if (isSelected) {
-                    setColor(g.primary)
-                } else {
-                    setColor(ColorUtils.setAlphaComponent(g.surfaceVariant, 200))
-                    setStroke(strokePx, ColorUtils.setAlphaComponent(g.divider, 145))
-                }
-            }
-            val maskDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = pillRadius
-                setColor(android.graphics.Color.WHITE)
-            }
-            val rippleColor = ColorStateList.valueOf(
-                ColorUtils.setAlphaComponent(if (isSelected) g.onPrimary else g.primary, 38)
-            )
-            tabView.background = RippleDrawable(rippleColor, pillDrawable, maskDrawable)
-        }
-    }
-
-    private fun compactTabViewChildren(tabView: ViewGroup, iconPx: Int, iconGapPx: Int) {
-        for (i in 0 until tabView.childCount) {
-            val child = tabView.getChildAt(i)
-            when (child) {
-                is android.widget.ImageView -> {
-                    val lp = child.layoutParams as? ViewGroup.MarginLayoutParams
-                    if (lp != null && (lp.width != iconPx || lp.height != iconPx || lp.marginEnd != iconGapPx)) {
-                        lp.width = iconPx
-                        lp.height = iconPx
-                        lp.topMargin = 0
-                        lp.bottomMargin = 0
-                        lp.marginEnd = iconGapPx
-                        child.layoutParams = lp
-                    }
-                    child.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                }
-                is TextView -> {
-                    child.includeFontPadding = false
-                    child.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                    child.compoundDrawablePadding = iconGapPx
-                }
-                is ViewGroup -> compactTabViewChildren(child, iconPx, iconGapPx)
-            }
+        val bg = ColorStateList(states, intArrayOf(g.primary, tonal.backgroundColor))
+        val txt = ColorStateList(states, intArrayOf(g.onPrimary, tonal.textColor))
+        val stroke = ColorStateList(states, intArrayOf(g.primary, g.divider))
+        val group = binding.chipGroupThemeCategories
+        for (i in 0 until group.childCount) {
+            val chip = group.getChildAt(i) as? Chip ?: continue
+            chip.chipBackgroundColor = bg
+            chip.setTextColor(txt)
+            chip.chipIconTint = txt
+            chip.checkedIconTint = txt
+            chip.chipStrokeColor = stroke
         }
     }
 

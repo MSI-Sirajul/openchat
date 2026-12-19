@@ -295,11 +295,13 @@ class ResponsiveLayoutsRobolectricTest {
 
         val themeRoot = inflateMeasureAndLayout(ctxLand, R.layout.activity_customize_theme, 780, 360)
         val header = themeRoot.findViewById<View>(R.id.layout_customize_header)
-        val tabBar = themeRoot.findViewById<View>(R.id.tab_layout_theme_categories)
+        val tabBar = themeRoot.findViewById<View>(R.id.scroll_theme_category_tabs)
+        val chipGroup = themeRoot.findViewById<View>(R.id.chip_group_theme_categories)
         val scrollSections = themeRoot.findViewById<View>(R.id.scroll_theme_sections)
         assertEquals(0, ctxLand.resources.getIdentifier("card_theme_preview", "id", ctxLand.packageName))
-        assertTrue(header.bottom <= tabBar.top)
-        assertTrue(tabBar.bottom <= scrollSections.top)
+        assertNotNull("Expected AI-style pill ChipGroup inside category bar", chipGroup)
+        assertTrue(header.bottom <= scrollSections.top)
+        assertTrue(tabBar.measuredHeight > 0)
         assertTrue("Scroll section collapsed in landscape", scrollSections.measuredHeight > dpToPx(ctxLand, 60))
     }
 

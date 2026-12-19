@@ -918,17 +918,17 @@ class OpenChatAiFragment : Fragment() {
         binding.btnOpenchatAiOverflow.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.viewOpenchatAiTopDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.divider, 140))
 
-        val activeGreen = ContextCompat.getColor(
-            ctx,
-            if (resolved.isDark) R.color.oc_ai_active_green_dark else R.color.oc_ai_active_green
-        )
+        val activeGreen = resolved.aiStudio.activeGreen
+        val aiAccent = resolved.aiStudio.accent
         binding.viewOpenchatAiActiveDot.backgroundTintList = ColorStateList.valueOf(activeGreen)
         binding.textOpenchatAiSubtitle.setTextColor(g.secondaryText)
 
         // Borderless hero sparkle & greeting directly over surface/wallpaper
         binding.layoutOpenchatAiHero.background = null
-        binding.layoutOpenchatAiEmptyIconFallback.backgroundTintList = ColorStateList.valueOf(g.primary)
-        binding.imgOpenchatAiEmptyIcon.imageTintList = ColorStateList.valueOf(g.onPrimary)
+        binding.layoutOpenchatAiEmptyIconFallback.backgroundTintList = ColorStateList.valueOf(aiAccent)
+        binding.imgOpenchatAiEmptyIcon.imageTintList = ColorStateList.valueOf(
+            com.msi.openchat.core.theme.ThemeResolver.suggestReadableOnColor(aiAccent)
+        )
         binding.textOpenchatAiEmptyHeading.setTextColor(g.primaryText)
         binding.textOpenchatAiEmptyBody.setTextColor(g.secondaryText)
 
@@ -963,7 +963,7 @@ class OpenChatAiFragment : Fragment() {
         binding.btnOpenchatAiSend.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
         binding.btnOpenchatAiSend.imageTintList = ColorStateList.valueOf(primaryBtn.iconColor)
 
-        val badgeTint = ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 44 else 24)
+        val badgeTint = ColorUtils.setAlphaComponent(aiAccent, if (resolved.isDark) 44 else 24)
         listOf(
             binding.cardSuggestDraft,
             binding.cardSuggestTranslate,
@@ -976,7 +976,7 @@ class OpenChatAiFragment : Fragment() {
                 resolved = resolved,
                 cornerRadiusDp = 16f
             )
-            styleSuggestionCardChildren(gridCard, g.primary, badgeTint, g.primaryText, g.secondaryText)
+            styleSuggestionCardChildren(gridCard, aiAccent, badgeTint, g.primaryText, g.secondaryText)
         }
         GlassEffectStyler.styleSurface(
             view = binding.cardOpenchatAiError,
@@ -1003,7 +1003,7 @@ class OpenChatAiFragment : Fragment() {
 
         applySeamlessSidebarSurface(binding.layoutOpenchatAiHistoryDrawer, resolved)
         binding.badgeAiHistoryHeaderIcon.backgroundTintList = ColorStateList.valueOf(badgeTint)
-        binding.iconAiHistoryHeaderSparkle.imageTintList = ColorStateList.valueOf(g.primary)
+        binding.iconAiHistoryHeaderSparkle.imageTintList = ColorStateList.valueOf(aiAccent)
         binding.textAiHistoryTitle.setTextColor(g.primaryText)
         binding.btnAiHistoryClose.imageTintList = ColorStateList.valueOf(g.primaryText)
         binding.btnAiHistorySelectionClose.imageTintList = ColorStateList.valueOf(g.primaryText)
@@ -1035,14 +1035,13 @@ class OpenChatAiFragment : Fragment() {
         binding.textAiHistoryNewChat.setTextColor(primaryBtn.textColor)
         historyAdapter.updateTheme(resolved)
 
-        latestAccentColor = g.primary
+        latestAccentColor = aiAccent
         latestResolvedTheme = resolved
         syncEmptyStateLottie()
     }
 
     private fun applySeamlessSidebarSurface(drawerView: View, resolved: ResolvedTheme) {
-        val g = resolved.global
-        drawerView.background = android.graphics.drawable.ColorDrawable(g.surface)
+        drawerView.background = android.graphics.drawable.ColorDrawable(resolved.aiStudio.sidebarBg)
         drawerView.outlineProvider = null
         drawerView.clipToOutline = false
         drawerView.elevation = 0f

@@ -219,6 +219,26 @@ data class ProfileThemeTokens(
     }
 }
 
+data class AiStudioThemeTokens(
+    @ColorInt val accentColor: Int? = null,
+    @ColorInt val activeGreenColor: Int? = null,
+    @ColorInt val surfaceColor: Int? = null,
+    @ColorInt val cardStrokeColor: Int? = null,
+    @ColorInt val sidebarBgColor: Int? = null,
+    @ColorInt val mediaCardBgColor: Int? = null,
+    @ColorInt val mediaCardStrokeColor: Int? = null,
+    @ColorInt val actionButtonColor: Int? = null,
+    @ColorInt val codeBlockBgColor: Int? = null,
+    val mediaCornerRadiusDp: Float = DEFAULT_MEDIA_CORNER_RADIUS_DP,
+    val showMediaBorders: Boolean = true
+) {
+    companion object {
+        const val DEFAULT_MEDIA_CORNER_RADIUS_DP = 14f
+        const val MIN_MEDIA_CORNER_RADIUS_DP = 6f
+        const val MAX_MEDIA_CORNER_RADIUS_DP = 28f
+    }
+}
+
 data class ComponentThemeOverride(
     @ColorInt val backgroundColor: Int? = null,
     @ColorInt val textColor: Int? = null,
@@ -246,6 +266,7 @@ data class ThemeConfig(
     val chat: ChatThemeTokens = ChatThemeTokens(),
     val bubbles: BubbleThemeTokens = BubbleThemeTokens(),
     val profile: ProfileThemeTokens = ProfileThemeTokens(),
+    val aiStudio: AiStudioThemeTokens = AiStudioThemeTokens(),
     val componentOverrides: Map<String, ComponentThemeOverride> = emptyMap(),
     val updatedAtMs: Long = 0L
 ) {
@@ -298,6 +319,10 @@ data class ThemeConfig(
             profile = ProfileThemeTokens(
                 showHeaderWave = profile.showHeaderWave,
                 cardCornerRadiusDp = profile.cardCornerRadiusDp
+            ),
+            aiStudio = AiStudioThemeTokens(
+                mediaCornerRadiusDp = aiStudio.mediaCornerRadiusDp,
+                showMediaBorders = aiStudio.showMediaBorders
             ),
             componentOverrides = clearedComponents
         )
@@ -360,6 +385,12 @@ data class ThemeConfig(
             cardCornerRadiusDp = profile.cardCornerRadiusDp.coerceIn(
                 ProfileThemeTokens.MIN_CARD_CORNER_RADIUS_DP,
                 ProfileThemeTokens.MAX_CARD_CORNER_RADIUS_DP
+            )
+        ),
+        aiStudio = aiStudio.copy(
+            mediaCornerRadiusDp = aiStudio.mediaCornerRadiusDp.coerceIn(
+                AiStudioThemeTokens.MIN_MEDIA_CORNER_RADIUS_DP,
+                AiStudioThemeTokens.MAX_MEDIA_CORNER_RADIUS_DP
             )
         ),
         componentOverrides = componentOverrides.filterValues { !it.isEmpty }
@@ -434,6 +465,14 @@ data class ThemeConfig(
         ).forEach { if (it != null) count++ }
         if (!profile.showHeaderWave) count++
         if (profile.cardCornerRadiusDp != ProfileThemeTokens.DEFAULT_CARD_CORNER_RADIUS_DP) count++
+
+        listOf(
+            aiStudio.accentColor, aiStudio.activeGreenColor, aiStudio.surfaceColor,
+            aiStudio.cardStrokeColor, aiStudio.sidebarBgColor, aiStudio.mediaCardBgColor,
+            aiStudio.mediaCardStrokeColor, aiStudio.actionButtonColor, aiStudio.codeBlockBgColor
+        ).forEach { if (it != null) count++ }
+        if (aiStudio.mediaCornerRadiusDp != AiStudioThemeTokens.DEFAULT_MEDIA_CORNER_RADIUS_DP) count++
+        if (!aiStudio.showMediaBorders) count++
 
         componentOverrides.values.forEach { ov ->
             listOf(

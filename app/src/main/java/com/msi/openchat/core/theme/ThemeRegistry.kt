@@ -16,6 +16,7 @@ enum class ThemeCategory(
     BUBBLES("bubbles", R.string.theme_tab_bubbles, R.drawable.ic_chat_24),
     COMPOSER("composer", R.string.theme_tab_composer, R.drawable.ic_edit_24),
     PROFILE("profile", R.string.theme_tab_profile, R.drawable.ic_person_24),
+    AI_STUDIO("ai_studio", R.string.theme_tab_ai_studio, R.drawable.ic_sparkles_24),
     COMPONENTS("components", R.string.theme_tab_components, R.drawable.ic_widgets_24)
 }
 
@@ -704,6 +705,89 @@ object ThemeRegistry {
             readResolved = { it.profile.actionButtonText },
             readContrastPartner = { it.profile.actionButtonBg },
             write = { cfg, v -> cfg.copy(profile = cfg.profile.copy(actionButtonTextColor = v)) }
+        ),
+
+        // ---------------- AI STUDIO & AI CHAT ----------------
+        ThemeTokenDescriptor(
+            id = "aiStudio.accentColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_accent,
+            readRaw = { it.aiStudio.accentColor },
+            readResolved = { it.aiStudio.accent },
+            readContrastPartner = { it.aiStudio.surface },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(accentColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.activeGreenColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_active_green,
+            readRaw = { it.aiStudio.activeGreenColor },
+            readResolved = { it.aiStudio.activeGreen },
+            readContrastPartner = { it.aiStudio.surface },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(activeGreenColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.surfaceColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_surface,
+            readRaw = { it.aiStudio.surfaceColor },
+            readResolved = { it.aiStudio.surface },
+            readContrastPartner = { it.global.primaryText },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(surfaceColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.cardStrokeColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_card_stroke,
+            supportsAlpha = true,
+            readRaw = { it.aiStudio.cardStrokeColor },
+            readResolved = { it.aiStudio.cardStroke },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(cardStrokeColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.sidebarBgColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_sidebar_bg,
+            readRaw = { it.aiStudio.sidebarBgColor },
+            readResolved = { it.aiStudio.sidebarBg },
+            readContrastPartner = { it.global.primaryText },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(sidebarBgColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.mediaCardBgColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_media_card_bg,
+            readRaw = { it.aiStudio.mediaCardBgColor },
+            readResolved = { it.aiStudio.mediaCardBg },
+            readContrastPartner = { it.global.primaryText },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(mediaCardBgColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.mediaCardStrokeColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_media_card_stroke,
+            supportsAlpha = true,
+            readRaw = { it.aiStudio.mediaCardStrokeColor },
+            readResolved = { it.aiStudio.mediaCardStroke },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(mediaCardStrokeColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.actionButtonColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_action_button,
+            readRaw = { it.aiStudio.actionButtonColor },
+            readResolved = { it.aiStudio.actionButton },
+            readContrastPartner = { it.bubbles.incomingBg },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(actionButtonColor = v)) }
+        ),
+        ThemeTokenDescriptor(
+            id = "aiStudio.codeBlockBgColor",
+            category = ThemeCategory.AI_STUDIO,
+            labelRes = R.string.theme_token_ai_code_block_bg,
+            readRaw = { it.aiStudio.codeBlockBgColor },
+            readResolved = { it.aiStudio.codeBlockBg },
+            readContrastPartner = { it.bubbles.incomingText },
+            write = { cfg, v -> cfg.copy(aiStudio = cfg.aiStudio.copy(codeBlockBgColor = v)) }
         )
     )
 

@@ -8,6 +8,7 @@ enum class ThemeDomain {
     PROFILE,
     WALLPAPER,
     SYSTEM_BARS,
+    AI_STUDIO,
     COMPONENTS
 }
 
@@ -66,6 +67,10 @@ object ThemeDomainDiff {
             oldConfig.chat.inheritGlobalBackground != newConfig.chat.inheritGlobalBackground
         ) {
             changed.add(ThemeDomain.WALLPAPER)
+        }
+
+        if (oldResolved.aiStudio != newResolved.aiStudio) {
+            changed.add(ThemeDomain.AI_STUDIO)
         }
 
         if (oldResolved.components != newResolved.components) {
