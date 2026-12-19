@@ -242,6 +242,20 @@ public final class OpenChatAIEngine {
             @Nullable String overrideModelId,
             @Nullable AIRequestManager.RequestHandle cancelHandle
     ) {
+        return chatWithTools(userId, history, activeConversationId, overrideMode, overrideProvider, overrideModelId, cancelHandle, null);
+    }
+
+    @NonNull
+    public ChatExecutionOutcome chatWithTools(
+            @NonNull String userId,
+            @NonNull List<AIRequest.Message> history,
+            @Nullable String activeConversationId,
+            @Nullable AIExecutionMode overrideMode,
+            @Nullable AIProviderType overrideProvider,
+            @Nullable String overrideModelId,
+            @Nullable AIRequestManager.RequestHandle cancelHandle,
+            @Nullable String taskAddon
+    ) {
         if (!isMasterAiEnabled()) {
             AIErrorManager.AIError err = new AIErrorManager.AIError(
                     AIErrorManager.ErrorCode.PERMISSION_DENIED,
@@ -262,7 +276,7 @@ public final class OpenChatAIEngine {
                 : null;
 
         AIContextManager.PreparedContext prepared = contextManager.buildContext(
-                userId, settings, mode, caps, history, activeConversationId, null
+                userId, settings, mode, caps, history, activeConversationId, taskAddon
         );
 
         List<AIToolDefinition> enabledTools = toolRegistry.getEnabledToolsForUser(userId, settings, permissionManager);
@@ -375,7 +389,7 @@ public final class OpenChatAIEngine {
             @Nullable AIExecutionMode overrideMode,
             @NonNull AIStreamListener listener
     ) {
-        return chatStream(userId, history, activeConversationId, overrideMode, null, listener);
+        return chatStream(userId, history, activeConversationId, overrideMode, null, null, listener);
     }
 
     @NonNull
@@ -385,6 +399,19 @@ public final class OpenChatAIEngine {
             @Nullable String activeConversationId,
             @Nullable AIExecutionMode overrideMode,
             @Nullable String overrideModelId,
+            @NonNull AIStreamListener listener
+    ) {
+        return chatStream(userId, history, activeConversationId, overrideMode, overrideModelId, null, listener);
+    }
+
+    @NonNull
+    public AIRequestManager.RequestHandle chatStream(
+            @NonNull String userId,
+            @NonNull List<AIRequest.Message> history,
+            @Nullable String activeConversationId,
+            @Nullable AIExecutionMode overrideMode,
+            @Nullable String overrideModelId,
+            @Nullable String taskAddon,
             @NonNull AIStreamListener listener
     ) {
         if (!isMasterAiEnabled()) {
@@ -406,7 +433,7 @@ public final class OpenChatAIEngine {
                 : null;
 
         AIContextManager.PreparedContext prepared = contextManager.buildContext(
-                userId, settings, mode, caps, history, activeConversationId, null
+                userId, settings, mode, caps, history, activeConversationId, taskAddon
         );
 
         AIRequest req = new AIRequest.Builder()

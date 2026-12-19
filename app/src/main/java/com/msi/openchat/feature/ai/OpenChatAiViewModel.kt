@@ -7,6 +7,7 @@ import com.msi.openchat.core.ai.AiChatSessionSummary
 import com.msi.openchat.core.ai.OpenChatAiApiMessage
 import com.msi.openchat.core.ai.OpenChatAiRepository
 import com.msi.openchat.core.ai.OpenChatAiStreamEvent
+import com.msi.openchat.core.ai.PreFlightSearchResult
 import com.msi.openchat.core.ai.SelectableModelsResult
 import com.msi.openchat.core.ai.request.AIResponse
 import com.msi.openchat.core.ai.security.AIErrorManager
@@ -41,13 +42,15 @@ enum class DeepSeekModelOption(val modelId: String) {
     REASONER(OpenChatAiRepository.MODEL_DEEPSEEK_R1)
 }
 
-data class OpenChatAiMessage(
+data class OpenChatAiMessage @JvmOverloads constructor(
     val id: String = UUID.randomUUID().toString(),
     val isUser: Boolean,
     val text: String,
     val modelOption: DeepSeekModelOption = DeepSeekModelOption.CHAT,
     val isStreaming: Boolean = false,
-    val resolvedAgentLabel: String? = null
+    val resolvedAgentLabel: String? = null,
+    val actionButtonLabel: String? = null,
+    val actionTargetSection: String? = null
 )
 
 data class AiSessionExportFile(
@@ -541,6 +544,38 @@ class OpenChatAiViewModel(
                 content = promptText
             )
 
+            val searchDecision = withContext(Dispatchers.IO) {
+                aiRepository.prepareSearchGrounding(promptText, selectedModel.modelId)
+            }
+            if (searchDecision is PreFlightSearchResult.Unavailable) {
+                val activeLabel = _screenState.value.activeRuntimeLabel
+                updateAssistantMessage(
+                    id = assistantMsgId,
+                    text = searchDecision.message,
+                    isStreaming = false,
+                    resolvedAgentLabel = activeLabel,
+                    actionButtonLabel = searchDecision.actionButtonLabel,
+                    actionTargetSection = searchDecision.actionTargetSection
+                )
+                aiRepository.saveChatMessage(
+                    sessionId = sessionId,
+                    messageId = assistantMsgId,
+                    isUser = false,
+                    content = searchDecision.message,
+                    modelOptionKey = selectedModel.name,
+                    resolvedAgentLabel = activeLabel,
+                    timestampMs = System.currentTimeMillis().coerceAtLeast(userTimestamp + 1L)
+                )
+                refreshChatSessions()
+                _screenState.value = _screenState.value.copy(
+                    inferenceState = OpenChatAiUiState.Success(searchDecision.message)
+                )
+                return
+            }
+
+            val groundedInfo = searchDecision as? PreFlightSearchResult.Grounded
+            val groundingAddon = groundedInfo?.groundingAddon?.takeIf { it.isNotBlank() }
+
             val useTools = withContext(Dispatchers.IO) {
                 aiRepository.shouldUseEngineTools(selectedModel.modelId)
             }
@@ -549,7 +584,8 @@ class OpenChatAiViewModel(
                 val outcome = withTimeout(STREAM_TIMEOUT_MS) {
                     aiRepository.executeChatWithTools(
                         conversationHistory = requestHistory,
-                        model = selectedModel.modelId
+                        model = selectedModel.modelId,
+                        searchGroundingAddon = groundingAddon
                     )
                 }
                 if (!outcome.success) {
@@ -573,8 +609,25 @@ class OpenChatAiViewModel(
                     append(scopeBadge)
                 }
                 val text = outcome.responseText.trim()
+                val shouldSuggestModelChange = groundedInfo != null &&
+                    (OpenChatAiRepository.isSearchCapabilityRefusal(text) ||
+                        (groundingAddon == null && !text.contains("https://")))
+                val actionLabel = if (shouldSuggestModelChange) {
+                    if (groundedInfo!!.plan.isBengali) "মডেল পরিবর্তন করুন" else "Change Model"
+                } else null
+                val actionSection = if (shouldSuggestModelChange) {
+                    OpenChatAiRepository.SECTION_MODEL_SELECTION
+                } else null
+
                 if (text.isNotEmpty()) {
-                    updateAssistantMessage(assistantMsgId, text, isStreaming = false, resolvedAgentLabel = actualLabel)
+                    updateAssistantMessage(
+                        assistantMsgId,
+                        text,
+                        isStreaming = false,
+                        resolvedAgentLabel = actualLabel,
+                        actionButtonLabel = actionLabel,
+                        actionTargetSection = actionSection
+                    )
                     aiRepository.saveChatMessage(
                         sessionId = sessionId,
                         messageId = assistantMsgId,
@@ -618,7 +671,8 @@ class OpenChatAiViewModel(
                 withTimeout(STREAM_TIMEOUT_MS) {
                     aiRepository.sendChatMessageStreamEvents(
                         conversationHistory = requestHistory,
-                        model = selectedModel.modelId
+                        model = selectedModel.modelId,
+                        searchGroundingAddon = groundingAddon
                     ).collect { event ->
                         when (event) {
                             is OpenChatAiStreamEvent.Chunk -> {
@@ -654,11 +708,23 @@ class OpenChatAiViewModel(
                     }
                 }
                 if (finalText.isNotBlank()) {
+                    val shouldSuggestModelChange = groundedInfo != null &&
+                        (OpenChatAiRepository.isSearchCapabilityRefusal(finalText) ||
+                            (groundingAddon == null && !finalText.contains("https://")))
+                    val actionLabel = if (shouldSuggestModelChange) {
+                        if (groundedInfo!!.plan.isBengali) "মডেল পরিবর্তন করুন" else "Change Model"
+                    } else null
+                    val actionSection = if (shouldSuggestModelChange) {
+                        OpenChatAiRepository.SECTION_MODEL_SELECTION
+                    } else null
+
                     updateAssistantMessage(
                         id = assistantMsgId,
                         text = finalText,
                         isStreaming = false,
-                        resolvedAgentLabel = resolvedLabel
+                        resolvedAgentLabel = resolvedLabel,
+                        actionButtonLabel = actionLabel,
+                        actionTargetSection = actionSection
                     )
                     _screenState.value = _screenState.value.copy(
                         inferenceState = OpenChatAiUiState.Success(finalText),
@@ -713,14 +779,18 @@ class OpenChatAiViewModel(
         id: String,
         text: String,
         isStreaming: Boolean,
-        resolvedAgentLabel: String? = null
+        resolvedAgentLabel: String? = null,
+        actionButtonLabel: String? = null,
+        actionTargetSection: String? = null
     ) {
         val updated = _screenState.value.messages.map { msg ->
             if (msg.id == id) {
                 msg.copy(
                     text = text,
                     isStreaming = isStreaming,
-                    resolvedAgentLabel = resolvedAgentLabel ?: msg.resolvedAgentLabel
+                    resolvedAgentLabel = resolvedAgentLabel ?: msg.resolvedAgentLabel,
+                    actionButtonLabel = actionButtonLabel,
+                    actionTargetSection = actionTargetSection
                 )
             } else {
                 msg

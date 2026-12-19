@@ -121,6 +121,9 @@ public final class AIToolExecutor {
                 if ("audio".equals(mType) && !prefs.isAudioSearchEnabled(userId)) {
                     return AIToolResult.denied(name, "Audio Search is disabled in Global AI settings.");
                 }
+                if ("news".equals(mType) && !ps.externalSearchEnabled) {
+                    return AIToolResult.denied(name, "External Web Search is disabled in Global AI settings.");
+                }
             }
         }
 
@@ -433,7 +436,16 @@ public final class AIToolExecutor {
                         return AIToolResult.validationError(name, "Search query is required.");
                     }
                     int maxResults = args.optInt("max_results", 5);
-                    JSONObject data = AIWebToolsHelper.searchWeb(query, maxResults);
+                    boolean preferLatest = args.optBoolean("prefer_latest", true);
+                    boolean isBn = false;
+                    for (int i = 0; i < query.length(); i++) {
+                        char c = query.charAt(i);
+                        if (c >= '\u0980' && c <= '\u09FF') {
+                            isBn = true;
+                            break;
+                        }
+                    }
+                    JSONObject data = AIWebToolsHelper.searchWeb(query, maxResults, preferLatest, isBn ? "bn" : "en", isBn ? "BD" : "US");
                     int count = data.optInt("count", 0);
                     auditAllowed(userId, name, AIPermissionCategory.WEB_ACCESS, "Global AI web search (" + count + " results)");
                     return AIToolResult.success(name, "Found " + count + " public web result(s).", data);
@@ -456,7 +468,8 @@ public final class AIToolExecutor {
                         return AIToolResult.validationError(name, "Search query is required.");
                     }
                     int maxResults = args.optInt("max_results", 4);
-                    JSONObject data = AIWebToolsHelper.searchMedia(query, mediaType, maxResults);
+                    boolean preferLatest = args.optBoolean("prefer_latest", true);
+                    JSONObject data = AIWebToolsHelper.searchMedia(query, mediaType, maxResults, preferLatest);
                     int count = data.optInt("count", 0);
                     auditAllowed(userId, name, AIPermissionCategory.WEB_ACCESS,
                             "Global AI " + mediaType + " search (" + count + " results)");

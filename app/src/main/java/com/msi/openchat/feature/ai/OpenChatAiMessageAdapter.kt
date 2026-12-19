@@ -28,17 +28,19 @@ class OpenChatAiMessageAdapter private constructor(
     private val onRegenerateClick: ((OpenChatAiMessage) -> Unit)?,
     private val onShareClick: ((OpenChatAiMessage) -> Unit)?,
     private val onCopyCodeClick: ((String) -> Unit)?,
+    private val onSettingsActionClick: ((String) -> Unit)?,
     @Suppress("UNUSED_PARAMETER") marker: Unit
 ) : ListAdapter<OpenChatAiMessage, OpenChatAiMessageAdapter.ViewHolder>(DiffCallback) {
 
-    constructor(onCopyClick: (String) -> Unit) : this(onCopyClick, null, null, null, Unit)
+    constructor(onCopyClick: (String) -> Unit) : this(onCopyClick, null, null, null, null, Unit)
 
     constructor(
         onCopyClick: (String) -> Unit,
         onRegenerateClick: (OpenChatAiMessage) -> Unit,
         onShareClick: (OpenChatAiMessage) -> Unit,
-        onCopyCodeClick: (String) -> Unit
-    ) : this(onCopyClick, onRegenerateClick, onShareClick, onCopyCodeClick, Unit)
+        onCopyCodeClick: (String) -> Unit,
+        onSettingsActionClick: ((String) -> Unit)? = null
+    ) : this(onCopyClick, onRegenerateClick, onShareClick, onCopyCodeClick, onSettingsActionClick, Unit)
 
     private var resolvedTheme: ResolvedTheme? = null
     private var paintCache: ThemePaintCache? = null
@@ -168,7 +170,8 @@ class OpenChatAiMessageAdapter private constructor(
             onCopyClick = onCopyClick,
             onRegenerateClick = onRegenerateClick,
             onShareClick = onShareClick,
-            onCopyCodeClick = onCopyCodeClick
+            onCopyCodeClick = onCopyCodeClick,
+            onSettingsActionClick = onSettingsActionClick
         )
     }
 
@@ -188,7 +191,8 @@ class OpenChatAiMessageAdapter private constructor(
         private val onCopyClick: (String) -> Unit,
         private val onRegenerateClick: ((OpenChatAiMessage) -> Unit)? = null,
         private val onShareClick: ((OpenChatAiMessage) -> Unit)? = null,
-        private val onCopyCodeClick: ((String) -> Unit)? = null
+        private val onCopyCodeClick: ((String) -> Unit)? = null,
+        private val onSettingsActionClick: ((String) -> Unit)? = null
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var lastAppliedThemeKey: Int = Int.MIN_VALUE
@@ -216,6 +220,12 @@ class OpenChatAiMessageAdapter private constructor(
                     if (msg.text.isNotBlank()) {
                         onShareClick?.invoke(msg)
                     }
+                }
+            }
+            binding.btnOpenchatAiModelAction.setOnClickListener {
+                val section = currentMessage?.actionTargetSection
+                if (!section.isNullOrBlank()) {
+                    onSettingsActionClick?.invoke(section)
                 }
             }
         }
@@ -289,6 +299,7 @@ class OpenChatAiMessageAdapter private constructor(
                 AppMotion.pauseLottie(binding.lottieOpenchatAiMsgIcon)
                 AiMediaCardBinder.release(binding.layoutOpenchatAiMediaContainer)
                 binding.layoutOpenchatAiMediaContainer.visibility = View.GONE
+                binding.btnOpenchatAiModelAction.visibility = View.GONE
                 lastRenderedMediaSignature = null
 
                 if (themeOrRoleChanged) {
@@ -364,6 +375,14 @@ class OpenChatAiMessageAdapter private constructor(
                     binding.btnOpenchatAiCopy.imageTintList = paints.copyIconTint
                     binding.btnOpenchatAiRegenerate.imageTintList = paints.copyIconTint
                     binding.btnOpenchatAiShare.imageTintList = paints.copyIconTint
+                    binding.btnOpenchatAiModelAction.setTextColor(paints.primaryColor)
+                    binding.btnOpenchatAiModelAction.iconTint = paints.primaryTint
+                    binding.btnOpenchatAiModelAction.strokeColor = ColorStateList.valueOf(
+                        ColorUtils.setAlphaComponent(paints.primaryColor, 130)
+                    )
+                    binding.btnOpenchatAiModelAction.backgroundTintList = ColorStateList.valueOf(
+                        ColorUtils.setAlphaComponent(paints.primaryColor, 20)
+                    )
                     binding.textOpenchatAiModelMsg.setTextColor(paints.modelText)
                     binding.textOpenchatAiModelMsg.highlightColor = OpenChatMarkdownRenderer.BLUE_SELECTION_HIGHLIGHT
                 }
@@ -392,6 +411,20 @@ class OpenChatAiMessageAdapter private constructor(
                 val actionsVis = if (hasCompletedContent) View.VISIBLE else View.GONE
                 if (binding.layoutOpenchatAiMsgActions.visibility != actionsVis) {
                     binding.layoutOpenchatAiMsgActions.visibility = actionsVis
+                }
+
+                val actionLabel = item.actionButtonLabel?.trim().orEmpty()
+                val actionSection = item.actionTargetSection?.trim().orEmpty()
+                val showActionButton = hasCompletedContent && actionLabel.isNotEmpty() && actionSection.isNotEmpty() && onSettingsActionClick != null
+                if (showActionButton) {
+                    if (binding.btnOpenchatAiModelAction.text?.toString() != actionLabel) {
+                        binding.btnOpenchatAiModelAction.text = actionLabel
+                    }
+                    if (binding.btnOpenchatAiModelAction.visibility != View.VISIBLE) {
+                        binding.btnOpenchatAiModelAction.visibility = View.VISIBLE
+                    }
+                } else if (binding.btnOpenchatAiModelAction.visibility != View.GONE) {
+                    binding.btnOpenchatAiModelAction.visibility = View.GONE
                 }
 
                 if (item.text.isBlank()) {

@@ -382,6 +382,10 @@ class AICloudSyncAndGlobalTest {
             exchange.sendResponseHeaders(200, json.size.toLong())
             exchange.responseBody.use { it.write(json) }
         }
+        server.createContext("/news") { exchange ->
+            exchange.sendResponseHeaders(500, 0)
+            exchange.responseBody.close()
+        }
         server.start()
         try {
             val port = server.address.port
@@ -389,6 +393,12 @@ class AICloudSyncAndGlobalTest {
             AIWebToolsHelper.setSearchEndpointsForTests(
                 "http://127.0.0.1:$port/ddg",
                 "http://127.0.0.1:$port/wiki"
+            )
+            AIWebToolsHelper.setExtendedSearchEndpointsForTests(
+                "http://127.0.0.1:$port/news",
+                null,
+                null,
+                null
             )
 
             val readJson = AIWebToolsHelper.readWebsite("http://127.0.0.1:$port/article")
@@ -402,6 +412,7 @@ class AICloudSyncAndGlobalTest {
             assertEquals("wikipedia_opensearch", searchJson.getString("source"))
             assertEquals(1, searchJson.getInt("count"))
         } finally {
+            AIWebToolsHelper.resetTestHooks()
             server.stop(0)
         }
     }

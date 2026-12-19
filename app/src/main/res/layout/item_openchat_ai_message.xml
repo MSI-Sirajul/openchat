@@ -128,6 +128,26 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
+        <!-- Contextual Action Button (e.g., Change Model / Open Global AI) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_openchat_ai_model_action"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start"
+            android:layout_marginTop="6dp"
+            android:minHeight="@dimen/oc_min_touch_target"
+            android:paddingHorizontal="16dp"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:visibility="gone"
+            app:cornerRadius="20dp"
+            app:icon="@drawable/ic_settings_24"
+            app:iconGravity="textStart"
+            app:iconPadding="8dp"
+            app:iconSize="16dp"
+            app:strokeWidth="1dp" />
+
         <!-- Compact Message Actions Below Bubble (Copy Markdown, Regenerate, Share) -->
         <LinearLayout
             android:id="@+id/layout_openchat_ai_msg_actions"

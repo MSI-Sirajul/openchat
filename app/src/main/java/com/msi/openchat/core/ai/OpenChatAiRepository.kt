@@ -16,10 +16,14 @@ import com.msi.openchat.core.ai.request.AIRequest
 import com.msi.openchat.core.ai.request.AIResponse
 import com.msi.openchat.core.ai.request.AIStreamListener
 import com.msi.openchat.core.ai.security.AIErrorManager
+import com.msi.openchat.core.ai.security.AIPermissionCategory
+import com.msi.openchat.core.ai.storage.AIStudioPrefs
 import com.msi.openchat.core.ai.storage.AiChatMessageEntity
 import com.msi.openchat.core.ai.storage.AiChatSessionEntity
+import com.msi.openchat.core.ai.tools.AISearchIntentResolver
 import com.msi.openchat.core.ai.tools.AIToolCall
 import com.msi.openchat.core.ai.tools.AIToolResult
+import com.msi.openchat.core.ai.tools.AIWebToolsHelper
 import com.msi.openchat.core.di.ServiceLocator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +95,21 @@ data class SelectableModelsResult(
 sealed interface OpenChatAiStreamEvent {
     data class Chunk(val textDelta: String) : OpenChatAiStreamEvent
     data class Completed(val response: AIResponse) : OpenChatAiStreamEvent
+}
+
+sealed interface PreFlightSearchResult {
+    data object NotNeeded : PreFlightSearchResult
+    data class Grounded(
+        val plan: AISearchIntentResolver.SearchPlan,
+        val groundingAddon: String,
+        val resultCount: Int,
+        val modelSupportsTools: Boolean
+    ) : PreFlightSearchResult
+    data class Unavailable(
+        val message: String,
+        val actionButtonLabel: String,
+        val actionTargetSection: String
+    ) : PreFlightSearchResult
 }
 
 data class AiChatSessionSummary(
@@ -426,9 +445,146 @@ class OpenChatAiRepository {
         )
     }
 
+    suspend fun prepareSearchGrounding(
+        promptText: String,
+        requestedModel: String = MODEL_GEMINI_FLASH
+    ): PreFlightSearchResult = withContext(Dispatchers.IO) {
+        val plan = AISearchIntentResolver.analyze(promptText)
+        if (!plan.isSearchIntent) {
+            return@withContext PreFlightSearchResult.NotNeeded
+        }
+
+        val uid = activeUserId()
+        val engine = try {
+            ServiceLocator.openChatAIEngine
+        } catch (_: Exception) {
+            null
+        }
+        val sm = try {
+            ServiceLocator.sessionManager
+        } catch (_: Exception) {
+            null
+        }
+
+        val ps = try {
+            engine?.getPersonalSettings(uid)
+        } catch (_: Exception) {
+            null
+        }
+
+        val globalEnabled = when {
+            ps != null && ps.updatedAtMs > 0L -> ps.globalAiEnabled
+            sm != null && sm.hasGlobalAiPreference(uid) -> sm.isGlobalAiEnabled(uid)
+            ps != null -> ps.globalAiEnabled
+            else -> false
+        }
+
+        if (!globalEnabled) {
+            return@withContext PreFlightSearchResult.Unavailable(
+                message = AIWebToolsHelper.buildUnsupportedSearchMessage(plan.isBengali, "global_disabled"),
+                actionButtonLabel = if (plan.isBengali) "Global AI চালু করুন" else "Open Global AI",
+                actionTargetSection = SECTION_GLOBAL_AI
+            )
+        }
+
+        val webPermissionGranted = try {
+            engine?.permissionManager?.isGranted(uid, AIPermissionCategory.WEB_ACCESS) ?: true
+        } catch (_: Exception) {
+            true
+        }
+
+        val prefs = try {
+            ServiceLocator.contextOrNull()?.let { AIStudioPrefs(it) }
+        } catch (_: Exception) {
+            null
+        }
+
+        val allowWeb = webPermissionGranted && (ps?.externalSearchEnabled ?: true)
+        val allowVideo = webPermissionGranted && (prefs?.isVideoSearchEnabled(uid) ?: true)
+        val allowImage = webPermissionGranted && (prefs?.isImageSearchEnabled(uid) ?: true)
+        val allowAudio = webPermissionGranted && (prefs?.isAudioSearchEnabled(uid) ?: true)
+
+        val anyRequestedToggleEnabled = (plan.wantsVideo && allowVideo) ||
+            (plan.wantsAudio && allowAudio) ||
+            (plan.wantsImage && allowImage) ||
+            ((plan.wantsNews || plan.wantsWeb) && allowWeb)
+
+        if (!anyRequestedToggleEnabled) {
+            return@withContext PreFlightSearchResult.Unavailable(
+                message = AIWebToolsHelper.buildUnsupportedSearchMessage(plan.isBengali, "toggle_disabled"),
+                actionButtonLabel = if (plan.isBengali) "Global AI সেটিংস" else "Open Global AI",
+                actionTargetSection = SECTION_GLOBAL_AI
+            )
+        }
+
+        val modelSupportsTools = isActiveModelToolCapable(requestedModel)
+        val bundle = try {
+            AIWebToolsHelper.runSmartGlobalSearch(
+                plan,
+                allowWeb,
+                allowVideo,
+                allowImage,
+                allowAudio,
+                4
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Pre-flight live worldwide search failed", e)
+            null
+        }
+
+        val count = bundle?.optInt("count", 0) ?: 0
+        val addon = if (bundle != null && count > 0) AIWebToolsHelper.buildGroundingAddon(bundle) else ""
+
+        if (count > 0 && addon.isNotBlank()) {
+            PreFlightSearchResult.Grounded(
+                plan = plan,
+                groundingAddon = addon,
+                resultCount = count,
+                modelSupportsTools = modelSupportsTools
+            )
+        } else if (!modelSupportsTools) {
+            PreFlightSearchResult.Unavailable(
+                message = AIWebToolsHelper.buildUnsupportedSearchMessage(plan.isBengali, "model_unsupported"),
+                actionButtonLabel = if (plan.isBengali) "মডেল পরিবর্তন করুন" else "Change Model",
+                actionTargetSection = SECTION_MODEL_SELECTION
+            )
+        } else {
+            PreFlightSearchResult.Grounded(
+                plan = plan,
+                groundingAddon = "",
+                resultCount = 0,
+                modelSupportsTools = true
+            )
+        }
+    }
+
+    private fun isActiveModelToolCapable(requestedModel: String): Boolean {
+        return try {
+            val engine = ServiceLocator.openChatAIEngine
+            val uid = activeUserId()
+            val activeType = engine.providerManager.getActiveProviderType(uid)
+            if (!engine.providerManager.getProvider(activeType).isConfigured(uid)) {
+                return activeType == AIProviderType.GEMINI
+            }
+            val ps = engine.getPersonalSettings(uid)
+            val mode = if (resolveModelName(requestedModel) == MODEL_GEMINI_FLASH_LITE) {
+                AIExecutionMode.FAST
+            } else {
+                AIExecutionMode.fromKey(ps.executionMode)
+            }
+            val modelId = engine.providerManager.resolveModelId(uid, activeType, null, mode, true, false)
+                ?: return false
+            val caps = engine.providerManager.getCapabilities(uid, activeType, modelId)
+            caps?.functionCallingSupported ?: true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     suspend fun executeChatWithTools(
         conversationHistory: List<OpenChatAiApiMessage>,
-        model: String = MODEL_GEMINI_FLASH
+        model: String = MODEL_GEMINI_FLASH,
+        searchGroundingAddon: String? = null
     ): OpenChatAIEngine.ChatExecutionOutcome = withContext(Dispatchers.IO) {
         ensureOpenChatAiEnabled()
         val engine = ServiceLocator.openChatAIEngine
@@ -441,7 +597,16 @@ class OpenChatAiRepository {
         val mappedHistory = conversationHistory
             .filter { it.content.isNotBlank() }
             .map { AIRequest.Message(it.role, it.content) }
-        val outcome = engine.chatWithTools(uid, mappedHistory, null, overrideMode, null, null, null)
+        val outcome = engine.chatWithTools(
+            uid,
+            mappedHistory,
+            null,
+            overrideMode,
+            null,
+            null,
+            null,
+            searchGroundingAddon?.takeIf { it.isNotBlank() }
+        )
         if (!outcome.success || outcome.responseText.isEmpty()) {
             outcome
         } else {
@@ -469,25 +634,27 @@ class OpenChatAiRepository {
         model: String = MODEL_GEMINI_FLASH,
         @Suppress("UNUSED_PARAMETER") maxTokens: Int = CHAT_MAX_TOKENS
     ): Flow<String> {
-        return sendChatMessageStreamEvents(conversationHistory, model, maxTokens)
+        return sendChatMessageStreamEvents(conversationHistory, model, maxTokens, null)
             .mapNotNull { (it as? OpenChatAiStreamEvent.Chunk)?.textDelta }
     }
 
     fun sendChatMessageStreamEvents(
         conversationHistory: List<OpenChatAiApiMessage>,
         model: String = MODEL_GEMINI_FLASH,
-        @Suppress("UNUSED_PARAMETER") maxTokens: Int = CHAT_MAX_TOKENS
+        @Suppress("UNUSED_PARAMETER") maxTokens: Int = CHAT_MAX_TOKENS,
+        searchGroundingAddon: String? = null
     ): Flow<OpenChatAiStreamEvent> {
         val validMessages = conversationHistory.filter { it.content.isNotBlank() }
         if (isEngineConfiguredForActiveProvider()) {
-            return streamViaOpenChatEngine(validMessages, model)
+            return streamViaOpenChatEngine(validMessages, model, searchGroundingAddon)
         }
-        return streamViaFirebaseAi(validMessages, model)
+        return streamViaFirebaseAi(validMessages, model, searchGroundingAddon)
     }
 
     private fun streamViaOpenChatEngine(
         validMessages: List<OpenChatAiApiMessage>,
-        model: String
+        model: String,
+        searchGroundingAddon: String?
     ): Flow<OpenChatAiStreamEvent> = callbackFlow {
         ensureOpenChatAiEnabled()
         if (validMessages.isEmpty()) {
@@ -508,6 +675,8 @@ class OpenChatAiRepository {
             mappedHistory,
             null,
             overrideMode,
+            null,
+            searchGroundingAddon?.takeIf { it.isNotBlank() },
             object : AIStreamListener {
                 override fun onChunk(textDelta: String) {
                     if (textDelta.isNotEmpty()) {
@@ -532,14 +701,20 @@ class OpenChatAiRepository {
 
     private fun streamViaFirebaseAi(
         validMessages: List<OpenChatAiApiMessage>,
-        model: String
+        model: String,
+        searchGroundingAddon: String?
     ): Flow<OpenChatAiStreamEvent> = flow {
         ensureOpenChatAiEnabled()
         if (validMessages.isEmpty()) {
             throw IllegalArgumentException("Please enter a message for OpenChat AI.")
         }
 
-        val latestPrompt = validMessages.last().content
+        val rawLatestPrompt = validMessages.last().content
+        val latestPrompt = if (!searchGroundingAddon.isNullOrBlank()) {
+            "$searchGroundingAddon\n\nUser request:\n$rawLatestPrompt"
+        } else {
+            rawLatestPrompt
+        }
         val priorHistory: List<Content> = validMessages.dropLast(1).map { msg ->
             val mappedRole = if (msg.role.equals("user", ignoreCase = true)) "user" else "model"
             content(role = mappedRole) { text(msg.content) }
@@ -887,6 +1062,32 @@ class OpenChatAiRepository {
         internal const val POLISH_DRAFT_MAX_TOKENS = 384
 
         private const val AI_TIMEOUT_MS = 60_000L
+
+        const val SECTION_GLOBAL_AI = "global_ai"
+        const val SECTION_MODEL_SELECTION = "model_selection"
+
+        private val SEARCH_REFUSAL_PHRASES = listOf(
+            "cannot browse the internet", "can't browse the internet",
+            "cannot access the internet", "can't access the internet",
+            "no access to the internet", "no internet access",
+            "cannot search the web", "can't search the web",
+            "cannot search for videos", "can't search for videos",
+            "cannot search youtube", "can't search youtube",
+            "cannot search images", "can't search images",
+            "no access to real-time", "don't have access to real-time",
+            "do not have access to real-time", "don't have real-time access",
+            "knowledge cutoff", "my training data only goes",
+            "আমি ইন্টারনেট ব্রাউজ করতে পারি না", "আমি লাইভ সার্চ করতে পারি না",
+            "আমার ইন্টারনেট অ্যাক্সেস নেই", "আমি সরাসরি ভিডিও সার্চ করতে পারি না",
+            "আমি রিয়েল-টাইম তথ্য দেখতে পারি না", "আমি রিয়েল-টাইম তথ্য দেখতে পারি না"
+        )
+
+        @JvmStatic
+        fun isSearchCapabilityRefusal(responseText: String?): Boolean {
+            val lower = responseText?.lowercase(java.util.Locale.ROOT)?.trim().orEmpty()
+            if (lower.isEmpty()) return false
+            return SEARCH_REFUSAL_PHRASES.any { lower.contains(it) }
+        }
 
         internal const val ASSISTANT_SYSTEM_PROMPT =
             "You are OpenChat AI, the native assistant inside the OpenChat messaging app. " +

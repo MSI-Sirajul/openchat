@@ -3,6 +3,7 @@ package com.msi.openchat.feature.ai
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -38,6 +39,7 @@ import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.AppBackgroundManager
+import com.msi.openchat.feature.ai.settings.OpenChatAISettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -367,6 +369,12 @@ class OpenChatAiFragment : Fragment() {
                 val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.openchat_ai_code_label), codeText))
                 Toast.makeText(requireContext(), getString(R.string.openchat_ai_code_copied), Toast.LENGTH_SHORT).show()
+            },
+            onSettingsActionClick = { sectionKey ->
+                val ctx = context ?: return@OpenChatAiMessageAdapter
+                val intent = Intent(ctx, OpenChatAISettingsActivity::class.java)
+                    .putExtra(OpenChatAISettingsActivity.EXTRA_INITIAL_SECTION, sectionKey)
+                AppMotion.startActivityAnimated(requireActivity(), intent)
             }
         )
         binding.recyclerOpenchatAiMessages.apply {
