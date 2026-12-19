@@ -1691,6 +1691,7 @@
     <string name="emoji_picker_footer_hint">Long-press an emoji for skin tones</string>
     <string name="emoji_picker_footer_count">Unicode %1$s · %2$d emojis</string>
     <string name="emoji_picker_backspace_cd">Backspace</string>
+    <string name="emoji_picker_keyboard_cd">Switch to keyboard</string>
     <string name="emoji_picker_close_cd">Close emoji picker</string>
     <string name="chat_emoji_picker_cd">Open emoji picker</string>
     <string name="emoji_cat_recent">Recent</string>

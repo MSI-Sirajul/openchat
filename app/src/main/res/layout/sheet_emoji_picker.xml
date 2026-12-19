@@ -190,10 +190,33 @@
             android:src="@drawable/ic_search_24"
             app:tint="@color/color_secondary_text" />
 
+        <ImageButton
+            android:id="@+id/btnEmojiCloseDown"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/emoji_picker_close_cd"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_keyboard_arrow_down_24"
+            app:tint="@color/color_secondary_text" />
+
         <Space
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/btnEmojiKeyboard"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/emoji_picker_keyboard_cd"
+            android:padding="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_keyboard_24"
+            android:visibility="gone"
+            app:tint="@color/color_secondary_text" />
 
         <ImageButton
             android:id="@+id/btnEmojiBackspace"
@@ -216,6 +239,7 @@
             android:padding="13dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_close_24"
+            android:visibility="gone"
             app:tint="@color/color_secondary_text" />
     </LinearLayout>
 </LinearLayout>

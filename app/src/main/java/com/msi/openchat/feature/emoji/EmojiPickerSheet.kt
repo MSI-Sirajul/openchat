@@ -62,6 +62,7 @@ class EmojiPickerSheet(
     private val selectedReactionEmoji: String? = null,
     private val onEmojiSelected: (emoji: String) -> Unit,
     private val onBackspace: (() -> Unit)? = null,
+    private val onSwitchToKeyboard: (() -> Unit)? = null,
     private val onCloseRequested: (() -> Unit)? = null
 ) {
     enum class Mode {
@@ -91,6 +92,8 @@ class EmojiPickerSheet(
     private var dividerTabsRef: View? = null
     private var dividerBottomRef: View? = null
     private var btnBottomSearchRef: ImageButton? = null
+    private var btnCloseDownRef: ImageButton? = null
+    private var btnKeyboardRef: ImageButton? = null
     private var textEmptyMessageRef: TextView? = null
     private var btnBackspaceRef: ImageButton? = null
     private var btnCloseRef: ImageButton? = null
@@ -196,6 +199,8 @@ class EmojiPickerSheet(
         val textEmptyMessage = root.findViewById<TextView>(R.id.textEmojiEmptyMessage)
         val dividerBottom = root.findViewById<View>(R.id.dividerEmojiBottomBar)
         val btnBottomSearch = root.findViewById<ImageButton>(R.id.btnEmojiBottomSearch)
+        val btnCloseDown = root.findViewById<ImageButton>(R.id.btnEmojiCloseDown)
+        val btnKeyboard = root.findViewById<ImageButton>(R.id.btnEmojiKeyboard)
         val btnBackspace = root.findViewById<ImageButton>(R.id.btnEmojiBackspace)
         val btnClose = root.findViewById<ImageButton>(R.id.btnEmojiClose)
 
@@ -209,14 +214,18 @@ class EmojiPickerSheet(
         dividerTabsRef = dividerTabs
         dividerBottomRef = dividerBottom
         btnBottomSearchRef = btnBottomSearch
+        btnCloseDownRef = btnCloseDown
+        btnKeyboardRef = btnKeyboard
         textEmptyMessageRef = textEmptyMessage
         btnBackspaceRef = btnBackspace
         btnCloseRef = btnClose
 
         dragHandle.visibility = if (isInline) View.GONE else View.VISIBLE
         searchRow.visibility = View.GONE
+        btnCloseDown.visibility = View.VISIBLE
+        btnKeyboard.visibility = if (isInline && mode == Mode.COMPOSER) View.VISIBLE else View.GONE
         btnBackspace.visibility = if (mode == Mode.COMPOSER) View.VISIBLE else View.GONE
-        btnClose.visibility = if (isInline && mode == Mode.COMPOSER) View.GONE else View.VISIBLE
+        btnClose.visibility = View.GONE
 
         // Compact flat keyboard height for inline mode; slightly roomier for reaction sheet
         val density = context.resources.displayMetrics.density
@@ -402,10 +411,20 @@ class EmojiPickerSheet(
             }
         }
         btnBackspace.setOnClickListener { onBackspace?.invoke() }
-        btnClose.setOnClickListener {
-            dismiss()
-            onCloseRequested?.invoke()
+        btnKeyboard.setOnClickListener {
+            onSwitchToKeyboard?.invoke()
         }
+        val closeAction = {
+            if (isInline) {
+                onCloseRequested?.invoke()
+            } else {
+                dismiss()
+                onCloseRequested?.invoke()
+            }
+            Unit
+        }
+        btnCloseDown.setOnClickListener { closeAction() }
+        btnClose.setOnClickListener { closeAction() }
 
         val cached = repository.getDatasetOrNull()
         if (cached != null) {
@@ -471,6 +490,8 @@ class EmojiPickerSheet(
         dividerTabsRef?.setBackgroundColor(palette.divider)
         dividerBottomRef?.setBackgroundColor(palette.divider)
         btnBottomSearchRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        btnCloseDownRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
+        btnKeyboardRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
         textEmptyMessageRef?.setTextColor(palette.secondaryText)
         btnBackspaceRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
         btnCloseRef?.imageTintList = ColorStateList.valueOf(palette.secondaryText)
@@ -643,6 +664,8 @@ class EmojiPickerSheet(
         dividerTabsRef = null
         dividerBottomRef = null
         btnBottomSearchRef = null
+        btnCloseDownRef = null
+        btnKeyboardRef = null
         textEmptyMessageRef = null
         btnBackspaceRef = null
         btnCloseRef = null

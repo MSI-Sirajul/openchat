@@ -5,7 +5,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -36,10 +41,9 @@ import com.msi.openchat.core.ui.AppBlurHelper
 import com.msi.openchat.data.model.Message
 
 /**
- * Floating focused Reaction Pill + Vertical Action Menu overlay.
- *
- * Anchors strictly around the real [bubbleView] screen coordinates without ever moving or
- * duplicating the message bubble:
+ * Floating focused Reaction Pill + Vertical Action Menu overlay with a real-time
+ * spotlight cutout around the held [bubbleView] so the selected message stays
+ * bright, highlighted, clearly visible, and completely stationary:
  * - Default (enough room below): reaction pill above bubble, action menu below bubble.
  * - Bottom message (not enough room below): reaction pill above bubble, action menu stacked
  *   above the reaction pill.
@@ -71,6 +75,7 @@ class MessageActionOverlayPopup(
         val inflater = LayoutInflater.from(context)
         val root = inflater.inflate(R.layout.popup_message_interaction, null) as FrameLayout
 
+        val scrimPlaceholder = root.findViewById<View>(R.id.viewBubbleSpotlightScrim)
         val reactionPill = root.findViewById<LinearLayout>(R.id.cardReactionPill)
         val quickRow = root.findViewById<LinearLayout>(R.id.layoutQuickReactionsRow)
         val btnMoreReactions = root.findViewById<ImageButton>(R.id.btnMoreReactions)
@@ -83,9 +88,47 @@ class MessageActionOverlayPopup(
         val hostWindow = findHostWindow(anchorParent.context) ?: findHostWindow(context)
         val reducedMotion = AppMotion.isSystemReducedMotion(context)
 
-        // Subtle dim scrim scaled cleanly for light/dark themes
-        val scrimAlpha = if (isDark) 0x7A else 0x42
-        root.setBackgroundColor(Color.argb(scrimAlpha, 0, 0, 0))
+        // Exact bubble coordinates on screen (never moves or hides the original bubble)
+        val bubbleLoc = IntArray(2)
+        bubbleView.getLocationOnScreen(bubbleLoc)
+        val bubbleLeft = bubbleLoc[0]
+        val bubbleTop = bubbleLoc[1]
+        val bubbleRight = bubbleLeft + bubbleView.width
+        val bubbleBottom = bubbleTop + bubbleView.height
+        val bubbleCornerRadiusPx = ((resolvedTheme?.bubbles?.cornerRadiusDp ?: 18f).coerceIn(10f, 24f)) * density
+
+        // Replace scrim placeholder with hardware-layer spotlight cutout highlighting the held bubble
+        val scrimColor = Color.argb(if (isDark) 0x9C else 0x6E, 0, 0, 0)
+        val glowColor = ColorUtils.setAlphaComponent(palette.accentColor, if (isDark) 130 else 105)
+        val ringColor = ColorUtils.setAlphaComponent(
+            if (isDark) ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.35f) else palette.accentColor,
+            if (isDark) 235 else 210
+        )
+        val spotlightView = BubbleSpotlightScrimView(
+            context = context,
+            scrimColor = scrimColor,
+            glowColor = glowColor,
+            ringColor = ringColor,
+            targetScreenRect = RectF(
+                bubbleLeft.toFloat(),
+                bubbleTop.toFloat(),
+                bubbleRight.toFloat(),
+                bubbleBottom.toFloat()
+            ),
+            cornerRadiusPx = bubbleCornerRadiusPx
+        )
+        val placeholderIdx = root.indexOfChild(scrimPlaceholder)
+        if (placeholderIdx >= 0) {
+            root.removeViewAt(placeholderIdx)
+            root.addView(
+                spotlightView,
+                placeholderIdx,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
 
         // Style reaction pill & action menu with OpenChat theme + frosted blur
         if (resolvedTheme != null) {
@@ -170,11 +213,6 @@ class MessageActionOverlayPopup(
         val safeBottom = dm.heightPixels - (sysBars?.bottom ?: 0) - dp(12)
         val sideMargin = dp(12)
         val gapPx = dp(8)
-
-        val bubbleLoc = IntArray(2)
-        bubbleView.getLocationOnScreen(bubbleLoc)
-        val bubbleTop = bubbleLoc[1]
-        val bubbleBottom = bubbleLoc[1] + bubbleView.height
 
         fun applyPlacement() {
             val pillHeight = if (canReact) {
@@ -261,8 +299,8 @@ class MessageActionOverlayPopup(
                 val isDestructive = action == MessageAction.DELETE ||
                     action == MessageAction.DELETE_FOR_ME ||
                     action == MessageAction.DELETE_FOR_EVERYONE
-                val labelColor = if (isDestructive) Color.parseColor("#E53935") else palette.textColor
-                val iconColor = if (isDestructive) Color.parseColor("#E53935") else palette.secondaryTextColor
+                val labelColor = if (isDestructive) palette.errorColor else palette.textColor
+                val iconColor = if (isDestructive) palette.errorColor else palette.secondaryTextColor
 
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -333,8 +371,8 @@ class MessageActionOverlayPopup(
         // Entrance animation synced with AppMotion curves
         if (!reducedMotion) {
             val decel = PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f)
-            root.alpha = 0f
-            root.animate().alpha(1f).setDuration(150L).start()
+            spotlightView.alpha = 0f
+            spotlightView.animate().alpha(1f).setDuration(150L).start()
 
             if (canReact) {
                 reactionPill.alpha = 0f
@@ -410,6 +448,59 @@ class MessageActionOverlayPopup(
             .start()
     }
 
+    /**
+     * Fullscreen scrim that punches out a bright rounded-rect spotlight window directly over
+     * the held message bubble and outlines it with a crisp theme-primary highlight ring.
+     */
+    internal class BubbleSpotlightScrimView(
+        context: Context,
+        private val scrimColor: Int,
+        private val glowColor: Int,
+        private val ringColor: Int,
+        internal val targetScreenRect: RectF,
+        internal val cornerRadiusPx: Float
+    ) : View(context) {
+        private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        }
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = glowColor
+            strokeWidth = 5f * resources.displayMetrics.density
+        }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = ringColor
+            strokeWidth = 1.75f * resources.displayMetrics.density
+        }
+        private val drawRect = RectF()
+        private val viewLoc = IntArray(2)
+        private val padPx = 3f * resources.displayMetrics.density
+
+        init {
+            // Software/offscreen layer ensures PorterDuff.Mode.CLEAR cuts out the scrim cleanly
+            setLayerType(LAYER_TYPE_SOFTWARE, null)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            canvas.drawColor(scrimColor)
+            if (targetScreenRect.width() <= 0f || targetScreenRect.height() <= 0f) return
+
+            getLocationOnScreen(viewLoc)
+            drawRect.set(
+                targetScreenRect.left - viewLoc[0] - padPx,
+                targetScreenRect.top - viewLoc[1] - padPx,
+                targetScreenRect.right - viewLoc[0] + padPx,
+                targetScreenRect.bottom - viewLoc[1] + padPx
+            )
+            val radius = cornerRadiusPx + padPx
+            canvas.drawRoundRect(drawRect, radius, radius, clearPaint)
+            canvas.drawRoundRect(drawRect, radius, radius, glowPaint)
+            canvas.drawRoundRect(drawRect, radius, radius, ringPaint)
+        }
+    }
+
     private fun labelFor(action: MessageAction): String = when (action) {
         MessageAction.REPLY -> context.getString(R.string.msg_action_reply)
         MessageAction.FORWARD -> context.getString(R.string.msg_action_forward)
@@ -453,7 +544,8 @@ class MessageActionOverlayPopup(
         val textColor: Int,
         val secondaryTextColor: Int,
         val dividerColor: Int,
-        val accentColor: Int
+        val accentColor: Int,
+        val errorColor: Int
     )
 
     private fun resolveTheme(): ResolvedTheme? = try {
@@ -468,12 +560,14 @@ class MessageActionOverlayPopup(
         val secondary = resolved?.global?.secondaryText ?: ContextCompat.getColor(context, R.color.color_secondary_text)
         val divider = resolved?.global?.divider ?: ContextCompat.getColor(context, R.color.color_divider)
         val accent = resolved?.global?.primary ?: ContextCompat.getColor(context, R.color.color_primary)
+        val error = resolved?.global?.error ?: Color.parseColor("#E53935")
         return OverlayPalette(
             surfaceColor = ColorUtils.setAlphaComponent(surface, 238),
             textColor = text,
             secondaryTextColor = secondary,
             dividerColor = divider,
-            accentColor = accent
+            accentColor = accent,
+            errorColor = error
         )
     }
 

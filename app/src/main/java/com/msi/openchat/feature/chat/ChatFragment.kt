@@ -656,6 +656,41 @@ class ChatFragment : Fragment() {
                     }
                 }
             }
+            if (ServiceLocator.sessionManager.isOpenChatAiEnabled() && !chatViewModel.uiState.value.isContactDeleted) {
+                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = MENU_AI_SMART_REPLIES,
+                    title = getString(R.string.chat_menu_ai_smart_replies),
+                    iconRes = R.drawable.ic_sparkles_24,
+                    dividerAbove = true
+                ) { chatViewModel.generateSmartReplies() }
+                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = MENU_AI_POLISH_DRAFT,
+                    title = getString(R.string.chat_menu_ai_polish_draft),
+                    iconRes = R.drawable.ic_edit_24
+                ) {
+                    val draft = binding.etMessageInput.text?.toString().orEmpty()
+                    if (draft.isBlank()) {
+                        Toast.makeText(requireContext(), getString(R.string.chat_ai_draft_empty), Toast.LENGTH_SHORT).show()
+                    } else {
+                        chatViewModel.polishDraft(draft)
+                    }
+                }
+                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = MENU_AI_SUMMARIZE,
+                    title = getString(R.string.chat_menu_ai_summarize),
+                    iconRes = R.drawable.ic_subtitles_24
+                ) {
+                    Toast.makeText(requireContext(), getString(R.string.chat_ai_loading_summary), Toast.LENGTH_SHORT).show()
+                    chatViewModel.summarizeConversation()
+                }
+                items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                    id = MENU_AI_ASSISTANT,
+                    title = getString(R.string.chat_menu_ai_assistant),
+                    iconRes = R.drawable.ic_chat_24
+                ) {
+                    (activity as? MainActivity)?.navigateToOpenChatAi()
+                }
+            }
             items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
                 id = 5,
                 title = getString(R.string.chat_menu_clear_chat),
@@ -922,52 +957,6 @@ class ChatFragment : Fragment() {
                     title = getString(R.string.chat_attach_document),
                     iconRes = R.drawable.ic_file_24
                 ) { filePickerLauncher.launch(arrayOf("*/*")) }
-            )
-            activeOverflowPopup = com.msi.openchat.core.ui.OverflowMenuPopup.show(
-                anchor = v,
-                items = items,
-                hostWindow = activity?.window
-            ) {
-                activeOverflowPopup = null
-            }
-        }
-
-        binding.btnChatAi.setOnClickListener { v ->
-            activeOverflowPopup?.dismiss()
-            val items = listOf(
-                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
-                    id = 1,
-                    title = getString(R.string.chat_menu_ai_smart_replies),
-                    iconRes = R.drawable.ic_sparkles_24
-                ) { chatViewModel.generateSmartReplies() },
-                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
-                    id = 2,
-                    title = getString(R.string.chat_menu_ai_polish_draft),
-                    iconRes = R.drawable.ic_edit_24
-                ) {
-                    val draft = binding.etMessageInput.text?.toString().orEmpty()
-                    if (draft.isBlank()) {
-                        Toast.makeText(requireContext(), getString(R.string.chat_ai_draft_empty), Toast.LENGTH_SHORT).show()
-                    } else {
-                        chatViewModel.polishDraft(draft)
-                    }
-                },
-                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
-                    id = 3,
-                    title = getString(R.string.chat_menu_ai_summarize),
-                    iconRes = R.drawable.ic_subtitles_24
-                ) {
-                    Toast.makeText(requireContext(), getString(R.string.chat_ai_loading_summary), Toast.LENGTH_SHORT).show()
-                    chatViewModel.summarizeConversation()
-                },
-                com.msi.openchat.core.ui.OverflowMenuPopup.Item(
-                    id = 4,
-                    title = getString(R.string.chat_menu_ai_assistant),
-                    iconRes = R.drawable.ic_chat_24,
-                    dividerAbove = true
-                ) {
-                    (activity as? MainActivity)?.navigateToOpenChatAi()
-                }
             )
             activeOverflowPopup = com.msi.openchat.core.ui.OverflowMenuPopup.show(
                 anchor = v,
@@ -1324,7 +1313,6 @@ class ChatFragment : Fragment() {
                 launch {
                     ServiceLocator.sessionManager.openChatAiEnabled.collect { enabled ->
                         val deleted = vm.uiState.value.isContactDeleted
-                        binding.btnChatAi.visibility = if (enabled && !deleted) View.VISIBLE else View.GONE
                         if (!enabled || deleted) {
                             vm.dismissSmartReplies()
                         }
@@ -1544,10 +1532,6 @@ class ChatFragment : Fragment() {
             binding.layoutDeletedUserNotice.visibility = View.VISIBLE
         } else {
             binding.layoutDeletedUserNotice.visibility = View.GONE
-            val aiDesiredVis = if (ServiceLocator.sessionManager.isOpenChatAiEnabled()) View.VISIBLE else View.GONE
-            if (binding.btnChatAi.visibility != aiDesiredVis) {
-                binding.btnChatAi.visibility = aiDesiredVis
-            }
 
             if (state.isRecordingVoice) {
                 if (binding.layoutRecordingBar.visibility != View.VISIBLE) {
@@ -1670,6 +1654,13 @@ class ChatFragment : Fragment() {
                     input.dispatchKeyEvent(
                         android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DEL)
                     )
+                },
+                onSwitchToKeyboard = {
+                    val safeBinding = _binding ?: return@EmojiPickerSheet
+                    hideInlineEmojiPanel()
+                    safeBinding.etMessageInput.requestFocus()
+                    val kImm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    kImm?.showSoftInput(safeBinding.etMessageInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                 },
                 onCloseRequested = {
                     hideInlineEmojiPanel()
@@ -1825,6 +1816,10 @@ class ChatFragment : Fragment() {
         private const val MENU_DELETE_CONVERSATION = 9
         private const val MENU_TOGGLE_LOCK_CHAT = 10
         private const val MENU_TOGGLE_HIDE_CHAT = 11
+        private const val MENU_AI_SMART_REPLIES = 12
+        private const val MENU_AI_POLISH_DRAFT = 13
+        private const val MENU_AI_SUMMARIZE = 14
+        private const val MENU_AI_ASSISTANT = 15
 
         fun newInstance(
             conversationId: String,

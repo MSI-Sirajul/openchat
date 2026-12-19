@@ -4,9 +4,15 @@
     android:id="@+id/overlayInteractionRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#52000000"
     android:clickable="true"
     android:focusable="true">
+
+    <!-- Dynamic spotlight scrim cutting a rounded-rect window over the held message bubble -->
+    <View
+        android:id="@+id/viewBubbleSpotlightScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
 
     <!-- Reaction pill positioned strictly relative to the real bubbleView (never moves the message) -->
     <LinearLayout

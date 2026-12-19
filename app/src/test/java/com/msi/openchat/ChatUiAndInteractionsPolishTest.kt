@@ -1,6 +1,8 @@
 package com.msi.openchat
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.RectF
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +29,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -222,5 +226,68 @@ class ChatUiAndInteractionsPolishTest {
         assertEquals("Typing...", binding.chatLastMessage.text.toString())
         holder.bind(activeConv.copy(isPeerTyping = false), isSelected = false)
         assertEquals("Hey there!", binding.chatLastMessage.text.toString())
+    }
+
+    @Test
+    fun messageInteractionOverlay_hasSpotlightScrim_andInitializesCutoutView() {
+        val root = LayoutInflater.from(themedContext).inflate(R.layout.popup_message_interaction, null)
+        assertNotNull(root.findViewById<View>(R.id.viewBubbleSpotlightScrim))
+
+        val rect = RectF(100f, 400f, 620f, 540f)
+        val scrim = MessageActionOverlayPopup.BubbleSpotlightScrimView(
+            context = themedContext,
+            scrimColor = Color.argb(0x9C, 0, 0, 0),
+            glowColor = Color.argb(130, 0, 122, 255),
+            ringColor = Color.argb(235, 0, 122, 255),
+            targetScreenRect = rect,
+            cornerRadiusPx = 36f
+        )
+        assertEquals(rect, scrim.targetScreenRect)
+        assertEquals(36f, scrim.cornerRadiusPx, 0.01f)
+        assertEquals(View.LAYER_TYPE_SOFTWARE, scrim.layerType)
+    }
+
+    @Test
+    fun emojiPicker_bottomBar_hasCloseArrowAfterSearch_andKeyboardBeforeBackspace() {
+        val root = LayoutInflater.from(themedContext).inflate(R.layout.sheet_emoji_picker, null)
+        val bar = root.findViewById<LinearLayout>(R.id.layoutEmojiBottomBar)
+        val searchIdx = bar.indexOfChild(root.findViewById(R.id.btnEmojiBottomSearch))
+        val closeDown = root.findViewById<View>(R.id.btnEmojiCloseDown)
+        val closeDownIdx = bar.indexOfChild(closeDown)
+        val keyboard = root.findViewById<View>(R.id.btnEmojiKeyboard)
+        val keyboardIdx = bar.indexOfChild(keyboard)
+        val backspaceIdx = bar.indexOfChild(root.findViewById(R.id.btnEmojiBackspace))
+        val closeBtn = root.findViewById<View>(R.id.btnEmojiClose)
+
+        assertTrue("Search icon must exist", searchIdx >= 0)
+        assertEquals("Down arrow must sit directly after search icon", searchIdx + 1, closeDownIdx)
+        assertTrue("Keyboard icon must exist", keyboardIdx >= 0)
+        assertEquals("Keyboard icon must sit directly before backspace", backspaceIdx - 1, keyboardIdx)
+        assertEquals(View.VISIBLE, closeDown.visibility)
+        assertEquals(View.GONE, closeBtn.visibility)
+
+        val minTouchPx = (48 * themedContext.resources.displayMetrics.density).toInt()
+        assertEquals(minTouchPx, closeDown.layoutParams.width)
+        assertEquals(minTouchPx, closeDown.layoutParams.height)
+        assertEquals(minTouchPx, keyboard.layoutParams.width)
+        assertEquals(minTouchPx, keyboard.layoutParams.height)
+    }
+
+    @Test
+    fun fragmentChatLayout_movesEmojiIntoInputPillLeftCorner_andRemovesAiButton() {
+        val chatRoot = LayoutInflater.from(themedContext).inflate(R.layout.fragment_chat, null)
+        val inputPill = chatRoot.findViewById<LinearLayout>(R.id.layout_composer_input_pill)
+        assertNotNull(inputPill)
+
+        val emojiBtn = inputPill.findViewById<View>(R.id.btn_chat_emoji)
+        val messageInput = inputPill.findViewById<View>(R.id.et_message_input)
+        assertNotNull("Emoji button must be inside input pill", emojiBtn)
+        assertNotNull("Message input must be inside input pill", messageInput)
+        assertEquals("Emoji button must be at left corner of input pill", 0, inputPill.indexOfChild(emojiBtn))
+        assertEquals("Message input must follow emoji button", 1, inputPill.indexOfChild(messageInput))
+        assertNull("Message input must use pill background instead of its own", messageInput.background)
+
+        val aiId = context.resources.getIdentifier("btn_chat_ai", "id", context.packageName)
+        assertEquals("btn_chat_ai should be completely removed from fragment_chat.xml", 0, aiId)
     }
 }
