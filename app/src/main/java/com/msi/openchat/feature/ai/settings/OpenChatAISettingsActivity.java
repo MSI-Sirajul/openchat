@@ -21,6 +21,7 @@ import com.example.databinding.IncludeAiSecDashboardBinding;
 import com.example.databinding.ItemAiNavCardBinding;
 import com.google.android.material.chip.Chip;
 import com.msi.openchat.core.ai.OpenChatAIEngine;
+import com.msi.openchat.core.ai.model.AIModelInfo;
 import com.msi.openchat.core.ai.provider.AIProviderType;
 import com.msi.openchat.core.ai.request.AIExecutionMode;
 import com.msi.openchat.core.ai.security.AICredentialManager;
@@ -68,6 +69,7 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
     private OpenChatAISettingsSection currentSection = OpenChatAISettingsSection.DASHBOARD;
     private boolean bindingMasterSwitch = false;
     private boolean bindingChipBar = false;
+    @Nullable private android.view.MenuItem personalResetMenuItem = null;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -115,6 +117,9 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
 
     @Override
     protected void onDestroy() {
+        if (controlHelper != null) {
+            controlHelper.release();
+        }
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -254,6 +259,25 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
 
     private void wireDashboard() {
         binding.toolbarAiSettings.setNavigationOnClickListener(v -> handleBackNavigation());
+        android.view.Menu menu = binding.toolbarAiSettings.getMenu();
+        menu.clear();
+        personalResetMenuItem = menu.add(
+                android.view.Menu.NONE,
+                View.generateViewId(),
+                android.view.Menu.NONE,
+                R.string.ai_btn_reset_defaults
+        );
+        personalResetMenuItem.setIcon(R.drawable.baseline_reset_alt_24);
+        personalResetMenuItem.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
+        personalResetMenuItem.setVisible(currentSection == OpenChatAISettingsSection.PERSONAL_AI);
+        binding.toolbarAiSettings.setOnMenuItemClickListener(item -> {
+            if (personalResetMenuItem != null && item.getItemId() == personalResetMenuItem.getItemId()) {
+                controlHelper.resetPersonalSettingsToDefaults();
+                return true;
+            }
+            return false;
+        });
+
         binding.secDashboard.switchAiDashMaster.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (bindingMasterSwitch) return;
             engine.setMasterAiEnabled(isChecked);
@@ -289,6 +313,14 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
             }
         }
         binding.toolbarAiSettings.setTitle(section.titleRes);
+        if (personalResetMenuItem != null) {
+            personalResetMenuItem.setVisible(section == OpenChatAISettingsSection.PERSONAL_AI);
+            if (resolvedTheme != null && personalResetMenuItem.getIcon() != null) {
+                android.graphics.drawable.Drawable icon = personalResetMenuItem.getIcon().mutate();
+                icon.setTint(resolvedTheme.getGlobal().getPrimaryText());
+                personalResetMenuItem.setIcon(icon);
+            }
+        }
 
         Chip targetChip = sectionChips.get(section);
         if (targetChip != null) {
@@ -379,6 +411,10 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
             AIPersonalSettingsEntity ps = engine.getPersonalSettings(uid);
             AIExecutionMode mode = AIExecutionMode.fromKey(ps.executionMode);
             String model = engine.getProviderManager().resolveModelId(uid, active, null, mode, false, false);
+            AIModelInfo modelInfo = (model != null && !model.trim().isEmpty())
+                    ? engine.getModelManager().findModel(uid, active, model)
+                    : null;
+            boolean isFreeTier = resolveIsFreeTier(active, model, modelInfo);
             AICredentialManager.CredentialInspection cred =
                     engine.getCredentialManager().inspectCredential(uid, active);
             String syncSummary = engine.getCloudSyncManager().getCurrentSyncSummary(uid);
@@ -391,37 +427,81 @@ public final class OpenChatAISettingsActivity extends ThemedActivity
                 bindingMasterSwitch = false;
 
                 String modelLabel = (model != null && !model.isEmpty()) ? model : "Auto";
-                dash.textAiDashSummary.setText(
-                        active.displayName + " • " + modelLabel + " • " + mode.label
-                );
-                dash.textAiDashCredBadge.setText(
-                        (masterEnabled ? "Master AI: Enabled" : "Master AI: Disabled")
-                                + "  |  Credential: " + cred.source.name()
-                                + "  |  Status: " + (cred.configured ? "Ready" : "Needs Setup / Firebase Fallback")
-                );
-                dash.textAiDashScopeBadge.setText(
-                        ps.globalAiEnabled
-                                ? "Scope: Global AI (External Search & Web Reader Available)"
-                                : "Scope: In-App Only (OpenChat Focused)"
-                );
+                dash.textAiDashProviderName.setText(active.displayName);
+                dash.textAiDashModelName.setText(modelLabel);
+                dash.textAiDashActivePill.setText(isFreeTier ? R.string.ai_tier_free : R.string.ai_tier_paid);
                 dash.textAiDashSyncStatus.setText(syncSummary);
+
                 ResolvedTheme theme = getResolvedTheme();
                 OpenChatAIThemeApplier.styleSectionIfNeeded(
                         dash.getRoot(), OpenChatAISettingsSection.DASHBOARD, theme, themedSections
                 );
-                boolean dashActive = masterEnabled && cred.configured;
-                dash.pillAiDashActive.setVisibility(masterEnabled ? View.VISIBLE : View.GONE);
-                OpenChatAIThemeApplier.applyActiveCardHighlight(dash.cardAiDashStatus, theme, dashActive);
-                if (masterEnabled) {
+                dash.pillAiDashActive.setVisibility(View.VISIBLE);
+                int accentColor = isFreeTier
+                        ? OpenChatAIThemeApplier.resolveActiveGreen(this, theme)
+                        : theme.getGlobal().getPrimary();
+                float density = getResources().getDisplayMetrics().density;
+                android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
+                cardBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                cardBg.setCornerRadius(14f * density);
+                cardBg.setColor(android.graphics.Color.TRANSPARENT);
+                cardBg.setStroke(
+                        Math.max(1, Math.round(1f * density)),
+                        masterEnabled && cred.configured
+                                ? androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, theme.isDark() ? 150 : 125)
+                                : theme.getGlobal().getDivider()
+                );
+                dash.cardAiDashStatus.setBackground(cardBg);
+
+                android.graphics.drawable.GradientDrawable masterBg = new android.graphics.drawable.GradientDrawable();
+                masterBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                masterBg.setCornerRadius(14f * density);
+                masterBg.setColor(android.graphics.Color.TRANSPARENT);
+                masterBg.setStroke(Math.max(1, Math.round(1f * density)), theme.getGlobal().getDivider());
+                dash.cardAiDashMaster.setBackground(masterBg);
+
+                if (isFreeTier) {
                     OpenChatAIThemeApplier.styleActivePillContainer(
                             dash.pillAiDashActive,
                             dash.dotAiDashActive,
                             dash.textAiDashActivePill,
                             theme
                     );
+                } else {
+                    int paidBg = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                            theme.getGlobal().getPrimary(), theme.isDark() ? 40 : 24);
+                    int paidStroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                            theme.getGlobal().getPrimary(), theme.isDark() ? 140 : 115);
+                    android.graphics.drawable.GradientDrawable pillBg = new android.graphics.drawable.GradientDrawable();
+                    pillBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                    pillBg.setCornerRadius(999f * density);
+                    pillBg.setColor(paidBg);
+                    pillBg.setStroke(Math.max(1, Math.round(1f * density)), paidStroke);
+                    dash.pillAiDashActive.setBackground(pillBg);
+                    dash.dotAiDashActive.setBackgroundTintList(
+                            android.content.res.ColorStateList.valueOf(theme.getGlobal().getPrimary()));
+                    dash.textAiDashActivePill.setTextColor(theme.getGlobal().getPrimary());
                 }
             });
         });
+    }
+
+    private static boolean resolveIsFreeTier(
+            @NonNull AIProviderType active,
+            @Nullable String modelId,
+            @Nullable AIModelInfo info
+    ) {
+        if (info != null && info.capabilities != null && info.capabilities.pricing != null) {
+            if (info.capabilities.pricing.isVerifiedFree()) return true;
+            if (info.capabilities.pricing.status == com.msi.openchat.core.ai.model.PricingInfo.PricingStatus.PAID) {
+                return false;
+            }
+        }
+        String lower = modelId != null ? modelId.toLowerCase(java.util.Locale.US) : "";
+        if (lower.contains(":free")) return true;
+        return active == AIProviderType.GEMINI
+                || active == AIProviderType.GROQ
+                || active == AIProviderType.COHERE;
     }
 
     @NonNull

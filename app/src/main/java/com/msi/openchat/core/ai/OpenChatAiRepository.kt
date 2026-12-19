@@ -909,6 +909,13 @@ class OpenChatAiRepository {
             return when (type) {
                 AIProviderType.GEMINI -> "Gemini"
                 AIProviderType.OPENROUTER -> "OpenRouter"
+                AIProviderType.OPENAI -> "OpenAI"
+                AIProviderType.DEEPSEEK -> "DeepSeek"
+                AIProviderType.CLAUDE -> "Claude"
+                AIProviderType.GROQ -> "Groq"
+                AIProviderType.MISTRAL -> "Mistral"
+                AIProviderType.XAI -> "Grok"
+                AIProviderType.COHERE -> "Cohere"
                 AIProviderType.CUSTOM_OPENAI -> "Custom"
             }
         }

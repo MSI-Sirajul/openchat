@@ -66,6 +66,7 @@ public final class AIPromptManager {
             } else {
                 sb.append("- External Command Reasoning is DISABLED: keep reasoning centered on OpenChat workflows unless specifically fetching enabled search/web tools.\n");
             }
+            sb.append("- Worldwide Media Search (`media_search`) supports `video` (YouTube), `image` (verified HTTPS images), and `audio` (playable previews). When returning web, video, image, or audio results, include clean Markdown HTTPS links (`[Title](https://...)`) so OpenChat renders rich in-app previews and inline players automatically.\n");
         } else {
             sb.append("\nIN-APP ONLY MODE (STRICT):\n");
             sb.append("- Global AI is currently OFF. Operate STRICTLY within OpenChat in-app workflows (chat assistance, messaging, summaries, drafts, theme adjustments, friend lookup, calls, and enabled in-app tools).\n");

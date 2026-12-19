@@ -67,6 +67,65 @@ function validCreatePayload(userId, overrides = {}) {
         apiKey: "sk-or-v1-test-key-alice",
         updatedAtMs: Date.now() - 1000,
       },
+      openai: {
+        providerType: "openai",
+        displayName: "OpenAI",
+        endpointUrl: "https://api.openai.com/v1",
+        selectedModelId: "gpt-4o-mini",
+        autoSelectFree: false,
+        enabled: true,
+        updatedAtMs: Date.now() - 1000,
+      },
+      deepseek: {
+        providerType: "deepseek",
+        displayName: "DeepSeek",
+        endpointUrl: "https://api.deepseek.com/v1",
+        selectedModelId: "deepseek-chat",
+        autoSelectFree: false,
+        enabled: true,
+        updatedAtMs: Date.now() - 1000,
+      },
+      claude: {
+        providerType: "claude",
+        displayName: "Anthropic Claude",
+        endpointUrl: "https://api.anthropic.com/v1",
+        selectedModelId: "claude-3-5-sonnet-latest",
+        autoSelectFree: false,
+        enabled: true,
+        updatedAtMs: Date.now() - 1000,
+      },
+      groq: {
+        providerType: "groq",
+        displayName: "Groq",
+        endpointUrl: "https://api.groq.com/openai/v1",
+        autoSelectFree: true,
+        enabled: true,
+        updatedAtMs: Date.now() - 1000,
+      },
+      mistral: {
+        providerType: "mistral",
+        displayName: "Mistral AI",
+        endpointUrl: "https://api.mistral.ai/v1",
+        autoSelectFree: false,
+        enabled: true,
+        updatedAtMs: Date.now() - 1000,
+      },
+      xai: {
+        providerType: "xai",
+        displayName: "xAI (Grok)",
+        endpointUrl: "https://api.x.ai/v1",
+        autoSelectFree: false,
+        enabled: true,
+        updatedAtMs: Date.now() - 1000,
+      },
+      cohere: {
+        providerType: "cohere",
+        displayName: "Cohere",
+        endpointUrl: "https://api.cohere.ai/compatibility/v1",
+        autoSelectFree: false,
+        enabled: true,
+        updatedAtMs: Date.now() - 1000,
+      },
       custom_openai: {
         providerType: "custom_openai",
         displayName: "My Gateway",
@@ -126,7 +185,7 @@ test("Unauthenticated user: cannot read, list, or write ai_sync config", async (
   );
 });
 
-test("Owner create, update (all 3 providers), list, get, and delete succeed", async () => {
+test("Owner create, update (all 10 providers), list, get, and delete succeed", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const docRef = aliceDb.collection("users").doc(ALICE_UID).collection("ai_sync").doc("config");
 
@@ -134,10 +193,10 @@ test("Owner create, update (all 3 providers), list, get, and delete succeed", as
   await assertSucceeds(docRef.get());
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_sync").get());
 
-  // Full partial update preserving createdAt and userId
+  // Full partial update preserving createdAt and userId, switching to a newly added provider
   await assertSucceeds(
     docRef.update({
-      activeProvider: "custom_openai",
+      activeProvider: "deepseek",
       globalAiEnabled: false,
       updatedAtMs: Date.now(),
       updatedAt: new Date(Date.now() - 500),
@@ -158,6 +217,16 @@ test("Owner create, update (all 3 providers), list, get, and delete succeed", as
           autoSelectFree: true,
           enabled: true,
           apiKey: "sk-or-v1-updated",
+          updatedAtMs: Date.now(),
+        },
+        deepseek: {
+          providerType: "deepseek",
+          displayName: "DeepSeek",
+          endpointUrl: "https://api.deepseek.com/v1",
+          selectedModelId: "deepseek-reasoner",
+          autoSelectFree: false,
+          enabled: true,
+          apiKey: "sk-deepseek-test-key",
           updatedAtMs: Date.now(),
         },
         custom_openai: {

@@ -240,6 +240,13 @@
         app:dividerColor="@color/color_divider"
         app:dividerThickness="0.5dp" />
 
+    <!-- Dynamically populated built-in providers: OpenAI, DeepSeek, Claude, Groq, Mistral, xAI, Cohere -->
+    <LinearLayout
+        android:id="@+id/container_builtin_providers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
     <!-- Custom OpenAI-Compatible Provider Row -->
     <LinearLayout
         android:id="@+id/card_provider_custom"

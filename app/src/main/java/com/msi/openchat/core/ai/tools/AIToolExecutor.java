@@ -91,7 +91,7 @@ public final class AIToolExecutor {
         }
 
         // Global AI scope enforcement for external public web tools
-        if ("web_search".equals(name) || "read_website".equals(name)) {
+        if ("web_search".equals(name) || "read_website".equals(name) || "media_search".equals(name)) {
             AIPersonalSettingsEntity ps = providerManager.getOrCreatePersonalSettings(userId);
             if (!ps.globalAiEnabled) {
                 auditLogger.log(userId, "GLOBAL_AI_SCOPE_DENIED", name, AIPermissionCategory.WEB_ACCESS.storageKey,
@@ -107,6 +107,20 @@ public final class AIToolExecutor {
                 auditLogger.log(userId, "GLOBAL_AI_READER_DENIED", name, AIPermissionCategory.WEB_ACCESS.storageKey,
                         AIAuditLogger.OUTCOME_DENIED, "Blocked read_website while Website Reader is OFF", null);
                 return AIToolResult.denied(name, "Website Reader is disabled in Global AI settings.");
+            }
+            if ("media_search".equals(name)) {
+                com.msi.openchat.core.ai.storage.AIStudioPrefs prefs =
+                        new com.msi.openchat.core.ai.storage.AIStudioPrefs(appContext);
+                String mType = call.arguments.optString("media_type", "").trim().toLowerCase(java.util.Locale.US);
+                if ("video".equals(mType) && !prefs.isVideoSearchEnabled(userId)) {
+                    return AIToolResult.denied(name, "Video Search is disabled in Global AI settings.");
+                }
+                if ("image".equals(mType) && !prefs.isImageSearchEnabled(userId)) {
+                    return AIToolResult.denied(name, "Image Search is disabled in Global AI settings.");
+                }
+                if ("audio".equals(mType) && !prefs.isAudioSearchEnabled(userId)) {
+                    return AIToolResult.denied(name, "Audio Search is disabled in Global AI settings.");
+                }
             }
         }
 
@@ -433,6 +447,20 @@ public final class AIToolExecutor {
                     JSONObject data = AIWebToolsHelper.readWebsite(url);
                     auditAllowed(userId, name, AIPermissionCategory.WEB_ACCESS, "Global AI read website: " + data.optString("final_url", url));
                     return AIToolResult.success(name, "Read public webpage content.", data);
+                }
+
+                case "media_search": {
+                    String query = args.optString("query", "").trim();
+                    String mediaType = args.optString("media_type", "video").trim();
+                    if (query.isEmpty()) {
+                        return AIToolResult.validationError(name, "Search query is required.");
+                    }
+                    int maxResults = args.optInt("max_results", 4);
+                    JSONObject data = AIWebToolsHelper.searchMedia(query, mediaType, maxResults);
+                    int count = data.optInt("count", 0);
+                    auditAllowed(userId, name, AIPermissionCategory.WEB_ACCESS,
+                            "Global AI " + mediaType + " search (" + count + " results)");
+                    return AIToolResult.success(name, "Found " + count + " " + mediaType + " result(s).", data);
                 }
 
                 default:

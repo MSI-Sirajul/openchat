@@ -208,6 +208,120 @@ public final class AIWebToolsHelper {
     }
 
     @NonNull
+    public static JSONObject searchMedia(
+            @NonNull String rawQuery,
+            @NonNull String rawMediaType,
+            int requestedMaxResults
+    ) throws IOException {
+        String query = rawQuery.trim();
+        if (query.isEmpty()) {
+            throw new IllegalArgumentException("Search query cannot be empty.");
+        }
+        String mediaType = rawMediaType.trim().toLowerCase(Locale.US);
+        int limit = Math.max(1, Math.min(6, requestedMaxResults <= 0 ? 4 : requestedMaxResults));
+        JSONArray results = new JSONArray();
+        String source;
+
+        if ("video".equals(mediaType)) {
+            source = "youtube_public_search";
+            String encoded = URLEncoder.encode("site:youtube.com/watch " + query, "UTF-8");
+            try {
+                String ddgBase = duckDuckGoBaseUrlForTests != null
+                        ? duckDuckGoBaseUrlForTests
+                        : "https://html.duckduckgo.com/html/";
+                String url = ddgBase + (ddgBase.contains("?") ? "&" : "?") + "q=" + encoded;
+                FetchResult fetched = executeSafeGet(url, MAX_BODY_BYTES);
+                if (fetched.statusCode >= 200 && fetched.statusCode < 300) {
+                    JSONArray parsed = parseDuckDuckGoResults(fetched.body, limit * 2);
+                    for (int i = 0; i < parsed.length() && results.length() < limit; i++) {
+                        JSONObject item = parsed.optJSONObject(i);
+                        if (item == null) continue;
+                        String link = item.optString("url", "");
+                        if (link.contains("youtube.com/watch") || link.contains("youtu.be/")) {
+                            item.put("media_type", "video");
+                            results.put(item);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        } else if ("image".equals(mediaType)) {
+            source = "wikimedia_commons";
+            String encoded = URLEncoder.encode(query, "UTF-8");
+            String apiUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=search"
+                    + "&gsrnamespace=6&gsrlimit=" + limit
+                    + "&prop=imageinfo&iiprop=url|mime|size&format=json&gsrsearch=" + encoded;
+            try {
+                FetchResult fetched = executeSafeGet(apiUrl, MAX_BODY_BYTES);
+                if (fetched.statusCode >= 200 && fetched.statusCode < 300) {
+                    JSONObject root = new JSONObject(fetched.body);
+                    JSONObject queryObj = root.optJSONObject("query");
+                    JSONObject pages = queryObj != null ? queryObj.optJSONObject("pages") : null;
+                    if (pages != null) {
+                        java.util.Iterator<String> keys = pages.keys();
+                        while (keys.hasNext() && results.length() < limit) {
+                            JSONObject page = pages.optJSONObject(keys.next());
+                            if (page == null) continue;
+                            JSONArray infos = page.optJSONArray("imageinfo");
+                            JSONObject info = (infos != null && infos.length() > 0) ? infos.optJSONObject(0) : null;
+                            if (info == null) continue;
+                            String mime = info.optString("mime", "").toLowerCase(Locale.US);
+                            String imgUrl = info.optString("url", "").trim();
+                            if ((mime.startsWith("image/jpeg") || mime.startsWith("image/png") || mime.startsWith("image/webp"))
+                                    && validatePublicWebUrl(imgUrl).valid) {
+                                String cleanTitle = page.optString("title", "Image").replaceFirst("^File:", "");
+                                results.put(new JSONObject()
+                                        .put("title", cleanTitle)
+                                        .put("url", imgUrl)
+                                        .put("media_type", "image")
+                                        .put("snippet", info.optInt("width", 0) + "x" + info.optInt("height", 0)));
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        } else if ("audio".equals(mediaType)) {
+            source = "itunes_public_previews";
+            String encoded = URLEncoder.encode(query, "UTF-8");
+            String apiUrl = "https://itunes.apple.com/search?term=" + encoded + "&media=music&limit=" + limit;
+            try {
+                FetchResult fetched = executeSafeGet(apiUrl, MAX_BODY_BYTES);
+                if (fetched.statusCode >= 200 && fetched.statusCode < 300) {
+                    JSONObject root = new JSONObject(fetched.body);
+                    JSONArray items = root.optJSONArray("results");
+                    if (items != null) {
+                        for (int i = 0; i < items.length() && results.length() < limit; i++) {
+                            JSONObject track = items.optJSONObject(i);
+                            if (track == null) continue;
+                            String previewUrl = track.optString("previewUrl", "").trim();
+                            if (previewUrl.isEmpty() || !validatePublicWebUrl(previewUrl).valid) continue;
+                            String trackName = track.optString("trackName", "Audio Preview").trim();
+                            String artistName = track.optString("artistName", "").trim();
+                            results.put(new JSONObject()
+                                    .put("title", artistName.isEmpty() ? trackName : (trackName + " — " + artistName))
+                                    .put("url", previewUrl)
+                                    .put("media_type", "audio")
+                                    .put("snippet", track.optString("collectionName", "")));
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        } else {
+            return searchWeb(query, limit);
+        }
+
+        JSONObject out = new JSONObject();
+        try {
+            out.put("query", query);
+            out.put("media_type", mediaType);
+            out.put("source", source);
+            out.put("results", results);
+            out.put("count", results.length());
+            out.put("untrusted_source", true);
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    @NonNull
     public static JSONObject readWebsite(@NonNull String rawUrl) throws IOException {
         UrlValidationResult validation = validatePublicWebUrl(rawUrl);
         if (!validation.valid) {

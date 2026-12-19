@@ -61,6 +61,13 @@ public final class AIProviderManager {
 
         providers.put(AIProviderType.GEMINI, geminiProvider);
         providers.put(AIProviderType.OPENROUTER, openRouterProvider);
+        providers.put(AIProviderType.OPENAI, new BuiltInOpenAIProvider(AIProviderType.OPENAI, credentialManager));
+        providers.put(AIProviderType.DEEPSEEK, new BuiltInOpenAIProvider(AIProviderType.DEEPSEEK, credentialManager));
+        providers.put(AIProviderType.CLAUDE, new AnthropicClaudeProvider(credentialManager));
+        providers.put(AIProviderType.GROQ, new BuiltInOpenAIProvider(AIProviderType.GROQ, credentialManager));
+        providers.put(AIProviderType.MISTRAL, new BuiltInOpenAIProvider(AIProviderType.MISTRAL, credentialManager));
+        providers.put(AIProviderType.XAI, new BuiltInOpenAIProvider(AIProviderType.XAI, credentialManager));
+        providers.put(AIProviderType.COHERE, new BuiltInOpenAIProvider(AIProviderType.COHERE, credentialManager));
         providers.put(AIProviderType.CUSTOM_OPENAI, customProvider);
     }
 
@@ -197,6 +204,15 @@ public final class AIProviderManager {
             );
             if (liveFree != null) resolved = liveFree.modelId;
         }
+        if (resolved == null) {
+            AIProvider p = getProvider(type);
+            if (p instanceof BuiltInOpenAIProvider) {
+                List<AIModelInfo> curated = ((BuiltInOpenAIProvider) p).getCuratedModels();
+                if (!curated.isEmpty()) resolved = curated.get(0).modelId;
+            } else if (p instanceof AnthropicClaudeProvider) {
+                resolved = "claude-3-5-sonnet-latest";
+            }
+        }
         return resolved;
     }
 
@@ -311,6 +327,13 @@ public final class AIProviderManager {
         AIProviderType[] order = new AIProviderType[]{
                 AIProviderType.GEMINI,
                 AIProviderType.OPENROUTER,
+                AIProviderType.OPENAI,
+                AIProviderType.DEEPSEEK,
+                AIProviderType.CLAUDE,
+                AIProviderType.GROQ,
+                AIProviderType.MISTRAL,
+                AIProviderType.XAI,
+                AIProviderType.COHERE,
                 AIProviderType.CUSTOM_OPENAI
         };
         for (AIProviderType candidate : order) {

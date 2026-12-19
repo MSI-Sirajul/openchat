@@ -20,6 +20,7 @@ import com.msi.openchat.core.motion.AppMotion
 import com.msi.openchat.core.theme.GlassEffectStyler
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeRuntime
+import com.msi.openchat.feature.ai.media.AiMediaCardBinder
 import kotlin.math.roundToInt
 
 class OpenChatAiMessageAdapter private constructor(
@@ -196,6 +197,7 @@ class OpenChatAiMessageAdapter private constructor(
         private var lastRenderedMarkdown: String? = null
         private var lastRenderedThemeKey: Int = Int.MIN_VALUE
         private var lastRenderedLinks: Boolean? = null
+        private var lastRenderedMediaSignature: String? = null
 
         init {
             binding.btnOpenchatAiCopy.setOnClickListener {
@@ -220,6 +222,8 @@ class OpenChatAiMessageAdapter private constructor(
 
         fun onRecycled() {
             AppMotion.pauseLottie(binding.lottieOpenchatAiMsgIcon)
+            AiMediaCardBinder.release(binding.layoutOpenchatAiMediaContainer)
+            lastRenderedMediaSignature = null
         }
 
         fun bind(item: OpenChatAiMessage, resolved: ResolvedTheme) {
@@ -283,6 +287,9 @@ class OpenChatAiMessageAdapter private constructor(
                     binding.layoutOpenchatAiModelContainer.visibility = View.GONE
                 }
                 AppMotion.pauseLottie(binding.lottieOpenchatAiMsgIcon)
+                AiMediaCardBinder.release(binding.layoutOpenchatAiMediaContainer)
+                binding.layoutOpenchatAiMediaContainer.visibility = View.GONE
+                lastRenderedMediaSignature = null
 
                 if (themeOrRoleChanged) {
                     lastAppliedThemeKey = paints.themeKey
@@ -391,7 +398,10 @@ class OpenChatAiMessageAdapter private constructor(
                     lastRenderedMarkdown = null
                     lastRenderedThemeKey = Int.MIN_VALUE
                     lastRenderedLinks = null
+                    lastRenderedMediaSignature = null
                     clearDynamicSegmentViews()
+                    AiMediaCardBinder.release(binding.layoutOpenchatAiMediaContainer)
+                    binding.layoutOpenchatAiMediaContainer.visibility = View.GONE
                     binding.textOpenchatAiModelMsg.visibility = View.VISIBLE
                     binding.textOpenchatAiModelMsg.text = ctx.getString(R.string.openchat_ai_thinking)
                 } else {
@@ -416,6 +426,18 @@ class OpenChatAiMessageAdapter private constructor(
                             enableLinks = enableLinks,
                             onCopyCodeClick = onCopyCodeClick ?: onCopyClick
                         )
+                    }
+                    if (hasCompletedContent) {
+                        val sig = AiMediaCardBinder.bind(
+                            container = binding.layoutOpenchatAiMediaContainer,
+                            markdown = item.text,
+                            theme = paints.resolved
+                        )
+                        lastRenderedMediaSignature = sig
+                    } else if (lastRenderedMediaSignature != null || binding.layoutOpenchatAiMediaContainer.visibility != View.GONE) {
+                        AiMediaCardBinder.release(binding.layoutOpenchatAiMediaContainer)
+                        binding.layoutOpenchatAiMediaContainer.visibility = View.GONE
+                        lastRenderedMediaSignature = null
                     }
                 }
             }

@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/card_provider_item"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:tag="ai_surface_section">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/title_provider_item"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-bold"
+                android:textColor="@color/color_primary_text"
+                android:textSize="15.5sp" />
+
+            <LinearLayout
+                android:id="@+id/badge_provider_item_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_ai_active_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="9dp"
+                android:paddingVertical="3dp"
+                android:tag="keep_tint"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_ai_active_dot"
+                    android:tag="keep_tint" />
+
+                <TextView
+                    android:id="@+id/badge_provider_item_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-bold"
+                    android:tag="keep_tint"
+                    android:text="@string/ai_provider_active_badge"
+                    android:textColor="@color/oc_ai_active_green"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/desc_provider_item"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/status_provider_item"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/color_primary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_select_provider_item"
+                style="@style/Widget.OpenChat.AI.CapsuleButton.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_provider_select_btn"
+                app:icon="@drawable/ic_check_24" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_provider_item"
+                style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
+                android:contentDescription="@string/ai_provider_test_btn"
+                app:icon="@drawable/ic_sync_24" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_key_provider_item"
+                style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/ai_provider_set_key_btn"
+                app:icon="@drawable/ic_key_24" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerColor="@color/color_divider"
+        app:dividerThickness="0.5dp" />
+</LinearLayout>

@@ -1447,7 +1447,7 @@
     <string name="ai_sec_capabilities">AI Capabilities</string>
     <string name="ai_sec_permissions">AI Permissions</string>
     <string name="ai_sec_theme">AI Theme Control</string>
-    <string name="ai_sec_automation">AI Automation</string>
+    <string name="ai_sec_automation">AI Animation</string>
     <string name="ai_sec_diagnostics">AI Usage &amp; Diagnostics</string>
 
     <!-- Dashboard -->
@@ -1455,16 +1455,16 @@
     <string name="ai_dash_master_desc">Enable Or disable OpenChat intelligence in your App. </string>
     <string name="ai_dash_active_header">Active AI Runtime</string>
     <string name="ai_dash_quick_sections">AI Configuration Studio</string>
-    <string name="ai_dash_provider_desc">Switch between Gemini, OpenRouter, and Custom HTTPS endpoints</string>
+    <string name="ai_dash_provider_desc">Switch between Gemini, OpenRouter, OpenAI, DeepSeek, Claude, Groq &amp; more</string>
     <string name="ai_dash_custom_desc">Configure encrypted OpenAI-compatible endpoints &amp; custom paths</string>
     <string name="ai_dash_discovery_desc">Inspect live provider models, pricing &amp; modality support</string>
     <string name="ai_dash_model_desc">Choose Automatic Free or Manual model and test before activation</string>
-    <string name="ai_dash_personal_desc">Execution mode (Fast / Balanced / Advanced), tone &amp; feature switches</string>
+    <string name="ai_dash_personal_desc">Execution mode (Fast / Balanced / Advanced), tone &amp; auto-saved style</string>
     <string name="ai_dash_memory_desc">Manage User Profile, Conversation &amp; Task memories locally</string>
     <string name="ai_dash_caps_desc">Inspect context limits, streaming, vision, audio &amp; tool gating</string>
     <string name="ai_dash_perms_desc">Control 10 granular capabilities; AI cannot self-grant access</string>
     <string name="ai_dash_theme_desc">Analyze WCAG contrast, preview AI styles, apply &amp; rollback</string>
-    <string name="ai_dash_auto_desc">Build bounded trigger-action rules with confirmation &amp; loop guards</string>
+    <string name="ai_dash_auto_desc">Tune AI motion style, typing indicators &amp; bounded automation rules</string>
     <string name="ai_dash_diag_desc">Usage tokens, latency metrics, JNI bridge &amp; audit logs</string>
 
     <!-- Provider Selection & Custom Endpoint -->
@@ -1584,6 +1584,25 @@
     <string name="ai_global_external_cmd_desc">Allow broad general-world questions, research, and coding guidance beyond in-app chat tasks</string>
     <string name="ai_global_auto_sync_title">Auto-Sync AI Settings &amp; Keys</string>
     <string name="ai_global_auto_sync_desc">Automatically back up provider choices, models, preferences &amp; user API keys to your cloud account</string>
+    <string name="ai_global_video_search_title">Video Search (YouTube)</string>
+    <string name="ai_global_video_search_desc">Find public YouTube videos and play them inside AI chat</string>
+    <string name="ai_global_image_search_title">Image Search</string>
+    <string name="ai_global_image_search_desc">Include verified HTTPS image links with inline preview cards</string>
+    <string name="ai_global_audio_search_title">Audio Search</string>
+    <string name="ai_global_audio_search_desc">Find playable public audio links with inline mini-player controls</string>
+    <string name="ai_tier_free">Free</string>
+    <string name="ai_tier_paid">Paid</string>
+    <string name="ai_personal_autosave_hint">Changes save automatically</string>
+    <string name="ai_personal_lang_quick_label">Quick Language</string>
+    <string name="ai_key_dialog_backup_note">Each provider keeps its own saved key independently when you switch.</string>
+    <string name="ai_key_dialog_active_label">Active</string>
+    <string name="ai_key_dialog_unset_label">Not set</string>
+    <string name="ai_anim_header">Response &amp; Motion Style</string>
+    <string name="ai_anim_typing_title">Typing Indicator Animation</string>
+    <string name="ai_anim_typing_desc">Animate pulsing dots while waiting for AI replies</string>
+    <string name="ai_anim_transition_title">Smooth Message Transitions</string>
+    <string name="ai_anim_transition_desc">Fade and slide in new AI responses and media preview cards</string>
+    <string name="ai_anim_rules_header">Automation Rules</string>
     <string name="ai_cloud_sync_title">Cloud AI Sync &amp; Backup</string>
     <string name="ai_cloud_sync_now_btn">Sync Now</string>
     <string name="ai_cloud_sync_syncing">Syncing AI settings…</string>

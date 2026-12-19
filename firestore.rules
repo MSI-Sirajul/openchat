@@ -15,7 +15,10 @@ service cloud.firestore {
           'modelsPath', 'customHeadersJson', 'selectedModelId', 'autoSelectFree',
           'enabled', 'apiKey', 'updatedAtMs'
         ])
-        && p.providerType in ['gemini', 'openrouter', 'custom_openai']
+        && p.providerType in [
+          'gemini', 'openrouter', 'openai', 'deepseek', 'claude',
+          'groq', 'mistral', 'xai', 'cohere', 'custom_openai'
+        ]
         && p.autoSelectFree is bool
         && p.enabled is bool
         && (!('displayName' in p) || (p.displayName is string && p.displayName.size() <= 80))
@@ -60,7 +63,10 @@ service cloud.firestore {
         ])
         && d.userId == userId
         && d.masterAiEnabled is bool
-        && d.activeProvider in ['gemini', 'openrouter', 'custom_openai']
+        && d.activeProvider in [
+          'gemini', 'openrouter', 'openai', 'deepseek', 'claude',
+          'groq', 'mistral', 'xai', 'cohere', 'custom_openai'
+        ]
         && d.executionMode in ['FAST', 'BALANCED', 'ADVANCED']
         && d.personality is string && d.personality.size() <= 32
         && d.responseLength is string && d.responseLength.size() <= 32
@@ -76,9 +82,19 @@ service cloud.firestore {
         && d.updatedAt is timestamp && d.updatedAt <= request.time
         && (!('providers' in d) || (
           d.providers is map
-          && d.providers.keys().hasOnly(['gemini', 'openrouter', 'custom_openai'])
+          && d.providers.keys().hasOnly([
+            'gemini', 'openrouter', 'openai', 'deepseek', 'claude',
+            'groq', 'mistral', 'xai', 'cohere', 'custom_openai'
+          ])
           && (!('gemini' in d.providers) || isValidProviderEntry(d.providers.gemini))
           && (!('openrouter' in d.providers) || isValidProviderEntry(d.providers.openrouter))
+          && (!('openai' in d.providers) || isValidProviderEntry(d.providers.openai))
+          && (!('deepseek' in d.providers) || isValidProviderEntry(d.providers.deepseek))
+          && (!('claude' in d.providers) || isValidProviderEntry(d.providers.claude))
+          && (!('groq' in d.providers) || isValidProviderEntry(d.providers.groq))
+          && (!('mistral' in d.providers) || isValidProviderEntry(d.providers.mistral))
+          && (!('xai' in d.providers) || isValidProviderEntry(d.providers.xai))
+          && (!('cohere' in d.providers) || isValidProviderEntry(d.providers.cohere))
           && (!('custom_openai' in d.providers) || isValidProviderEntry(d.providers.custom_openai))
         ));
     }

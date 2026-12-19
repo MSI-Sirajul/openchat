@@ -133,13 +133,13 @@ public final class AICredentialManager {
                 NativeCredentialManager.wipeChars(decrypted);
             }
         }
-        if (providerType != AIProviderType.CUSTOM_OPENAI
+        if ((providerType == AIProviderType.GEMINI || providerType == AIProviderType.OPENROUTER)
                 && NativeCredentialManager.hasProviderCredential(providerType.jniKey)) {
             return new CredentialInspection(
                     providerType,
                     true,
                     CredentialSource.CPP_JNI_BRIDGE,
-                    "JNI-Protected",
+                    "Built-in Key",
                     bridgeStatus
             );
         }
@@ -167,7 +167,7 @@ public final class AICredentialManager {
             return local;
         }
         NativeCredentialManager.wipeChars(local);
-        if (providerType != AIProviderType.CUSTOM_OPENAI) {
+        if (providerType == AIProviderType.GEMINI || providerType == AIProviderType.OPENROUTER) {
             return NativeCredentialManager.getProviderCredentialChars(providerType.jniKey);
         }
         return null;
@@ -243,7 +243,10 @@ public final class AICredentialManager {
     @NonNull
     public static String maskChars(@Nullable char[] chars) {
         if (chars == null || chars.length == 0) return "Not Configured";
-        if (chars.length <= 8) return "••••••••";
+        if (chars.length <= 4) return "••••";
+        if (chars.length <= 8) {
+            return "" + chars[0] + chars[1] + "••••" + chars[chars.length - 2] + chars[chars.length - 1];
+        }
         StringBuilder sb = new StringBuilder();
         sb.append(chars[0]).append(chars[1]).append(chars[2]).append(chars[3]);
         sb.append("••••");

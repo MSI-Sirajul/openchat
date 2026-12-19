@@ -181,6 +181,13 @@ public final class AIToolRegistry {
                 AIPermissionCategory.WEB_ACCESS, false,
                 schema(new String[]{"url"},
                         prop("url", "string", "Public HTTPS webpage URL.")));
+
+        reg("media_search", "Search public YouTube videos, verified HTTPS images, or playable audio previews when Global AI is active.",
+                AIPermissionCategory.WEB_ACCESS, false,
+                schema(new String[]{"query", "media_type"},
+                        prop("query", "string", "Search query."),
+                        prop("media_type", "string", "One of: video, image, audio."),
+                        prop("max_results", "integer", "Maximum results (1-6).")));
     }
 
     private void reg(
@@ -227,6 +234,9 @@ public final class AIToolRegistry {
                 continue;
             }
             if ("read_website".equals(def.name) && (!settings.globalAiEnabled || !settings.webReaderEnabled)) {
+                continue;
+            }
+            if ("media_search".equals(def.name) && !settings.globalAiEnabled) {
                 continue;
             }
             allowed.add(def);

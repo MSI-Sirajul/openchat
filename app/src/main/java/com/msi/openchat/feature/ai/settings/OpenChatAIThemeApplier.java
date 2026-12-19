@@ -115,6 +115,17 @@ public final class OpenChatAIThemeApplier {
             b.toolbarAiSettings.setNavigationIcon(wrapped);
         }
         b.toolbarAiSettings.setNavigationIconTint(g.getPrimaryText());
+        android.view.Menu menu = b.toolbarAiSettings.getMenu();
+        if (menu != null) {
+            for (int i = 0; i < menu.size(); i++) {
+                Drawable icon = menu.getItem(i).getIcon();
+                if (icon != null) {
+                    Drawable wrappedIcon = icon.mutate();
+                    wrappedIcon.setTint(g.getPrimaryText());
+                    menu.getItem(i).setIcon(wrappedIcon);
+                }
+            }
+        }
         b.viewAiToolbarDivider.setBackgroundColor(ColorUtils.setAlphaComponent(g.getDivider(), 130));
 
         styleTabChips(b.chipGroupAiSections, resolved);
@@ -378,7 +389,6 @@ public final class OpenChatAIThemeApplier {
         }
         boolean isPrimaryFilled = id == R.id.btn_custom_test_save
                 || id == R.id.btn_model_activate
-                || id == R.id.btn_personal_save
                 || id == R.id.btn_ai_theme_preview
                 || id == R.id.btn_auto_create_rule
                 || id == R.id.btn_providers_cloud_sync

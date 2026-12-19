@@ -6,59 +6,46 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <!-- Master AI Switch Row -->
+    <!-- Minimal Outlined Master AI Switch Row -->
     <LinearLayout
         android:id="@+id/card_ai_dash_master"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@android:color/transparent"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_ai_outlined_card"
         android:orientation="vertical"
-        android:tag="ai_surface_section">
+        android:tag="keep_tint">
 
         <LinearLayout
             android:id="@+id/row_ai_dash_master"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:minHeight="@dimen/oc_row_min_height"
+            android:minHeight="@dimen/oc_min_touch_target"
             android:orientation="horizontal"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="12dp">
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp">
 
             <ImageView
                 android:id="@+id/icon_ai_dash_master"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_marginEnd="14dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginEnd="12dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_sparkles_24"
                 app:tint="@color/color_primary" />
 
-            <LinearLayout
+            <TextView
+                android:id="@+id/title_ai_dash_master"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="10dp"
                 android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/title_ai_dash_master"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/ai_dash_master_title"
-                    android:textColor="@color/color_primary_text"
-                    android:textSize="15.5sp" />
-
-                <TextView
-                    android:id="@+id/desc_ai_dash_master"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/ai_dash_master_desc"
-                    android:textColor="@color/color_secondary_text"
-                    android:textSize="12.5sp" />
-            </LinearLayout>
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/ai_dash_master_title"
+                android:textColor="@color/color_primary_text"
+                android:textSize="14.5sp" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switch_ai_dash_master"
@@ -69,101 +56,83 @@
         </LinearLayout>
     </LinearLayout>
 
-    <com.google.android.material.divider.MaterialDivider
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:alpha="0.45"
-        app:dividerColor="@color/color_divider"
-        app:dividerThickness="0.5dp" />
-
-    <!-- Active Provider / Model / Mode Status Row -->
+    <!-- Compact Active Provider / Model / Free-Paid Card -->
     <LinearLayout
         android:id="@+id/card_ai_dash_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@android:color/transparent"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="12dp"
-        android:tag="ai_surface_section">
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_ai_outlined_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="11dp"
+        android:tag="keep_tint">
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <TextView
-                android:id="@+id/label_ai_dash_active"
-                android:layout_width="0dp"
+                android:id="@+id/text_ai_dash_provider_name"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/ai_dash_active_header"
-                android:textColor="@color/color_primary"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-bold"
+                android:maxLines="1"
+                android:textColor="@color/color_primary_text"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/text_ai_dash_model_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/color_secondary_text"
                 android:textSize="12.5sp" />
-
-            <LinearLayout
-                android:id="@+id/pill_ai_dash_active"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_ai_active_pill"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="3dp"
-                android:tag="keep_tint">
-
-                <View
-                    android:id="@+id/dot_ai_dash_active"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:layout_marginEnd="5dp"
-                    android:background="@drawable/bg_ai_active_dot"
-                    android:tag="keep_tint" />
-
-                <TextView
-                    android:id="@+id/text_ai_dash_active_pill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-bold"
-                    android:text="@string/ai_provider_active_badge"
-                    android:textColor="@color/oc_ai_active_green"
-                    android:textSize="10.5sp"
-                    android:tag="keep_tint" />
-            </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/text_ai_dash_summary"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:id="@+id/pill_ai_dash_active"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:fontFamily="sans-serif-bold"
-            android:textColor="@color/color_primary_text"
-            android:textSize="15sp" />
+            android:background="@drawable/bg_ai_active_pill"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="4dp"
+            android:tag="keep_tint">
 
-        <TextView
-            android:id="@+id/text_ai_dash_cred_badge"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/color_secondary_text"
-            android:textSize="12.5sp" />
+            <View
+                android:id="@+id/dot_ai_dash_active"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_ai_active_dot"
+                android:tag="keep_tint" />
 
-        <TextView
-            android:id="@+id/text_ai_dash_scope_badge"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="sans-serif-medium"
-            android:textColor="@color/color_primary"
-            android:textSize="12sp" />
+            <TextView
+                android:id="@+id/text_ai_dash_active_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-bold"
+                android:tag="keep_tint"
+                android:text="@string/ai_tier_free"
+                android:textColor="@color/oc_ai_active_green"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <com.google.android.material.divider.MaterialDivider
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
         android:alpha="0.45"
         app:dividerColor="@color/color_divider"
         app:dividerThickness="0.5dp" />

@@ -196,11 +196,77 @@
                 app:chipCornerRadius="999dp" />
         </com.google.android.material.chip.ChipGroup>
 
+        <TextView
+            android:id="@+id/label_personal_quick_lang"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/ai_personal_lang_quick_label"
+            android:textColor="@color/color_secondary_text"
+            android:textSize="12sp" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chip_group_personal_lang"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            app:singleSelection="true">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_lang_auto"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Auto"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_lang_bangla"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Bangla"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_lang_english"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="English"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_lang_hindi"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Hindi"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_lang_arabic"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Arabic"
+                app:chipCornerRadius="999dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_lang_spanish"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Spanish"
+                app:chipCornerRadius="999dp" />
+        </com.google.android.material.chip.ChipGroup>
+
         <com.google.android.material.textfield.TextInputLayout
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:hint="@string/ai_personal_lang_hint">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -290,35 +356,14 @@
         app:dividerColor="@color/color_divider"
         app:dividerThickness="0.5dp" />
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/text_personal_autosave_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:gravity="center"
         android:paddingHorizontal="16dp"
-        android:paddingVertical="12dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_personal_cancel"
-            style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
-            android:contentDescription="@string/ai_btn_cancel"
-            app:icon="@drawable/ic_close_24" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_personal_reset"
-            style="@style/Widget.OpenChat.AI.IconCapsuleButton.Outlined"
-            android:layout_marginStart="4dp"
-            android:contentDescription="@string/ai_btn_reset_defaults"
-            app:icon="@drawable/baseline_reset_alt_24" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_personal_save"
-            style="@style/Widget.OpenChat.AI.CapsuleButton.Filled"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/oc_ai_action_gap"
-            android:layout_weight="1"
-            android:text="@string/ai_btn_save"
-            app:icon="@drawable/baseline_save_24" />
-    </LinearLayout>
+        android:paddingVertical="14dp"
+        android:text="@string/ai_personal_autosave_hint"
+        android:textColor="@color/color_secondary_text"
+        android:textSize="12sp" />
 </LinearLayout>

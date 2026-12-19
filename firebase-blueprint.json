@@ -7,7 +7,10 @@
       "properties": {
         "providerType": {
           "type": "string",
-          "enum": ["gemini", "openrouter", "custom_openai"]
+          "enum": [
+            "gemini", "openrouter", "openai", "deepseek", "claude",
+            "groq", "mistral", "xai", "cohere", "custom_openai"
+          ]
         },
         "displayName": { "type": "string" },
         "endpointUrl": { "type": "string" },
@@ -50,7 +53,10 @@
         "masterAiEnabled": { "type": "boolean" },
         "activeProvider": {
           "type": "string",
-          "enum": ["gemini", "openrouter", "custom_openai"]
+          "enum": [
+            "gemini", "openrouter", "openai", "deepseek", "claude",
+            "groq", "mistral", "xai", "cohere", "custom_openai"
+          ]
         },
         "executionMode": {
           "type": "string",
@@ -70,7 +76,7 @@
         },
         "providers": {
           "type": "object",
-          "description": "Map keyed by providerType ('gemini', 'openrouter', 'custom_openai') holding AiProviderSyncEntry maps."
+          "description": "Map keyed by providerType ('gemini', 'openrouter', 'openai', 'deepseek', 'claude', 'groq', 'mistral', 'xai', 'cohere', 'custom_openai') holding AiProviderSyncEntry maps."
         },
         "updatedAtMs": { "type": "integer" },
         "createdAt": {

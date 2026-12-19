@@ -119,6 +119,15 @@
                 android:textIsSelectable="true" />
         </LinearLayout>
 
+        <!-- Rich In-App Media & Link Preview Cards (shown only for completed responses with HTTPS links) -->
+        <LinearLayout
+            android:id="@+id/layout_openchat_ai_media_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
         <!-- Compact Message Actions Below Bubble (Copy Markdown, Regenerate, Share) -->
         <LinearLayout
             android:id="@+id/layout_openchat_ai_msg_actions"

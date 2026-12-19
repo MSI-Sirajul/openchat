@@ -180,6 +180,7 @@ class OpenChatAiFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        com.msi.openchat.feature.ai.media.AiMediaAudioController.stopAll()
         AppMotion.pauseLottie(_binding?.lottieOpenchatAiEmpty)
     }
 
@@ -1080,6 +1081,8 @@ class OpenChatAiFragment : Fragment() {
     override fun onDestroyView() {
         historyDrawerBackCallback.isEnabled = false
         isHistoryDrawerOpen = false
+        com.msi.openchat.feature.ai.media.AiMediaAudioController.stopAll()
+        com.msi.openchat.feature.ai.media.AiMediaPlayerDialog.dismissActive()
         overflowHelper.dismissAll()
         if (::shareHelper.isInitialized) {
             shareHelper.dismiss()

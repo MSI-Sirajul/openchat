@@ -126,7 +126,8 @@ class AICloudSyncManager(
                 if (dbId.isNotEmpty()) {
                     FirebaseFirestore.getInstance(dbId)
                 } else {
-                    FirebaseFirestore.getInstance()
+                    Log.w(TAG, "firestore_database_id is blank; falling back to Realtime Database")
+                    null
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "Firestore instance unavailable, using Realtime Database: ${t.message}")
