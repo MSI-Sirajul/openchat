@@ -10,6 +10,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.ServerValue
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.msi.openchat.core.ai.provider.AIHttpClient
 import com.msi.openchat.core.ai.provider.AIProviderManager
 import com.msi.openchat.core.ai.provider.AIProviderType
@@ -195,12 +196,65 @@ class AICloudSyncManager(
             )
         }
 
+        @Volatile
+        private var firestoreDeniedUntilByUid: MutableMap<String, Long> = java.util.concurrent.ConcurrentHashMap()
+
+        private fun isFirestoreInPermissionCooldown(userId: String): Boolean {
+            val until = firestoreDeniedUntilByUid[userId] ?: return false
+            return System.currentTimeMillis() < until
+        }
+
+        private fun markFirestorePermissionDenied(userId: String) {
+            firestoreDeniedUntilByUid[userId] = System.currentTimeMillis() + FIRESTORE_PERMISSION_COOLDOWN_MS
+        }
+
+        private fun clearFirestorePermissionDenied(userId: String) {
+            firestoreDeniedUntilByUid.remove(userId)
+        }
+
+        private fun isPermissionDeniedError(t: Throwable): Boolean {
+            var cur: Throwable? = t
+            while (cur != null) {
+                if (cur is FirebaseFirestoreException && cur.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    return true
+                }
+                val msg = cur.message
+                if (msg != null && msg.contains("PERMISSION_DENIED", ignoreCase = true)) {
+                    return true
+                }
+                cur = cur.cause
+            }
+            return false
+        }
+
+        private suspend fun refreshIdTokenOnce() {
+            try {
+                val user = FirebaseManager.getAuth()?.currentUser ?: FirebaseAuth.getInstance().currentUser
+                withTimeout(4_000L) {
+                    user?.getIdToken(true)?.await()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {}
+        }
+
         private suspend fun fetchFromFirestore(userId: String): RemoteSnapshot {
             val ref = docRef(userId)
                 ?: throw IllegalStateException("Firestore unavailable")
-            val snap = withTimeout(NETWORK_TIMEOUT_MS) {
-                ref.get().await()
+            val snap = try {
+                withTimeout(NETWORK_TIMEOUT_MS) {
+                    ref.get().await()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (!isPermissionDeniedError(t)) throw t
+                refreshIdTokenOnce()
+                withTimeout(NETWORK_TIMEOUT_MS) {
+                    ref.get().await()
+                }
             }
+            clearFirestorePermissionDenied(userId)
             if (!snap.exists()) {
                 return RemoteSnapshot(exists = false, sourceLabel = SOURCE_FIRESTORE)
             }
@@ -229,13 +283,23 @@ class AICloudSyncManager(
                 Log.w(TAG, "RTDB fetch backup notice ($userId): ${t.message}")
             }
 
-            try {
-                fsResult = fetchFromFirestore(userId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                fsError = t
-                handleFirestoreError(t, OperationType.GET, docPath(userId))
+            if (rtdbResult == null || !isFirestoreInPermissionCooldown(userId)) {
+                try {
+                    fsResult = fetchFromFirestore(userId)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    fsError = t
+                    if (isPermissionDeniedError(t) && rtdbResult != null) {
+                        markFirestorePermissionDenied(userId)
+                        Log.w(
+                            TAG,
+                            "Firestore mirror denied for ${docPath(userId)}; using Realtime Database backup for now."
+                        )
+                    } else {
+                        handleFirestoreError(t, OperationType.GET, docPath(userId))
+                    }
+                }
             }
 
             if (rtdbResult == null && fsResult == null) {
@@ -271,19 +335,40 @@ class AICloudSyncManager(
                 Log.w(TAG, "RTDB create backup failed ($userId): ${t.message}", t)
             }
 
-            try {
-                val ref = docRef(userId)
-                if (ref != null) {
-                    withTimeout(NETWORK_TIMEOUT_MS) {
-                        ref.set(data).await()
+            if (!rtdbOk || !isFirestoreInPermissionCooldown(userId)) {
+                try {
+                    val ref = docRef(userId)
+                    if (ref != null) {
+                        try {
+                            withTimeout(NETWORK_TIMEOUT_MS) {
+                                ref.set(data).await()
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            if (!isPermissionDeniedError(t)) throw t
+                            refreshIdTokenOnce()
+                            withTimeout(NETWORK_TIMEOUT_MS) {
+                                ref.set(data).await()
+                            }
+                        }
+                        clearFirestorePermissionDenied(userId)
+                        fsOk = true
                     }
-                    fsOk = true
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    fsError = t
+                    if (isPermissionDeniedError(t) && rtdbOk) {
+                        markFirestorePermissionDenied(userId)
+                        Log.w(
+                            TAG,
+                            "Firestore mirror create denied for ${docPath(userId)}; Realtime Database backup saved."
+                        )
+                    } else {
+                        handleFirestoreError(t, OperationType.CREATE, docPath(userId))
+                    }
                 }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                fsError = t
-                handleFirestoreError(t, OperationType.CREATE, docPath(userId))
             }
 
             if (!rtdbOk && !fsOk) {
@@ -310,19 +395,40 @@ class AICloudSyncManager(
                 Log.w(TAG, "RTDB update backup failed ($userId): ${t.message}", t)
             }
 
-            try {
-                val ref = docRef(userId)
-                if (ref != null) {
-                    withTimeout(NETWORK_TIMEOUT_MS) {
-                        ref.update(data).await()
+            if (!rtdbOk || !isFirestoreInPermissionCooldown(userId)) {
+                try {
+                    val ref = docRef(userId)
+                    if (ref != null) {
+                        try {
+                            withTimeout(NETWORK_TIMEOUT_MS) {
+                                ref.update(data).await()
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            if (!isPermissionDeniedError(t)) throw t
+                            refreshIdTokenOnce()
+                            withTimeout(NETWORK_TIMEOUT_MS) {
+                                ref.update(data).await()
+                            }
+                        }
+                        clearFirestorePermissionDenied(userId)
+                        fsOk = true
                     }
-                    fsOk = true
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    fsError = t
+                    if (isPermissionDeniedError(t) && rtdbOk) {
+                        markFirestorePermissionDenied(userId)
+                        Log.w(
+                            TAG,
+                            "Firestore mirror update denied for ${docPath(userId)}; Realtime Database backup updated."
+                        )
+                    } else {
+                        handleFirestoreError(t, OperationType.UPDATE, docPath(userId))
+                    }
                 }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                fsError = t
-                handleFirestoreError(t, OperationType.UPDATE, docPath(userId))
             }
 
             if (!rtdbOk && !fsOk) {
@@ -1005,6 +1111,7 @@ class AICloudSyncManager(
         private const val PREFS_META = "openchat_ai_cloud_sync_meta"
         private const val AUTO_SYNC_DEBOUNCE_MS = 800L
         private const val NETWORK_TIMEOUT_MS = 12_000L
+        private const val FIRESTORE_PERMISSION_COOLDOWN_MS = 5 * 60_000L
         private const val RTDB_BACKUP_NODE = "_ai_backup"
         private const val SOURCE_RTDB = "Firebase Cloud Database"
         private const val SOURCE_FIRESTORE = "Cloud Firestore"

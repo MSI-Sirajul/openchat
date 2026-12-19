@@ -53,19 +53,26 @@ class OpenChatAiStudioAndMediaTest {
         assertTrue(types.contains(AIProviderType.COHERE))
         assertTrue(types.contains(AIProviderType.CUSTOM_OPENAI))
 
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val creds = AICredentialManager(ctx)
-        val userId = "test_isolation_user"
-        assertTrue(creds.saveUserApiKey(userId, AIProviderType.OPENAI, "sk-openai-11112222"))
-        assertTrue(creds.saveUserApiKey(userId, AIProviderType.DEEPSEEK, "sk-deep-99998888"))
+        com.msi.openchat.core.privacy.LocalCryptoManager.setTestMasterKeyOverride(
+            com.msi.openchat.core.privacy.LocalCryptoManager.generateEphemeralTestAesKey()
+        )
+        try {
+            val ctx = ApplicationProvider.getApplicationContext<Context>()
+            val creds = AICredentialManager(ctx)
+            val userId = "test_isolation_user"
+            assertTrue(creds.saveUserApiKey(userId, AIProviderType.OPENAI, "sk-openai-11112222"))
+            assertTrue(creds.saveUserApiKey(userId, AIProviderType.DEEPSEEK, "sk-deep-99998888"))
 
-        // Clearing one provider must never delete another provider's saved key
-        creds.clearUserApiKey(userId, AIProviderType.OPENAI)
+            // Clearing one provider must never delete another provider's saved key
+            creds.clearUserApiKey(userId, AIProviderType.OPENAI)
 
-        assertFalse(creds.inspectCredential(userId, AIProviderType.OPENAI).configured)
-        val deepSeekInspection = creds.inspectCredential(userId, AIProviderType.DEEPSEEK)
-        assertTrue(deepSeekInspection.configured)
-        assertEquals("sk-d••••8888", deepSeekInspection.maskedPreview)
+            assertFalse(creds.inspectCredential(userId, AIProviderType.OPENAI).configured)
+            val deepSeekInspection = creds.inspectCredential(userId, AIProviderType.DEEPSEEK)
+            assertTrue(deepSeekInspection.configured)
+            assertEquals("sk-d••••8888", deepSeekInspection.maskedPreview)
+        } finally {
+            com.msi.openchat.core.privacy.LocalCryptoManager.setTestMasterKeyOverride(null)
+        }
     }
 
     @Test
