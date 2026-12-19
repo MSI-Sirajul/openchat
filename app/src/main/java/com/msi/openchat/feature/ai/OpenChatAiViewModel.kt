@@ -50,7 +50,11 @@ data class OpenChatAiMessage @JvmOverloads constructor(
     val isStreaming: Boolean = false,
     val resolvedAgentLabel: String? = null,
     val actionButtonLabel: String? = null,
-    val actionTargetSection: String? = null
+    val actionTargetSection: String? = null,
+    val activityStage: com.msi.openchat.core.web.AIWebIntegration.AIActivityStage =
+        com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.IDLE,
+    val activityDetail: String? = null,
+    val searchPreviewSources: List<com.msi.openchat.core.web.WebSearchManager.SearchSourceItem> = emptyList()
 )
 
 data class AiSessionExportFile(
@@ -432,7 +436,8 @@ class OpenChatAiViewModel(
             text = "",
             modelOption = selectedModel,
             isStreaming = true,
-            resolvedAgentLabel = currentRuntimeLabel
+            resolvedAgentLabel = currentRuntimeLabel,
+            activityStage = com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.THINKING
         )
         val sessionId = _screenState.value.activeSessionId ?: UUID.randomUUID().toString()
         val prefixWithoutOldReply = currentMessages.take(userIndex + 1)
@@ -487,7 +492,8 @@ class OpenChatAiViewModel(
             text = "",
             modelOption = selectedModel,
             isStreaming = true,
-            resolvedAgentLabel = currentRuntimeLabel
+            resolvedAgentLabel = currentRuntimeLabel,
+            activityStage = com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.THINKING
         )
         val sessionId = _screenState.value.activeSessionId ?: UUID.randomUUID().toString()
 
@@ -545,7 +551,9 @@ class OpenChatAiViewModel(
             )
 
             val searchDecision = withContext(Dispatchers.IO) {
-                aiRepository.prepareSearchGrounding(promptText, selectedModel.modelId)
+                aiRepository.prepareSearchGrounding(promptText, selectedModel.modelId) { stage, detail, previews ->
+                    updateAssistantActivity(assistantMsgId, stage, detail, previews)
+                }
             }
             if (searchDecision is PreFlightSearchResult.Unavailable) {
                 val activeLabel = _screenState.value.activeRuntimeLabel
@@ -575,6 +583,17 @@ class OpenChatAiViewModel(
 
             val groundedInfo = searchDecision as? PreFlightSearchResult.Grounded
             val groundingAddon = groundedInfo?.groundingAddon?.takeIf { it.isNotBlank() }
+            val livePreviews = groundedInfo?.previewSources.orEmpty()
+            updateAssistantActivity(
+                id = assistantMsgId,
+                stage = com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.ANALYZING,
+                detail = if (livePreviews.isNotEmpty()) {
+                    "Analyzing ${livePreviews.size} source(s)…"
+                } else {
+                    "Preparing response…"
+                },
+                previews = livePreviews
+            )
 
             val useTools = withContext(Dispatchers.IO) {
                 aiRepository.shouldUseEngineTools(selectedModel.modelId)
@@ -775,6 +794,27 @@ class OpenChatAiViewModel(
         }
     }
 
+    private fun updateAssistantActivity(
+        id: String,
+        stage: com.msi.openchat.core.web.AIWebIntegration.AIActivityStage,
+        detail: String?,
+        previews: List<com.msi.openchat.core.web.WebSearchManager.SearchSourceItem>
+    ) {
+        val current = _screenState.value.messages
+        val updated = current.map { msg ->
+            if (msg.id == id && msg.text.isBlank()) {
+                msg.copy(
+                    activityStage = stage,
+                    activityDetail = detail,
+                    searchPreviewSources = if (previews.isNotEmpty()) previews else msg.searchPreviewSources
+                )
+            } else {
+                msg
+            }
+        }
+        _screenState.value = _screenState.value.copy(messages = updated)
+    }
+
     private fun updateAssistantMessage(
         id: String,
         text: String,
@@ -790,7 +830,14 @@ class OpenChatAiViewModel(
                     isStreaming = isStreaming,
                     resolvedAgentLabel = resolvedAgentLabel ?: msg.resolvedAgentLabel,
                     actionButtonLabel = actionButtonLabel,
-                    actionTargetSection = actionTargetSection
+                    actionTargetSection = actionTargetSection,
+                    activityStage = if (isStreaming) {
+                        com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.PREPARING_RESPONSE
+                    } else {
+                        com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.IDLE
+                    },
+                    activityDetail = null,
+                    searchPreviewSources = if (isStreaming) msg.searchPreviewSources else emptyList()
                 )
             } else {
                 msg

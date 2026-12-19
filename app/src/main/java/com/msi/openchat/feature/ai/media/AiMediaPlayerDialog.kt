@@ -340,15 +340,8 @@ object AiMediaPlayerDialog {
             Toast.makeText(context, "Unsafe link blocked", Toast.LENGTH_SHORT).show()
             return
         }
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl!!.trim())).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(context, "No browser available to open link", Toast.LENGTH_SHORT).show()
-        }
+        com.msi.openchat.core.web.WebEngineManager.getInstance(context)
+            .openUrl(context, rawUrl!!.trim(), null)
     }
 
     @JvmStatic

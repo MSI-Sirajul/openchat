@@ -65,6 +65,7 @@ class SettingsFragment : ThemedFragment() {
         setupSoundsNotificationsSection()
         setupAiSection()
         setupSecuritySection()
+        setupWebBrowserSection()
         setupStorageSection()
         setupLogoutSection()
         observeViewModel()
@@ -222,6 +223,16 @@ class SettingsFragment : ThemedFragment() {
             getString(R.string.settings_privacy_security_summary_active, activeCount)
         } else {
             getString(R.string.settings_privacy_security_summary_default)
+        }
+    }
+
+    private fun setupWebBrowserSection() {
+        binding.cardWebBrowser.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            com.msi.openchat.core.web.WebEngineManager.getInstance(ctx).openLibrary(
+                ctx,
+                com.msi.openchat.feature.browser.BrowserLibraryActivity.TAB_BOOKMARKS
+            )
         }
     }
 

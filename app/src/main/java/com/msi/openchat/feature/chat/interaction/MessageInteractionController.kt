@@ -547,10 +547,7 @@ class MessageInteractionController(
 
     fun openSafeUrl(rawUrl: String) {
         if (!MessageLinkPreviewEngine.isSafePublicHttpUrl(rawUrl)) return
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
-            context.startActivity(intent)
-        } catch (_: Exception) {}
+        com.msi.openchat.core.web.WebEngineManager.getInstance(context).openUrl(context, rawUrl, null)
     }
 
     fun release() {

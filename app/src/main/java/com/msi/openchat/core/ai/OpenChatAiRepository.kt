@@ -103,7 +103,8 @@ sealed interface PreFlightSearchResult {
         val plan: AISearchIntentResolver.SearchPlan,
         val groundingAddon: String,
         val resultCount: Int,
-        val modelSupportsTools: Boolean
+        val modelSupportsTools: Boolean,
+        val previewSources: List<com.msi.openchat.core.web.WebSearchManager.SearchSourceItem> = emptyList()
     ) : PreFlightSearchResult
     data class Unavailable(
         val message: String,
@@ -447,12 +448,22 @@ class OpenChatAiRepository {
 
     suspend fun prepareSearchGrounding(
         promptText: String,
-        requestedModel: String = MODEL_GEMINI_FLASH
+        requestedModel: String = MODEL_GEMINI_FLASH,
+        onStage: ((
+            com.msi.openchat.core.web.AIWebIntegration.AIActivityStage,
+            String?,
+            List<com.msi.openchat.core.web.WebSearchManager.SearchSourceItem>
+        ) -> Unit)? = null
     ): PreFlightSearchResult = withContext(Dispatchers.IO) {
         val plan = AISearchIntentResolver.analyze(promptText)
         if (!plan.isSearchIntent) {
             return@withContext PreFlightSearchResult.NotNeeded
         }
+        onStage?.invoke(
+            com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.SEARCHING,
+            if (plan.isBengali) "খুঁজছি: ${plan.distilledQuery.take(40)}" else "Searching: ${plan.distilledQuery.take(40)}",
+            emptyList()
+        )
 
         val uid = activeUserId()
         val engine = try {
@@ -518,6 +529,11 @@ class OpenChatAiRepository {
         }
 
         val modelSupportsTools = isActiveModelToolCapable(requestedModel)
+        onStage?.invoke(
+            com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.FETCHING,
+            if (plan.isBengali) "লাইভ সোর্স আনা হচ্ছে…" else "Fetching live sources…",
+            emptyList()
+        )
         val bundle = try {
             AIWebToolsHelper.runSmartGlobalSearch(
                 plan,
@@ -534,13 +550,30 @@ class OpenChatAiRepository {
 
         val count = bundle?.optInt("count", 0) ?: 0
         val addon = if (bundle != null && count > 0) AIWebToolsHelper.buildGroundingAddon(bundle) else ""
+        val previewSources = if (bundle != null && count > 0) {
+            try {
+                com.msi.openchat.core.web.WebSearchManager(
+                    com.msi.openchat.core.web.WebCacheManager(null)
+                ).extractSourcesFromBundle(bundle)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
 
         if (count > 0 && addon.isNotBlank()) {
+            onStage?.invoke(
+                com.msi.openchat.core.web.AIWebIntegration.AIActivityStage.READING,
+                if (plan.isBengali) "${previewSources.size.coerceAtLeast(count)}টি সোর্স পড়া হচ্ছে…" else "Reading ${previewSources.size.coerceAtLeast(count)} source(s)…",
+                previewSources
+            )
             PreFlightSearchResult.Grounded(
                 plan = plan,
                 groundingAddon = addon,
                 resultCount = count,
-                modelSupportsTools = modelSupportsTools
+                modelSupportsTools = modelSupportsTools,
+                previewSources = previewSources
             )
         } else if (!modelSupportsTools) {
             PreFlightSearchResult.Unavailable(
@@ -553,7 +586,8 @@ class OpenChatAiRepository {
                 plan = plan,
                 groundingAddon = "",
                 resultCount = 0,
-                modelSupportsTools = true
+                modelSupportsTools = true,
+                previewSources = emptyList()
             )
         }
     }

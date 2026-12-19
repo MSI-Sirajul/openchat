@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/dialog_browser_menu_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="12dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="18dp">
+
+    <!-- Quick icon row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingBottom="8dp">
+
+        <ImageButton
+            android:id="@+id/btn_menu_quick_bookmark"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/oc_min_touch_target"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/browser_bookmark_cd"
+            android:padding="12dp"
+            android:src="@drawable/ic_star_24"
+            app:tint="@color/color_primary_text" />
+
+        <ImageButton
+            android:id="@+id/btn_menu_quick_copy"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/oc_min_touch_target"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/msg_action_copy_link"
+            android:padding="12dp"
+            android:src="@drawable/ic_copy_24"
+            app:tint="@color/color_primary_text" />
+
+        <ImageButton
+            android:id="@+id/btn_menu_quick_share"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/oc_min_touch_target"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/browser_share_cd"
+            android:padding="12dp"
+            android:src="@drawable/ic_share_24"
+            app:tint="@color/color_primary_text" />
+
+        <ImageButton
+            android:id="@+id/btn_menu_quick_external"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/oc_min_touch_target"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/browser_open_external"
+            android:padding="14dp"
+            android:src="@drawable/ic_open_in_new_18"
+            app:tint="@color/color_primary_text" />
+    </LinearLayout>
+
+    <com.google.android.material.divider.MaterialDivider
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.45"
+        app:dividerThickness="0.5dp" />
+
+    <LinearLayout
+        android:id="@+id/container_browser_menu_items"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="6dp" />
+</LinearLayout>

@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/browser_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_background">
+
+    <LinearLayout
+        android:id="@+id/browser_content_shell"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Top Address & Controls Bar -->
+        <LinearLayout
+            android:id="@+id/layout_browser_top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/color_surface"
+            android:elevation="2dp"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp">
+
+                <ImageButton
+                    android:id="@+id/btn_browser_close"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_close_cd"
+                    android:padding="13dp"
+                    android:src="@drawable/ic_close_24"
+                    app:tint="@color/color_primary_text" />
+
+                <!-- Address / Search Pill -->
+                <LinearLayout
+                    android:id="@+id/layout_browser_address_pill"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_glass_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="4dp">
+
+                    <ImageButton
+                        android:id="@+id/btn_browser_security"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/browser_security_cd"
+                        android:minWidth="@dimen/oc_min_touch_target"
+                        android:minHeight="@dimen/oc_min_touch_target"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_lock_24"
+                        app:tint="@color/color_primary" />
+
+                    <EditText
+                        android:id="@+id/et_browser_url"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:ellipsize="end"
+                        android:hint="@string/browser_address_hint"
+                        android:imeOptions="actionGo"
+                        android:importantForAutofill="no"
+                        android:inputType="textUri|textNoSuggestions"
+                        android:maxLines="1"
+                        android:paddingHorizontal="6dp"
+                        android:selectAllOnFocus="true"
+                        android:singleLine="true"
+                        android:textColor="@color/color_primary_text"
+                        android:textColorHint="@color/color_secondary_text"
+                        android:textSize="13.5sp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_browser_reload_stop"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/browser_reload_cd"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_refresh_24"
+                        app:tint="@color/color_secondary_text" />
+                </LinearLayout>
+
+                <!-- Incognito badge (shown only in incognito tabs) -->
+                <ImageView
+                    android:id="@+id/img_browser_incognito_badge"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="2dp"
+                    android:contentDescription="@string/browser_incognito_label"
+                    android:src="@drawable/ic_visibility_off_24"
+                    android:visibility="gone"
+                    app:tint="@color/color_primary" />
+
+                <!-- Tab counter button -->
+                <FrameLayout
+                    android:id="@+id/btn_browser_tabs"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="@string/browser_tabs_cd"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/text_browser_tab_count"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_ai_outlined_card"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="1"
+                        android:textColor="@color/color_primary_text"
+                        android:textSize="11sp" />
+                </FrameLayout>
+
+                <ImageButton
+                    android:id="@+id/btn_browser_menu"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_menu_cd"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_more_vert_24"
+                    app:tint="@color/color_primary_text" />
+            </LinearLayout>
+
+            <!-- Find-in-page bar (collapsible) -->
+            <LinearLayout
+                android:id="@+id/layout_browser_find_bar"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/et_browser_find"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_glass_pill"
+                    android:hint="@string/browser_find_hint"
+                    android:imeOptions="actionSearch"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:textColor="@color/color_primary_text"
+                    android:textColorHint="@color/color_secondary_text"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/text_browser_find_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="0/0"
+                    android:textColor="@color/color_secondary_text"
+                    android:textSize="12sp" />
+
+                <ImageButton
+                    android:id="@+id/btn_browser_find_prev"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/chat_search_prev_cd"
+                    android:padding="13dp"
+                    android:rotation="180"
+                    android:src="@drawable/ic_keyboard_arrow_down_24"
+                    app:tint="@color/color_primary_text" />
+
+                <ImageButton
+                    android:id="@+id/btn_browser_find_next"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/chat_search_next_cd"
+                    android:padding="13dp"
+                    android:src="@drawable/ic_keyboard_arrow_down_24"
+                    app:tint="@color/color_primary_text" />
+
+                <ImageButton
+                    android:id="@+id/btn_browser_find_close"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/chat_search_close_cd"
+                    android:padding="13dp"
+                    android:src="@drawable/ic_close_24"
+                    app:tint="@color/color_primary_text" />
+            </LinearLayout>
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progress_browser_load"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:indeterminate="false"
+                android:max="100"
+                android:visibility="gone"
+                app:indicatorColor="@color/color_primary"
+                app:trackColor="@android:color/transparent"
+                app:trackThickness="2.5dp" />
+        </LinearLayout>
+
+        <!-- Main WebView Container + Error Overlay -->
+        <FrameLayout
+            android:id="@+id/browser_stage"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <FrameLayout
+                android:id="@+id/container_browser_webview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <include
+                android:id="@+id/view_browser_error"
+                layout="@layout/view_browser_error"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Bottom Navigation Controls Bar -->
+        <LinearLayout
+            android:id="@+id/layout_browser_bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="@color/color_surface"
+            android:elevation="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp">
+
+            <ImageButton
+                android:id="@+id/btn_browser_back"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/browser_back_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_arrow_back_24"
+                app:tint="@color/color_primary_text" />
+
+            <ImageButton
+                android:id="@+id/btn_browser_forward"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/browser_forward_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_forward_24"
+                app:tint="@color/color_primary_text" />
+
+            <ImageButton
+                android:id="@+id/btn_browser_home"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/browser_home_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_home_24"
+                app:tint="@color/color_primary_text" />
+
+            <ImageButton
+                android:id="@+id/btn_browser_bookmark"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/browser_bookmark_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_star_24"
+                app:tint="@color/color_primary_text" />
+
+            <ImageButton
+                android:id="@+id/btn_browser_share"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/oc_min_touch_target"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/browser_share_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_share_24"
+                app:tint="@color/color_primary_text" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Fullscreen Video Overlay -->
+    <FrameLayout
+        android:id="@+id/container_browser_fullscreen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF000000"
+        android:visibility="gone" />
+</FrameLayout>

@@ -88,116 +88,38 @@ object MessageLinkPreviewEngine {
     fun getCached(url: String): LinkPreviewData? = synchronized(cache) { cache.get(url) }
 
     fun isSafePublicHttpUrl(rawUrl: String): Boolean {
-        return try {
-            val uri = URI(rawUrl.trim())
-            val scheme = uri.scheme?.lowercase() ?: return false
-            if (scheme != "http" && scheme != "https") return false
-            val host = uri.host?.lowercase() ?: return false
-            if (host.isBlank() || host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
-                return false
-            }
-            // Reject raw numeric private/loopback IP literals
-            if (host.matches(Regex("^\\d+\\.\\d+\\.\\d+\\.\\d+$")) || host.contains(":")) {
-                val addr = InetAddress.getByName(host)
-                if (addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress || addr.isAnyLocalAddress) {
-                    return false
-                }
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
+        return com.msi.openchat.core.web.WebSecurityManager.isSafePublicHttpUrl(rawUrl)
     }
 
-    private fun resolveSafeHost(url: String): Boolean {
-        return try {
-            val host = URI(url).host ?: return false
-            val addr = InetAddress.getByName(host)
-            !(addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress || addr.isAnyLocalAddress)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    suspend fun fetchPreview(rawUrl: String): LinkPreviewData? = withContext(Dispatchers.IO) {
+    suspend fun fetchPreview(rawUrl: String, context: android.content.Context? = null): LinkPreviewData? = withContext(Dispatchers.IO) {
         if (!isSafePublicHttpUrl(rawUrl)) return@withContext null
         synchronized(cache) {
             cache.get(rawUrl)?.let { return@withContext it }
             if (failedUrls.contains(rawUrl)) return@withContext null
         }
 
-        val domain = extractDomain(rawUrl)
-        var connection: HttpURLConnection? = null
-        try {
-            if (!resolveSafeHost(rawUrl)) {
-                synchronized(cache) { failedUrls.add(rawUrl) }
-                return@withContext null
-            }
-
-            connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 4000
-                readTimeout = 4000
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "OpenChatLinkPreview/1.0")
-                setRequestProperty("Accept", "text/html,application/xhtml+xml")
-            }
-            val code = connection.responseCode
-            val contentType = connection.contentType?.lowercase().orEmpty()
-            if (code !in 200..299 || (!contentType.contains("text/html") && !contentType.contains("xhtml"))) {
-                val fallback = LinkPreviewData(
-                    url = rawUrl,
-                    domain = domain,
-                    title = domain,
-                    description = rawUrl,
-                    imageUrl = null
-                )
-                synchronized(cache) { cache.put(rawUrl, fallback) }
-                return@withContext fallback
-            }
-
-            val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                val buf = CharArray(65536)
-                val read = reader.read(buf)
-                if (read > 0) String(buf, 0, read) else ""
-            }
-
-            val parsedTitle = matchFirst(html, metaOgTitle, metaOgTitleAlt, htmlTitle)
-                ?.let { decodeHtmlEntities(it).trim() }
-                ?.takeIf { it.isNotBlank() }
-                ?: domain
-            val parsedDesc = matchFirst(html, metaOgDesc, metaOgDescAlt)
-                ?.let { decodeHtmlEntities(it).trim() }
-                ?.takeIf { it.isNotBlank() }
-            val rawImage = matchFirst(html, metaOgImage, metaOgImageAlt)
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-            val safeImage = rawImage?.let { img ->
-                try {
-                    val resolved = URI(rawUrl).resolve(img).toString()
-                    if (isSafePublicHttpUrl(resolved)) resolved else null
-                } catch (_: Exception) {
-                    null
-                }
-            }
-
+        val engine = if (context != null) {
+            com.msi.openchat.core.web.WebEngineManager.getInstance(context).linkPreviewEngine
+        } else {
+            com.msi.openchat.core.web.LinkPreviewEngine(com.msi.openchat.core.web.WebCacheManager(null))
+        }
+        val result = engine.fetchPreviewBlocking(rawUrl)
+        if (result.status == com.msi.openchat.core.web.LinkPreviewEngine.PreviewStatus.READY) {
             val data = LinkPreviewData(
-                url = rawUrl,
-                domain = domain,
-                title = parsedTitle.take(120),
-                description = parsedDesc?.take(200),
-                imageUrl = safeImage
+                url = result.url,
+                domain = result.domain,
+                title = result.title.take(120),
+                description = result.description?.take(200),
+                imageUrl = result.imageUrl
             )
             synchronized(cache) { cache.put(rawUrl, data) }
             data
-        } catch (_: Exception) {
+        } else {
             synchronized(cache) {
                 if (failedUrls.size > 120) failedUrls.clear()
                 failedUrls.add(rawUrl)
             }
             null
-        } finally {
-            try { connection?.disconnect() } catch (_: Exception) {}
         }
     }
 

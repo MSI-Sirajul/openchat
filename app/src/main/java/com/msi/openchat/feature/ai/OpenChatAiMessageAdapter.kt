@@ -429,10 +429,14 @@ class OpenChatAiMessageAdapter private constructor(
                     lastRenderedLinks = null
                     lastRenderedMediaSignature = null
                     clearDynamicSegmentViews()
-                    AiMediaCardBinder.release(binding.layoutOpenchatAiMediaContainer)
-                    binding.layoutOpenchatAiMediaContainer.visibility = View.GONE
                     binding.textOpenchatAiModelMsg.visibility = View.VISIBLE
-                    binding.textOpenchatAiModelMsg.text = ctx.getString(R.string.openchat_ai_thinking)
+                    val stageLabel = if (item.activityStage.isActive) {
+                        com.msi.openchat.core.web.AIWebIntegration.formatStageLabel(item.activityStage, item.activityDetail)
+                    } else {
+                        ctx.getString(R.string.openchat_ai_thinking)
+                    }
+                    binding.textOpenchatAiModelMsg.text = stageLabel
+                    renderLiveSearchPreviewChips(item, paints)
                 } else {
                     val enableLinks = !item.isStreaming
                     if (lastRenderedMarkdown != item.text ||
@@ -456,7 +460,12 @@ class OpenChatAiMessageAdapter private constructor(
                             onCopyCodeClick = onCopyCodeClick ?: onCopyClick
                         )
                     }
-                    if (hasCompletedContent) {
+                    val mediaPreviewsEnabled = try {
+                        com.msi.openchat.core.web.WebEngineManager.getInstance(ctx).settingsManager.isMediaPreviewsEnabled
+                    } catch (_: Exception) {
+                        true
+                    }
+                    if (hasCompletedContent && mediaPreviewsEnabled) {
                         val sig = AiMediaCardBinder.bind(
                             container = binding.layoutOpenchatAiMediaContainer,
                             markdown = item.text,
@@ -469,6 +478,56 @@ class OpenChatAiMessageAdapter private constructor(
                         lastRenderedMediaSignature = null
                     }
                 }
+            }
+        }
+
+        private fun renderLiveSearchPreviewChips(item: OpenChatAiMessage, paints: ThemePaintCache) {
+            val container = binding.layoutOpenchatAiMediaContainer
+            val sources = item.searchPreviewSources
+            if (sources.isEmpty()) {
+                AiMediaCardBinder.release(container)
+                container.visibility = View.GONE
+                return
+            }
+            val ctx = binding.root.context
+            val density = ctx.resources.displayMetrics.density
+            container.removeAllViews()
+            container.visibility = View.VISIBLE
+            val maxItems = sources.size.coerceAtMost(4)
+            for (i in 0 until maxItems) {
+                val src = sources[i]
+                val chip = TextView(ctx).apply {
+                    text = "${src.domain} • ${src.title}"
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(paints.resolved.global.primaryText)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    val padH = (12 * density).toInt()
+                    val padV = (8 * density).toInt()
+                    setPadding(padH, padV, padH, padV)
+                    minHeight = (48 * density).toInt()
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 10f * density
+                        setColor(ColorUtils.setAlphaComponent(paints.resolved.global.surfaceVariant, 210))
+                        setStroke(
+                            (1f * density).toInt().coerceAtLeast(1),
+                            ColorUtils.setAlphaComponent(paints.resolved.global.divider, 160)
+                        )
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        if (i > 0) topMargin = (6 * density).toInt()
+                    }
+                    setOnClickListener {
+                        com.msi.openchat.core.web.WebEngineManager.getInstance(ctx)
+                            .openUrl(ctx, src.url, src.title)
+                    }
+                }
+                container.addView(chip)
             }
         }
 

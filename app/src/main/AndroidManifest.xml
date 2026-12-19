@@ -212,6 +212,21 @@
             </intent-filter>
         </receiver>
 
+        <!-- Integrated Multi-Tab Web Browser -->
+        <activity
+            android:name="com.msi.openchat.feature.browser.BrowserActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication" />
+
+        <!-- Web Library & Browser Settings -->
+        <activity
+            android:name="com.msi.openchat.feature.browser.BrowserLibraryActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Friend Request Notification Actions BroadcastReceiver (Channel A) -->
         <receiver
             android:name="com.msi.openchat.service.notification.FriendActionReceiver"

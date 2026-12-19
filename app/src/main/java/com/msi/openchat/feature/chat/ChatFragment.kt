@@ -946,9 +946,17 @@ class ChatFragment : Fragment() {
                 chatViewModel.toggleMessageSelection(message)
             },
             onRequestLinkPreview = { url, callback ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val data = com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.fetchPreview(url)
-                    callback(data)
+                val appCtx = context?.applicationContext
+                val enabled = appCtx?.let {
+                    com.msi.openchat.core.web.WebEngineManager.getInstance(it).settingsManager.isLinkPreviewsEnabled
+                } ?: true
+                if (!enabled) {
+                    callback(null)
+                } else {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val data = com.msi.openchat.feature.chat.interaction.MessageLinkPreviewEngine.fetchPreview(url, appCtx)
+                        callback(data)
+                    }
                 }
             },
             onQuickEmojiClick = { message, bubbleView, isOutgoing ->
