@@ -1,6 +1,6 @@
 {
   "rules": {
-    ".read": true,
+    ".read": false,
     ".write": false,
 
     "audioCalls": {
@@ -9,7 +9,28 @@
       "$callId": {
         ".read": "auth != null && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
         ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('caller_id').val() == auth.uid && newData.child('receiver_id').val() != auth.uid) || (data.exists() && newData.exists() && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)))",
-        ".validate": "newData.hasChildren(['id', 'caller_id', 'receiver_id', 'call_type', 'status']) && newData.child('id').isString() && newData.child('id').val() == $callId && newData.child('caller_id').isString() && newData.child('receiver_id').isString() && newData.child('call_type').val() == 'audio' && newData.child('status').isString() && (!data.exists() || (newData.child('caller_id').val() == data.child('caller_id').val() && newData.child('receiver_id').val() == data.child('receiver_id').val() && newData.child('call_type').val() == data.child('call_type').val()))"
+        ".validate": "newData.hasChildren(['id', 'caller_id', 'receiver_id', 'call_type', 'status']) && newData.child('id').isString() && newData.child('id').val() == $callId && newData.child('caller_id').isString() && newData.child('receiver_id').isString() && newData.child('call_type').val() == 'audio' && newData.child('status').isString() && (!data.exists() || (newData.child('caller_id').val() == data.child('caller_id').val() && newData.child('receiver_id').val() == data.child('receiver_id').val() && newData.child('call_type').val() == data.child('call_type').val()))",
+        "status": {
+          ".validate": "newData.isString() && (newData.val() == 'calling' || newData.val() == 'ringing' || newData.val() == 'accepted' || newData.val() == 'connecting' || newData.val() == 'connected' || newData.val() == 'declined' || newData.val() == 'busy' || newData.val() == 'missed' || newData.val() == 'cancelled' || newData.val() == 'ended' || newData.val() == 'failed')"
+        },
+        "started_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "connected_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "ended_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "created_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "duration_seconds": {
+          ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0)"
+        },
+        "end_reason": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200)"
+        }
       }
     },
 
@@ -29,7 +50,28 @@
       "$callId": {
         ".read": "auth != null && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
         ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('caller_id').val() == auth.uid && newData.child('receiver_id').val() != auth.uid) || (data.exists() && newData.exists() && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)))",
-        ".validate": "newData.hasChildren(['id', 'caller_id', 'receiver_id', 'call_type', 'status']) && newData.child('id').isString() && newData.child('id').val() == $callId && newData.child('caller_id').isString() && newData.child('receiver_id').isString() && newData.child('call_type').val() == 'video' && newData.child('status').isString() && (!data.exists() || (newData.child('caller_id').val() == data.child('caller_id').val() && newData.child('receiver_id').val() == data.child('receiver_id').val() && newData.child('call_type').val() == data.child('call_type').val()))"
+        ".validate": "newData.hasChildren(['id', 'caller_id', 'receiver_id', 'call_type', 'status']) && newData.child('id').isString() && newData.child('id').val() == $callId && newData.child('caller_id').isString() && newData.child('receiver_id').isString() && newData.child('call_type').val() == 'video' && newData.child('status').isString() && (!data.exists() || (newData.child('caller_id').val() == data.child('caller_id').val() && newData.child('receiver_id').val() == data.child('receiver_id').val() && newData.child('call_type').val() == data.child('call_type').val()))",
+        "status": {
+          ".validate": "newData.isString() && (newData.val() == 'calling' || newData.val() == 'ringing' || newData.val() == 'accepted' || newData.val() == 'connecting' || newData.val() == 'connected' || newData.val() == 'declined' || newData.val() == 'busy' || newData.val() == 'missed' || newData.val() == 'cancelled' || newData.val() == 'ended' || newData.val() == 'failed')"
+        },
+        "started_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "connected_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "ended_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "created_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "duration_seconds": {
+          ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0)"
+        },
+        "end_reason": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200)"
+        }
       }
     },
 
@@ -49,7 +91,28 @@
       "$callId": {
         ".read": "auth != null && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)",
         ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('caller_id').val() == auth.uid && newData.child('receiver_id').val() != auth.uid) || (data.exists() && newData.exists() && (data.child('caller_id').val() == auth.uid || data.child('receiver_id').val() == auth.uid)))",
-        ".validate": "newData.hasChildren(['caller_id', 'receiver_id', 'status']) && newData.child('caller_id').isString() && newData.child('receiver_id').isString() && newData.child('status').isString() && (!data.exists() || (newData.child('caller_id').val() == data.child('caller_id').val() && newData.child('receiver_id').val() == data.child('receiver_id').val()))"
+        ".validate": "newData.hasChildren(['caller_id', 'receiver_id', 'status']) && newData.child('caller_id').isString() && newData.child('receiver_id').isString() && newData.child('status').isString() && (!data.exists() || (newData.child('caller_id').val() == data.child('caller_id').val() && newData.child('receiver_id').val() == data.child('receiver_id').val()))",
+        "status": {
+          ".validate": "newData.isString() && (newData.val() == 'calling' || newData.val() == 'ringing' || newData.val() == 'accepted' || newData.val() == 'connecting' || newData.val() == 'connected' || newData.val() == 'declined' || newData.val() == 'busy' || newData.val() == 'missed' || newData.val() == 'cancelled' || newData.val() == 'ended' || newData.val() == 'failed')"
+        },
+        "started_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "connected_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "ended_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "created_at": {
+          ".validate": "!newData.exists() || newData.isString() || newData.isNumber()"
+        },
+        "duration_seconds": {
+          ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0)"
+        },
+        "end_reason": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200)"
+        }
       }
     },
 
