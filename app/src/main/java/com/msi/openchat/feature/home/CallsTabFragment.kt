@@ -82,7 +82,9 @@ class CallsTabFragment : Fragment() {
         }
 
         binding.fabAddCall.setOnClickListener {
-            showVoiceCallFriendPicker()
+            (activity as? MainActivity)?.navigateToNewChat(
+                com.msi.openchat.feature.chat.NewChatFragment.MODE_AUDIO_CALL
+            )
         }
 
         binding.fabClearCalls.setOnClickListener {
@@ -159,32 +161,6 @@ class CallsTabFragment : Fragment() {
                 }
             }
         }
-    }
-
-    private fun showVoiceCallFriendPicker() {
-        val friends = viewModel.uiState.value.friends
-            .mapNotNull { it.friendProfile }
-            .filter { !it.isDeleted }
-        if (friends.isEmpty()) {
-            Toast.makeText(requireContext(), getString(R.string.home_no_friends_to_call), Toast.LENGTH_SHORT).show()
-            (activity as? MainActivity)?.navigateToAddFriends()
-            return
-        }
-
-        val labels = friends.map { it.getResolvedName() }.toTypedArray()
-        val dlg = MaterialAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.home_pick_contact_voice_call))
-            .setItems(labels) { _, index ->
-                val selected = friends.getOrNull(index) ?: return@setItems
-                AudioCallActivity.startOutgoing(
-                    context = requireContext(),
-                    contactId = selected.id,
-                    contactName = selected.getResolvedName()
-                )
-            }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
-        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun syncEmptyStateLottie() {

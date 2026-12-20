@@ -52,7 +52,11 @@ class AuthFragment : Fragment() {
 
     private val backToLoginCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            switchToMode(isLogin = true)
+            if (viewModel.uiState.value.googleAuthStep != GoogleAuthStep.NONE) {
+                viewModel.cancelGooglePasswordStep()
+            } else {
+                switchToMode(isLogin = true)
+            }
         }
     }
 
@@ -95,6 +99,13 @@ class AuthFragment : Fragment() {
         val signupBaseBottom = signupScroll.paddingBottom
         signupScroll.clipToPadding = false
 
+        val googleScroll = binding.viewGooglePassword.scrollGooglePassword
+        val googleBaseLeft = googleScroll.paddingLeft
+        val googleBaseTop = googleScroll.paddingTop
+        val googleBaseRight = googleScroll.paddingRight
+        val googleBaseBottom = googleScroll.paddingBottom
+        googleScroll.clipToPadding = false
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.authRoot) { _, insets ->
             val topBars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -105,6 +116,7 @@ class AuthFragment : Fragment() {
 
             loginScroll.setPadding(loginBaseLeft, loginBaseTop + topBars.top, loginBaseRight, loginBaseBottom + bottomInset)
             signupScroll.setPadding(signupBaseLeft, signupBaseTop + topBars.top, signupBaseRight, signupBaseBottom + bottomInset)
+            googleScroll.setPadding(googleBaseLeft, googleBaseTop + topBars.top, googleBaseRight, googleBaseBottom + bottomInset)
             insets
         }
         ViewCompat.requestApplyInsets(binding.authRoot)
@@ -275,6 +287,49 @@ class AuthFragment : Fragment() {
                 false
             }
         }
+
+        // Google password setup & new-device verification listeners
+        binding.viewGooglePassword.buttonGoogleStepBack.setOnClickListener {
+            viewModel.cancelGooglePasswordStep()
+        }
+        binding.viewGooglePassword.buttonGooglePasswordCancel.setOnClickListener {
+            viewModel.cancelGooglePasswordStep()
+        }
+        binding.viewGooglePassword.buttonGooglePasswordSubmit.setOnClickListener {
+            submitGooglePassword()
+        }
+        binding.viewGooglePassword.inputGooglePassword.addTextChangedListener(object : SimpleTextWatcher() {
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                viewModel.onGooglePasswordChanged(s?.toString().orEmpty())
+            }
+        })
+        binding.viewGooglePassword.inputGoogleConfirmPassword.addTextChangedListener(object : SimpleTextWatcher() {
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                viewModel.onGoogleConfirmPasswordChanged(s?.toString().orEmpty())
+            }
+        })
+        binding.viewGooglePassword.inputGooglePassword.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitGooglePassword()
+                true
+            } else {
+                false
+            }
+        }
+        binding.viewGooglePassword.inputGoogleConfirmPassword.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitGooglePassword()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun submitGooglePassword() {
+        viewModel.onGooglePasswordChanged(binding.viewGooglePassword.inputGooglePassword.text?.toString().orEmpty())
+        viewModel.onGoogleConfirmPasswordChanged(binding.viewGooglePassword.inputGoogleConfirmPassword.text?.toString().orEmpty())
+        viewModel.submitGooglePasswordStep()
     }
 
     private fun switchToMode(isLogin: Boolean) {
@@ -332,10 +387,16 @@ class AuthFragment : Fragment() {
                             dismissConfirmEmailDialogIfShowing()
                         }
 
-                        backToLoginCallback.isEnabled = !state.isLogin
+                        val isGoogleStep = state.googleAuthStep != GoogleAuthStep.NONE
+                        backToLoginCallback.isEnabled = !state.isLogin || isGoogleStep
 
-                        binding.viewLogin.root.visibility = if (state.isLogin) View.VISIBLE else View.GONE
-                        binding.viewSignup.root.visibility = if (state.isLogin) View.GONE else View.VISIBLE
+                        binding.viewLogin.root.visibility = if (!isGoogleStep && state.isLogin) View.VISIBLE else View.GONE
+                        binding.viewSignup.root.visibility = if (!isGoogleStep && !state.isLogin) View.VISIBLE else View.GONE
+                        binding.viewGooglePassword.root.visibility = if (isGoogleStep) View.VISIBLE else View.GONE
+
+                        if (isGoogleStep) {
+                            renderGooglePasswordStep(state)
+                        }
 
                         if (binding.viewLogin.checkRememberMe.isChecked != state.rememberMe) {
                             binding.viewLogin.checkRememberMe.isChecked = state.rememberMe
@@ -345,6 +406,9 @@ class AuthFragment : Fragment() {
                         binding.viewLogin.buttonGoogleLogin.isEnabled = !state.isLoading
                         binding.viewSignup.buttonCreateAccount.isEnabled = !state.isLoading
                         binding.viewSignup.buttonGoogleSignup.isEnabled = !state.isLoading
+                        binding.viewGooglePassword.buttonGooglePasswordSubmit.isEnabled = !state.isLoading
+                        binding.viewGooglePassword.buttonGooglePasswordCancel.isEnabled = !state.isLoading
+                        binding.viewGooglePassword.buttonGoogleStepBack.isEnabled = !state.isLoading
 
                         // Modal Blurred Loading / Error Dialog (instead of inline spinner or form error box)
                         val hasError = !state.errorMessage.isNullOrBlank()
@@ -408,12 +472,18 @@ class AuthFragment : Fragment() {
             dlgBinding.layoutAuthStatusLoading.visibility = View.VISIBLE
             dlgBinding.layoutAuthStatusError.visibility = View.GONE
             dlgBinding.textAuthStatusLoadingTitle.text = getString(
-                if (state.isLogin) R.string.auth_dialog_signing_in
-                else R.string.auth_dialog_creating_account
+                state.loadingTitleRes ?: if (state.isLogin) {
+                    R.string.auth_dialog_signing_in
+                } else {
+                    R.string.auth_dialog_creating_account
+                }
             )
             dlgBinding.textAuthStatusLoadingDesc.text = getString(
-                if (state.isLogin) R.string.auth_dialog_signing_in_desc
-                else R.string.auth_dialog_creating_account_desc
+                state.loadingDescRes ?: if (state.isLogin) {
+                    R.string.auth_dialog_signing_in_desc
+                } else {
+                    R.string.auth_dialog_creating_account_desc
+                }
             )
         } else if (!state.errorMessage.isNullOrBlank()) {
             dialog.setCancelable(true)
@@ -425,10 +495,49 @@ class AuthFragment : Fragment() {
             dlgBinding.layoutAuthStatusLoading.visibility = View.GONE
             dlgBinding.layoutAuthStatusError.visibility = View.VISIBLE
             dlgBinding.textAuthStatusErrorTitle.text = getString(
-                if (state.isLogin) R.string.auth_dialog_login_failed
-                else R.string.auth_dialog_signup_failed
+                when (state.googleAuthStep) {
+                    GoogleAuthStep.SET_PASSWORD_NEW_USER -> R.string.auth_dialog_signup_failed
+                    GoogleAuthStep.VERIFY_PASSWORD_NEW_DEVICE -> R.string.auth_dialog_login_failed
+                    GoogleAuthStep.NONE -> if (state.isLogin) R.string.auth_dialog_login_failed else R.string.auth_dialog_signup_failed
+                }
             )
             dlgBinding.textAuthStatusErrorMessage.text = state.errorMessage
+        }
+    }
+
+    private fun renderGooglePasswordStep(state: AuthUiState) {
+        val gBinding = binding.viewGooglePassword
+        val pending = state.pendingGoogleAuth ?: return
+        val isNewSetup = state.googleAuthStep == GoogleAuthStep.SET_PASSWORD_NEW_USER
+
+        gBinding.textGoogleStepTitle.setText(
+            if (isNewSetup) R.string.auth_google_setup_title else R.string.auth_google_verify_title
+        )
+        gBinding.textGoogleStepSubtitle.setText(
+            if (isNewSetup) R.string.auth_google_setup_subtitle else R.string.auth_google_verify_subtitle
+        )
+        gBinding.badgeGoogleNewDevice.visibility = if (isNewSetup) View.GONE else View.VISIBLE
+        gBinding.tilGoogleConfirmPassword.visibility = if (isNewSetup) View.VISIBLE else View.GONE
+        gBinding.inputGooglePassword.imeOptions = if (isNewSetup) EditorInfo.IME_ACTION_NEXT else EditorInfo.IME_ACTION_DONE
+        gBinding.buttonGooglePasswordSubmit.setText(
+            if (isNewSetup) R.string.auth_google_setup_create_button else R.string.auth_google_verify_button
+        )
+
+        gBinding.textGooglePreviewName.text = pending.displayName
+        gBinding.textGooglePreviewEmail.text = pending.email
+        gBinding.textGooglePreviewUsername.text = getString(R.string.common_handle_format, pending.username)
+        com.msi.openchat.core.ui.AvatarHelper.loadAvatar(
+            imageView = gBinding.imgGooglePreviewAvatar,
+            letterTextView = gBinding.textGooglePreviewInitial,
+            avatarUrl = pending.photoUrl,
+            displayName = pending.displayName
+        )
+
+        if (state.googlePassword.isEmpty() && !gBinding.inputGooglePassword.text.isNullOrEmpty() && !state.isLoading) {
+            gBinding.inputGooglePassword.setText("")
+        }
+        if (state.googleConfirmPassword.isEmpty() && !gBinding.inputGoogleConfirmPassword.text.isNullOrEmpty() && !state.isLoading) {
+            gBinding.inputGoogleConfirmPassword.setText("")
         }
     }
 
@@ -540,6 +649,7 @@ class AuthFragment : Fragment() {
         binding.root.setBackgroundColor(bgColor)
         binding.viewLogin.scrollLogin.setBackgroundColor(bgColor)
         binding.viewSignup.scrollSignup.setBackgroundColor(bgColor)
+        binding.viewGooglePassword.scrollGooglePassword.setBackgroundColor(bgColor)
     }
 
     private fun showForgotPasswordDialog() {

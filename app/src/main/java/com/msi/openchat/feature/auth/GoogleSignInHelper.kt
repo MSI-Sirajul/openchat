@@ -1,9 +1,10 @@
 package com.msi.openchat.feature.auth
 
 import android.app.Activity
-import android.os.Build
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -18,17 +19,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
 sealed class GoogleCredentialResult {
-    data class Success(val idToken: String) : GoogleCredentialResult()
+    data class Success(
+        val idToken: String,
+        val email: String = "",
+        val displayName: String = "",
+        val photoUrl: String? = null
+    ) : GoogleCredentialResult()
+
     data object Cancelled : GoogleCredentialResult()
     data class Error(val message: String) : GoogleCredentialResult()
 }
 
 /**
  * GoogleSignInHelper
- * Uses Jetpack Credential Manager with the default Firebase Web Client ID
+ * Uses Jetpack Credential Manager with the Firebase Web Client ID
  * generated from app/google-services.json (R.string.default_web_client_id).
  */
 object GoogleSignInHelper {
+
+    private const val TAG = "GoogleSignInHelper"
+    private const val CREDENTIAL_PICKER_TIMEOUT_MS = 60_000L
 
     tailrec fun Context?.findActivity(): Activity? = when (this) {
         is Activity -> this
@@ -57,10 +67,12 @@ object GoogleSignInHelper {
                 .build()
 
             val credentialManager = CredentialManager.create(activity)
-            val result = credentialManager.getCredential(
-                request = request,
-                context = activity
-            )
+            val result = withTimeoutOrNull(CREDENTIAL_PICKER_TIMEOUT_MS) {
+                credentialManager.getCredential(
+                    request = request,
+                    context = activity
+                )
+            } ?: return GoogleCredentialResult.Error(context.getString(R.string.auth_google_timeout))
 
             val credential = result.credential
             if (credential is CustomCredential &&
@@ -68,8 +80,16 @@ object GoogleSignInHelper {
             ) {
                 val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
                 val idToken = googleIdTokenCredential.idToken.trim()
+                val email = googleIdTokenCredential.id.trim()
+                val displayName = googleIdTokenCredential.displayName?.trim().orEmpty()
+                val photoUrl = googleIdTokenCredential.profilePictureUri?.toString()?.takeIf { it.isNotBlank() }
                 if (idToken.isNotBlank()) {
-                    GoogleCredentialResult.Success(idToken)
+                    GoogleCredentialResult.Success(
+                        idToken = idToken,
+                        email = email,
+                        displayName = displayName,
+                        photoUrl = photoUrl
+                    )
                 } else {
                     GoogleCredentialResult.Error(context.getString(R.string.auth_google_signin_failed))
                 }
@@ -81,15 +101,18 @@ object GoogleSignInHelper {
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: NoCredentialException) {
+            Log.w(TAG, "No Google credential available: ${e.message}")
             GoogleCredentialResult.Error(
                 e.localizedMessage?.takeIf { it.isNotBlank() }
                     ?: context.getString(R.string.auth_google_no_account_available)
             )
         } catch (e: GetCredentialException) {
+            Log.w(TAG, "CredentialManager error (${e.type}): ${e.message}")
             val detail = e.localizedMessage?.takeIf { it.isNotBlank() }
                 ?: context.getString(R.string.auth_google_signin_failed)
             GoogleCredentialResult.Error(detail)
         } catch (e: Exception) {
+            Log.e(TAG, "Unexpected Google credential error: ${e.message}", e)
             GoogleCredentialResult.Error(
                 e.localizedMessage?.takeIf { it.isNotBlank() }
                     ?: context.getString(R.string.auth_google_signin_failed)

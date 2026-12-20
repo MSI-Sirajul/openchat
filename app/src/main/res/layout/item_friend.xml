@@ -89,6 +89,31 @@
             tools:text="Online" />
     </LinearLayout>
 
+    <ImageButton
+        android:id="@+id/btnFriendAudioCall"
+        android:layout_width="@dimen/oc_min_touch_target"
+        android:layout_height="@dimen/oc_min_touch_target"
+        android:layout_marginStart="4dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/oc_calls"
+        android:padding="12dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/outline_call_24"
+        android:visibility="gone"
+        app:tint="@color/oc_blue_dark" />
+
+    <ImageButton
+        android:id="@+id/btnFriendVideoCall"
+        android:layout_width="@dimen/oc_min_touch_target"
+        android:layout_height="@dimen/oc_min_touch_target"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/oc_video_calls"
+        android:padding="12dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_video_call_24"
+        android:visibility="gone"
+        app:tint="@color/oc_blue_dark" />
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/friendChatButton"
         android:layout_width="wrap_content"

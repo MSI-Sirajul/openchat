@@ -31,7 +31,13 @@ data class AuthUiState(
     val successMessage: String? = null,
     val isAuthenticated: Boolean = false,
     val isForgotPasswordOpen: Boolean = false,
-    val hasOfflineCachedSession: Boolean = false
+    val hasOfflineCachedSession: Boolean = false,
+    val googleAuthStep: GoogleAuthStep = GoogleAuthStep.NONE,
+    val pendingGoogleAuth: PendingGoogleAuth? = null,
+    val googlePassword: String = "",
+    val googleConfirmPassword: String = "",
+    val loadingTitleRes: Int? = null,
+    val loadingDescRes: Int? = null
 )
 
 class AuthViewModel(
@@ -65,9 +71,11 @@ class AuthViewModel(
                     is com.msi.openchat.core.security.AuthState.Authenticated -> {
                         hadAuthenticatedState = true
                         val hasPendingEmailVerify = ServiceLocator.sessionManager.secureStorage.getPendingSignup() != null
+                        val hasPendingGoogleStep = _uiState.value.googleAuthStep != GoogleAuthStep.NONE
                         if (!_uiState.value.isLoading &&
                             !_uiState.value.showEmailConfirmDialog &&
-                            !hasPendingEmailVerify
+                            !hasPendingEmailVerify &&
+                            !hasPendingGoogleStep
                         ) {
                             _uiState.value = _uiState.value.copy(isAuthenticated = true)
                         }
@@ -438,43 +446,237 @@ class AuthViewModel(
         sendSignupVerificationEmail()
     }
 
-    fun launchGoogleSignIn(context: android.content.Context) {
-        if (_uiState.value.isLoading) return
+    fun onGooglePasswordChanged(password: String) {
+        _uiState.value = _uiState.value.copy(googlePassword = password, errorMessage = null)
+    }
+
+    fun onGoogleConfirmPasswordChanged(confirmPassword: String) {
+        _uiState.value = _uiState.value.copy(googleConfirmPassword = confirmPassword, errorMessage = null)
+    }
+
+    fun setPendingGoogleStateForTesting(step: GoogleAuthStep, pending: PendingGoogleAuth?) {
+        _uiState.value = _uiState.value.copy(
+            googleAuthStep = step,
+            pendingGoogleAuth = pending,
+            googlePassword = "",
+            googleConfirmPassword = "",
+            isLoading = false,
+            errorMessage = null
+        )
+    }
+
+    fun cancelGooglePasswordStep() {
+        _uiState.value = _uiState.value.copy(
+            googleAuthStep = GoogleAuthStep.NONE,
+            pendingGoogleAuth = null,
+            googlePassword = "",
+            googleConfirmPassword = "",
+            isLoading = false,
+            loadingTitleRes = null,
+            loadingDescRes = null,
+            errorMessage = null
+        )
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                isLoading = true,
-                errorMessage = null,
-                successMessage = null
-            )
-            when (val credResult = GoogleSignInHelper.requestGoogleIdToken(context)) {
-                is GoogleCredentialResult.Success -> {
-                    when (val res = authRepository.signInWithGoogle(credResult.idToken)) {
+            authRepository.cancelPendingGoogleAuth()
+        }
+    }
+
+    fun submitGooglePasswordStep() {
+        val state = _uiState.value
+        val pending = state.pendingGoogleAuth ?: return
+        if (state.isLoading) return
+
+        when (state.googleAuthStep) {
+            GoogleAuthStep.SET_PASSWORD_NEW_USER -> {
+                val pwd = state.googlePassword
+                val confirm = state.googleConfirmPassword
+                when {
+                    pwd.length < 6 -> {
+                        _uiState.value = state.copy(
+                            errorMessage = ServiceLocator.getString(R.string.auth_error_short_password)
+                        )
+                        return
+                    }
+                    confirm.isBlank() -> {
+                        _uiState.value = state.copy(
+                            errorMessage = ServiceLocator.getString(R.string.auth_error_confirm_password_required)
+                        )
+                        return
+                    }
+                    pwd != confirm -> {
+                        _uiState.value = state.copy(
+                            errorMessage = ServiceLocator.getString(R.string.auth_error_password_mismatch)
+                        )
+                        return
+                    }
+                }
+                viewModelScope.launch {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        loadingTitleRes = R.string.auth_dialog_creating_account,
+                        loadingDescRes = R.string.auth_dialog_creating_account_desc,
+                        errorMessage = null
+                    )
+                    when (val res = authRepository.completeGoogleNewAccount(pending, pwd)) {
                         is Resource.Success -> {
                             ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
                             registerFcmDevice()
                             _uiState.value = _uiState.value.copy(
                                 isLoading = false,
-                                showEmailConfirmDialog = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
+                                googleAuthStep = GoogleAuthStep.NONE,
+                                pendingGoogleAuth = null,
+                                googlePassword = "",
+                                googleConfirmPassword = "",
                                 isAuthenticated = true
                             )
                         }
                         is Resource.Error -> {
                             _uiState.value = _uiState.value.copy(
                                 isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
                                 errorMessage = res.message
                             )
                         }
                         else -> {
-                            _uiState.value = _uiState.value.copy(isLoading = false)
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null
+                            )
+                        }
+                    }
+                }
+            }
+            GoogleAuthStep.VERIFY_PASSWORD_NEW_DEVICE -> {
+                val pwd = state.googlePassword
+                if (pwd.isBlank()) {
+                    _uiState.value = state.copy(
+                        errorMessage = ServiceLocator.getString(R.string.auth_google_password_required)
+                    )
+                    return
+                }
+                viewModelScope.launch {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        loadingTitleRes = R.string.auth_dialog_verifying_device,
+                        loadingDescRes = R.string.auth_dialog_verifying_device_desc,
+                        errorMessage = null
+                    )
+                    when (val res = authRepository.verifyGoogleNewDevicePassword(pending, pwd)) {
+                        is Resource.Success -> {
+                            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
+                            registerFcmDevice()
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
+                                googleAuthStep = GoogleAuthStep.NONE,
+                                pendingGoogleAuth = null,
+                                googlePassword = "",
+                                googleConfirmPassword = "",
+                                isAuthenticated = true
+                            )
+                        }
+                        is Resource.Error -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
+                                errorMessage = res.message
+                            )
+                        }
+                        else -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null
+                            )
+                        }
+                    }
+                }
+            }
+            GoogleAuthStep.NONE -> Unit
+        }
+    }
+
+    fun launchGoogleSignIn(context: android.content.Context) {
+        if (_uiState.value.isLoading) return
+        val deviceId = DeviceTrustManager.getDeviceId(context)
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                loadingTitleRes = R.string.auth_dialog_checking_account,
+                loadingDescRes = R.string.auth_dialog_signing_in_desc,
+                errorMessage = null,
+                successMessage = null
+            )
+            when (val credResult = GoogleSignInHelper.requestGoogleIdToken(context)) {
+                is GoogleCredentialResult.Success -> {
+                    when (val outcome = authRepository.startGoogleSignInFlow(credResult, deviceId)) {
+                        is GoogleSignInOutcome.SignedIn -> {
+                            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
+                            registerFcmDevice()
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
+                                showEmailConfirmDialog = false,
+                                googleAuthStep = GoogleAuthStep.NONE,
+                                pendingGoogleAuth = null,
+                                isAuthenticated = true
+                            )
+                        }
+                        is GoogleSignInOutcome.NeedsPasswordSetup -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
+                                showEmailConfirmDialog = false,
+                                googleAuthStep = GoogleAuthStep.SET_PASSWORD_NEW_USER,
+                                pendingGoogleAuth = outcome.pending,
+                                googlePassword = "",
+                                googleConfirmPassword = "",
+                                errorMessage = null
+                            )
+                        }
+                        is GoogleSignInOutcome.NeedsDevicePassword -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
+                                showEmailConfirmDialog = false,
+                                googleAuthStep = GoogleAuthStep.VERIFY_PASSWORD_NEW_DEVICE,
+                                pendingGoogleAuth = outcome.pending,
+                                googlePassword = "",
+                                googleConfirmPassword = "",
+                                errorMessage = null
+                            )
+                        }
+                        is GoogleSignInOutcome.Error -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                loadingTitleRes = null,
+                                loadingDescRes = null,
+                                errorMessage = outcome.message
+                            )
                         }
                     }
                 }
                 is GoogleCredentialResult.Cancelled -> {
-                    _uiState.value = _uiState.value.copy(isLoading = false)
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loadingTitleRes = null,
+                        loadingDescRes = null
+                    )
                 }
                 is GoogleCredentialResult.Error -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
+                        loadingTitleRes = null,
+                        loadingDescRes = null,
                         errorMessage = credResult.message
                     )
                 }

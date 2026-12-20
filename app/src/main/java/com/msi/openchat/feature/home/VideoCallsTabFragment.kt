@@ -73,7 +73,9 @@ class VideoCallsTabFragment : Fragment() {
         }
 
         binding.fabStartVideoCall.setOnClickListener {
-            showVideoCallFriendPicker()
+            (activity as? MainActivity)?.navigateToNewChat(
+                com.msi.openchat.feature.chat.NewChatFragment.MODE_VIDEO_CALL
+            )
         }
 
         binding.fabClearVideoCalls.setOnClickListener {
@@ -150,32 +152,6 @@ class VideoCallsTabFragment : Fragment() {
                 }
             }
         }
-    }
-
-    private fun showVideoCallFriendPicker() {
-        val friends = viewModel.uiState.value.friends
-            .mapNotNull { it.friendProfile }
-            .filter { !it.isDeleted }
-        if (friends.isEmpty()) {
-            Toast.makeText(requireContext(), getString(R.string.home_no_friends_to_call), Toast.LENGTH_SHORT).show()
-            (activity as? MainActivity)?.navigateToAddFriends()
-            return
-        }
-
-        val labels = friends.map { it.getResolvedName() }.toTypedArray()
-        val dlg = MaterialAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.home_pick_contact_video_call))
-            .setItems(labels) { _, index ->
-                val selected = friends.getOrNull(index) ?: return@setItems
-                VideoCallActivity.startOutgoing(
-                    context = requireContext(),
-                    peerId = selected.id,
-                    peerName = selected.getResolvedName()
-                )
-            }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
-        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
     }
 
     private fun syncEmptyStateLottie() {

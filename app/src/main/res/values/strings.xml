@@ -116,6 +116,23 @@
     <string name="auth_error_email_already_in_use">An account with this email already exists. Please sign in or reset your password.</string>
     <string name="auth_error_weak_password">Password is too weak. Please choose a stronger password with at least 6 characters.</string>
     <string name="auth_error_enter_valid_reset_email">Please enter a valid email address to reset your password.</string>
+    <string name="auth_google_setup_title">Set Your Password</string>
+    <string name="auth_google_setup_subtitle">Your Google profile is ready. Set a password to finish creating your account.</string>
+    <string name="auth_google_setup_create_button">Create Account</string>
+    <string name="auth_google_verify_title">Verify Your Password</string>
+    <string name="auth_google_verify_subtitle">New device detected. Enter your account password to sign in and trust this device.</string>
+    <string name="auth_google_verify_button">Verify &amp; Sign In</string>
+    <string name="auth_google_device_badge_new">New device verification required</string>
+    <string name="auth_google_account_preview_cd">Selected Google account</string>
+    <string name="auth_google_cancel_button">Back to Login</string>
+    <string name="auth_google_password_required">Please enter your account password</string>
+    <string name="auth_google_wrong_password">Incorrect password. Please try again.</string>
+    <string name="auth_google_timeout">Sign-in timed out. Please check your connection and try again.</string>
+    <string name="auth_google_setup_failed">Could not finish creating your account. Please try again.</string>
+    <string name="auth_google_email_missing">Google did not provide an email address for this account.</string>
+    <string name="auth_dialog_checking_account">Checking your account…</string>
+    <string name="auth_dialog_verifying_device">Verifying your password…</string>
+    <string name="auth_dialog_verifying_device_desc">Confirming your password and trusting this device…</string>
 
     <!-- Home & Navigation -->
     <string name="nav_chats">Chats</string>
@@ -264,6 +281,11 @@
     <string name="new_chat_empty_subtitle">Add contacts on OpenChat to start chatting</string>
     <string name="new_chat_contact_count_one">1 contact</string>
     <string name="new_chat_contact_count_many">%1$d contacts</string>
+    <string name="new_chat_audio_call_title">Start Audio Call</string>
+    <string name="new_chat_video_call_title">Start Video Call</string>
+    <string name="new_chat_friends_title">Contacts</string>
+    <string name="friend_audio_call_cd">Audio call %1$s</string>
+    <string name="friend_video_call_cd">Video call %1$s</string>
 
     <!-- Friends & Directory -->
     <string name="friends_search_hint">Search users by username, name, or phone</string>
@@ -1660,7 +1682,6 @@
     <string name="backup_restore_confirm_msg">This will replace your current AI configuration and user keys with your latest cloud backup.</string>
     <string name="backup_restore_confirm_msg_with_date">This will replace your current AI configuration and user keys with the cloud backup from %1$s.</string>
     <string name="backup_restore_footer_note">Includes active AI provider, execution mode, model choices, custom HTTPS endpoints, AI preferences, and your encrypted user API keys. Built-in defaults stay local.</string>
-    <string name="default_web_client_id">25829883247-a5l9202jpf1g6pqj6uvmlincehj69q0m.apps.googleusercontent.com</string>
 
     <!-- Advanced Message Interaction & Action System -->
     <string name="msg_action_reply">Reply</string>

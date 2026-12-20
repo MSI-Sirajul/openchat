@@ -25,6 +25,8 @@ import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.ui.AppBackgroundManager
 import com.msi.openchat.core.ui.adapter.FriendAdapter
 import com.msi.openchat.data.model.Friendship
+import com.msi.openchat.feature.calls.AudioCallActivity
+import com.msi.openchat.feature.videocall.VideoCallActivity
 import com.msi.openchat.feature.home.HomeViewModel
 import kotlinx.coroutines.launch
 
@@ -40,6 +42,8 @@ class NewChatFragment : Fragment() {
     private var searchQuery: String = ""
     private var latestAccentColor: Int? = null
     private var isEmptyVisible: Boolean = false
+    private val pickerMode: String
+        get() = arguments?.getString(ARG_MODE) ?: MODE_CHAT
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -84,6 +88,14 @@ class NewChatFragment : Fragment() {
     }
 
     private fun setupToolbar() {
+        val titleRes = when (pickerMode) {
+            MODE_AUDIO_CALL -> R.string.new_chat_audio_call_title
+            MODE_VIDEO_CALL -> R.string.new_chat_video_call_title
+            MODE_FRIENDS -> R.string.new_chat_friends_title
+            else -> R.string.new_chat_select_contact
+        }
+        binding.textNewChatTitle.setText(titleRes)
+
         binding.toolbarNewChat.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
@@ -113,18 +125,47 @@ class NewChatFragment : Fragment() {
     private fun setupRecyclerView() {
         val isDark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
-        friendAdapter = FriendAdapter(isDark = isDark) { friendship ->
-            val friend = friendship.friendProfile
-            if (friend != null) {
-                val currentUid = ServiceLocator.sessionManager.getUserId().orEmpty()
-                val convId = if (currentUid < friend.id) "direct_${currentUid}_${friend.id}" else "direct_${friend.id}_${currentUid}"
-                val name = friend.getResolvedName().ifBlank { getString(R.string.common_friend) }
+        friendAdapter = FriendAdapter(
+            isDark = isDark,
+            onAudioCallClick = { friendship ->
+                val friend = friendship.friendProfile
+                if (friend != null && !friend.isDeleted) {
+                    val name = friend.getResolvedName().ifBlank { getString(R.string.common_friend) }
+                    val ctx = requireContext()
+                    parentFragmentManager.popBackStack()
+                    AudioCallActivity.startOutgoing(
+                        context = ctx,
+                        contactId = friend.id,
+                        contactName = name
+                    )
+                }
+            },
+            onVideoCallClick = { friendship ->
+                val friend = friendship.friendProfile
+                if (friend != null && !friend.isDeleted) {
+                    val name = friend.getResolvedName().ifBlank { getString(R.string.common_friend) }
+                    val ctx = requireContext()
+                    parentFragmentManager.popBackStack()
+                    VideoCallActivity.startOutgoing(
+                        context = ctx,
+                        peerId = friend.id,
+                        peerName = name
+                    )
+                }
+            },
+            onFriendClick = { friendship ->
+                val friend = friendship.friendProfile
+                if (friend != null) {
+                    val currentUid = ServiceLocator.sessionManager.getUserId().orEmpty()
+                    val convId = if (currentUid < friend.id) "direct_${currentUid}_${friend.id}" else "direct_${friend.id}_${currentUid}"
+                    val name = friend.getResolvedName().ifBlank { getString(R.string.common_friend) }
 
-                // Pop NewChatFragment from backstack then navigate to chat
-                parentFragmentManager.popBackStack()
-                (activity as? MainActivity)?.navigateToChat(convId, name, friend.id)
+                    // Pop NewChatFragment from backstack then navigate to chat
+                    parentFragmentManager.popBackStack()
+                    (activity as? MainActivity)?.navigateToChat(convId, name, friend.id)
+                }
             }
-        }
+        )
 
         binding.recyclerNewChatContacts.apply {
             layoutManager = LinearLayoutManager(requireContext())
@@ -259,6 +300,16 @@ class NewChatFragment : Fragment() {
     }
 
     companion object {
-        fun newInstance(): NewChatFragment = NewChatFragment()
+        const val ARG_MODE = "arg_picker_mode"
+        const val MODE_CHAT = "chat"
+        const val MODE_AUDIO_CALL = "audio_call"
+        const val MODE_VIDEO_CALL = "video_call"
+        const val MODE_FRIENDS = "friends"
+
+        fun newInstance(mode: String = MODE_CHAT): NewChatFragment = NewChatFragment().apply {
+            arguments = Bundle().apply {
+                putString(ARG_MODE, mode)
+            }
+        }
     }
 }

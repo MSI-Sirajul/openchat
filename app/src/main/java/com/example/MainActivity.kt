@@ -824,14 +824,14 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
-    fun navigateToNewChat() {
+    fun navigateToNewChat(mode: String = com.msi.openchat.feature.chat.NewChatFragment.MODE_CHAT) {
         supportFragmentManager.commit {
             com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
                 this,
                 this@MainActivity,
                 com.msi.openchat.core.motion.AppMotion.FragmentStyle.MODAL_RISE
             )
-            replace(R.id.fragment_container, com.msi.openchat.feature.chat.NewChatFragment.newInstance())
+            replace(R.id.fragment_container, com.msi.openchat.feature.chat.NewChatFragment.newInstance(mode))
             addToBackStack("new_chat")
         }
     }

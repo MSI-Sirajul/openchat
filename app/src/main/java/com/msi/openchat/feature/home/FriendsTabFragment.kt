@@ -51,6 +51,28 @@ class FriendsTabFragment : Fragment() {
             onAvatarClick = { friendProfile ->
                 (activity as? MainActivity)?.navigateToProfile(friendProfile.id)
             },
+            onAudioCallClick = { friendship ->
+                val friend = friendship.friendProfile
+                if (friend != null && !friend.isDeleted) {
+                    val name = friend.getResolvedName().ifBlank { getString(R.string.common_friend) }
+                    com.msi.openchat.feature.calls.AudioCallActivity.startOutgoing(
+                        context = requireContext(),
+                        contactId = friend.id,
+                        contactName = name
+                    )
+                }
+            },
+            onVideoCallClick = { friendship ->
+                val friend = friendship.friendProfile
+                if (friend != null && !friend.isDeleted) {
+                    val name = friend.getResolvedName().ifBlank { getString(R.string.common_friend) }
+                    com.msi.openchat.feature.videocall.VideoCallActivity.startOutgoing(
+                        context = requireContext(),
+                        peerId = friend.id,
+                        peerName = name
+                    )
+                }
+            },
             onFriendClick = { friendship ->
                 val friend = friendship.friendProfile
                 if (friend != null) {
@@ -78,7 +100,9 @@ class FriendsTabFragment : Fragment() {
         }
 
         binding.fabAddFriend.setOnClickListener {
-            (activity as? MainActivity)?.navigateToAddFriends()
+            (activity as? MainActivity)?.navigateToNewChat(
+                com.msi.openchat.feature.chat.NewChatFragment.MODE_FRIENDS
+            )
         }
 
         viewLifecycleOwner.lifecycleScope.launch {

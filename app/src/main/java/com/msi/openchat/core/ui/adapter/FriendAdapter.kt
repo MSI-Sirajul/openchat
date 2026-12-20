@@ -22,6 +22,8 @@ import com.msi.openchat.data.model.Profile
 class FriendAdapter(
     private val isDark: Boolean = false,
     private val onAvatarClick: ((Profile) -> Unit)? = null,
+    private val onAudioCallClick: ((Friendship) -> Unit)? = null,
+    private val onVideoCallClick: ((Friendship) -> Unit)? = null,
     private val onFriendClick: (Friendship) -> Unit
 ) : ListAdapter<Friendship, FriendAdapter.FriendViewHolder>(DiffCallback) {
 
@@ -39,6 +41,7 @@ class FriendAdapter(
         val avatarBgTint: ColorStateList?,
         val tonalBgTint: ColorStateList?,
         val tonalTextColor: Int?,
+        val actionIconTint: ColorStateList,
         val customListBgColor: Int
     )
 
@@ -90,7 +93,14 @@ class FriendAdapter(
             false
         )
         val selectableBgRes = obtainSelectableBgResId(parent.context)
-        return FriendViewHolder(binding, selectableBgRes, onFriendClick, onAvatarClick)
+        return FriendViewHolder(
+            binding = binding,
+            selectableBgResId = selectableBgRes,
+            onFriendClick = onFriendClick,
+            onAvatarClick = onAvatarClick,
+            onAudioCallClick = onAudioCallClick,
+            onVideoCallClick = onVideoCallClick
+        )
     }
 
     override fun onBindViewHolder(holder: FriendViewHolder, position: Int) {
@@ -102,7 +112,9 @@ class FriendAdapter(
         private val binding: ItemFriendBinding,
         private val selectableBgResId: Int = 0,
         private val onFriendClick: (Friendship) -> Unit,
-        private val onAvatarClick: ((Profile) -> Unit)?
+        private val onAvatarClick: ((Profile) -> Unit)?,
+        private val onAudioCallClick: ((Friendship) -> Unit)? = null,
+        private val onVideoCallClick: ((Friendship) -> Unit)? = null
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var lastAppliedThemeKey: Int = Int.MIN_VALUE
@@ -136,6 +148,8 @@ class FriendAdapter(
                     binding.friendOnlineIndicator.backgroundTintList = paints.onlineTint
                     paints.tonalBgTint?.let { binding.friendChatButton.backgroundTintList = it }
                     paints.tonalTextColor?.let { binding.friendChatButton.setTextColor(it) }
+                    binding.btnFriendAudioCall.imageTintList = paints.actionIconTint
+                    binding.btnFriendVideoCall.imageTintList = paints.actionIconTint
                     lastBgMode = BG_MODE_NONE
                     lastPresenceIsOnline = null
                 }
@@ -210,6 +224,40 @@ class FriendAdapter(
                     binding.avatarContainer.setOnClickListener(null)
                 }
 
+                val showCallActions = !isDeleted && (onAudioCallClick != null || onVideoCallClick != null)
+                val audioVis = if (!isDeleted && onAudioCallClick != null) View.VISIBLE else View.GONE
+                val videoVis = if (!isDeleted && onVideoCallClick != null) View.VISIBLE else View.GONE
+                if (binding.btnFriendAudioCall.visibility != audioVis) {
+                    binding.btnFriendAudioCall.visibility = audioVis
+                }
+                if (binding.btnFriendVideoCall.visibility != videoVis) {
+                    binding.btnFriendVideoCall.visibility = videoVis
+                }
+                val chatBtnVis = if (showCallActions) View.GONE else View.VISIBLE
+                if (binding.friendChatButton.visibility != chatBtnVis) {
+                    binding.friendChatButton.visibility = chatBtnVis
+                }
+
+                if (onAudioCallClick != null && !isDeleted) {
+                    binding.btnFriendAudioCall.contentDescription =
+                        context.getString(R.string.friend_audio_call_cd, displayName)
+                    binding.btnFriendAudioCall.setOnClickListener {
+                        onAudioCallClick.invoke(friendship)
+                    }
+                } else {
+                    binding.btnFriendAudioCall.setOnClickListener(null)
+                }
+
+                if (onVideoCallClick != null && !isDeleted) {
+                    binding.btnFriendVideoCall.contentDescription =
+                        context.getString(R.string.friend_video_call_cd, displayName)
+                    binding.btnFriendVideoCall.setOnClickListener {
+                        onVideoCallClick.invoke(friendship)
+                    }
+                } else {
+                    binding.btnFriendVideoCall.setOnClickListener(null)
+                }
+
                 binding.friendChatButton.setOnClickListener {
                     onFriendClick(friendship)
                 }
@@ -259,6 +307,8 @@ class FriendAdapter(
             } else {
                 Color.TRANSPARENT
             }
+            val actionTintColor = theme?.global?.primary
+                ?: ContextCompat.getColor(context, R.color.oc_blue_dark)
             return ThemePaintCache(
                 configKey = key,
                 nameColor = nameColor,
@@ -269,6 +319,7 @@ class FriendAdapter(
                 avatarBgTint = theme?.global?.avatarBg?.let { ColorStateList.valueOf(it) },
                 tonalBgTint = tonalComp?.let { ColorStateList.valueOf(it.backgroundColor) },
                 tonalTextColor = if (tonalComp != null) theme.global.primary else null,
+                actionIconTint = ColorStateList.valueOf(actionTintColor),
                 customListBgColor = customListBg
             )
         }

@@ -26,13 +26,19 @@ import com.msi.openchat.data.model.AuthSession
 import com.msi.openchat.data.model.AuthUser
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
+import com.google.firebase.auth.AuthResult
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.msi.openchat.feature.auth.GoogleCredentialResult
 import com.msi.openchat.feature.auth.GoogleSignInHelper
+import com.msi.openchat.feature.auth.GoogleSignInOutcome
+import com.msi.openchat.feature.auth.PendingGoogleAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 sealed class DeleteAccountResult {
@@ -804,6 +810,444 @@ class AuthRepository(
             (cachedPhoneDigits == inputDigits || cachedPhoneDigits.endsWith(inputDigits) || inputDigits.endsWith(cachedPhoneDigits))
     }
 
+    suspend fun startGoogleSignInFlow(
+        googleCred: GoogleCredentialResult.Success,
+        deviceId: String
+    ): GoogleSignInOutcome = withContext(Dispatchers.IO) {
+        try {
+            val credential = GoogleAuthProvider.getCredential(googleCred.idToken, null)
+            var authException: Exception? = null
+            var isAuthNewUser = false
+            val authResult = withTimeoutOrNull(AUTH_TIMEOUT_MS) {
+                suspendCancellableCoroutine<AuthResult?> { continuation ->
+                    auth.signInWithCredential(credential)
+                        .addOnCompleteListener { task ->
+                            if (!continuation.isActive) return@addOnCompleteListener
+                            if (task.isSuccessful) {
+                                continuation.resume(task.result)
+                            } else {
+                                authException = task.exception
+                                continuation.resume(null)
+                            }
+                        }
+                }
+            }
+            if (authResult == null) {
+                val msg = if (authException != null) {
+                    mapSignInException(authException)
+                } else {
+                    ServiceLocator.getString(R.string.auth_google_timeout)
+                }
+                return@withContext GoogleSignInOutcome.Error(msg)
+            }
+
+            val user = authResult.user
+                ?: return@withContext GoogleSignInOutcome.Error(
+                    ServiceLocator.getString(R.string.auth_google_signin_failed)
+                )
+            isAuthNewUser = authResult.additionalUserInfo?.isNewUser == true
+
+            val email = (user.email?.takeIf { it.isNotBlank() } ?: googleCred.email).trim()
+            if (email.isBlank()) {
+                runCatching { auth.signOut() }
+                return@withContext GoogleSignInOutcome.Error(
+                    ServiceLocator.getString(R.string.auth_google_email_missing)
+                )
+            }
+
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: googleCred.displayName.takeIf { it.isNotBlank() }
+                ?: email.substringBefore("@")
+            val photoUrl = user.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+                ?: googleCred.photoUrl?.takeIf { it.isNotBlank() }
+            val userId = user.uid
+
+            val existingProfile = withTimeoutOrNull(RTDB_TIMEOUT_MS) {
+                userRepository.fetchExistingProfileOrNull(userId)
+            }
+
+            if (isAuthNewUser || existingProfile == null) {
+                val baseUsername = deriveCleanUsername(email, userId)
+                val available = withTimeoutOrNull(4_000L) {
+                    (isUsernameAvailable(baseUsername) as? Resource.Success)?.data
+                } ?: true
+                val finalUsername = if (available) baseUsername else "${baseUsername}_${userId.take(4)}"
+                return@withContext GoogleSignInOutcome.NeedsPasswordSetup(
+                    PendingGoogleAuth(
+                        uid = userId,
+                        email = email,
+                        displayName = displayName,
+                        username = finalUsername,
+                        photoUrl = photoUrl,
+                        deviceId = deviceId,
+                        isNewUser = true,
+                        existingProfile = null
+                    )
+                )
+            }
+
+            val trustSnapshot = fetchDeviceTrustState(userId, deviceId)
+            val hasPasswordLinked = user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } ||
+                trustSnapshot.hasPasswordSet
+
+            if (trustSnapshot.isCurrentDeviceTrusted || !trustSnapshot.hasAnyTrustedDevice) {
+                val session = finalizeGoogleSession(
+                    user = user,
+                    profile = existingProfile.copy(
+                        displayName = existingProfile.displayName.ifBlank { displayName },
+                        name = existingProfile.name?.takeIf { it.isNotBlank() } ?: existingProfile.displayName.ifBlank { displayName },
+                        email = existingProfile.email?.takeIf { it.isNotBlank() } ?: email,
+                        phoneNumber = existingProfile.phoneNumber ?: user.phoneNumber,
+                        avatarUrl = existingProfile.avatarUrl?.takeIf { it.isNotBlank() } ?: photoUrl,
+                        onlineStatus = "online"
+                    ),
+                    deviceId = deviceId,
+                    markPasswordSet = null
+                )
+                return@withContext GoogleSignInOutcome.SignedIn(session)
+            }
+
+            val resolvedName = existingProfile.displayName.ifBlank { displayName }
+            val resolvedUsername = existingProfile.username?.takeIf { it.isNotBlank() }
+                ?: deriveCleanUsername(email, userId)
+            val pending = PendingGoogleAuth(
+                uid = userId,
+                email = email,
+                displayName = resolvedName,
+                username = resolvedUsername,
+                photoUrl = existingProfile.avatarUrl?.takeIf { it.isNotBlank() } ?: photoUrl,
+                deviceId = deviceId,
+                isNewUser = false,
+                existingProfile = existingProfile
+            )
+
+            return@withContext if (hasPasswordLinked) {
+                GoogleSignInOutcome.NeedsDevicePassword(pending)
+            } else {
+                GoogleSignInOutcome.NeedsPasswordSetup(pending)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e(tag, "Google sign in flow error: ${e.message}", e)
+            GoogleSignInOutcome.Error(
+                e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: ServiceLocator.getString(R.string.auth_google_signin_failed)
+            )
+        }
+    }
+
+    suspend fun completeGoogleNewAccount(
+        pending: PendingGoogleAuth,
+        password: String
+    ): Resource<AuthSession> = withContext(Dispatchers.IO) {
+        try {
+            if (password.length < 6) {
+                return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_short_password))
+            }
+            val user = auth.currentUser
+            if (user == null || user.uid != pending.uid) {
+                return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_google_signin_failed))
+            }
+
+            val emailCredential = EmailAuthProvider.getCredential(pending.email, password)
+            var linkException: Exception? = null
+            val alreadyLinked = user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
+
+            val linked = if (alreadyLinked) {
+                updatePasswordWithTimeout(user, password) { linkException = it }
+            } else {
+                val ok = withTimeoutOrNull(AUTH_TIMEOUT_MS) {
+                    suspendCancellableCoroutine<Boolean> { continuation ->
+                        user.linkWithCredential(emailCredential).addOnCompleteListener { task ->
+                            if (!continuation.isActive) return@addOnCompleteListener
+                            if (task.isSuccessful) {
+                                continuation.resume(true)
+                            } else {
+                                linkException = task.exception
+                                continuation.resume(false)
+                            }
+                        }
+                    }
+                } ?: false
+                if (!ok && linkException is FirebaseAuthUserCollisionException) {
+                    updatePasswordWithTimeout(user, password) { linkException = it }
+                } else {
+                    ok
+                }
+            }
+
+            if (!linked) {
+                val errMsg = when (linkException) {
+                    is com.google.firebase.auth.FirebaseAuthWeakPasswordException ->
+                        ServiceLocator.getString(R.string.auth_error_weak_password)
+                    is FirebaseAuthInvalidCredentialsException ->
+                        ServiceLocator.getString(R.string.auth_incorrect_credentials)
+                    is com.google.firebase.FirebaseNetworkException ->
+                        ServiceLocator.getString(R.string.auth_network_error)
+                    null -> ServiceLocator.getString(R.string.auth_google_timeout)
+                    else -> linkException?.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: ServiceLocator.getString(R.string.auth_google_setup_failed)
+                }
+                return@withContext Resource.Error(errMsg, linkException)
+            }
+
+            val profile = pending.existingProfile?.copy(
+                displayName = pending.existingProfile.displayName.ifBlank { pending.displayName },
+                name = pending.existingProfile.name?.takeIf { it.isNotBlank() } ?: pending.displayName,
+                email = pending.email,
+                avatarUrl = pending.existingProfile.avatarUrl?.takeIf { it.isNotBlank() } ?: pending.photoUrl,
+                onlineStatus = "online"
+            ) ?: Profile(
+                id = pending.uid,
+                username = pending.username,
+                displayName = pending.displayName,
+                name = pending.displayName,
+                email = pending.email,
+                phoneNumber = user.phoneNumber,
+                avatarUrl = pending.photoUrl,
+                statusMessage = "Available",
+                onlineStatus = "online"
+            )
+
+            val session = finalizeGoogleSession(
+                user = user,
+                profile = profile,
+                deviceId = pending.deviceId,
+                markPasswordSet = true
+            )
+            Resource.Success(session)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e(tag, "Complete Google account error: ${e.message}", e)
+            Resource.Error(
+                e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: ServiceLocator.getString(R.string.auth_google_setup_failed),
+                e
+            )
+        }
+    }
+
+    suspend fun verifyGoogleNewDevicePassword(
+        pending: PendingGoogleAuth,
+        password: String
+    ): Resource<AuthSession> = withContext(Dispatchers.IO) {
+        try {
+            if (password.isBlank()) {
+                return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_google_password_required))
+            }
+            val user = auth.currentUser
+            if (user == null || user.uid != pending.uid) {
+                return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_google_signin_failed))
+            }
+
+            val emailCredential = EmailAuthProvider.getCredential(pending.email, password)
+            var reauthException: Exception? = null
+            val verified = withTimeoutOrNull(AUTH_TIMEOUT_MS) {
+                suspendCancellableCoroutine<Boolean> { continuation ->
+                    user.reauthenticate(emailCredential).addOnCompleteListener { task ->
+                        if (!continuation.isActive) return@addOnCompleteListener
+                        if (task.isSuccessful) {
+                            continuation.resume(true)
+                        } else {
+                            reauthException = task.exception
+                            continuation.resume(false)
+                        }
+                    }
+                }
+            } ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_google_timeout))
+
+            if (!verified) {
+                val msg = when (reauthException) {
+                    is FirebaseAuthInvalidCredentialsException ->
+                        ServiceLocator.getString(R.string.auth_google_wrong_password)
+                    is com.google.firebase.FirebaseTooManyRequestsException ->
+                        ServiceLocator.getString(R.string.auth_too_many_attempts)
+                    is com.google.firebase.FirebaseNetworkException ->
+                        ServiceLocator.getString(R.string.auth_network_error)
+                    else -> {
+                        val raw = reauthException?.localizedMessage.orEmpty()
+                        if (raw.contains("password", ignoreCase = true) ||
+                            raw.contains("credential", ignoreCase = true) ||
+                            raw.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true)
+                        ) {
+                            ServiceLocator.getString(R.string.auth_google_wrong_password)
+                        } else {
+                            raw.takeIf { it.isNotBlank() }
+                                ?: ServiceLocator.getString(R.string.auth_google_wrong_password)
+                        }
+                    }
+                }
+                return@withContext Resource.Error(msg, reauthException)
+            }
+
+            val baseProfile = pending.existingProfile ?: Profile(
+                id = pending.uid,
+                username = pending.username,
+                displayName = pending.displayName,
+                name = pending.displayName,
+                email = pending.email,
+                phoneNumber = user.phoneNumber,
+                avatarUrl = pending.photoUrl,
+                statusMessage = "Available",
+                onlineStatus = "online"
+            )
+            val session = finalizeGoogleSession(
+                user = user,
+                profile = baseProfile.copy(onlineStatus = "online"),
+                deviceId = pending.deviceId,
+                markPasswordSet = true
+            )
+            Resource.Success(session)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e(tag, "Google new device password verification error: ${e.message}", e)
+            Resource.Error(
+                e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: ServiceLocator.getString(R.string.auth_google_wrong_password),
+                e
+            )
+        }
+    }
+
+    suspend fun cancelPendingGoogleAuth() = withContext(Dispatchers.IO) {
+        runCatching { auth.signOut() }
+    }
+
+    private suspend fun updatePasswordWithTimeout(
+        user: FirebaseUser,
+        password: String,
+        onError: (Exception?) -> Unit
+    ): Boolean {
+        return withTimeoutOrNull(AUTH_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Boolean> { continuation ->
+                user.updatePassword(password).addOnCompleteListener { task ->
+                    if (!continuation.isActive) return@addOnCompleteListener
+                    if (task.isSuccessful) {
+                        continuation.resume(true)
+                    } else {
+                        onError(task.exception)
+                        continuation.resume(false)
+                    }
+                }
+            }
+        } ?: false
+    }
+
+    private data class DeviceTrustState(
+        val isCurrentDeviceTrusted: Boolean,
+        val hasAnyTrustedDevice: Boolean,
+        val hasPasswordSet: Boolean
+    )
+
+    private suspend fun fetchDeviceTrustState(userId: String, deviceId: String): DeviceTrustState {
+        return withTimeoutOrNull(RTDB_TIMEOUT_MS) {
+            suspendCancellableCoroutine<DeviceTrustState> { continuation ->
+                FirebaseManager.getUsersRef().child(userId)
+                    .addListenerForSingleValueEvent(object : ValueEventListener {
+                        override fun onDataChange(snapshot: DataSnapshot) {
+                            if (!continuation.isActive) return
+                            val devicesSnap = snapshot.child("trustedDevices")
+                            val legacyDeviceId = snapshot.child("trustedDeviceId").getValue(String::class.java)?.trim()
+                            val isTrustedInMap = devicesSnap.child(deviceId).getValue(Boolean::class.java) == true
+                            val isTrustedLegacy = !legacyDeviceId.isNullOrBlank() && legacyDeviceId == deviceId
+                            val hasAny = devicesSnap.hasChildren() || !legacyDeviceId.isNullOrBlank()
+                            val hasPasswordSet = snapshot.child("has_password_set").getValue(Boolean::class.java) == true
+                            continuation.resume(
+                                DeviceTrustState(
+                                    isCurrentDeviceTrusted = isTrustedInMap || isTrustedLegacy,
+                                    hasAnyTrustedDevice = hasAny,
+                                    hasPasswordSet = hasPasswordSet
+                                )
+                            )
+                        }
+
+                        override fun onCancelled(error: DatabaseError) {
+                            if (continuation.isActive) {
+                                continuation.resume(
+                                    DeviceTrustState(
+                                        isCurrentDeviceTrusted = false,
+                                        hasAnyTrustedDevice = false,
+                                        hasPasswordSet = false
+                                    )
+                                )
+                            }
+                        }
+                    })
+            }
+        } ?: DeviceTrustState(
+            isCurrentDeviceTrusted = false,
+            hasAnyTrustedDevice = false,
+            hasPasswordSet = false
+        )
+    }
+
+    private suspend fun recordTrustedDevice(
+        userId: String,
+        deviceId: String,
+        markPasswordSet: Boolean?
+    ) {
+        if (userId.isBlank() || deviceId.isBlank()) return
+        withTimeoutOrNull(RTDB_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                val updates = HashMap<String, Any>()
+                updates["trustedDevices/$deviceId"] = true
+                updates["trustedDeviceId"] = deviceId
+                if (markPasswordSet != null) {
+                    updates["has_password_set"] = markPasswordSet
+                }
+                FirebaseManager.getUsersRef().child(userId)
+                    .updateChildren(updates)
+                    .addOnCompleteListener {
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+            }
+        }
+    }
+
+    private suspend fun finalizeGoogleSession(
+        user: FirebaseUser,
+        profile: Profile,
+        deviceId: String,
+        markPasswordSet: Boolean?
+    ): AuthSession {
+        val userId = user.uid
+        val userEmail = profile.email ?: user.email
+        sessionManager.saveSession(
+            accessToken = userId,
+            refreshToken = null,
+            userId = userId,
+            email = userEmail
+        )
+        ServiceLocator.onUserLoggedIn(userId)
+
+        withContext(NonCancellable) {
+            withTimeoutOrNull(RTDB_TIMEOUT_MS) {
+                userRepository.saveProfileToFirebase(profile)
+            }
+            recordTrustedDevice(userId, deviceId, markPasswordSet)
+            sessionManager.secureStorage.clearPendingSignup()
+            profile.username?.let { sessionManager.secureStorage.setCachedUsername(it) }
+            sessionManager.secureStorage.setCachedDisplayName(profile.displayName)
+            profile.phoneNumber?.let { sessionManager.secureStorage.setCachedPhoneNumber(it) }
+        }
+
+        return AuthSession(
+            accessToken = userId,
+            user = AuthUser(id = userId, email = userEmail)
+        )
+    }
+
+    internal fun deriveCleanUsername(email: String, userId: String): String {
+        return email.substringBefore("@")
+            .lowercase()
+            .replace(Regex("[^a-z0-9_.]"), "")
+            .takeIf { it.isNotBlank() }
+            ?: "user_${userId.take(6)}"
+    }
+
     suspend fun signInWithGoogle(idToken: String): Resource<AuthSession> = withContext(Dispatchers.IO) {
         try {
             val credential = GoogleAuthProvider.getCredential(idToken, null)
@@ -829,18 +1273,21 @@ class AuthRepository(
 
     private suspend fun signInWithCredentialInternal(credential: AuthCredential): Resource<AuthSession> {
         var authException: Exception? = null
-        val user = suspendCancellableCoroutine<FirebaseUser?> { continuation ->
-            auth.signInWithCredential(credential)
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) continuation.resume(task.result?.user)
-                    else {
-                        authException = task.exception
-                        continuation.resume(null)
+        val user = withTimeoutOrNull(AUTH_TIMEOUT_MS) {
+            suspendCancellableCoroutine<FirebaseUser?> { continuation ->
+                auth.signInWithCredential(credential)
+                    .addOnCompleteListener { task ->
+                        if (!continuation.isActive) return@addOnCompleteListener
+                        if (task.isSuccessful) continuation.resume(task.result?.user)
+                        else {
+                            authException = task.exception
+                            continuation.resume(null)
+                        }
                     }
-                }
+            }
         } ?: return Resource.Error(
             authException?.localizedMessage?.takeIf { it.isNotBlank() }
-                ?: ServiceLocator.getString(R.string.auth_failed),
+                ?: ServiceLocator.getString(R.string.auth_google_timeout),
             authException
         )
 
@@ -858,7 +1305,9 @@ class AuthRepository(
         )
         ServiceLocator.onUserLoggedIn(userId)
 
-        val existingProfile = userRepository.fetchExistingProfileOrNull(userId)
+        val existingProfile = withTimeoutOrNull(RTDB_TIMEOUT_MS) {
+            userRepository.fetchExistingProfileOrNull(userId)
+        }
         val profileToSave = if (existingProfile != null) {
             existingProfile.copy(
                 displayName = existingProfile.displayName.ifBlank { userName },
@@ -869,12 +1318,10 @@ class AuthRepository(
                 onlineStatus = "online"
             )
         } else {
-            val baseUsername = userEmail?.substringBefore("@")
-                ?.lowercase()
-                ?.replace(Regex("[^a-z0-9_.]"), "")
-                ?.takeIf { it.isNotBlank() }
-                ?: "user_${userId.take(6)}"
-            val available = (isUsernameAvailable(baseUsername) as? Resource.Success)?.data ?: true
+            val baseUsername = deriveCleanUsername(userEmail.orEmpty(), userId)
+            val available = withTimeoutOrNull(4_000L) {
+                (isUsernameAvailable(baseUsername) as? Resource.Success)?.data
+            } ?: true
             val finalUsername = if (available) baseUsername else "${baseUsername}_${userId.take(4)}"
 
             Profile(
@@ -891,7 +1338,9 @@ class AuthRepository(
         }
 
         withContext(NonCancellable) {
-            userRepository.saveProfileToFirebase(profileToSave)
+            withTimeoutOrNull(RTDB_TIMEOUT_MS) {
+                userRepository.saveProfileToFirebase(profileToSave)
+            }
             sessionManager.secureStorage.clearPendingSignup()
             sessionManager.secureStorage.setCachedUsername(profileToSave.username)
             sessionManager.secureStorage.setCachedDisplayName(profileToSave.displayName)
@@ -1582,5 +2031,7 @@ class AuthRepository(
         const val EMAIL_VERIFY_ALT_REDIRECT_URL = "https://msi-dev-2705a.web.app/auth/verify"
         const val EMAIL_VERIFY_APP_LINK = "openchat://auth/verify"
         private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+        private const val AUTH_TIMEOUT_MS = 15_000L
+        private const val RTDB_TIMEOUT_MS = 6_000L
     }
 }
