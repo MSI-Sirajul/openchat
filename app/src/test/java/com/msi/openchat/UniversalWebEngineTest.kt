@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.R
 import com.msi.openchat.core.web.AIWebIntegration
 import com.msi.openchat.core.web.BrowserSettingsManager
+import com.msi.openchat.core.web.ChromiumEngineHelper
 import com.msi.openchat.core.web.LinkPreviewEngine
 import com.msi.openchat.core.web.MediaPreviewEngine
 import com.msi.openchat.core.web.WebCacheManager
@@ -62,12 +63,44 @@ class UniversalWebEngineTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val settings = BrowserSettingsManager(ctx)
         settings.resetDefaults()
+        assertEquals(BrowserSettingsManager.SearchEngine.GOOGLE, settings.searchEngine)
+        assertEquals("https://www.google.com/", settings.homepageUrl)
+        assertTrue(settings.isHardwareAccelerationEnabled)
+        assertFalse(settings.isCustomTabsPreferred)
+        assertTrue(WebSecurityManager.resolveAddressBarInput("kotlin android", settings).startsWith("https://www.google.com/search?q="))
+
         settings.searchEngine = BrowserSettingsManager.SearchEngine.BRAVE
         assertEquals(BrowserSettingsManager.SearchEngine.BRAVE, settings.searchEngine)
         assertTrue(WebSecurityManager.resolveAddressBarInput("kotlin android", settings).startsWith("https://search.brave.com/"))
         assertEquals("https://openai.com", WebSecurityManager.resolveAddressBarInput("http://openai.com", settings))
         assertEquals("https://github.com/android", WebSecurityManager.resolveAddressBarInput("github.com/android", settings))
         assertTrue(WebSecurityManager.resolveAddressBarInput("javascript:alert(1)", settings).startsWith("https://search.brave.com/"))
+
+        settings.isCustomTabsPreferred = true
+        assertTrue(settings.isCustomTabsPreferred)
+        settings.isHardwareAccelerationEnabled = false
+        assertFalse(settings.isHardwareAccelerationEnabled)
+    }
+
+    @Test
+    fun linkPreviewEngine_autoDetectsBareDomainsAndRejectsUnsafeTokens() {
+        val urls = LinkPreviewEngine.extractUrls(
+            "Check example.com, www.openai.com, github.com/android/webkit and https://kotlinlang.org/docs " +
+                "but ignore user@mail.com, notes.txt, report.pdf, Main.java, localhost, and 127.0.0.1"
+        )
+        assertTrue(urls.contains("https://example.com"))
+        assertTrue(urls.contains("https://www.openai.com"))
+        assertTrue(urls.contains("https://github.com/android/webkit"))
+        assertTrue(urls.contains("https://kotlinlang.org/docs"))
+        assertFalse(urls.any { it.contains("mail.com") })
+        assertFalse(urls.any { it.contains("notes.txt") })
+        assertFalse(urls.any { it.contains("report.pdf") })
+        assertFalse(urls.any { it.contains("Main.java") })
+        assertFalse(urls.any { it.contains("localhost") })
+        assertFalse(urls.any { it.contains("127.0.0.1") })
+
+        val info = ChromiumEngineHelper.inspectEngine(ApplicationProvider.getApplicationContext())
+        assertTrue(info.toDisplaySummary().contains("Chromium"))
     }
 
     @Test

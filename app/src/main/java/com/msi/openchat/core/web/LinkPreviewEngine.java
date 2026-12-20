@@ -17,6 +17,8 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -135,6 +137,18 @@ public final class LinkPreviewEngine {
     private static final Pattern URL_EXTRACT_PATTERN = Pattern.compile(
             "(?i)\\b(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)"
     );
+    private static final Pattern BARE_DOMAIN_PATTERN = Pattern.compile(
+            "(?i)(?:^|[\\s(\\[\"'<])((?:www\\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.([a-z]{2,24})(?::\\d{2,5})?(?:/[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]*)?)"
+    );
+    private static final Set<String> NON_DOMAIN_FILE_EXTENSIONS = new HashSet<>(Arrays.asList(
+            "txt", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico",
+            "mp3", "mp4", "wav", "ogg", "m4a", "mkv", "mov", "avi", "webm", "flac", "aac",
+            "zip", "rar", "tar", "gz", "apk", "aab", "dex", "jar", "exe", "dll", "so",
+            "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "log", "md", "rtf",
+            "json", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "env",
+            "java", "kt", "kts", "py", "js", "ts", "jsx", "tsx", "css", "scss", "html", "htm",
+            "cpp", "hpp", "swift", "rs", "rb", "php", "sql", "sh", "bat", "gradle", "properties"
+    ));
     private static final Pattern TITLE_PATTERN = Pattern.compile("(?is)<title[^>]*>(.*?)</title>");
     private static final Pattern META_TAG_PATTERN = Pattern.compile("(?is)<meta\\s+([^>]+)>");
     private static final Pattern LINK_TAG_PATTERN = Pattern.compile("(?is)<link\\s+([^>]+)>");
@@ -154,14 +168,58 @@ public final class LinkPreviewEngine {
     public static List<String> extractUrls(@Nullable String text) {
         if (text == null || text.trim().isEmpty()) return new ArrayList<>();
         Set<String> found = new LinkedHashSet<>();
+        Set<String> seenNormalizedKeys = new HashSet<>();
+
+        // 1. Explicit http:// or https:// URLs
         Matcher matcher = URL_EXTRACT_PATTERN.matcher(text);
         while (matcher.find()) {
             String candidate = stripTrailingPunctuation(matcher.group(1));
             if (WebSecurityManager.isSafePublicHttpUrl(candidate)) {
-                found.add(candidate);
+                String key = normalizeDedupKey(candidate);
+                if (seenNormalizedKeys.add(key)) {
+                    found.add(candidate);
+                }
+            }
+        }
+
+        // 2. Bare domains (e.g., example.com, www.example.com, github.com/android)
+        Matcher bareMatcher = BARE_DOMAIN_PATTERN.matcher(text);
+        while (bareMatcher.find()) {
+            int groupStart = bareMatcher.start(1);
+            if (groupStart > 0) {
+                char prev = text.charAt(groupStart - 1);
+                // Reject emails (user@example.com), scheme paths, or embedded tokens.
+                if (prev == '@' || prev == '/' || prev == ':') {
+                    continue;
+                }
+            }
+            String rawCandidate = stripTrailingPunctuation(bareMatcher.group(1));
+            String tld = bareMatcher.group(2);
+            if (rawCandidate.isEmpty() || tld == null) continue;
+            if (NON_DOMAIN_FILE_EXTENSIONS.contains(tld.toLowerCase(Locale.US))
+                    && !rawCandidate.contains("/")
+                    && !rawCandidate.toLowerCase(Locale.US).startsWith("www.")) {
+                continue;
+            }
+            String normalized = "https://" + rawCandidate;
+            if (WebSecurityManager.isSafePublicHttpsUrl(normalized)) {
+                String key = normalizeDedupKey(normalized);
+                if (seenNormalizedKeys.add(key)) {
+                    found.add(normalized);
+                }
             }
         }
         return new ArrayList<>(found);
+    }
+
+    @NonNull
+    private static String normalizeDedupKey(@NonNull String url) {
+        String lower = url.toLowerCase(Locale.US).trim();
+        if (lower.startsWith("https://")) lower = lower.substring(8);
+        else if (lower.startsWith("http://")) lower = lower.substring(7);
+        if (lower.startsWith("www.")) lower = lower.substring(4);
+        while (lower.endsWith("/")) lower = lower.substring(0, lower.length() - 1);
+        return lower;
     }
 
     @Nullable

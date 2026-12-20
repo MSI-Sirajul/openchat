@@ -22,6 +22,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.msi.openchat.core.theme.GlassEffectStyler;
 import com.msi.openchat.core.theme.ResolvedGlobalTheme;
 import com.msi.openchat.core.theme.ResolvedTheme;
+import com.msi.openchat.core.web.ChromiumEngineHelper;
 import com.msi.openchat.core.web.WebSecurityManager;
 
 /**
@@ -34,6 +35,7 @@ public final class BrowserDialogs {
         void onCopyLink();
         void onShareLink();
         void onOpenExternal();
+        void onOpenInCustomTab();
         void onNewTab(boolean incognito);
         void onToggleDesktopMode();
         void onFindInPage();
@@ -156,6 +158,12 @@ public final class BrowserDialogs {
                 activity.getString(R.string.browser_translate_page), () -> {
                     sheet.dismiss(); callbacks.onTranslatePage();
                 });
+        if (ChromiumEngineHelper.isCustomTabsAvailable(activity)) {
+            addMenuRow(activity, b.containerBrowserMenuItems, resolved, R.drawable.ic_open_in_new_18,
+                    activity.getString(R.string.browser_open_custom_tab), () -> {
+                        sheet.dismiss(); callbacks.onOpenInCustomTab();
+                    });
+        }
         addMenuRow(activity, b.containerBrowserMenuItems, resolved, R.drawable.ic_star_24,
                 activity.getString(R.string.browser_tab_bookmarks), () -> {
                     sheet.dismiss(); callbacks.onOpenLibrary(BrowserLibraryActivity.TAB_BOOKMARKS);

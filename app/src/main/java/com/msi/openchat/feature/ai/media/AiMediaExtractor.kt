@@ -58,26 +58,28 @@ object AiMediaExtractor {
 
     @JvmStatic
     fun extract(markdown: String?): List<AiMediaItem> {
-        if (markdown.isNullOrBlank() || !markdown.contains("https://", ignoreCase = true)) {
+        if (markdown.isNullOrBlank()) {
             return emptyList()
         }
         val items = mutableListOf<AiMediaItem>()
         val seenUrls = mutableSetOf<String>()
 
         // 1. Prefer Markdown links (preserve human-readable titles)
-        for (match in MARKDOWN_LINK_REGEX.findAll(markdown)) {
-            if (items.size >= MAX_CARDS_PER_MESSAGE) break
-            val rawTitle = match.groupValues[1].trim()
-            val cleanUrl = trimTrailingPunctuation(match.groupValues[2].trim())
-            if (cleanUrl.isEmpty() || !seenUrls.add(cleanUrl)) continue
-            classify(cleanUrl, rawTitle)?.let { items.add(it) }
+        if (markdown.contains("https://", ignoreCase = true)) {
+            for (match in MARKDOWN_LINK_REGEX.findAll(markdown)) {
+                if (items.size >= MAX_CARDS_PER_MESSAGE) break
+                val rawTitle = match.groupValues[1].trim()
+                val cleanUrl = trimTrailingPunctuation(match.groupValues[2].trim())
+                if (cleanUrl.isEmpty() || !seenUrls.add(cleanUrl)) continue
+                classify(cleanUrl, rawTitle)?.let { items.add(it) }
+            }
         }
 
-        // 2. Pick up remaining bare HTTPS URLs
+        // 2. Pick up remaining HTTPS & bare domain URLs (e.g. example.com, github.com/android)
         if (items.size < MAX_CARDS_PER_MESSAGE) {
-            for (match in BARE_URL_REGEX.findAll(markdown)) {
+            for (rawUrl in com.msi.openchat.core.web.LinkPreviewEngine.extractUrls(markdown)) {
                 if (items.size >= MAX_CARDS_PER_MESSAGE) break
-                val cleanUrl = trimTrailingPunctuation(match.value.trim())
+                val cleanUrl = trimTrailingPunctuation(rawUrl.trim())
                 if (cleanUrl.isEmpty() || !seenUrls.add(cleanUrl)) continue
                 classify(cleanUrl, "")?.let { items.add(it) }
             }

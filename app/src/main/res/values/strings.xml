@@ -1824,5 +1824,6 @@
     <string name="browser_bookmark_added">Added to bookmarks</string>
     <string name="browser_bookmark_removed">Removed from bookmarks</string>
     <string name="browser_site_data_cleared">Site data cleared</string>
-    <string name="browser_engine_note">Powered by Android System WebView with OpenChat HTTPS, cookie &amp; download safeguards.</string>
+    <string name="browser_open_custom_tab">Open in Chrome Custom Tab</string>
+    <string name="browser_engine_note">Powered by Jetpack Webkit (Chromium WebView) &amp; Chrome Custom Tabs with OpenChat HTTPS, cookie &amp; download safeguards.</string>
 </resources>

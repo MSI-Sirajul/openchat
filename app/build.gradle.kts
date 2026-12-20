@@ -134,6 +134,8 @@ dependencies {
   implementation(libs.androidx.viewpager2)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.androidx.exifinterface)
+  implementation(libs.androidx.webkit)
+  implementation(libs.androidx.browser)
   implementation(libs.coil)
   implementation(libs.lottie)
   implementation(libs.markwon.core)

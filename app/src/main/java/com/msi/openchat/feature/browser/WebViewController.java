@@ -29,8 +29,16 @@ import androidx.appcompat.app.AlertDialog;
 
 import com.example.R;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.webkit.GeolocationPermissions;
+import android.webkit.RenderProcessGoneDetail;
+import androidx.core.content.ContextCompat;
 import com.msi.openchat.core.theme.GlassEffectStyler;
+import com.msi.openchat.core.theme.ThemeRuntime;
 import com.msi.openchat.core.web.BrowserSettingsManager;
+import com.msi.openchat.core.web.ChromiumEngineHelper;
 import com.msi.openchat.core.web.WebLibraryManager;
 import com.msi.openchat.core.web.WebSecurityManager;
 
@@ -80,6 +88,38 @@ public final class WebViewController {
             webView.getSettings().setDomStorageEnabled(false);
         }
         applyCookiePolicy(webView, tab.isIncognito);
+
+        boolean isAppDark = ThemeRuntime.Companion.current(activity).isDark();
+        ChromiumEngineHelper.enhanceWebView(
+                activity,
+                webView,
+                settings,
+                isAppDark,
+                new ChromiumEngineHelper.RenderProcessListener() {
+                    @Override
+                    public void onRendererUnresponsive(@NonNull WebView view) {
+                        activity.runOnUiThread(() -> {
+                            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                                callbacks.onPageError(tab, "The page became unresponsive. Tap Retry to reload.");
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onRendererResponsive(@NonNull WebView view) {
+                        activity.runOnUiThread(() -> {
+                            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                                callbacks.onClearError(tab);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public boolean onRendererGone(@NonNull WebView view, boolean didCrash) {
+                        return true;
+                    }
+                }
+        );
 
         webView.setWebViewClient(new OpenChatWebViewClient(tab));
         webView.setWebChromeClient(new OpenChatWebChromeClient(tab));
@@ -311,6 +351,18 @@ public final class WebViewController {
                     .show();
             GlassEffectStyler.styleDialog(activity, dlg);
         }
+
+        @Override
+        public boolean onRenderProcessGone(@NonNull WebView view, @NonNull RenderProcessGoneDetail detail) {
+            tab.isLoading = false;
+            boolean crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash();
+            tab.errorMessage = crashed
+                    ? "The browser engine restarted after an unexpected error. Tap Retry to reload."
+                    : "This tab was closed to free memory. Tap Retry to reload.";
+            callbacks.onPageError(tab, tab.errorMessage);
+            callbacks.onTabUpdated(tab);
+            return true;
+        }
     }
 
     private final class OpenChatWebChromeClient extends WebChromeClient {
@@ -402,6 +454,41 @@ public final class WebViewController {
                     })
                     .setNegativeButton("Deny", (d, w) -> request.deny())
                     .setOnCancelListener(d -> request.deny())
+                    .show();
+            GlassEffectStyler.styleDialog(activity, dlg);
+        }
+
+        @Override
+        public void onGeolocationPermissionsShowPrompt(
+                @NonNull String origin,
+                @NonNull GeolocationPermissions.Callback callback
+        ) {
+            if (activity.isFinishing() || activity.isDestroyed() || !WebSecurityManager.isSecureUrl(origin)) {
+                callback.invoke(origin, false, false);
+                return;
+            }
+            boolean hasRuntimeLoc =
+                    ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION)
+                            == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_COARSE_LOCATION)
+                            == PackageManager.PERMISSION_GRANTED;
+            if (!hasRuntimeLoc) {
+                callback.invoke(origin, false, false);
+                return;
+            }
+            if (library.isPermissionAllowed(origin, WebLibraryManager.PERM_LOCATION)) {
+                callback.invoke(origin, true, false);
+                return;
+            }
+            AlertDialog dlg = new MaterialAlertDialogBuilder(activity)
+                    .setTitle("Location permission request")
+                    .setMessage(origin + " wants to know your approximate location.")
+                    .setPositiveButton("Allow", (d, w) -> {
+                        library.setPermissionAllowed(origin, WebLibraryManager.PERM_LOCATION, true);
+                        callback.invoke(origin, true, false);
+                    })
+                    .setNegativeButton("Deny", (d, w) -> callback.invoke(origin, false, false))
+                    .setOnCancelListener(d -> callback.invoke(origin, false, false))
                     .show();
             GlassEffectStyler.styleDialog(activity, dlg);
         }

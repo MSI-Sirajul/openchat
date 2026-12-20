@@ -562,7 +562,7 @@ public final class AIWebToolsHelper {
             boolean allowAudio,
             int maxPerType
     ) {
-        final int limit = Math.max(1, Math.min(5, maxPerType <= 0 ? 3 : maxPerType));
+        final int limit = Math.max(1, Math.min(6, maxPerType <= 0 ? 4 : maxPerType));
         final String query = plan.getDistilledQuery().trim().isEmpty()
                 ? plan.getOriginalQuery().trim()
                 : plan.getDistilledQuery().trim();
@@ -583,8 +583,15 @@ public final class AIWebToolsHelper {
         if (plan.getWantsWeb() && allowWeb && !plan.getWantsNews()) {
             tasks.add(() -> searchWeb(query, limit + 1, plan.getWantsLatest(), plan.getPreferredLang(), plan.getPreferredRegion()));
         } else if (plan.getWantsNews() && allowWeb) {
-            // Also supplement news queries with fresh DuckDuckGo web links
             tasks.add(() -> searchWeb(query, limit, plan.getWantsLatest(), plan.getPreferredLang(), plan.getPreferredRegion()));
+        }
+        // Multi-site enrichment: run Wikipedia OpenSearch, plus developer sources for tech queries
+        if (allowWeb) {
+            tasks.add(() -> searchWikipediaBundle(query, Math.min(3, limit)));
+            if (looksLikeTechOrCodingQuery(query)) {
+                tasks.add(() -> searchStackOverflowBundle(query, 3));
+                tasks.add(() -> searchGitHubReposBundle(query, 3));
+            }
         }
 
         JSONArray mergedResults = new JSONArray();
@@ -592,7 +599,7 @@ public final class AIWebToolsHelper {
         List<String> sourcesUsed = new ArrayList<>();
 
         if (!tasks.isEmpty()) {
-            int poolSize = Math.min(3, tasks.size());
+            int poolSize = Math.min(5, tasks.size());
             ExecutorService exec = Executors.newFixedThreadPool(poolSize);
             try {
                 List<Future<JSONObject>> futures = exec.invokeAll(tasks, SMART_SEARCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -621,6 +628,11 @@ public final class AIWebToolsHelper {
             }
         }
 
+        // Enrich top 2 web result items with short bounded webpage content excerpts when web search is enabled.
+        if (allowWeb && mergedResults.length() > 0 && duckDuckGoBaseUrlForTests == null && wikipediaBaseUrlForTests == null) {
+            enrichTopWebExcerpts(mergedResults);
+        }
+
         JSONObject out = new JSONObject();
         try {
             out.put("intent", plan.getIntentType().name());
@@ -632,6 +644,159 @@ public final class AIWebToolsHelper {
             out.put("untrusted_source", true);
         } catch (Exception ignored) {}
         return out;
+    }
+
+    private static boolean looksLikeTechOrCodingQuery(@NonNull String query) {
+        String l = query.toLowerCase(Locale.US);
+        return l.contains("code") || l.contains("error") || l.contains("exception")
+                || l.contains("android") || l.contains("kotlin") || l.contains("java")
+                || l.contains("python") || l.contains("javascript") || l.contains("typescript")
+                || l.contains("react") || l.contains("flutter") || l.contains("gradle")
+                || l.contains("api") || l.contains("github") || l.contains("library")
+                || l.contains("sdk") || l.contains("sql") || l.contains("linux")
+                || l.contains("bug") || l.contains("fix") || l.contains("tutorial")
+                || l.contains("programming") || l.contains("কোড") || l.contains("এরর");
+    }
+
+    @NonNull
+    private static JSONObject searchWikipediaBundle(@NonNull String query, int limit) {
+        JSONArray results = new JSONArray();
+        try {
+            String encoded = URLEncoder.encode(query, "UTF-8");
+            String wikiBase = wikipediaBaseUrlForTests != null
+                    ? wikipediaBaseUrlForTests
+                    : "https://en.wikipedia.org/w/api.php";
+            String wikiUrl = wikiBase + (wikiBase.contains("?") ? "&" : "?")
+                    + "action=opensearch&limit=" + limit + "&namespace=0&format=json&search=" + encoded;
+            FetchResult fetched = executeSafeGet(wikiUrl, MAX_BODY_BYTES);
+            if (fetched.statusCode >= 200 && fetched.statusCode < 300) {
+                results = parseWikipediaOpenSearch(fetched.body, limit);
+            }
+        } catch (Exception ignored) {}
+        JSONObject out = new JSONObject();
+        try {
+            out.put("source", "wikipedia_opensearch");
+            out.put("results", results);
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    @NonNull
+    private static JSONObject searchStackOverflowBundle(@NonNull String query, int limit) {
+        JSONArray results = new JSONArray();
+        try {
+            String encoded = URLEncoder.encode(query, "UTF-8");
+            String apiUrl = "https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance"
+                    + "&site=stackoverflow&pagesize=" + limit + "&q=" + encoded;
+            FetchResult fetched = executeSafeGet(apiUrl, MAX_BODY_BYTES);
+            if (fetched.statusCode >= 200 && fetched.statusCode < 300) {
+                JSONObject root = new JSONObject(fetched.body);
+                JSONArray items = root.optJSONArray("items");
+                if (items != null) {
+                    for (int i = 0; i < items.length() && results.length() < limit; i++) {
+                        JSONObject item = items.optJSONObject(i);
+                        if (item == null) continue;
+                        String link = item.optString("link", "").trim();
+                        if (link.isEmpty() || !validatePublicWebUrl(link).valid) continue;
+                        String title = collapseWhitespace(unescapeEntities(item.optString("title", "Stack Overflow")));
+                        int score = item.optInt("score", 0);
+                        int answers = item.optInt("answer_count", 0);
+                        boolean answered = item.optBoolean("is_answered", false);
+                        results.put(new JSONObject()
+                                .put("title", title)
+                                .put("url", link)
+                                .put("media_type", "web")
+                                .put("source_name", "Stack Overflow")
+                                .put("snippet", (answered ? "Answered • " : "") + answers + " answers • score " + score));
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        JSONObject out = new JSONObject();
+        try {
+            out.put("source", "stackoverflow");
+            out.put("results", results);
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    @NonNull
+    private static JSONObject searchGitHubReposBundle(@NonNull String query, int limit) {
+        JSONArray results = new JSONArray();
+        try {
+            String encoded = URLEncoder.encode(query, "UTF-8");
+            String apiUrl = "https://api.github.com/search/repositories?sort=stars&order=desc&per_page="
+                    + limit + "&q=" + encoded;
+            FetchResult fetched = executeSafeGet(apiUrl, MAX_BODY_BYTES);
+            if (fetched.statusCode >= 200 && fetched.statusCode < 300) {
+                JSONObject root = new JSONObject(fetched.body);
+                JSONArray items = root.optJSONArray("items");
+                if (items != null) {
+                    for (int i = 0; i < items.length() && results.length() < limit; i++) {
+                        JSONObject repo = items.optJSONObject(i);
+                        if (repo == null) continue;
+                        String htmlUrl = repo.optString("html_url", "").trim();
+                        if (htmlUrl.isEmpty() || !validatePublicWebUrl(htmlUrl).valid) continue;
+                        String fullName = repo.optString("full_name", "GitHub Repo");
+                        String desc = collapseWhitespace(repo.optString("description", ""));
+                        int stars = repo.optInt("stargazers_count", 0);
+                        results.put(new JSONObject()
+                                .put("title", fullName + " (" + stars + "★)")
+                                .put("url", htmlUrl)
+                                .put("media_type", "web")
+                                .put("source_name", "GitHub")
+                                .put("snippet", desc));
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        JSONObject out = new JSONObject();
+        try {
+            out.put("source", "github_repositories");
+            out.put("results", results);
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private static void enrichTopWebExcerpts(@NonNull JSONArray mergedResults) {
+        List<JSONObject> targets = new ArrayList<>();
+        for (int i = 0; i < mergedResults.length() && targets.size() < 2; i++) {
+            JSONObject item = mergedResults.optJSONObject(i);
+            if (item == null) continue;
+            if (!"web".equalsIgnoreCase(item.optString("media_type", "web"))) continue;
+            String url = item.optString("url", "").trim();
+            if (url.isEmpty() || !validatePublicWebUrl(url).valid) continue;
+            String lowerUrl = url.toLowerCase(Locale.US);
+            if (lowerUrl.contains("news.google.com/rss") || lowerUrl.contains("youtube.com")) continue;
+            targets.add(item);
+        }
+        if (targets.isEmpty()) return;
+        ExecutorService exec = Executors.newFixedThreadPool(targets.size());
+        try {
+            List<Callable<Void>> calls = new ArrayList<>();
+            for (JSONObject item : targets) {
+                calls.add(() -> {
+                    try {
+                        JSONObject page = readWebsite(item.optString("url", ""));
+                        String content = collapseWhitespace(page.optString("content", ""));
+                        if (!content.isEmpty()) {
+                            if (content.length() > 650) {
+                                content = content.substring(0, 647) + "...";
+                            }
+                            synchronized (item) {
+                                item.put("excerpt", content);
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                    return null;
+                });
+            }
+            exec.invokeAll(calls, 4, TimeUnit.SECONDS);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        } finally {
+            exec.shutdownNow();
+        }
     }
 
     /**
@@ -656,7 +821,7 @@ public final class AIWebToolsHelper {
         sb.append("Include exact clickable Markdown links `[Title](https://...)` for each recommended video, audio preview, image, news item, or webpage. ");
         sb.append("Do NOT invent URLs and do NOT tell the user to search manually.\n");
         sb.append("<<<BEGIN_UNTRUSTED_SEARCH_RESULTS>>>\n");
-        int maxItems = Math.min(results.length(), 10);
+        int maxItems = Math.min(results.length(), 14);
         for (int i = 0; i < maxItems; i++) {
             JSONObject item = results.optJSONObject(i);
             if (item == null) continue;
@@ -670,11 +835,16 @@ public final class AIWebToolsHelper {
             if (snippet.length() > 180) {
                 snippet = snippet.substring(0, 177) + "...";
             }
+            String excerpt = collapseWhitespace(item.optString("excerpt", ""));
+            if (excerpt.length() > 500) {
+                excerpt = excerpt.substring(0, 497) + "...";
+            }
             sb.append(i + 1).append(". [").append(type.toUpperCase(Locale.US)).append("] ")
                     .append(title).append(" | URL: ").append(url);
             if (!published.isEmpty()) sb.append(" | Published: ").append(published);
             if (!sourceName.isEmpty()) sb.append(" | Source: ").append(sourceName);
             if (!snippet.isEmpty()) sb.append(" | Summary: ").append(snippet);
+            if (!excerpt.isEmpty()) sb.append(" | PageExcerpt: ").append(excerpt);
             sb.append("\n");
         }
         sb.append("<<<END_UNTRUSTED_SEARCH_RESULTS>>>");

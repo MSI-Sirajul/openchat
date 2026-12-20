@@ -76,6 +76,20 @@ public final class WebEngineManager {
             WebSecurityManager.openExternalSafe(context, rawUrl);
             return;
         }
+        if (!forceInApp && settingsManager.isCustomTabsPreferred()) {
+            com.msi.openchat.core.theme.ResolvedTheme resolved =
+                    com.msi.openchat.core.theme.ThemeRuntime.Companion.current(context);
+            com.msi.openchat.core.theme.ResolvedGlobalTheme g = resolved.getGlobal();
+            if (ChromiumEngineHelper.openInCustomTab(
+                    context,
+                    rawUrl.trim(),
+                    g.getSurface(),
+                    g.getBackground(),
+                    resolved.isDark()
+            )) {
+                return;
+            }
+        }
         Intent intent = new Intent(context, BrowserActivity.class);
         intent.putExtra(BrowserActivity.EXTRA_URL, rawUrl.trim());
         if (title != null && !title.trim().isEmpty()) {

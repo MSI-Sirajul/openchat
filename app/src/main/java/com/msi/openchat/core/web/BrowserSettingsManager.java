@@ -35,12 +35,14 @@ public final class BrowserSettingsManager {
     private static final String KEY_CONFIRM_DOWNLOADS = "confirm_downloads";
     private static final String KEY_DO_NOT_TRACK = "do_not_track";
     private static final String KEY_CLEAR_ON_EXIT = "clear_cache_on_exit";
+    private static final String KEY_USE_CUSTOM_TABS = "use_custom_tabs";
+    private static final String KEY_HW_ACCEL = "hardware_acceleration_enabled";
 
-    public static final String DEFAULT_HOMEPAGE = "https://duckduckgo.com/";
+    public static final String DEFAULT_HOMEPAGE = "https://www.google.com/";
 
     public enum SearchEngine {
-        DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=%s"),
         GOOGLE("Google", "https://www.google.com/search?q=%s"),
+        DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=%s"),
         BING("Bing", "https://www.bing.com/search?q=%s"),
         BRAVE("Brave Search", "https://search.brave.com/search?q=%s"),
         YAHOO("Yahoo", "https://search.yahoo.com/search?p=%s"),
@@ -63,7 +65,7 @@ public final class BrowserSettingsManager {
                     }
                 }
             }
-            return DUCKDUCKGO;
+            return GOOGLE;
         }
 
         @NonNull
@@ -81,7 +83,7 @@ public final class BrowserSettingsManager {
 
     @NonNull
     public SearchEngine getSearchEngine() {
-        return SearchEngine.fromName(prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.DUCKDUCKGO.name()));
+        return SearchEngine.fromName(prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.name()));
     }
 
     public void setSearchEngine(@NonNull SearchEngine engine) {
@@ -240,6 +242,22 @@ public final class BrowserSettingsManager {
 
     public void setClearCacheOnExitEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_CLEAR_ON_EXIT, enabled).apply();
+    }
+
+    public boolean isCustomTabsPreferred() {
+        return prefs.getBoolean(KEY_USE_CUSTOM_TABS, false);
+    }
+
+    public void setCustomTabsPreferred(boolean enabled) {
+        prefs.edit().putBoolean(KEY_USE_CUSTOM_TABS, enabled).apply();
+    }
+
+    public boolean isHardwareAccelerationEnabled() {
+        return prefs.getBoolean(KEY_HW_ACCEL, true);
+    }
+
+    public void setHardwareAccelerationEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_HW_ACCEL, enabled).apply();
     }
 
     public void resetDefaults() {

@@ -56,6 +56,7 @@ class OpenChatKeepAliveService : Service() {
     private var currentUserId: String? = null
     private var lastForegroundStatusText: String = ""
     private var isInForeground: Boolean = false
+    @Volatile private var stoppedExplicitly: Boolean = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val autoHideForegroundRunnable = Runnable {
         detachForegroundNotification()
@@ -182,12 +183,14 @@ class OpenChatKeepAliveService : Service() {
         }
         when (intent?.action) {
             ACTION_STOP -> {
+                stoppedExplicitly = true
                 Log.i(tag, "Received stop action")
                 detachForegroundNotification()
                 stopSelf()
                 return START_NOT_STICKY
             }
             else -> {
+                stoppedExplicitly = false
                 promoteToForeground(getString(R.string.notif_keepalive_active))
                 BackendManager.initialize(applicationContext)
                 observeSignalingAndIncoming()
@@ -731,10 +734,18 @@ class OpenChatKeepAliveService : Service() {
     override fun onDestroy() {
         serviceRunning = false
         detachForegroundNotification()
+        val shouldReschedule = !stoppedExplicitly && shouldRunService(applicationContext)
         super.onDestroy()
         NotificationRepository.getInstance(applicationContext).removeListener(notifConfigListener)
         removeListeners()
         serviceScope.cancel()
-        Log.i(tag, "OpenChatKeepAliveService destroyed")
+        if (shouldReschedule) {
+            try {
+                com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
+            } catch (e: Exception) {
+                Log.w(tag, "Failed to reschedule sync in onDestroy: ${e.message}")
+            }
+        }
+        Log.i(tag, "OpenChatKeepAliveService destroyed (rescheduled=$shouldReschedule)")
     }
 }

@@ -61,15 +61,7 @@ object MessageLinkPreviewEngine {
 
     fun extractUrls(text: String): List<String> {
         if (text.isBlank()) return emptyList()
-        val matcher = urlPattern.matcher(text)
-        val urls = linkedSetOf<String>()
-        while (matcher.find()) {
-            val candidate = matcher.group(1)?.trim() ?: continue
-            if (isSafePublicHttpUrl(candidate)) {
-                urls.add(candidate)
-            }
-        }
-        return urls.toList()
+        return com.msi.openchat.core.web.LinkPreviewEngine.extractUrls(text)
     }
 
     fun firstSafeUrl(text: String?): String? {

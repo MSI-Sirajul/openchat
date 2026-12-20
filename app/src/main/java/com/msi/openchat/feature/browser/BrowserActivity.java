@@ -25,11 +25,14 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.example.R;
 import com.example.databinding.ActivityBrowserBinding;
+import com.msi.openchat.core.motion.AppMotion;
+import com.msi.openchat.core.theme.ResolvedGlobalTheme;
 import com.msi.openchat.core.theme.ResolvedTheme;
 import com.msi.openchat.core.theme.ThemeDomain;
 import com.msi.openchat.core.theme.ThemeRuntime;
 import com.msi.openchat.core.theme.ThemedActivity;
 import com.msi.openchat.core.web.BrowserSettingsManager;
+import com.msi.openchat.core.web.ChromiumEngineHelper;
 import com.msi.openchat.core.web.WebEngineManager;
 import com.msi.openchat.core.web.WebLibraryManager;
 import com.msi.openchat.core.web.WebSecurityManager;
@@ -284,6 +287,10 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
                         FrameLayout.LayoutParams.MATCH_PARENT
                 )
         );
+        if (!AppMotion.INSTANCE.isSystemReducedMotion(this)) {
+            binding.containerBrowserWebview.setAlpha(0f);
+            binding.containerBrowserWebview.animate().alpha(1f).setDuration(180L).start();
+        }
         if (tab.errorMessage != null && !tab.errorMessage.isEmpty()) {
             onPageError(tab, tab.errorMessage);
         } else {
@@ -367,7 +374,18 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
     }
 
     private void closeFindBar() {
-        binding.layoutBrowserFindBar.setVisibility(View.GONE);
+        View findBar = binding.layoutBrowserFindBar;
+        if (!AppMotion.INSTANCE.isSystemReducedMotion(this) && findBar.getVisibility() == View.VISIBLE) {
+            findBar.animate().alpha(0f).translationY(-8f * getResources().getDisplayMetrics().density)
+                    .setDuration(150L)
+                    .withEndAction(() -> {
+                        findBar.setVisibility(View.GONE);
+                        findBar.setAlpha(1f);
+                        findBar.setTranslationY(0f);
+                    }).start();
+        } else {
+            findBar.setVisibility(View.GONE);
+        }
         WebView wv = getActiveWebView();
         if (wv != null) wv.clearMatches();
         binding.etBrowserFind.setText("");
@@ -416,13 +434,32 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
                     @Override public void onCopyLink() { copyActiveUrl(); }
                     @Override public void onShareLink() { shareActiveUrl(); }
                     @Override public void onOpenExternal() { WebSecurityManager.openExternalSafe(BrowserActivity.this, active.url); }
+                    @Override public void onOpenInCustomTab() {
+                        ResolvedTheme rt = ThemeRuntime.Companion.current(BrowserActivity.this);
+                        ResolvedGlobalTheme g = rt.getGlobal();
+                        if (!ChromiumEngineHelper.openInCustomTab(
+                                BrowserActivity.this,
+                                active.url,
+                                g.getSurface(),
+                                g.getBackground(),
+                                rt.isDark()
+                        )) {
+                            WebSecurityManager.openExternalSafe(BrowserActivity.this, active.url);
+                        }
+                    }
                     @Override public void onNewTab(boolean incognito) { openTabWithUrl(settings.getHomepageUrl(), "New Tab", incognito); }
                     @Override public void onToggleDesktopMode() {
                         WebView wv = getActiveWebView();
                         if (wv != null) webViewController.toggleDesktopMode(wv, active);
                     }
                     @Override public void onFindInPage() {
-                        binding.layoutBrowserFindBar.setVisibility(View.VISIBLE);
+                        View findBar = binding.layoutBrowserFindBar;
+                        findBar.setVisibility(View.VISIBLE);
+                        if (!AppMotion.INSTANCE.isSystemReducedMotion(BrowserActivity.this)) {
+                            findBar.setAlpha(0f);
+                            findBar.setTranslationY(-8f * getResources().getDisplayMetrics().density);
+                            findBar.animate().alpha(1f).translationY(0f).setDuration(170L).start();
+                        }
                         binding.etBrowserFind.requestFocus();
                     }
                     @Override public void onTranslatePage() {
@@ -498,7 +535,14 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
     public void onPageError(@NonNull BrowserTab tab, @NonNull String message) {
         if (binding == null) return;
         binding.viewBrowserError.textBrowserErrorDesc.setText(message);
-        binding.viewBrowserError.layoutBrowserErrorRoot.setVisibility(View.VISIBLE);
+        View overlay = binding.viewBrowserError.layoutBrowserErrorRoot;
+        if (overlay.getVisibility() != View.VISIBLE) {
+            overlay.setVisibility(View.VISIBLE);
+            if (!AppMotion.INSTANCE.isSystemReducedMotion(this)) {
+                overlay.setAlpha(0f);
+                overlay.animate().alpha(1f).setDuration(180L).start();
+            }
+        }
     }
 
     @Override

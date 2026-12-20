@@ -52,6 +52,8 @@ viewpager2 = "1.1.0"
 lottie = "6.7.1"
 markwon = "4.6.2"
 exifinterface = "1.4.2"
+webkit = "1.14.0"
+browser = "1.8.0"
 
 
 [libraries]
@@ -127,6 +129,8 @@ markwon-core = { group = "io.noties.markwon", name = "core", version.ref = "mark
 markwon-ext-tables = { group = "io.noties.markwon", name = "ext-tables", version.ref = "markwon" }
 markwon-ext-strikethrough = { group = "io.noties.markwon", name = "ext-strikethrough", version.ref = "markwon" }
 markwon-linkify = { group = "io.noties.markwon", name = "linkify", version.ref = "markwon" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 
 
 [plugins]

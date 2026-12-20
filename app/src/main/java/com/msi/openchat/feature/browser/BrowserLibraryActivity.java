@@ -1,26 +1,32 @@
 package com.msi.openchat.feature.browser;
 
 import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.example.R;
 import com.example.databinding.ActivityBrowserLibraryBinding;
 import com.example.databinding.ItemBrowserLibraryEntryBinding;
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.msi.openchat.core.motion.AppMotion;
 import com.msi.openchat.core.theme.GlassEffectStyler;
 import com.msi.openchat.core.theme.ResolvedGlobalTheme;
 import com.msi.openchat.core.theme.ResolvedTheme;
@@ -28,6 +34,7 @@ import com.msi.openchat.core.theme.ThemeDomain;
 import com.msi.openchat.core.theme.ThemeRuntime;
 import com.msi.openchat.core.theme.ThemedActivity;
 import com.msi.openchat.core.web.BrowserSettingsManager;
+import com.msi.openchat.core.web.ChromiumEngineHelper;
 import com.msi.openchat.core.web.WebEngineManager;
 import com.msi.openchat.core.web.WebLibraryManager;
 import com.msi.openchat.core.web.WebSecurityManager;
@@ -40,7 +47,8 @@ import java.util.Set;
 
 /**
  * Modular Web Library & Browser Settings screen supporting Bookmarks, History,
- * Downloads, Site Permissions, Search Providers, Privacy & Cache Controls.
+ * Downloads, Site Permissions, Search Providers, Chromium Engine options, Privacy & Cache Controls.
+ * Rendered as a classic flat settings list matching OpenChat's other settings screens.
  */
 public class BrowserLibraryActivity extends ThemedActivity {
 
@@ -84,7 +92,7 @@ public class BrowserLibraryActivity extends ThemedActivity {
     public void onThemeChanged(@NonNull ResolvedTheme resolvedTheme, @NonNull Set<? extends ThemeDomain> changedDomains) {
         if (binding == null) return;
         BrowserThemeApplier.applyLibrary(this, binding, resolvedTheme);
-        renderCurrentTab();
+        renderCurrentTab(false);
     }
 
     private void setupInsets() {
@@ -112,12 +120,16 @@ public class BrowserLibraryActivity extends ThemedActivity {
         binding.chipGroupLibraryTabs.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (checkedIds.isEmpty()) return;
             int id = checkedIds.get(0);
-            if (id == R.id.chip_lib_bookmarks) currentTab = TAB_BOOKMARKS;
-            else if (id == R.id.chip_lib_history) currentTab = TAB_HISTORY;
-            else if (id == R.id.chip_lib_downloads) currentTab = TAB_DOWNLOADS;
-            else if (id == R.id.chip_lib_permissions) currentTab = TAB_PERMISSIONS;
-            else if (id == R.id.chip_lib_settings) currentTab = TAB_SETTINGS;
-            renderCurrentTab();
+            int nextTab = currentTab;
+            if (id == R.id.chip_lib_bookmarks) nextTab = TAB_BOOKMARKS;
+            else if (id == R.id.chip_lib_history) nextTab = TAB_HISTORY;
+            else if (id == R.id.chip_lib_downloads) nextTab = TAB_DOWNLOADS;
+            else if (id == R.id.chip_lib_permissions) nextTab = TAB_PERMISSIONS;
+            else if (id == R.id.chip_lib_settings) nextTab = TAB_SETTINGS;
+            if (nextTab != currentTab) {
+                currentTab = nextTab;
+                renderCurrentTab(true);
+            }
         });
     }
 
@@ -132,7 +144,7 @@ public class BrowserLibraryActivity extends ThemedActivity {
             default: chipId = R.id.chip_lib_bookmarks; break;
         }
         binding.chipGroupLibraryTabs.check(chipId);
-        renderCurrentTab();
+        renderCurrentTab(true);
     }
 
     private void confirmClearCurrentTab() {
@@ -151,18 +163,19 @@ public class BrowserLibraryActivity extends ThemedActivity {
                         case TAB_PERMISSIONS: library.clearAllSitePermissions(); break;
                         default: break;
                     }
-                    renderCurrentTab();
+                    renderCurrentTab(false);
                 })
                 .setNegativeButton(R.string.common_cancel, null)
                 .show();
         GlassEffectStyler.styleDialog(this, dlg);
     }
 
-    private void renderCurrentTab() {
+    private void renderCurrentTab(boolean animate) {
         if (binding == null) return;
         ResolvedTheme resolved = ThemeRuntime.Companion.current(this);
         binding.btnLibraryClear.setVisibility(currentTab == TAB_SETTINGS ? View.GONE : View.VISIBLE);
         binding.containerLibraryBody.removeAllViews();
+        binding.scrollLibraryContent.scrollTo(0, 0);
 
         switch (currentTab) {
             case TAB_HISTORY: renderHistory(resolved); break;
@@ -171,6 +184,20 @@ public class BrowserLibraryActivity extends ThemedActivity {
             case TAB_SETTINGS: renderSettings(resolved); break;
             default: renderBookmarks(resolved); break;
         }
+
+        if (animate && !AppMotion.INSTANCE.isSystemReducedMotion(this)) {
+            animateContainerEntrance();
+        }
+    }
+
+    private void animateContainerEntrance() {
+        binding.containerLibraryBody.setAlpha(0f);
+        binding.containerLibraryBody.setTranslationY(10f * getResources().getDisplayMetrics().density);
+        binding.containerLibraryBody.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(190L)
+                .start();
     }
 
     private void renderBookmarks(@NonNull ResolvedTheme resolved) {
@@ -180,15 +207,17 @@ public class BrowserLibraryActivity extends ThemedActivity {
             return;
         }
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (WebLibraryManager.BookmarkEntry entry : list) {
+        for (int i = 0; i < list.size(); i++) {
+            WebLibraryManager.BookmarkEntry entry = list.get(i);
             ItemBrowserLibraryEntryBinding row = ItemBrowserLibraryEntryBinding.inflate(inflater, binding.containerLibraryBody, false);
             styleEntryRow(row, resolved, R.drawable.ic_star_filled_24, entry.title, entry.url);
             row.cardLibraryEntry.setOnClickListener(v -> webEngine.openUrl(this, entry.url, entry.title, true));
             row.btnLibraryEntryAction.setOnClickListener(v -> {
                 library.removeBookmark(entry.url);
-                renderCurrentTab();
+                renderCurrentTab(false);
             });
             binding.containerLibraryBody.addView(row.getRoot());
+            if (i < list.size() - 1) addInsetDivider(resolved, 56f);
         }
     }
 
@@ -200,16 +229,18 @@ public class BrowserLibraryActivity extends ThemedActivity {
         }
         DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (WebLibraryManager.HistoryEntry entry : list) {
+        for (int i = 0; i < list.size(); i++) {
+            WebLibraryManager.HistoryEntry entry = list.get(i);
             ItemBrowserLibraryEntryBinding row = ItemBrowserLibraryEntryBinding.inflate(inflater, binding.containerLibraryBody, false);
             String sub = entry.domain + " • " + df.format(new Date(entry.visitedAtMs));
             styleEntryRow(row, resolved, R.drawable.ic_history_24, entry.title, sub);
             row.cardLibraryEntry.setOnClickListener(v -> webEngine.openUrl(this, entry.url, entry.title, true));
             row.btnLibraryEntryAction.setOnClickListener(v -> {
                 library.removeHistoryItem(entry.url);
-                renderCurrentTab();
+                renderCurrentTab(false);
             });
             binding.containerLibraryBody.addView(row.getRoot());
+            if (i < list.size() - 1) addInsetDivider(resolved, 56f);
         }
     }
 
@@ -220,27 +251,30 @@ public class BrowserLibraryActivity extends ThemedActivity {
             return;
         }
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (WebLibraryManager.DownloadEntry entry : list) {
+        for (int i = 0; i < list.size(); i++) {
+            WebLibraryManager.DownloadEntry entry = list.get(i);
             ItemBrowserLibraryEntryBinding row = ItemBrowserLibraryEntryBinding.inflate(inflater, binding.containerLibraryBody, false);
             String sub = entry.status + " • " + WebSecurityManager.extractHost(entry.url);
             styleEntryRow(row, resolved, R.drawable.ic_download_24, entry.filename, sub);
             row.cardLibraryEntry.setOnClickListener(v -> WebSecurityManager.openExternalSafe(this, entry.url));
             row.btnLibraryEntryAction.setOnClickListener(v -> {
                 library.removeDownload(entry.id, entry.filename);
-                renderCurrentTab();
+                renderCurrentTab(false);
             });
             binding.containerLibraryBody.addView(row.getRoot());
+            if (i < list.size() - 1) addInsetDivider(resolved, 56f);
         }
     }
 
     private void renderPermissions(@NonNull ResolvedTheme resolved) {
         List<WebLibraryManager.SitePermissionEntry> list = library.getAllSitePermissions();
         if (list.isEmpty()) {
-            addEmptyState(resolved, "No website permissions granted.\nSites must ask before using camera, mic, or pop-ups.");
+            addEmptyState(resolved, "No website permissions granted.\nSites must ask before using camera, mic, location, or pop-ups.");
             return;
         }
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (WebLibraryManager.SitePermissionEntry entry : list) {
+        for (int i = 0; i < list.size(); i++) {
+            WebLibraryManager.SitePermissionEntry entry = list.get(i);
             ItemBrowserLibraryEntryBinding row = ItemBrowserLibraryEntryBinding.inflate(inflater, binding.containerLibraryBody, false);
             StringBuilder sb = new StringBuilder();
             if (entry.allowCamera) sb.append("Camera ");
@@ -251,69 +285,129 @@ public class BrowserLibraryActivity extends ThemedActivity {
             styleEntryRow(row, resolved, R.drawable.ic_security_24, entry.origin, sub);
             row.btnLibraryEntryAction.setOnClickListener(v -> {
                 library.removeSitePermissions(entry.origin);
-                renderCurrentTab();
+                renderCurrentTab(false);
             });
             binding.containerLibraryBody.addView(row.getRoot());
+            if (i < list.size() - 1) addInsetDivider(resolved, 56f);
         }
     }
 
     private void renderSettings(@NonNull ResolvedTheme resolved) {
         ResolvedGlobalTheme g = resolved.getGlobal();
         float d = getResources().getDisplayMetrics().density;
+        ChromiumEngineHelper.EngineInfo engineInfo = ChromiumEngineHelper.inspectEngine(this);
 
-        addSectionHeader(resolved, "Search & Navigation");
+        // Search & Engine
+        addSectionHeader(resolved, "Search & Browser Engine");
         addActionRow(
                 resolved,
+                R.drawable.ic_search_24,
                 "Default search engine",
                 settings.getSearchEngine().displayName,
                 this::showSearchEnginePicker
         );
-        addSwitchRow(resolved, "Open chat links inside OpenChat", "Use the integrated browser automatically",
+        addInsetDivider(resolved, 56f);
+        addActionRow(
+                resolved,
+                R.drawable.ic_public_globe_24,
+                "Browser engine",
+                engineInfo.toDisplaySummary(),
+                () -> {
+                    if (engineInfo.customTabsAvailable) {
+                        ChromiumEngineHelper.openInCustomTab(
+                                this,
+                                settings.getHomepageUrl(),
+                                g.getSurface(),
+                                g.getBackground(),
+                                resolved.isDark()
+                        );
+                    } else {
+                        webEngine.openBrowserHome(this);
+                    }
+                }
+        );
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_public_globe_24,
+                "Open chat links inside OpenChat", "Use the integrated browser automatically",
                 settings.isOpenLinksInAppBrowser(), settings::setOpenLinksInAppBrowser);
-        addSwitchRow(resolved, "Desktop site by default", "Request desktop layouts for new tabs",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_open_in_new_18,
+                "Use Chrome Custom Tabs", "Open chat links with your device's Chromium engine",
+                settings.isCustomTabsPreferred(), settings::setCustomTabsPreferred);
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_sync_24,
+                "GPU hardware acceleration", "Smoother scrolling, animations & WebGL rendering",
+                settings.isHardwareAccelerationEnabled(), settings::setHardwareAccelerationEnabled);
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_desktop_mode_24,
+                "Desktop site by default", "Request desktop layouts for new tabs",
                 settings.isDesktopModeDefault(), settings::setDesktopModeDefault);
 
+        addSectionDivider(resolved);
+
+        // Previews
         addSectionHeader(resolved, "Chat Link & Media Previews");
-        addSwitchRow(resolved, "Rich link previews", "Show titles, descriptions & favicons in chats",
+        addSwitchRow(resolved, R.drawable.ic_link_24,
+                "Rich link previews", "Auto-detect links with or without https:// and show titles & favicons",
                 settings.isLinkPreviewsEnabled(), settings::setLinkPreviewsEnabled);
-        addSwitchRow(resolved, "Inline media previews", "Show video, audio & image cards in conversations",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_image_24,
+                "Inline media previews", "Show video, audio & image cards in conversations",
                 settings.isMediaPreviewsEnabled(), settings::setMediaPreviewsEnabled);
 
+        addSectionDivider(resolved);
+
+        // Security & Privacy
         addSectionHeader(resolved, "Security & Privacy");
-        addSwitchRow(resolved, "JavaScript", "Required for modern websites and web apps",
+        addSwitchRow(resolved, R.drawable.ic_settings_24,
+                "JavaScript", "Required for modern websites and web apps",
                 settings.isJavaScriptEnabled(), settings::setJavaScriptEnabled);
-        addSwitchRow(resolved, "Safe Browsing", "Warn about dangerous or deceptive sites",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_verified_shield_24,
+                "Safe Browsing", "Warn about dangerous or deceptive sites",
                 settings.isSafeBrowsingEnabled(), settings::setSafeBrowsingEnabled);
-        addSwitchRow(resolved, "Block pop-ups", "Stop sites from opening unwanted windows",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_security_24,
+                "Block pop-ups", "Stop sites from opening unwanted windows",
                 settings.isBlockPopupsEnabled(), settings::setBlockPopupsEnabled);
-        addSwitchRow(resolved, "Allow cookies", "Keep you signed in across browser visits",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_lock_24,
+                "Allow cookies", "Keep you signed in across browser visits",
                 settings.isCookiesEnabled(), settings::setCookiesEnabled);
-        addSwitchRow(resolved, "Allow third-party cookies", "Disabled by default for stronger privacy",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_visibility_off_24,
+                "Allow third-party cookies", "Disabled by default for stronger privacy",
                 settings.isThirdPartyCookiesEnabled(), settings::setThirdPartyCookiesEnabled);
-        addSwitchRow(resolved, "Confirm downloads", "Ask before downloading files from websites",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_download_24,
+                "Confirm downloads", "Ask before downloading files from websites",
                 settings.isConfirmDownloadsEnabled(), settings::setConfirmDownloadsEnabled);
-        addSwitchRow(resolved, "Clear cache on exit", "Automatically wipe cached files when closing browser",
+        addInsetDivider(resolved, 56f);
+        addSwitchRow(resolved, R.drawable.ic_cleaning_24,
+                "Clear cache on exit", "Automatically wipe cached files when closing browser",
                 settings.isClearCacheOnExitEnabled(), settings::setClearCacheOnExitEnabled);
 
-        MaterialButton wipeBtn = new MaterialButton(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = (int) (14 * d);
-        wipeBtn.setLayoutParams(lp);
-        wipeBtn.setMinimumHeight((int) (48 * d));
-        wipeBtn.setCornerRadius((int) (999 * d));
-        wipeBtn.setText("Clear cache, cookies & history");
-        wipeBtn.setAllCaps(false);
-        wipeBtn.setBackgroundTintList(ColorStateList.valueOf(g.getError()));
-        wipeBtn.setTextColor(g.getOnPrimary());
-        wipeBtn.setOnClickListener(v -> {
-            webEngine.clearAllBrowsingData(this, false);
-            Toast.makeText(this, "Browser data cleared", Toast.LENGTH_SHORT).show();
-        });
-        binding.containerLibraryBody.addView(wipeBtn);
+        addSectionDivider(resolved);
+
+        // Storage Action (classic destructive list row)
+        addActionRow(
+                resolved,
+                R.drawable.ic_delete_24,
+                "Clear cache, cookies & history",
+                "Wipes stored browsing data immediately",
+                () -> {
+                    webEngine.clearAllBrowsingData(this, false);
+                    Toast.makeText(this, "Browser data cleared", Toast.LENGTH_SHORT).show();
+                },
+                g.getError()
+        );
 
         TextView note = new TextView(this);
-        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        np.topMargin = (int) (12 * d);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        np.setMargins((int) (16 * d), (int) (18 * d), (int) (16 * d), (int) (12 * d));
         note.setLayoutParams(np);
         note.setText(R.string.browser_engine_note);
         note.setTextColor(g.getSecondaryText());
@@ -336,7 +430,7 @@ public class BrowserLibraryActivity extends ThemedActivity {
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     settings.setSearchEngine(engines.get(which));
                     d.dismiss();
-                    renderCurrentTab();
+                    renderCurrentTab(false);
                 })
                 .setNegativeButton(R.string.common_cancel, null)
                 .show();
@@ -346,12 +440,11 @@ public class BrowserLibraryActivity extends ThemedActivity {
     private void styleEntryRow(
             @NonNull ItemBrowserLibraryEntryBinding row,
             @NonNull ResolvedTheme resolved,
-            int iconRes,
+            @DrawableRes int iconRes,
             @NonNull String title,
             @NonNull String subtitle
     ) {
         ResolvedGlobalTheme g = resolved.getGlobal();
-        BrowserThemeApplier.styleCard(row.cardLibraryEntry, resolved, false);
         row.imgLibraryEntryIcon.setImageResource(iconRes);
         row.imgLibraryEntryIcon.setImageTintList(ColorStateList.valueOf(g.getPrimary()));
         row.textLibraryEntryTitle.setText(title);
@@ -364,7 +457,7 @@ public class BrowserLibraryActivity extends ThemedActivity {
     private void addEmptyState(@NonNull ResolvedTheme resolved, @NonNull String message) {
         TextView tv = new TextView(this);
         float d = getResources().getDisplayMetrics().density;
-        tv.setPadding((int) (20 * d), (int) (48 * d), (int) (20 * d), (int) (20 * d));
+        tv.setPadding((int) (24 * d), (int) (56 * d), (int) (24 * d), (int) (24 * d));
         tv.setGravity(Gravity.CENTER);
         tv.setText(message);
         tv.setTextColor(resolved.getGlobal().getSecondaryText());
@@ -375,14 +468,46 @@ public class BrowserLibraryActivity extends ThemedActivity {
     private void addSectionHeader(@NonNull ResolvedTheme resolved, @NonNull String title) {
         float d = getResources().getDisplayMetrics().density;
         TextView tv = new TextView(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = (int) (12 * d);
-        lp.bottomMargin = (int) (6 * d);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
         tv.setLayoutParams(lp);
+        tv.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (6 * d));
         tv.setText(title);
         tv.setTextSize(12.5f);
+        tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
         tv.setTextColor(resolved.getGlobal().getPrimary());
         binding.containerLibraryBody.addView(tv);
+    }
+
+    private void addInsetDivider(@NonNull ResolvedTheme resolved, float insetStartDp) {
+        float d = getResources().getDisplayMetrics().density;
+        MaterialDivider divider = new MaterialDivider(this);
+        divider.setDividerColor(ColorUtils.setAlphaComponent(resolved.getGlobal().getDivider(), resolved.isDark() ? 115 : 135));
+        divider.setDividerInsetStart((int) (insetStartDp * d));
+        divider.setDividerThickness(Math.max(1, (int) (0.75f * d)));
+        binding.containerLibraryBody.addView(divider);
+    }
+
+    private void addSectionDivider(@NonNull ResolvedTheme resolved) {
+        float d = getResources().getDisplayMetrics().density;
+        MaterialDivider divider = new MaterialDivider(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        lp.topMargin = (int) (6 * d);
+        divider.setLayoutParams(lp);
+        divider.setDividerColor(ColorUtils.setAlphaComponent(resolved.getGlobal().getDivider(), resolved.isDark() ? 115 : 135));
+        divider.setDividerThickness(Math.max(1, (int) (0.75f * d)));
+        binding.containerLibraryBody.addView(divider);
+    }
+
+    private void applyRippleBackground(@NonNull View view) {
+        TypedValue outValue = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
+        view.setBackgroundResource(outValue.resourceId);
     }
 
     private interface BooleanConsumer {
@@ -391,6 +516,7 @@ public class BrowserLibraryActivity extends ThemedActivity {
 
     private void addSwitchRow(
             @NonNull ResolvedTheme resolved,
+            @DrawableRes int iconRes,
             @NonNull String title,
             @NonNull String subtitle,
             boolean initial,
@@ -402,24 +528,42 @@ public class BrowserLibraryActivity extends ThemedActivity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = (int) (8 * d);
-        row.setLayoutParams(lp);
-        row.setPadding((int) (14 * d), (int) (10 * d), (int) (10 * d), (int) (10 * d));
-        BrowserThemeApplier.styleCard(row, resolved, false);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        row.setMinimumHeight((int) (58 * d));
+        row.setPadding((int) (16 * d), (int) (10 * d), (int) (16 * d), (int) (10 * d));
+        row.setClickable(true);
+        row.setFocusable(true);
+        applyRippleBackground(row);
+
+        ImageView icon = new ImageView(this);
+        int iconSz = (int) (22 * d);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(iconSz, iconSz);
+        ip.setMarginEnd((int) (16 * d));
+        icon.setLayoutParams(ip);
+        icon.setImageResource(iconRes);
+        icon.setImageTintList(ColorStateList.valueOf(g.getSecondaryText()));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tp.setMarginEnd((int) (12 * d));
+        texts.setLayoutParams(tp);
 
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextColor(g.getPrimaryText());
-        t.setTextSize(14.5f);
+        t.setTextSize(15f);
+
         TextView sub = new TextView(this);
         sub.setText(subtitle);
         sub.setTextColor(g.getSecondaryText());
-        sub.setTextSize(12f);
+        sub.setTextSize(12.5f);
+        sub.setPadding(0, (int) (2 * d), 0, 0);
+
         texts.addView(t);
         texts.addView(sub);
 
@@ -427,6 +571,7 @@ public class BrowserLibraryActivity extends ThemedActivity {
         sw.setChecked(initial);
         sw.setOnCheckedChangeListener((buttonView, isChecked) -> listener.accept(isChecked));
 
+        row.addView(icon);
         row.addView(texts);
         row.addView(sw);
         row.setOnClickListener(v -> sw.toggle());
@@ -435,9 +580,21 @@ public class BrowserLibraryActivity extends ThemedActivity {
 
     private void addActionRow(
             @NonNull ResolvedTheme resolved,
+            @DrawableRes int iconRes,
             @NonNull String title,
-            @NonNull String value,
+            @NonNull String subtitle,
             @NonNull Runnable onClick
+    ) {
+        addActionRow(resolved, iconRes, title, subtitle, onClick, resolved.getGlobal().getPrimaryText());
+    }
+
+    private void addActionRow(
+            @NonNull ResolvedTheme resolved,
+            @DrawableRes int iconRes,
+            @NonNull String title,
+            @NonNull String subtitle,
+            @NonNull Runnable onClick,
+            int titleColor
     ) {
         float d = getResources().getDisplayMetrics().density;
         ResolvedGlobalTheme g = resolved.getGlobal();
@@ -445,29 +602,47 @@ public class BrowserLibraryActivity extends ThemedActivity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = (int) (8 * d);
-        row.setLayoutParams(lp);
-        row.setMinimumHeight((int) (56 * d));
-        row.setPadding((int) (14 * d), (int) (10 * d), (int) (14 * d), (int) (10 * d));
-        BrowserThemeApplier.styleCard(row, resolved, false);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        row.setMinimumHeight((int) (58 * d));
+        row.setPadding((int) (16 * d), (int) (10 * d), (int) (16 * d), (int) (10 * d));
         row.setClickable(true);
         row.setFocusable(true);
+        applyRippleBackground(row);
         row.setOnClickListener(v -> onClick.run());
 
+        ImageView icon = new ImageView(this);
+        int iconSz = (int) (22 * d);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(iconSz, iconSz);
+        ip.setMarginEnd((int) (16 * d));
+        icon.setLayoutParams(ip);
+        icon.setImageResource(iconRes);
+        int iconTint = titleColor == g.getError() ? g.getError() : g.getSecondaryText();
+        icon.setImageTintList(ColorStateList.valueOf(iconTint));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
         TextView t = new TextView(this);
-        t.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         t.setText(title);
-        t.setTextColor(g.getPrimaryText());
-        t.setTextSize(14.5f);
+        t.setTextColor(titleColor);
+        t.setTextSize(15f);
 
-        TextView v = new TextView(this);
-        v.setText(value);
-        v.setTextColor(g.getPrimary());
-        v.setTextSize(13.5f);
+        TextView sub = new TextView(this);
+        sub.setText(subtitle);
+        sub.setTextColor(titleColor == g.getError() ? g.getSecondaryText() : g.getSecondaryText());
+        sub.setTextSize(12.5f);
+        sub.setPadding(0, (int) (2 * d), 0, 0);
 
-        row.addView(t);
-        row.addView(v);
+        texts.addView(t);
+        texts.addView(sub);
+
+        row.addView(icon);
+        row.addView(texts);
         binding.containerLibraryBody.addView(row);
     }
 }
