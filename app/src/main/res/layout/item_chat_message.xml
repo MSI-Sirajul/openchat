@@ -414,6 +414,88 @@
                 app:tint="@color/color_timestamp_outgoing" />
         </LinearLayout>
 
+        <!-- Compact In-Chat Call History Event Row -->
+        <LinearLayout
+            android:id="@+id/layoutCallEvent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="196dp"
+            android:minHeight="48dp"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingVertical="2dp"
+            android:visibility="gone"
+            tools:visibility="gone">
+
+            <FrameLayout
+                android:id="@+id/layoutCallEventIconBadge"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_avatar_circle">
+
+                <ImageView
+                    android:id="@+id/imageCallEventIcon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/outline_call_24"
+                    app:tint="@color/color_primary" />
+
+                <View
+                    android:id="@+id/viewCallEventLiveDot"
+                    android:layout_width="9dp"
+                    android:layout_height="9dp"
+                    android:layout_gravity="top|end"
+                    android:background="@drawable/bg_oc_online_dot"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/textCallEventTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="@color/color_bubble_outgoing_text"
+                    android:textSize="13.5sp"
+                    tools:text="Outgoing audio call" />
+
+                <TextView
+                    android:id="@+id/textCallEventSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="@color/color_bubble_outgoing_text"
+                    android:textSize="11.5sp"
+                    tools:text="2m 15s" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/imageCallEventActionHint"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="2dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right_24"
+                android:visibility="gone"
+                app:tint="@color/color_bubble_outgoing_text" />
+        </LinearLayout>
+
         <!-- Text Message Body -->
         <TextView
             android:id="@+id/textMessageBody"

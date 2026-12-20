@@ -127,7 +127,9 @@ data class Message(
     @param:Json(name = "reply_to_sender_id") val replyToSenderId: String? = null,
     @param:Json(name = "reply_to_sender_name") val replyToSenderName: String? = null,
     @param:Json(name = "reply_to_text") val replyToText: String? = null,
-    @param:Json(name = "reply_to_type") val replyToType: String? = null
+    @param:Json(name = "reply_to_type") val replyToType: String? = null,
+    // Transient call event payload for type == "call_event" (never persisted to /messages)
+    val callSession: CallSession? = null
 ) {
     /** Returns active reactions with non-empty user maps as (emoji -> count), strictly one per user. */
     fun reactionCounts(): List<Pair<String, Int>> {

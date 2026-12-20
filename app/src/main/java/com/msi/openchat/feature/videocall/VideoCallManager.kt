@@ -1034,7 +1034,7 @@ object VideoCallManager {
             delay(35000)
             if (_uiState.value.status is VideoCallStatus.OutgoingCalling) {
                 val noAnswer = ServiceLocator.getString(R.string.call_no_answer_sentence)
-                signaling?.updateCallStatus(callId, "ended", noAnswer)
+                signaling?.updateCallStatus(callId, "missed", noAnswer)
                 signaling?.sendSignaling(callId, receiverId, "bye", "{\"reason\":\"timeout\"}")
                 endCall(noAnswer)
             }

@@ -49,7 +49,8 @@ class ChatMessageAdapter(
     private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> },
     private val onRetryMessage: (Message) -> Unit = { _ -> },
     private val onSeekVoice: (message: Message, fraction: Float) -> Unit = { _, _ -> },
-    private val onToggleVoiceSpeed: () -> Unit = {}
+    private val onToggleVoiceSpeed: () -> Unit = {},
+    private val onCallEventClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit = { _, _, _ -> }
 ) : ListAdapter<Message, ChatMessageAdapter.ChatMessageViewHolder>(DiffCallback) {
 
     private var currentlyPlayingId: String? = null
@@ -306,7 +307,8 @@ class ChatMessageAdapter(
             onQuickMoreClick = onQuickMoreClick,
             onRetryMessage = onRetryMessage,
             onSeekVoice = onSeekVoice,
-            onToggleVoiceSpeed = onToggleVoiceSpeed
+            onToggleVoiceSpeed = onToggleVoiceSpeed,
+            onCallEventClick = onCallEventClick
         )
     }
 
@@ -380,7 +382,8 @@ class ChatMessageAdapter(
         private val onQuickMoreClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit,
         private val onRetryMessage: (Message) -> Unit,
         private val onSeekVoice: (message: Message, fraction: Float) -> Unit,
-        private val onToggleVoiceSpeed: () -> Unit
+        private val onToggleVoiceSpeed: () -> Unit,
+        private val onCallEventClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var lastScale: Float = Float.NaN
@@ -413,7 +416,11 @@ class ChatMessageAdapter(
                         return true
                     }
                     if (!msg.isDeletedForEveryone) {
-                        onToggleQuickActions(msg.id)
+                        if (msg.type == com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT) {
+                            onCallEventClick(msg, binding.layoutBubbleContainer, boundIsOutgoing)
+                        } else {
+                            onToggleQuickActions(msg.id)
+                        }
                         return true
                     }
                     return false
@@ -425,7 +432,9 @@ class ChatMessageAdapter(
                         onSelectionToggle(msg)
                         return true
                     }
-                    if (!msg.isDeletedForEveryone) {
+                    if (!msg.isDeletedForEveryone &&
+                        msg.type != com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT
+                    ) {
                         onHideQuickActions()
                         binding.layoutBubbleContainer.animate()
                             .scaleX(1.06f).scaleY(1.06f).setDuration(90L)
@@ -971,6 +980,12 @@ class ChatMessageAdapter(
                 handled
             }
 
+            // Reset call event row & content description for non-call items
+            binding.layoutCallEvent.visibility = View.GONE
+            binding.viewCallEventLiveDot.animate().cancel()
+            binding.viewCallEventLiveDot.alpha = 1f
+            binding.layoutBubbleContainer.contentDescription = null
+
             // Deleted-for-everyone tombstone styling
             if (message.isDeletedForEveryone) {
                 binding.layoutVoiceNote.visibility = View.GONE
@@ -988,6 +1003,121 @@ class ChatMessageAdapter(
             } else {
                 binding.textMessageBody.setTypeface(null, android.graphics.Typeface.NORMAL)
                 binding.textMessageBody.alpha = 1.0f
+            }
+
+            // In-chat audio/video call history item
+            if (message.type == com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT) {
+                binding.layoutVoiceNote.visibility = View.GONE
+                binding.layoutMediaContainer.visibility = View.GONE
+                binding.layoutFileAttachment.visibility = View.GONE
+                binding.textMessageBody.visibility = View.GONE
+                binding.layoutLinkPreview.visibility = View.GONE
+                binding.layoutTranslationBox.visibility = View.GONE
+                binding.layoutReactionsRow.visibility = View.GONE
+                binding.layoutBubbleQuickActions.visibility = View.GONE
+                binding.imageMessageStatus.visibility = View.GONE
+                binding.btnRetryFailedMessage.visibility = View.GONE
+                binding.iconMessagePinned.visibility = View.GONE
+                binding.iconMessageStarred.visibility = View.GONE
+                binding.textEditedLabel.visibility = View.GONE
+                clearMarkdownSegmentsHost()
+
+                val call = message.callSession ?: com.msi.openchat.data.model.CallSession(
+                    id = message.id.removePrefix(com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_ID_PREFIX),
+                    callerId = message.senderId,
+                    receiverId = "",
+                    callType = "audio",
+                    status = message.status,
+                    durationSeconds = message.mediaDurationSeconds,
+                    endReason = message.content,
+                    createdAt = message.createdAt
+                )
+                val formatter = com.msi.openchat.feature.calls.CallEventFormatter
+                val callState = formatter.classifyState(call, currentUserId)
+                val isVideo = formatter.isVideo(call)
+                val isActive = formatter.isActive(call, currentUserId)
+                val isError = formatter.isErrorState(callState)
+
+                val title = formatter.buildTitle(context, call, currentUserId)
+                val subtitle = formatter.buildSubtitle(context, call, currentUserId)
+
+                binding.layoutCallEvent.visibility = View.VISIBLE
+                binding.textCallEventTitle.text = title
+                binding.textCallEventSubtitle.text = subtitle
+                binding.layoutBubbleContainer.contentDescription = "$title, $subtitle"
+
+                val iconRes = when (callState) {
+                    com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.MISSED ->
+                        R.drawable.ic_call_missed_24
+                    com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.DECLINED,
+                    com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.BUSY,
+                    com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.FAILED,
+                    com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.CANCELLED ->
+                        R.drawable.ic_call_end_24
+                    else -> if (isVideo) {
+                        R.drawable.ic_video_call_24
+                    } else if (callState == com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.ACTIVE_INCOMING ||
+                        !isOutgoing
+                    ) {
+                        R.drawable.ic_call_received_24
+                    } else {
+                        R.drawable.outline_call_24
+                    }
+                }
+                binding.imageCallEventIcon.setImageResource(iconRes)
+
+                val isBubbleDark = androidx.core.graphics.ColorUtils.calculateLuminance(bubbleBgColor) < 0.5
+                val errorAccent = resolvedTheme?.global?.error ?: activeBubbleTheme.failedIndicator
+                val activeGreen = android.graphics.Color.parseColor("#2E9B5B")
+                val badgeAccent = when {
+                    callState == com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.ONGOING -> activeGreen
+                    isActive -> accentColor
+                    isError -> errorAccent
+                    else -> bubbleTextColor
+                }
+                val badgeBgColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    if (isBubbleDark && !isError && !isActive) android.graphics.Color.WHITE else badgeAccent,
+                    if (isError || isActive) 40 else 28
+                )
+                binding.layoutCallEventIconBadge.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(badgeBgColor)
+                }
+                val iconTint = if (isError && isBubbleDark) {
+                    androidx.core.graphics.ColorUtils.blendARGB(errorAccent, android.graphics.Color.WHITE, 0.25f)
+                } else {
+                    badgeAccent
+                }
+                binding.imageCallEventIcon.imageTintList = ColorStateList.valueOf(iconTint)
+
+                val titleColor = when {
+                    isError && !isBubbleDark -> errorAccent
+                    isError && isBubbleDark -> androidx.core.graphics.ColorUtils.blendARGB(
+                        errorAccent,
+                        android.graphics.Color.WHITE,
+                        0.32f
+                    )
+                    else -> bubbleTextColor
+                }
+                binding.textCallEventTitle.setTextColor(titleColor)
+                binding.textCallEventSubtitle.setTextColor(bubbleTextColor)
+                binding.textCallEventSubtitle.alpha = if (isActive) 0.92f else 0.72f
+
+                binding.viewCallEventLiveDot.visibility = if (isActive) View.VISIBLE else View.GONE
+                binding.imageCallEventActionHint.visibility = if (isActive) View.VISIBLE else View.GONE
+                binding.imageCallEventActionHint.imageTintList = ColorStateList.valueOf(bubbleTextColor)
+                binding.imageCallEventActionHint.alpha = 0.75f
+                if (isActive) {
+                    binding.viewCallEventLiveDot.animate()
+                        .alpha(0.35f)
+                        .setDuration(700L)
+                        .withEndAction {
+                            if (binding.viewCallEventLiveDot.visibility == View.VISIBLE) {
+                                binding.viewCallEventLiveDot.animate().alpha(1f).setDuration(700L).start()
+                            }
+                        }.start()
+                }
+                return
             }
 
             // Types: "text", "audio" (voice), "image", "video", "file"
@@ -1537,7 +1667,8 @@ class ChatMessageAdapter(
                 oldItem.isPinned == newItem.isPinned &&
                 oldItem.replyToId == newItem.replyToId &&
                 oldItem.replyToText == newItem.replyToText &&
-                oldItem.replyToSenderName == newItem.replyToSenderName
+                oldItem.replyToSenderName == newItem.replyToSenderName &&
+                oldItem.callSession == newItem.callSession
         }
     }
 }

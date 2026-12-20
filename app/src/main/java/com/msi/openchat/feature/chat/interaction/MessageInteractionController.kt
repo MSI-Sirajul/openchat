@@ -58,7 +58,10 @@ class MessageInteractionController(
     private val onForwardTo: (messages: List<Message>, targetConvId: String, targetRecipientId: String?, displayName: String) -> Unit,
     private val onEnterSelectionMode: (Message) -> Unit,
     private val onTranslated: (messageId: String, language: String, translatedText: String) -> Unit,
-    private val onSpeakingStateChanged: (messageId: String?) -> Unit = {}
+    private val onSpeakingStateChanged: (messageId: String?) -> Unit = {},
+    private val onCallBack: (Message) -> Unit = {},
+    private val onVideoCall: (Message) -> Unit = {},
+    private val onShowCallDetails: (Message) -> Unit = {}
 ) {
     private val ttsController = MessageTtsController(context, onSpeakingStateChanged)
     private var activeOverlay: MessageActionOverlayPopup? = null
@@ -118,6 +121,27 @@ class MessageInteractionController(
             MessageAction.DELETE_FOR_ME -> showDeleteDialog(listOf(message), allowEveryone = false)
             MessageAction.DELETE_FOR_EVERYONE -> onDeleteForEveryone(listOf(message))
             MessageAction.MORE -> Unit
+            MessageAction.CALL_BACK -> onCallBack(message)
+            MessageAction.VIDEO_CALL -> onVideoCall(message)
+            MessageAction.CALL_DETAILS -> {
+                val call = message.callSession
+                if (call != null) {
+                    val details = com.msi.openchat.feature.calls.CallEventFormatter.buildDetailsText(
+                        context = context,
+                        call = call,
+                        currentUserId = currentUserIdProvider(),
+                        timestampIso = message.createdAt
+                    )
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.chat_call_details_title)
+                        .setMessage(details)
+                        .setPositiveButton(R.string.msg_action_call_back) { _, _ -> onCallBack(message) }
+                        .setNeutralButton(R.string.msg_action_video_call) { _, _ -> onVideoCall(message) }
+                        .setNegativeButton(android.R.string.ok, null)
+                        .show()
+                }
+                onShowCallDetails(message)
+            }
         }
     }
 
@@ -130,6 +154,19 @@ class MessageInteractionController(
     }
 
     fun copyPlainMessage(message: Message) {
+        if (message.type == com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT) {
+            val call = message.callSession
+            if (call != null) {
+                val summary = com.msi.openchat.feature.calls.CallEventFormatter.buildCopySummary(
+                    context = context,
+                    call = call,
+                    currentUserId = currentUserIdProvider(),
+                    timestampIso = message.createdAt
+                )
+                copyToClipboard("OpenChat Call", summary)
+                return
+            }
+        }
         val text = message.content?.takeIf { it.isNotBlank() }
             ?: message.mediaUrl?.takeIf { it.isNotBlank() }
             ?: return

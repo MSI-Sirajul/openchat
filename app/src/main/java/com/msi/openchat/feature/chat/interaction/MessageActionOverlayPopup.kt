@@ -569,7 +569,11 @@ class MessageActionOverlayPopup(
     private fun labelFor(action: MessageAction): String = when (action) {
         MessageAction.REPLY -> context.getString(R.string.msg_action_reply)
         MessageAction.FORWARD -> context.getString(R.string.msg_action_forward)
-        MessageAction.COPY -> context.getString(R.string.msg_action_copy)
+        MessageAction.COPY -> if (message.type == com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT) {
+            context.getString(R.string.msg_action_copy_call_info)
+        } else {
+            context.getString(R.string.msg_action_copy)
+        }
         MessageAction.SMART_COPY -> context.getString(R.string.msg_action_smart_copy)
         MessageAction.TRANSLATE -> context.getString(R.string.msg_action_translate)
         MessageAction.PIN -> context.getString(R.string.msg_action_pin)
@@ -586,6 +590,9 @@ class MessageActionOverlayPopup(
         MessageAction.DELETE_FOR_ME -> context.getString(R.string.msg_action_delete_for_me)
         MessageAction.DELETE_FOR_EVERYONE -> context.getString(R.string.msg_action_delete_for_everyone)
         MessageAction.MORE -> context.getString(R.string.msg_action_more)
+        MessageAction.CALL_BACK -> context.getString(R.string.msg_action_call_back)
+        MessageAction.VIDEO_CALL -> context.getString(R.string.msg_action_video_call)
+        MessageAction.CALL_DETAILS -> context.getString(R.string.msg_action_call_details)
     }
 
     private fun iconFor(action: MessageAction): Int = when (action) {
@@ -599,9 +606,11 @@ class MessageActionOverlayPopup(
         MessageAction.EDIT -> R.drawable.ic_edit_24
         MessageAction.SELECT -> R.drawable.ic_select_all_24
         MessageAction.SPEAK -> if (isCurrentlySpeaking) R.drawable.ic_volume_off_24 else R.drawable.ic_volume_up_24
-        MessageAction.REACTIONS_INFO -> R.drawable.ic_info_24
+        MessageAction.REACTIONS_INFO, MessageAction.CALL_DETAILS -> R.drawable.ic_info_24
         MessageAction.DELETE, MessageAction.DELETE_FOR_ME, MessageAction.DELETE_FOR_EVERYONE -> R.drawable.ic_delete_24
         MessageAction.MORE -> R.drawable.ic_more_vert_24
+        MessageAction.CALL_BACK -> R.drawable.outline_call_24
+        MessageAction.VIDEO_CALL -> R.drawable.ic_video_call_24
     }
 
     private data class OverlayPalette(

@@ -165,7 +165,10 @@ class CallRepository(
         if (!endReason.isNullOrBlank()) {
             updates["end_reason"] = endReason
         }
-        if (status in listOf("declined", "missed", "ended", "failed", "busy")) {
+        if (status == "connected") {
+            updates["connected_at"] = System.currentTimeMillis().toString()
+        }
+        if (status in listOf("declined", "missed", "ended", "failed", "busy", "cancelled")) {
             updates["ended_at"] = System.currentTimeMillis().toString()
         }
 
@@ -361,6 +364,111 @@ class CallRepository(
         awaitClose { ref.removeEventListener(listener) }
     }
 
+    /**
+     * Real-time observer of all audio & video call sessions between the current user and [peerId].
+     * Reuses the existing indexed RTDB `/audioCalls` and `/videoCalls` nodes so both participants
+     * receive live status updates without violating owner-only `/messages` security rules.
+     */
+    fun observeConversationCalls(peerId: String, limitPerQuery: Int = 40): Flow<List<CallSession>> = callbackFlow {
+        val currentUserId = FirebaseManager.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: sessionManager.getUserId()?.takeIf { it.isNotBlank() }
+        if (currentUserId.isNullOrBlank() || peerId.isBlank()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+
+        val audioCallerMap = LinkedHashMap<String, CallSession>()
+        val audioReceiverMap = LinkedHashMap<String, CallSession>()
+        val videoCallerMap = LinkedHashMap<String, CallSession>()
+        val videoReceiverMap = LinkedHashMap<String, CallSession>()
+
+        fun emitMerged() {
+            val merged = LinkedHashMap<String, CallSession>()
+            audioCallerMap.forEach { (k, v) -> merged[k] = v }
+            audioReceiverMap.forEach { (k, v) -> merged[k] = v }
+            videoCallerMap.forEach { (k, v) -> merged[k] = v }
+            videoReceiverMap.forEach { (k, v) -> merged[k] = v }
+            val sorted = merged.values.sortedBy {
+                DateTimeUtils.parseTimestampEpochMsOrZero(it.startedAt ?: it.createdAt)
+            }
+            trySend(sorted)
+        }
+
+        fun parseCall(child: DataSnapshot, defaultType: String): CallSession? {
+            val callerId = child.child("caller_id").getValue(String::class.java).orEmpty()
+            val receiverId = child.child("receiver_id").getValue(String::class.java).orEmpty()
+            val matchesPair = (callerId == currentUserId && receiverId == peerId) ||
+                (callerId == peerId && receiverId == currentUserId)
+            if (!matchesPair) return null
+            val id = child.child("id").getValue(String::class.java) ?: child.key.orEmpty()
+            if (id.isBlank()) return null
+            val callType = child.child("call_type").getValue(String::class.java) ?: defaultType
+            val status = child.child("status").getValue(String::class.java) ?: "ended"
+            val startedAt = child.child("started_at").getValue(String::class.java)
+            val connectedAt = child.child("connected_at").getValue(String::class.java)
+            val createdAt = child.child("created_at").getValue(String::class.java)
+            val endedAt = child.child("ended_at").getValue(String::class.java)
+            val duration = (child.child("duration_seconds").value as? Number)?.toInt() ?: 0
+            val endReason = child.child("end_reason").getValue(String::class.java)
+            return CallSession(
+                id = id,
+                callerId = callerId,
+                receiverId = receiverId,
+                callType = callType,
+                status = status,
+                startedAt = startedAt,
+                connectedAt = connectedAt,
+                endedAt = endedAt,
+                durationSeconds = duration,
+                endReason = endReason,
+                createdAt = createdAt
+            )
+        }
+
+        fun attachQuery(
+            query: com.google.firebase.database.Query,
+            targetMap: LinkedHashMap<String, CallSession>,
+            defaultType: String
+        ): ValueEventListener {
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    targetMap.clear()
+                    for (child in snapshot.children) {
+                        val session = parseCall(child, defaultType)
+                        if (session != null) {
+                            targetMap[session.id] = session
+                        }
+                    }
+                    emitMerged()
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    Log.w(tag, "observeConversationCalls cancelled ($defaultType): ${error.message}")
+                }
+            }
+            query.addValueEventListener(listener)
+            return listener
+        }
+
+        val audioCallerQuery = audioCallsRef.orderByChild("caller_id").equalTo(currentUserId).limitToLast(limitPerQuery)
+        val audioReceiverQuery = audioCallsRef.orderByChild("receiver_id").equalTo(currentUserId).limitToLast(limitPerQuery)
+        val videoCallerQuery = FirebaseManager.videoCallsRef.orderByChild("caller_id").equalTo(currentUserId).limitToLast(limitPerQuery)
+        val videoReceiverQuery = FirebaseManager.videoCallsRef.orderByChild("receiver_id").equalTo(currentUserId).limitToLast(limitPerQuery)
+
+        val l1 = try { attachQuery(audioCallerQuery, audioCallerMap, "audio") } catch (_: Exception) { null }
+        val l2 = try { attachQuery(audioReceiverQuery, audioReceiverMap, "audio") } catch (_: Exception) { null }
+        val l3 = try { attachQuery(videoCallerQuery, videoCallerMap, "video") } catch (_: Exception) { null }
+        val l4 = try { attachQuery(videoReceiverQuery, videoReceiverMap, "video") } catch (_: Exception) { null }
+
+        awaitClose {
+            l1?.let { runCatching { audioCallerQuery.removeEventListener(it) } }
+            l2?.let { runCatching { audioReceiverQuery.removeEventListener(it) } }
+            l3?.let { runCatching { videoCallerQuery.removeEventListener(it) } }
+            l4?.let { runCatching { videoReceiverQuery.removeEventListener(it) } }
+        }
+    }
+
     private suspend fun fetchQuerySnapshot(
         query: com.google.firebase.database.Query
     ): DataSnapshot? {
@@ -520,9 +628,11 @@ class CallRepository(
                     val callType = child.child("call_type").getValue(String::class.java) ?: defaultType
                     val status = child.child("status").getValue(String::class.java) ?: "ended"
                     val startedAt = child.child("started_at").getValue(String::class.java)
+                    val connectedAt = child.child("connected_at").getValue(String::class.java)
                     val createdAt = child.child("created_at").getValue(String::class.java)
                     val endedAt = child.child("ended_at").getValue(String::class.java)
-                    val duration = child.child("duration_seconds").getValue(Int::class.java) ?: 0
+                    val duration = (child.child("duration_seconds").value as? Number)?.toInt() ?: 0
+                    val endReason = child.child("end_reason").getValue(String::class.java)
 
                     val isVideo = callType == "video" || id.startsWith("vid_")
                     val watermark = if (isVideo) videoClearedAtMs else audioClearedAtMs
@@ -539,8 +649,10 @@ class CallRepository(
                         status = status,
                         createdAt = createdAt,
                         startedAt = startedAt,
+                        connectedAt = connectedAt,
                         endedAt = endedAt,
-                        durationSeconds = duration
+                        durationSeconds = duration,
+                        endReason = endReason
                     )
                     userIdsToFetch.add(if (callerId == currentUserId) receiverId else callerId)
                 }

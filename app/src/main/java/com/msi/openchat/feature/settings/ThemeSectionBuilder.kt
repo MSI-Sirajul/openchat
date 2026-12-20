@@ -121,36 +121,61 @@ class ThemeSectionBuilder(
         val modeCard = styledCard()
         val inner = verticalColumn()
 
-        // Square-Shaped Theme Mode Cards (System Default / Light / Dark)
-        val modeGrid = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // Compact Material 3 Pill-Shaped Segmented Control (System / Light / Dark)
+        val modes = AppThemeMode.values()
+        val trackPaddingPx = dp(4)
+        val pillTrack = FrameLayout(context).apply {
+            tag = "container_theme_mode_pill"
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                dp(48)
+            ).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(2)
+            }
+            setPadding(trackPaddingPx, trackPaddingPx, trackPaddingPx, trackPaddingPx)
+            clipChildren = true
+            clipToPadding = true
+        }
+        val activeIndicatorBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpF(999f)
+        }
+        val activeIndicator = View(context).apply {
+            tag = "indicator_theme_mode_pill"
+            layoutParams = FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT)
+            background = activeIndicatorBg
+            elevation = dpF(1.5f)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val modeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setPadding(0, dp(2), 0, dp(2))
         }
         val modeCards = mutableListOf<ModeTileHolder>()
-        AppThemeMode.values().forEachIndexed { index, mode ->
+        modes.forEachIndexed { index, mode ->
             val iconRes = when (mode) {
                 AppThemeMode.SYSTEM -> R.drawable.ic_theme_system_24
                 AppThemeMode.LIGHT -> R.drawable.ic_theme_light_24
                 AppThemeMode.DARK -> R.drawable.ic_theme_dark_24
             }
             val tileLabel = when (mode) {
-                AppThemeMode.SYSTEM -> context.getString(R.string.settings_theme_system)
+                AppThemeMode.SYSTEM -> context.getString(R.string.theme_mode_system_short)
                 AppThemeMode.LIGHT -> context.getString(R.string.theme_mode_light_short)
                 AppThemeMode.DARK -> context.getString(R.string.theme_mode_dark_short)
             }
             val a11yLabel = context.getString(mode.displayNameRes)
-            val card = SquareMaterialCardView(context).apply {
+            val card = MaterialCardView(context).apply {
                 tag = "btn_theme_mode_${mode.storageKey}"
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (index < AppThemeMode.values().lastIndex) marginEnd = dp(10)
-                }
-                radius = dpF(20f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                radius = dpF(999f)
                 cardElevation = 0f
+                strokeWidth = 0
+                setCardBackgroundColor(Color.TRANSPARENT)
                 isClickable = true
                 isFocusable = true
                 contentDescription = a11yLabel
@@ -164,13 +189,15 @@ class ThemeSectionBuilder(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                setPadding(dp(8), dp(10), dp(8), dp(10))
+                setPadding(dp(8), 0, dp(8), 0)
             }
             val iconIv = ImageView(context).apply {
                 tag = "icon_theme_mode_${mode.storageKey}"
-                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                    marginEnd = dp(5)
+                }
                 setImageResource(iconRes)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -178,24 +205,54 @@ class ThemeSectionBuilder(
             val labelTv = TextView(context).apply {
                 tag = "label_theme_mode_${mode.storageKey}"
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(8) }
+                )
                 text = tileLabel
                 gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
                 typeface = Typeface.DEFAULT_BOLD
-                maxLines = 2
+                maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
             }
             tileBody.addView(iconIv)
             tileBody.addView(labelTv)
             card.addView(tileBody)
             TooltipCompat.setTooltipText(card, a11yLabel)
             modeCards.add(ModeTileHolder(mode, card, iconIv, labelTv))
-            modeGrid.addView(card)
+            modeRow.addView(card)
         }
-        inner.addView(modeGrid)
+        pillTrack.addView(activeIndicator)
+        pillTrack.addView(modeRow)
+        inner.addView(pillTrack)
+
+        var lastSelectedIndex = -1
+        fun positionModeIndicator(selectedIndex: Int, animate: Boolean) {
+            val innerW = (pillTrack.width - pillTrack.paddingStart - pillTrack.paddingEnd)
+            if (innerW <= 0 || modes.isEmpty()) return
+            val segW = innerW / modes.size
+            val lp = activeIndicator.layoutParams
+            if (lp.width != segW) {
+                lp.width = segW
+                activeIndicator.layoutParams = lp
+            }
+            val targetX = (selectedIndex * segW).toFloat()
+            activeIndicator.animate().cancel()
+            if (animate && pillTrack.isLaidOut) {
+                activeIndicator.animate()
+                    .translationX(targetX)
+                    .setDuration(220L)
+                    .setInterpolator(androidx.interpolator.view.animation.FastOutSlowInInterpolator())
+                    .start()
+            } else {
+                activeIndicator.translationX = targetX
+            }
+        }
+        pillTrack.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val currentIdx = lastSelectedIndex.takeIf { it in modes.indices } ?: 0
+            positionModeIndicator(currentIdx, animate = false)
+        }
 
         // Conditional Pure Black (AMOLED) Dropdown Checkbox Row
         var isSyncingAmoled = false
@@ -284,14 +341,27 @@ class ThemeSectionBuilder(
                 setColor(ColorUtils.setAlphaComponent(g.primary, 24))
             }
 
+            pillTrack.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(999f)
+                setColor(g.surfaceVariant)
+                setStroke(dp(1).coerceAtLeast(1), ColorUtils.setAlphaComponent(g.divider, 160))
+            }
+            activeIndicatorBg.setColor(g.primary)
+
+            val selectedIndex = modes.indexOf(cfg.mode).coerceAtLeast(0)
+            val shouldAnimateIndicator = lastSelectedIndex != -1 && lastSelectedIndex != selectedIndex
+            positionModeIndicator(selectedIndex, animate = shouldAnimateIndicator)
+            lastSelectedIndex = selectedIndex
+
             modeCards.forEach { holder ->
                 val selected = cfg.mode == holder.mode
+                val wasSelected = holder.card.isSelected
                 holder.card.isSelected = selected
-                holder.card.setCardBackgroundColor(if (selected) g.primary else g.surfaceVariant)
-                holder.card.strokeWidth = if (selected) 0 else dp(1).coerceAtLeast(1)
-                holder.card.strokeColor = if (selected) g.primary else g.divider
+                holder.card.setCardBackgroundColor(Color.TRANSPARENT)
+                holder.card.strokeWidth = 0
                 holder.card.rippleColor = ColorStateList.valueOf(
-                    ColorUtils.setAlphaComponent(if (selected) g.onPrimary else g.primary, 42)
+                    ColorUtils.setAlphaComponent(if (selected) g.onPrimary else g.primary, 36)
                 )
                 holder.iconIv.imageTintList = ColorStateList.valueOf(
                     if (selected) g.onPrimary else g.secondaryText
@@ -299,6 +369,11 @@ class ThemeSectionBuilder(
                 holder.labelTv.setTextColor(
                     if (selected) g.onPrimary else g.primaryText
                 )
+                if (selected && !wasSelected && pillTrack.isLaidOut) {
+                    holder.iconIv.scaleX = 0.85f
+                    holder.iconIv.scaleY = 0.85f
+                    holder.iconIv.animate().scaleX(1f).scaleY(1f).setDuration(200L).start()
+                }
             }
 
             val showAmoled = viewModel.isAmoledOptionAvailable(cfg, res)
@@ -2152,18 +2227,6 @@ class ThemeSectionBuilder(
     private fun dp(v: Int): Int = (v * density).toInt()
     private fun dp(v: Float): Int = (v * density).toInt()
     private fun dpF(v: Float): Float = v * density
-
-    private class SquareMaterialCardView(context: Context) : MaterialCardView(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val width = MeasureSpec.getSize(widthMeasureSpec)
-            if (width > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-                val squareSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
-                super.onMeasure(squareSpec, squareSpec)
-            } else {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }
-    }
 
     private data class ModeTileHolder(
         val mode: AppThemeMode,

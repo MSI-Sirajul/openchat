@@ -22,7 +22,10 @@ enum class MessageAction {
     DELETE_FOR_ME,
     DELETE_FOR_EVERYONE,
     DELETE,
-    MORE
+    MORE,
+    CALL_BACK,
+    VIDEO_CALL,
+    CALL_DETAILS
 }
 
 /**
@@ -40,19 +43,26 @@ object MessageInteractionPolicy {
         return message.senderId == currentUserId
     }
 
-    fun canReact(message: Message): Boolean = !message.isDeletedForEveryone && message.type != "system"
+    private fun isCallEvent(message: Message): Boolean =
+        message.type == com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT
 
-    fun canReply(message: Message): Boolean = !message.isDeletedForEveryone && message.type != "system"
+    fun canReact(message: Message): Boolean =
+        !message.isDeletedForEveryone && message.type != "system" && !isCallEvent(message)
 
-    fun canForward(message: Message): Boolean = !message.isDeletedForEveryone && message.type != "system"
+    fun canReply(message: Message): Boolean =
+        !message.isDeletedForEveryone && message.type != "system" && !isCallEvent(message)
+
+    fun canForward(message: Message): Boolean =
+        !message.isDeletedForEveryone && message.type != "system" && !isCallEvent(message)
 
     fun canCopy(message: Message): Boolean {
         if (message.isDeletedForEveryone || message.type == "system") return false
+        if (isCallEvent(message)) return true
         return !message.content.isNullOrBlank() || !message.mediaUrl.isNullOrBlank()
     }
 
     fun canSmartCopy(message: Message): Boolean {
-        if (!canCopy(message)) return false
+        if (!canCopy(message) || isCallEvent(message)) return false
         val hasText = !message.content.isNullOrBlank() && message.type == "text"
         val hasLink = hasText && MessageLinkPreviewEngine.extractUrls(message.content.orEmpty()).isNotEmpty()
         val hasMedia = !message.mediaUrl.isNullOrBlank() && message.type != "text"
@@ -61,7 +71,7 @@ object MessageInteractionPolicy {
     }
 
     fun canEdit(message: Message, currentUserId: String?): Boolean {
-        if (message.isDeletedForEveryone) return false
+        if (message.isDeletedForEveryone || isCallEvent(message)) return false
         if (message.type != "text") return false
         if (message.content.isNullOrBlank()) return false
         return isOutgoing(message, currentUserId)
@@ -72,19 +82,21 @@ object MessageInteractionPolicy {
         currentUserId: String?,
         hasModeratorDeletePermission: Boolean = false
     ): Boolean {
-        if (message.isDeletedForEveryone || message.type == "system") return false
+        if (message.isDeletedForEveryone || message.type == "system" || isCallEvent(message)) return false
         return isOutgoing(message, currentUserId) || hasModeratorDeletePermission
     }
 
-    fun canPin(message: Message): Boolean = !message.isDeletedForEveryone && message.type != "system"
+    fun canPin(message: Message): Boolean =
+        !message.isDeletedForEveryone && message.type != "system" && !isCallEvent(message)
 
-    fun canStar(message: Message): Boolean = !message.isDeletedForEveryone && message.type != "system"
+    fun canStar(message: Message): Boolean =
+        !message.isDeletedForEveryone && message.type != "system" && !isCallEvent(message)
 
     fun canTranslate(message: Message): Boolean =
-        !message.isDeletedForEveryone && message.type == "text" && !message.content.isNullOrBlank()
+        !message.isDeletedForEveryone && !isCallEvent(message) && message.type == "text" && !message.content.isNullOrBlank()
 
     fun canSpeak(message: Message): Boolean =
-        !message.isDeletedForEveryone && message.type == "text" && !message.content.isNullOrBlank()
+        !message.isDeletedForEveryone && !isCallEvent(message) && message.type == "text" && !message.content.isNullOrBlank()
 
     /**
      * Compact primary menu shown on Long Press (inspired by clean M3/WhatsApp/Telegram sheets).
@@ -98,6 +110,15 @@ object MessageInteractionPolicy {
     ): List<MessageAction> {
         if (message.isDeletedForEveryone) {
             return listOf(MessageAction.SELECT, MessageAction.DELETE_FOR_ME)
+        }
+        if (isCallEvent(message)) {
+            return listOf(
+                MessageAction.CALL_BACK,
+                MessageAction.VIDEO_CALL,
+                MessageAction.CALL_DETAILS,
+                MessageAction.COPY,
+                MessageAction.DELETE_FOR_ME
+            )
         }
         val list = mutableListOf<MessageAction>()
         if (canReply(message)) list.add(MessageAction.REPLY)
@@ -122,6 +143,15 @@ object MessageInteractionPolicy {
     ): List<MessageAction> {
         if (message.isDeletedForEveryone) {
             return listOf(MessageAction.SELECT, MessageAction.DELETE_FOR_ME)
+        }
+        if (isCallEvent(message)) {
+            return listOf(
+                MessageAction.CALL_BACK,
+                MessageAction.VIDEO_CALL,
+                MessageAction.CALL_DETAILS,
+                MessageAction.COPY,
+                MessageAction.DELETE_FOR_ME
+            )
         }
         val list = mutableListOf<MessageAction>()
         if (canReply(message)) list.add(MessageAction.REPLY)

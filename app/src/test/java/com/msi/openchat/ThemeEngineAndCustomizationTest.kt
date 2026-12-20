@@ -711,22 +711,28 @@ class ThemeEngineAndCustomizationTest {
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val sectionContent = studio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
 
-            // Verify 3 square theme mode cards (System Default, Light, Dark) with icon + label & 1:1 aspect ratio
+            // Verify compact Material 3 pill-shaped segmented control (System, Light, Dark)
             val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
             val heightSpec = View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.AT_MOST)
             studio.window.decorView.measure(widthSpec, heightSpec)
             studio.window.decorView.layout(0, 0, 1080, studio.window.decorView.measuredHeight)
 
+            val pillTrack = sectionContent.findViewWithTag<View>("container_theme_mode_pill")
+            val pillIndicator = sectionContent.findViewWithTag<View>("indicator_theme_mode_pill")
+            assertNotNull("Expected compact pill track", pillTrack)
+            assertNotNull("Expected sliding active indicator", pillIndicator)
+            assertTrue("Pill track must be wider than it is tall", pillTrack.measuredWidth > pillTrack.measuredHeight)
+
             AppThemeMode.values().forEach { mode ->
                 val tile = sectionContent.findViewWithTag<MaterialCardView>("btn_theme_mode_${mode.storageKey}")
                 val icon = sectionContent.findViewWithTag<ImageView>("icon_theme_mode_${mode.storageKey}")
                 val label = sectionContent.findViewWithTag<TextView>("label_theme_mode_${mode.storageKey}")
-                assertNotNull("Expected square mode tile for $mode", tile)
-                assertNotNull("Mode tile should have an icon", icon?.drawable)
-                assertFalse("Mode tile needs visible label", label?.text.isNullOrBlank())
-                assertFalse("Mode tile needs contentDescription", tile.contentDescription.isNullOrBlank())
-                assertTrue("Mode tile should have positive measured width", tile.measuredWidth > 0)
-                assertEquals("Mode tile must be square (width == height)", tile.measuredWidth, tile.measuredHeight)
+                assertNotNull("Expected pill mode segment for $mode", tile)
+                assertNotNull("Mode segment should have an icon", icon?.drawable)
+                assertFalse("Mode segment needs visible label", label?.text.isNullOrBlank())
+                assertFalse("Mode segment needs contentDescription", tile.contentDescription.isNullOrBlank())
+                assertTrue("Mode segment should have positive measured width", tile.measuredWidth > 0)
+                assertTrue("Mode segment should be compact pill proportion (width > height)", tile.measuredWidth > tile.measuredHeight)
             }
 
             // Force Light OS context in SYSTEM mode -> AMOLED dropdown checkbox must be GONE

@@ -238,6 +238,75 @@ class ChatFragment : Fragment() {
         }
     }
 
+    private fun handleCallEventTap(
+        message: com.msi.openchat.data.model.Message,
+        bubbleView: View,
+        isOutgoing: Boolean
+    ) {
+        val ctx = context ?: return
+        val call = message.callSession
+        val uid = ServiceLocator.sessionManager.getUserId()
+        if (call != null && com.msi.openchat.feature.calls.CallEventFormatter.isActive(call, uid)) {
+            val peerName = contactName.ifBlank { getString(R.string.common_contact) }
+            val isVideo = com.msi.openchat.feature.calls.CallEventFormatter.isVideo(call)
+            val intent = if (isVideo) {
+                when {
+                    com.msi.openchat.feature.videocall.VideoCallManager.isCallActive() ->
+                        com.msi.openchat.feature.videocall.VideoCallActivity.createResumeIntent(ctx)
+                    !isOutgoing ->
+                        com.msi.openchat.feature.videocall.VideoCallActivity.createIncomingIntent(
+                            context = ctx,
+                            callId = call.id,
+                            callerId = call.callerId,
+                            callerName = peerName
+                        )
+                    else -> {
+                        com.msi.openchat.feature.videocall.VideoCallActivity.startOutgoing(ctx, contactId, peerName)
+                        return
+                    }
+                }
+            } else {
+                when {
+                    com.msi.openchat.service.call.CallSessionCoordinator.isActive() ->
+                        com.msi.openchat.feature.calls.AudioCallActivity.createResumeIntent(
+                            context = ctx,
+                            callId = call.id,
+                            contactId = contactId,
+                            contactName = peerName,
+                            isIncoming = !isOutgoing
+                        )
+                    !isOutgoing ->
+                        com.msi.openchat.feature.calls.AudioCallActivity.createIncomingIntent(
+                            context = ctx,
+                            callId = call.id,
+                            callerId = call.callerId,
+                            callerName = peerName
+                        )
+                    else ->
+                        com.msi.openchat.feature.calls.AudioCallActivity.createActiveIntent(
+                            context = ctx,
+                            callId = call.id,
+                            contactId = contactId,
+                            contactName = peerName,
+                            isIncoming = false
+                        )
+                }
+            }
+            startActivity(intent)
+            return
+        }
+
+        // Inactive call entry: open contextual quick actions menu (Call Back, Video Call, Details, Copy, Delete)
+        interactionController?.showActionOverlay(
+            anchorParent = binding.root,
+            bubbleView = bubbleView,
+            message = message,
+            isOutgoing = isOutgoing,
+            isStarred = false,
+            displayMode = com.msi.openchat.feature.chat.interaction.MessageActionOverlayPopup.DisplayMode.MENU_ONLY
+        )
+    }
+
     private fun setupInteractionController() {
         interactionController = com.msi.openchat.feature.chat.interaction.MessageInteractionController(
             context = requireContext(),
@@ -266,6 +335,12 @@ class ChatFragment : Fragment() {
             onTranslated = { msgId, lang, translated ->
                 chatViewModel.saveMessageTranslation(msgId, lang, translated)
                 chatMessageAdapter.setMessageTranslation(msgId, lang, translated)
+            },
+            onCallBack = { _ ->
+                binding.btnChatCall.performClick()
+            },
+            onVideoCall = { _ ->
+                binding.btnChatVideoCall.performClick()
             }
         )
     }
@@ -989,6 +1064,9 @@ class ChatFragment : Fragment() {
             },
             onToggleVoiceSpeed = {
                 chatViewModel.cycleVoiceSpeed()
+            },
+            onCallEventClick = { message, bubbleView, isOutgoing ->
+                handleCallEventTap(message, bubbleView, isOutgoing)
             }
         )
 

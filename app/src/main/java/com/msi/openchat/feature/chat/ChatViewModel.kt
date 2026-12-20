@@ -95,6 +95,8 @@ class ChatViewModel(
     private var markReadJob: Job? = null
     @Volatile
     private var markReadPending: Boolean = false
+    private val _callEventMessages = MutableStateFlow<List<Message>>(emptyList())
+    private var callEventsJob: Job? = null
 
     private val initialCachedMessages: List<Message> = try {
         if (chatRepository.hasLocalStore() && ServiceLocator.contextOrNull() != null) {
@@ -160,7 +162,8 @@ class ChatViewModel(
     private fun countQueuedOutgoing(list: List<Message>, currentUid: String?): Int {
         if (currentUid.isNullOrBlank()) return 0
         return list.count {
-            it.senderId == currentUid &&
+            it.type != com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT &&
+                it.senderId == currentUid &&
                 (it.outboxStatus in setOf("pending", "uploading", "sending", "failed") || it.status == "failed")
         }
     }
@@ -168,7 +171,56 @@ class ChatViewModel(
     private fun countFailedOutgoing(list: List<Message>, currentUid: String?): Int {
         if (currentUid.isNullOrBlank()) return 0
         return list.count {
-            it.senderId == currentUid && (it.status == "failed" || it.outboxStatus == "failed")
+            it.type != com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT &&
+                it.senderId == currentUid && (it.status == "failed" || it.outboxStatus == "failed")
+        }
+    }
+
+    private fun mergeWithCallEvents(
+        baseMessages: List<Message>,
+        callMessages: List<Message> = _callEventMessages.value
+    ): List<Message> {
+        val hidden = localStateStore?.getHiddenMessageIds(conversationId) ?: emptySet()
+        val combined = LinkedHashMap<String, Message>()
+        baseMessages.forEach { msg ->
+            if (msg.type != com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT &&
+                !hidden.contains(msg.id)
+            ) {
+                combined[msg.id] = msg
+            }
+        }
+        callMessages.forEach { callMsg ->
+            if (!hidden.contains(callMsg.id)) {
+                combined[callMsg.id] = callMsg
+            }
+        }
+        return combined.values.sortedWith(
+            compareBy<Message> {
+                if (it.serverTimestampMs > 0L) it.serverTimestampMs
+                else com.msi.openchat.core.common.DateTimeUtils.parseTimestampEpochMsOrZero(it.createdAt)
+            }.thenBy { it.seq }.thenBy { it.id }
+        )
+    }
+
+    private fun observeConversationCallEvents() {
+        if (contactId.isBlank()) return
+        callEventsJob?.cancel()
+        callEventsJob = viewModelScope.launch {
+            try {
+                ServiceLocator.callRepository.observeConversationCalls(contactId).collect { calls ->
+                    val mapped = calls.map {
+                        com.msi.openchat.feature.calls.CallEventFormatter.toCallMessage(it, conversationId)
+                    }
+                    _callEventMessages.value = mapped
+                    val current = _uiState.value.messages
+                    val merged = mergeWithCallEvents(current, mapped)
+                    if (merged != current) {
+                        _uiState.value = _uiState.value.copy(messages = merged)
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep chat functional even if call observer is unavailable (e.g., offline/unit tests)
+            }
         }
     }
 
@@ -189,6 +241,7 @@ class ChatViewModel(
         loadMessages()
         markMessagesAsRead()
         observeRealtimeMessages()
+        observeConversationCallEvents()
         observeTypingIndicators()
         observeAudioState()
         observeNetwork()
@@ -278,12 +331,13 @@ class ChatViewModel(
             chatRepository.observeLocalMessages(conversationId).collect { localList ->
                 val hidden = localStateStore?.getHiddenMessageIds(conversationId) ?: emptySet()
                 val visibleList = if (hidden.isEmpty()) localList else localList.filterNot { hidden.contains(it.id) }
+                val combinedList = mergeWithCallEvents(visibleList)
                 val currentUid = sessionManager.getUserId()
                 val hasUnreadIncoming = visibleList.any {
                     it.senderId != currentUid && it.status != com.msi.openchat.core.common.MessageStatusUtils.STATUS_READ
                 }
                 _uiState.value = _uiState.value.copy(
-                    messages = visibleList,
+                    messages = combinedList,
                     queuedOutgoingCount = countQueuedOutgoing(visibleList, currentUid),
                     failedOutgoingCount = countFailedOutgoing(visibleList, currentUid),
                     isLoading = false
@@ -390,7 +444,7 @@ class ChatViewModel(
                 is Resource.Success -> {
                     if (!chatRepository.hasLocalStore()) {
                         _uiState.value = _uiState.value.copy(
-                            messages = res.data,
+                            messages = mergeWithCallEvents(res.data),
                             isLoading = false
                         )
                     } else {
@@ -676,14 +730,20 @@ class ChatViewModel(
     fun deleteMessagesForMe(messages: List<Message>) {
         if (messages.isEmpty()) return
         val ids = messages.map { it.id }.toSet()
+        val remoteMessageIds = messages
+            .filterNot { it.type == com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_TYPE_CALL_EVENT }
+            .map { it.id }
+            .toSet()
         localStateStore?.hideMessages(conversationId, ids)
         _uiState.value = _uiState.value.copy(
             messages = _uiState.value.messages.filterNot { ids.contains(it.id) },
             selectedMessageIds = _uiState.value.selectedMessageIds - ids,
             successMessage = ServiceLocator.getString(R.string.msg_action_deleted_toast)
         )
-        viewModelScope.launch {
-            chatRepository.deleteMessagesForMe(conversationId, ids)
+        if (remoteMessageIds.isNotEmpty()) {
+            viewModelScope.launch {
+                chatRepository.deleteMessagesForMe(conversationId, remoteMessageIds)
+            }
         }
     }
 
