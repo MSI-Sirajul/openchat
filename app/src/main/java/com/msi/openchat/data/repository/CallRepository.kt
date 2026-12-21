@@ -112,6 +112,9 @@ class CallRepository(
                 suspendCancellableCoroutine<Resource<CallSession>> { continuation ->
                     FirebaseManager.database.reference.updateChildren(updates).addOnCompleteListener { task ->
                         if (task.isSuccessful) {
+                            try {
+                                audioCallsRef.child(callId).child("status").onDisconnect().setValue("missed")
+                            } catch (_: Exception) {}
                             FirebaseManager.usersRef.child(receiverId).child("incomingAudioCall")
                                 .onDisconnect().removeValue()
                             continuation.resume(
@@ -167,14 +170,21 @@ class CallRepository(
         }
         if (status == "connected") {
             updates["connected_at"] = System.currentTimeMillis().toString()
+            try {
+                audioCallsRef.child(callId).child("status").onDisconnect().cancel()
+            } catch (_: Exception) {}
         }
-        if (status in listOf("declined", "missed", "ended", "failed", "busy", "cancelled")) {
+        val isTerminal = status in listOf("declined", "missed", "ended", "failed", "busy", "cancelled", "canceled")
+        if (isTerminal) {
             updates["ended_at"] = System.currentTimeMillis().toString()
+            try {
+                audioCallsRef.child(callId).child("status").onDisconnect().cancel()
+            } catch (_: Exception) {}
         }
 
         audioCallsRef.child(callId).updateChildren(updates)
 
-        if (status in listOf("declined", "missed", "ended", "failed", "busy")) {
+        if (isTerminal) {
             audioCallsRef.child(callId).addListenerForSingleValueEvent(object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val receiverId = snapshot.child("receiver_id").getValue(String::class.java)
@@ -184,6 +194,127 @@ class CallRepository(
                 }
                 override fun onCancelled(error: DatabaseError) {}
             })
+        }
+    }
+
+    data class CallInvitationCheck(
+        val verdict: com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict,
+        val status: String? = null,
+        val createdAt: String? = null,
+        val connectedAt: String? = null,
+        val callerId: String? = null
+    )
+
+    suspend fun verifyActiveAudioInvitation(
+        callId: String,
+        fallbackCreatedAt: String? = null
+    ): CallInvitationCheck = withContext(Dispatchers.IO) {
+        if (callId.isBlank() || com.msi.openchat.service.call.CallSessionGuard.isVideoCall(callId, null)) {
+            return@withContext CallInvitationCheck(
+                verdict = com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.INVALID
+            )
+        }
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                suspendCancellableCoroutine<CallInvitationCheck> { continuation ->
+                    audioCallsRef.child(callId).addListenerForSingleValueEvent(object : ValueEventListener {
+                        override fun onDataChange(snapshot: DataSnapshot) {
+                            if (!snapshot.exists()) {
+                                val fallbackFresh = com.msi.openchat.service.call.CallInvitationValidator.isInvitationFresh(fallbackCreatedAt)
+                                continuation.resume(
+                                    CallInvitationCheck(
+                                        verdict = if (fallbackFresh) {
+                                            com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.TERMINAL_CANCELLED
+                                        } else {
+                                            com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                                        },
+                                        status = "missed",
+                                        createdAt = fallbackCreatedAt
+                                    )
+                                )
+                                return
+                            }
+                            val status = snapshot.child("status").getValue(String::class.java)
+                            val createdAt = snapshot.child("created_at").getValue(String::class.java) ?: fallbackCreatedAt
+                            val connectedAt = snapshot.child("connected_at").getValue(String::class.java)
+                            val callerId = snapshot.child("caller_id").getValue(String::class.java)
+                            val verdict = com.msi.openchat.service.call.CallInvitationValidator.evaluate(
+                                callId = callId,
+                                status = status,
+                                createdAtRaw = createdAt,
+                                connectedAtRaw = connectedAt
+                            )
+                            continuation.resume(
+                                CallInvitationCheck(
+                                    verdict = verdict,
+                                    status = status,
+                                    createdAt = createdAt,
+                                    connectedAt = connectedAt,
+                                    callerId = callerId
+                                )
+                            )
+                        }
+
+                        override fun onCancelled(error: DatabaseError) {
+                            val fresh = com.msi.openchat.service.call.CallInvitationValidator.isInvitationFresh(fallbackCreatedAt)
+                            continuation.resume(
+                                CallInvitationCheck(
+                                    verdict = if (fresh) {
+                                        com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING
+                                    } else {
+                                        com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                                    },
+                                    createdAt = fallbackCreatedAt
+                                )
+                            )
+                        }
+                    })
+                }
+            } ?: CallInvitationCheck(
+                verdict = if (com.msi.openchat.service.call.CallInvitationValidator.isInvitationFresh(fallbackCreatedAt)) {
+                    com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                } else {
+                    com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                },
+                status = "missed",
+                createdAt = fallbackCreatedAt
+            )
+        } catch (_: Exception) {
+            CallInvitationCheck(
+                verdict = com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED,
+                status = "missed",
+                createdAt = fallbackCreatedAt
+            )
+        }
+    }
+
+    fun writeMissedCallNotification(
+        receiverId: String,
+        callId: String,
+        callerId: String,
+        callerName: String
+    ) {
+        if (receiverId.isBlank() || callId.isBlank()) return
+        try {
+            val notifId = "${callId}_missed"
+            val payload = hashMapOf<String, Any?>(
+                "id" to notifId,
+                "type" to "missed_audio_call",
+                "call_id" to callId,
+                "sender_id" to callerId,
+                "sender_name" to callerName.ifBlank { ServiceLocator.getString(R.string.common_friend) },
+                "title" to ServiceLocator.getString(R.string.chat_call_missed_audio),
+                "body" to callerName.ifBlank { ServiceLocator.getString(R.string.common_friend) },
+                "created_at" to System.currentTimeMillis().toString(),
+                "is_read" to false
+            )
+            FirebaseManager.database.reference
+                .child("notifications")
+                .child(receiverId)
+                .child(notifId)
+                .setValue(payload)
+        } catch (e: Exception) {
+            Log.w(tag, "writeMissedCallNotification warning: ${e.message}")
         }
     }
 

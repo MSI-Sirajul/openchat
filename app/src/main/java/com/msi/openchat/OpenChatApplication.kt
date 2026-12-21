@@ -53,12 +53,8 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
         com.msi.openchat.core.motion.AppMotion.registerGlobalActivityTransitions(this)
         registerAppLockLifecycleCallbacks()
 
-        // Start keep-alive service immediately if authenticated; schedule periodic WorkManager off UI thread
-        try {
-            if (ServiceLocator.sessionManager.isAuthenticated()) {
-                com.msi.openchat.service.call.OpenChatKeepAliveService.start(this)
-            }
-        } catch (_: Exception) {}
+        // Rely on FCM + WorkManager for background wake-up & sync instead of starting an always-on FGS at cold launch.
+        // OpenChatKeepAliveService starts only while the app is foregrounded and the user enables it.
 
         // Migrate legacy local media files and register periodic sync off the main thread
         ServiceLocator.applicationScope.launch {
@@ -84,6 +80,9 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
                     wasInBackground = startedActivityIds.isEmpty()
                     startedActivityIds.add(System.identityHashCode(activity))
                 }
+                if (wasInBackground) {
+                    com.msi.openchat.core.backend.BackendManager.onAppForegrounded(this@OpenChatApplication)
+                }
                 if (wasInBackground &&
                     activity !is MainActivity &&
                     activity !is AudioCallActivity &&
@@ -107,6 +106,9 @@ class OpenChatApplication : Application(), ImageLoaderFactory {
                 synchronized(startedActivityIds) {
                     startedActivityIds.remove(System.identityHashCode(activity))
                     nowBackground = startedActivityIds.isEmpty()
+                }
+                if (!activity.isChangingConfigurations && nowBackground) {
+                    com.msi.openchat.core.backend.BackendManager.onAppBackgrounded()
                 }
                 if (!activity.isChangingConfigurations &&
                     (nowBackground || (activity is MainActivity && activity.isFinishing))

@@ -1,14 +1,17 @@
 package com.msi.openchat.feature.voice
 
+import android.content.BroadcastReceiver
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.util.Base64
 import android.util.Log
 import android.widget.Toast
 import com.example.R
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.media.PersistableUriManager
+import com.msi.openchat.service.call.AudioSwitchManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +30,7 @@ class AudioPlayerHelper(
     private var mediaPlayer: MediaPlayer? = null
     private var progressJob: Job? = null
     private var activeTempAudioFile: File? = null
+    private var noisyReceiver: BroadcastReceiver? = null
 
     private val _currentlyPlayingId = MutableStateFlow<String?>(null)
     val currentlyPlayingId: StateFlow<String?> = _currentlyPlayingId.asStateFlow()
@@ -105,6 +109,16 @@ class AudioPlayerHelper(
             )
             player.setOnPreparedListener { mp ->
                 applySpeedToPlayer(mp, _playbackSpeed.value)
+                ServiceLocator.contextOrNull()?.let { ctx ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        AudioSwitchManager.resolvePreferredOutputDevice(ctx)?.let { dev ->
+                            try { mp.setPreferredDevice(dev) } catch (_: Exception) {}
+                        }
+                    }
+                    noisyReceiver = AudioSwitchManager.registerBecomingNoisyReceiver(ctx) {
+                        stopAudio()
+                    }
+                }
                 val duration = mp.duration.toFloat()
                 pendingSeekFraction?.let { frac ->
                     if (duration > 0f) {
@@ -185,6 +199,10 @@ class AudioPlayerHelper(
             }
         } catch (_: Exception) {}
         mediaPlayer = null
+        ServiceLocator.contextOrNull()?.let { ctx ->
+            AudioSwitchManager.unregisterReceiverSafely(ctx, noisyReceiver)
+        }
+        noisyReceiver = null
         try {
             activeTempAudioFile?.delete()
         } catch (_: Exception) {}

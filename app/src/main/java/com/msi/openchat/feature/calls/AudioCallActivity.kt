@@ -49,6 +49,7 @@ import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import com.msi.openchat.feature.videocall.VideoCallManager
 import com.msi.openchat.service.call.AudioCallSessionState
+import com.msi.openchat.service.call.AudioRoute
 import com.msi.openchat.service.call.CallActionReceiver
 import com.msi.openchat.service.call.CallMediaType
 import com.msi.openchat.service.call.CallPhase
@@ -110,7 +111,7 @@ class AudioCallActivity : AppCompatActivity() {
     private var lastRenderedPhase: CallPhase? = null
     private var latestResolvedTheme: ResolvedTheme? = null
     private var hasCustomWallpaper: Boolean = false
-    private var latestToggleState: Pair<Boolean, Boolean> = false to false
+    private var latestToggleState: Pair<Boolean, AudioRoute> = false to AudioRoute.EARPIECE
 
     private val _uiState = MutableStateFlow<CallUiState>(
         CallUiState.OutgoingRinging(
@@ -425,7 +426,7 @@ class AudioCallActivity : AppCompatActivity() {
             callService?.toggleMute() ?: CallSessionCoordinator.toggleMute()
         }
         binding.btnSpeaker.setOnClickListener {
-            callService?.toggleSpeaker() ?: CallSessionCoordinator.toggleSpeaker()
+            callService?.cycleAudioRoute() ?: CallSessionCoordinator.cycleAudioRoute()
         }
         binding.btnEndCall.setOnClickListener {
             endOrCancelCall()
@@ -766,7 +767,7 @@ class AudioCallActivity : AppCompatActivity() {
         sessionWatchJob = lifecycleScope.launch {
             ServiceLocator.callRepository.observeCallSession(targetId).collect { session ->
                 if (hasAcceptedIncoming || isTerminating) return@collect
-                if (session.status in listOf("ended", "declined", "missed", "failed", "busy")) {
+                if (session.status in listOf("ended", "declined", "missed", "failed", "busy", "cancelled", "canceled")) {
                     _uiState.value = CallUiState.Ended(
                         callId = targetId,
                         peerId = contactId,
@@ -850,20 +851,43 @@ class AudioCallActivity : AppCompatActivity() {
                         }
                 }
 
-                // 4. Control toggles (Mute / Speaker)
+                // 4. Control toggles (Mute / Audio Route) & live HD quality / ping caption
                 launch {
                     uiState
                         .map { state ->
                             if (state is CallUiState.Connected) {
-                                state.isMuted to state.isSpeakerOn
+                                Triple(state.isMuted, state.activeAudioRoute, state.activeAudioDeviceName)
                             } else {
-                                false to false
+                                Triple(false, AudioRoute.EARPIECE, null)
                             }
                         }
                         .distinctUntilChanged()
-                        .collect { (muted, speakerOn) ->
-                            latestToggleState = muted to speakerOn
-                            renderControlToggleStates(muted, speakerOn)
+                        .collect { (muted, route, deviceName) ->
+                            latestToggleState = muted to route
+                            renderControlToggleStates(muted, route, deviceName)
+                        }
+                }
+
+                launch {
+                    uiState
+                        .map { state ->
+                            if (state is CallUiState.Connected && !state.isConnecting) {
+                                if (state.isReconnecting) {
+                                    getString(R.string.common_reconnecting_ellipsis)
+                                } else if (state.rttMs > 0) {
+                                    "${state.qualityLabel} • ${state.rttMs}ms"
+                                } else {
+                                    state.qualityLabel
+                                }
+                            } else {
+                                ""
+                            }
+                        }
+                        .distinctUntilChanged()
+                        .collect { caption ->
+                            if (caption.isNotBlank()) {
+                                binding.textAudioQualityCaption.text = caption
+                            }
                         }
                 }
             }
@@ -947,10 +971,14 @@ class AudioCallActivity : AppCompatActivity() {
         binding.cardAudioDock.radius = 28f * density
         binding.cardAudioDock.cardElevation = if (resolved.isAmoled) 0f else 6f * density
 
-        renderControlToggleStates(latestToggleState.first, latestToggleState.second)
+        renderControlToggleStates(latestToggleState.first, latestToggleState.second, null)
     }
 
-    private fun renderControlToggleStates(muted: Boolean, speakerOn: Boolean) {
+    private fun renderControlToggleStates(
+        muted: Boolean,
+        activeRoute: AudioRoute,
+        deviceName: String?
+    ) {
         val resolved = latestResolvedTheme
         val isDarkUi = (resolved?.isDark == true) || hasCustomWallpaper
         val normalBg = when {
@@ -982,19 +1010,24 @@ class AudioCallActivity : AppCompatActivity() {
             binding.textMuteLabel.text = getString(R.string.call_mute)
         }
 
-        if (speakerOn) {
-            binding.btnSpeaker.setImageResource(R.drawable.ic_volume_up_24)
-            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(activeBg)
-            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(activeFg)
-            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_earpiece_cd)
-            binding.textSpeakerLabel.text = getString(R.string.call_speaker)
-        } else {
-            binding.btnSpeaker.setImageResource(R.drawable.ic_earpiece_24)
-            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(normalBg)
-            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(normalFg)
-            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_speaker_cd)
-            binding.textSpeakerLabel.text = getString(R.string.call_earpiece)
+        val isRouteHighlighted = activeRoute != AudioRoute.EARPIECE
+        val iconRes = when (activeRoute) {
+            AudioRoute.BLUETOOTH -> R.drawable.ic_bluetooth_audio_24
+            AudioRoute.WIRED_HEADSET -> R.drawable.ic_headset_24
+            AudioRoute.SPEAKER -> R.drawable.ic_volume_up_24
+            AudioRoute.EARPIECE -> R.drawable.ic_earpiece_24
         }
+        val labelText = when (activeRoute) {
+            AudioRoute.BLUETOOTH -> deviceName?.take(12)?.takeIf { it.isNotBlank() } ?: getString(R.string.call_bluetooth)
+            AudioRoute.WIRED_HEADSET -> getString(R.string.call_headset)
+            AudioRoute.SPEAKER -> getString(R.string.call_speaker)
+            AudioRoute.EARPIECE -> getString(R.string.call_earpiece)
+        }
+        binding.btnSpeaker.setImageResource(iconRes)
+        binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(if (isRouteHighlighted) activeBg else normalBg)
+        binding.btnSpeaker.imageTintList = ColorStateList.valueOf(if (isRouteHighlighted) activeFg else normalFg)
+        binding.btnSpeaker.contentDescription = getString(R.string.call_switch_audio_route_cd)
+        binding.textSpeakerLabel.text = labelText
     }
 
     private fun loadAndObservePeerProfile(peerId: String, fallbackName: String) {

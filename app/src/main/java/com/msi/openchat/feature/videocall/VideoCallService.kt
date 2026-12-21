@@ -138,24 +138,46 @@ class VideoCallService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_TOGGLE_MUTE -> {
+                if (!VideoCallManager.isCallActive()) {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 VideoCallManager.toggleMute()
             }
             ACTION_SWITCH_CAMERA -> {
+                if (!VideoCallManager.isCallActive()) {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 VideoCallManager.switchCamera()
             }
             ACTION_ACCEPT -> {
                 val callId = intent.getStringExtra(EXTRA_CALL_ID).orEmpty()
                 val peerId = intent.getStringExtra(EXTRA_PEER_ID).orEmpty()
                 val peerName = intent.getStringExtra(EXTRA_PEER_NAME) ?: getString(R.string.home_openchat_contact)
+                if (callId.isBlank() ||
+                    com.msi.openchat.service.call.CallSessionGuard.isAudioCallId(callId) ||
+                    com.msi.openchat.service.call.CallSessionCoordinator.isActive()
+                ) {
+                    Log.w(tag, "Blocked ACTION_ACCEPT for invalid/audio-active video callId=$callId")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 startForegroundWithNotification(peerName, getString(R.string.common_connecting), isConnected = false, isMuted = false)
                 observeCallState()
-                if (callId.isNotBlank()) {
-                    VideoCallManager.acceptIncomingCall(applicationContext, callId, peerId, peerName)
-                }
+                VideoCallManager.acceptIncomingCall(applicationContext, callId, peerId, peerName)
             }
             else -> {
                 val peerName = intent?.getStringExtra(EXTRA_PEER_NAME) ?: getString(R.string.home_openchat_contact)
                 val cur = VideoCallManager.uiState.value
+                val hasValidCall = VideoCallManager.isCallActive() ||
+                    (intent?.action == ACTION_START && cur.status !is VideoCallStatus.Ended)
+                if (!hasValidCall) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 startForegroundWithNotification(
                     peerName = cur.peerName.ifBlank { peerName },
                     duration = cur.formattedDuration,
@@ -166,6 +188,18 @@ class VideoCallService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int) {
+        VideoCallManager.endCall(getString(R.string.call_ended_sentence))
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        VideoCallManager.endCall(getString(R.string.call_ended_sentence))
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
     }
 
     // Service-owned WebRTC operations exposed to bound thin video Activities
@@ -212,6 +246,14 @@ class VideoCallService : Service() {
 
     fun toggleSpeaker() {
         VideoCallManager.toggleSpeaker()
+    }
+
+    fun cycleAudioRoute(): com.msi.openchat.service.call.AudioRoute {
+        return VideoCallManager.cycleAudioRoute()
+    }
+
+    fun selectAudioRoute(route: com.msi.openchat.service.call.AudioRoute): com.msi.openchat.service.call.AudioRoute {
+        return VideoCallManager.selectAudioRoute(route)
     }
 
     fun endCall(reason: String = "") {

@@ -21,6 +21,8 @@ import org.webrtc.SessionDescription
 import org.webrtc.SoftwareVideoDecoderFactory
 import org.webrtc.SoftwareVideoEncoderFactory
 import org.webrtc.audio.JavaAudioDeviceModule
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
 
 enum class WebRtcCallState {
@@ -161,15 +163,33 @@ class WebRtcManager(
     private var localAudioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
     private var remoteAudioTrack: AudioTrack? = null
-    private val audioSwitchManager = AudioSwitchManager(context)
+    private val audioSwitchManager = AudioSwitchManager(
+        context = context,
+        defaultToSpeaker = false,
+        onRouteChanged = { snapshot ->
+            _audioRouteSnapshot.value = snapshot
+            _isSpeakerOn.value = snapshot.activeRoute == AudioRoute.SPEAKER
+            CallSessionCoordinator.updateAudioRoute(snapshot)
+        }
+    )
 
     // Pending offer and candidate queuing to eliminate timing races
     private var pendingRemoteOffer: SessionDescription? = null
     private var pendingOnAnswerCreated: ((SessionDescription) -> Unit)? = null
+    private var offerCallback: ((SessionDescription) -> Unit)? = null
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
 
     @Volatile
     private var hasRemoteDescriptionSet = false
+    @Volatile
+    private var hasEverConnected = false
+    @Volatile
+    private var reconnectAttempt = 0
+    @Volatile
+    private var reconnectStartedAtMs = 0L
+    private var reconnectJob: Job? = null
+    private var qualityMonitorJob: Job? = null
+    private var lastAppliedAudioQuality: NetworkQuality? = null
 
     private val _callState = MutableStateFlow(WebRtcCallState.IDLE)
     val callState: StateFlow<WebRtcCallState> = _callState.asStateFlow()
@@ -182,6 +202,9 @@ class WebRtcManager(
 
     private val _isSpeakerOn = MutableStateFlow(false)
     val isSpeakerOn: StateFlow<Boolean> = _isSpeakerOn.asStateFlow()
+
+    private val _audioRouteSnapshot = MutableStateFlow(AudioDeviceSnapshot())
+    val audioRouteSnapshot: StateFlow<AudioDeviceSnapshot> = _audioRouteSnapshot.asStateFlow()
 
     private val isDisposing = java.util.concurrent.atomic.AtomicBoolean(false)
     private val isDisposed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -219,8 +242,10 @@ class WebRtcManager(
                     Log.w(tag, "startCall aborted: call already ended or disposed")
                     return@executeOnRtcThread
                 }
-                audioSwitchManager.startCallAudio()
+                offerCallback = onOfferCreated
+                audioSwitchManager.startCallAudio(preferSpeakerDefault = false)
                 updateCallState(WebRtcCallState.CONNECTING)
+                startAudioQualityAdaptation()
 
                 hasRemoteDescriptionSet = false
 
@@ -278,17 +303,25 @@ class WebRtcManager(
                         when (state) {
                             PeerConnection.IceConnectionState.CONNECTED,
                             PeerConnection.IceConnectionState.COMPLETED -> {
-                                updateCallState(WebRtcCallState.CONNECTED)
-                                statsCollector.start({ peerConnection }, ::executeOnRtcThread, intervalMs = 1500L)
+                                onConnectedOrRecovered()
                             }
                             PeerConnection.IceConnectionState.DISCONNECTED -> {
-                                updateCallState(WebRtcCallState.RECONNECTING)
+                                if (hasEverConnected) {
+                                    scheduleIceRestart("ice_disconnected")
+                                } else {
+                                    updateCallState(WebRtcCallState.RECONNECTING)
+                                }
                             }
                             PeerConnection.IceConnectionState.FAILED -> {
-                                updateCallState(WebRtcCallState.FAILED)
-                                statsCollector.stop()
+                                if (hasEverConnected && !isCallEnded) {
+                                    scheduleIceRestart("ice_failed")
+                                } else {
+                                    updateCallState(WebRtcCallState.FAILED)
+                                    statsCollector.stop()
+                                }
                             }
                             PeerConnection.IceConnectionState.CLOSED -> {
+                                cancelReconnect()
                                 updateCallState(WebRtcCallState.ENDED)
                                 statsCollector.stop()
                             }
@@ -302,17 +335,25 @@ class WebRtcManager(
                         Log.i(tag, "PeerConnection onConnectionChange: $newState")
                         when (newState) {
                             PeerConnection.PeerConnectionState.CONNECTED -> {
-                                updateCallState(WebRtcCallState.CONNECTED)
-                                statsCollector.start({ peerConnection }, ::executeOnRtcThread, intervalMs = 1500L)
+                                onConnectedOrRecovered()
                             }
                             PeerConnection.PeerConnectionState.FAILED -> {
-                                updateCallState(WebRtcCallState.FAILED)
-                                statsCollector.stop()
+                                if (hasEverConnected && !isCallEnded) {
+                                    scheduleIceRestart("pc_failed")
+                                } else {
+                                    updateCallState(WebRtcCallState.FAILED)
+                                    statsCollector.stop()
+                                }
                             }
                             PeerConnection.PeerConnectionState.DISCONNECTED -> {
-                                updateCallState(WebRtcCallState.RECONNECTING)
+                                if (hasEverConnected) {
+                                    scheduleIceRestart("pc_disconnected")
+                                } else {
+                                    updateCallState(WebRtcCallState.RECONNECTING)
+                                }
                             }
                             PeerConnection.PeerConnectionState.CLOSED -> {
+                                cancelReconnect()
                                 updateCallState(WebRtcCallState.ENDED)
                                 statsCollector.stop()
                             }
@@ -383,7 +424,105 @@ class WebRtcManager(
         }
     }
 
-    private fun createOfferInternal(onOfferCreated: ((SessionDescription) -> Unit)?) {
+    private fun onConnectedOrRecovered() {
+        hasEverConnected = true
+        cancelReconnect()
+        updateCallState(WebRtcCallState.CONNECTED)
+        statsCollector.start({ peerConnection }, ::executeOnRtcThread, intervalMs = 1500L)
+        applyAudioBitrateForQuality(statsCollector.networkStats.value.quality)
+    }
+
+    private fun cancelReconnect() {
+        reconnectAttempt = 0
+        reconnectStartedAtMs = 0L
+        reconnectJob?.cancel()
+        reconnectJob = null
+    }
+
+    private fun scheduleIceRestart(reason: String) {
+        if (isCallEnded || isDisposing.get() || isDisposed.get()) return
+        val now = System.currentTimeMillis()
+        if (reconnectStartedAtMs == 0L) {
+            reconnectStartedAtMs = now
+        }
+        val elapsed = now - reconnectStartedAtMs
+        if (elapsed >= MediaQualityPolicy.MAX_RECONNECT_WINDOW_MS) {
+            Log.w(tag, "Reconnect window expired (${elapsed}ms) after $reason")
+            updateCallState(WebRtcCallState.FAILED)
+            statsCollector.stop()
+            return
+        }
+        updateCallState(WebRtcCallState.RECONNECTING)
+        if (reconnectJob?.isActive == true) return
+        reconnectJob = scope.launch {
+            while (!isCallEnded && !isDisposing.get() && !isDisposed.get()) {
+                reconnectAttempt += 1
+                val waitMs = MediaQualityPolicy.computeReconnectDelayMs(reconnectAttempt)
+                Log.i(tag, "Scheduling audio ICE restart #$reconnectAttempt in ${waitMs}ms (reason=$reason)")
+                delay(waitMs)
+                if (isCallEnded || isDisposing.get() || isDisposed.get()) break
+                if (_callState.value == WebRtcCallState.CONNECTED) break
+                val totalElapsed = System.currentTimeMillis() - reconnectStartedAtMs
+                if (totalElapsed >= MediaQualityPolicy.MAX_RECONNECT_WINDOW_MS) {
+                    Log.w(tag, "Audio reconnect window exhausted after ${totalElapsed}ms")
+                    updateCallState(WebRtcCallState.FAILED)
+                    statsCollector.stop()
+                    break
+                }
+                executeOnRtcThread {
+                    val pc = peerConnection ?: return@executeOnRtcThread
+                    if (pc.signalingState() == PeerConnection.SignalingState.CLOSED) return@executeOnRtcThread
+                    try {
+                        pc.restartIce()
+                        if (pc.signalingState() == PeerConnection.SignalingState.STABLE && offerCallback != null) {
+                            createOfferInternal(offerCallback, iceRestart = true)
+                        }
+                    } catch (t: Throwable) {
+                        Log.w(tag, "ICE restart attempt failed: ${t.message}")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startAudioQualityAdaptation() {
+        qualityMonitorJob?.cancel()
+        qualityMonitorJob = scope.launch {
+            statsCollector.networkStats.collect { stats ->
+                if (isCallEnded || isDisposing.get()) return@collect
+                if (stats.quality != lastAppliedAudioQuality && stats.quality != NetworkQuality.UNKNOWN) {
+                    applyAudioBitrateForQuality(stats.quality)
+                }
+            }
+        }
+    }
+
+    private fun applyAudioBitrateForQuality(quality: NetworkQuality) {
+        lastAppliedAudioQuality = quality
+        val profile = MediaQualityPolicy.audioProfileFor(quality, isVideoCall = false)
+        executeOnRtcThread {
+            val pc = peerConnection ?: return@executeOnRtcThread
+            if (pc.signalingState() == PeerConnection.SignalingState.CLOSED) return@executeOnRtcThread
+            try {
+                pc.senders.filter { it.track()?.kind() == "audio" }.forEach { sender ->
+                    val params = sender.parameters ?: return@forEach
+                    if (params.encodings.isNotEmpty()) {
+                        params.encodings.forEach { encoding ->
+                            encoding.maxBitrateBps = profile.maxBitrateBps
+                        }
+                        sender.parameters = params
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(tag, "applyAudioBitrateForQuality warning: ${t.message}")
+            }
+        }
+    }
+
+    private fun createOfferInternal(
+        onOfferCreated: ((SessionDescription) -> Unit)?,
+        iceRestart: Boolean = false
+    ) {
         val pc = peerConnection
         if (pc == null || pc.signalingState() == PeerConnection.SignalingState.CLOSED) {
             Log.w(tag, "createOffer aborted: PeerConnection is null or closed")
@@ -393,6 +532,9 @@ class WebRtcManager(
         val sdpConstraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
+            if (iceRestart) {
+                mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+            }
         }
 
         pc.createOffer(object : SdpObserver {
@@ -402,7 +544,15 @@ class WebRtcManager(
                         Log.e(tag, "createOffer returned null SessionDescription")
                         return
                     }
-                    Log.d(tag, "Offer created successfully. Dispatching setLocalDescription to worker thread...")
+                    val hdProfile = MediaQualityPolicy.audioProfileFor(
+                        statsCollector.networkStats.value.quality,
+                        isVideoCall = false
+                    )
+                    val tunedDesc = SessionDescription(
+                        desc.type,
+                        MediaQualityPolicy.enhanceOpusSdp(desc.description, hdProfile)
+                    )
+                    Log.d(tag, "Offer created (iceRestart=$iceRestart). Dispatching setLocalDescription...")
 
                     executeOnRtcThread {
                         val activePc = peerConnection
@@ -419,7 +569,7 @@ class WebRtcManager(
                                         Log.d(tag, "Local description set successfully (Offer)")
                                         scope.launch {
                                             try {
-                                                onOfferCreated?.invoke(desc)
+                                                onOfferCreated?.invoke(tunedDesc)
                                             } catch (t: Throwable) {
                                                 Log.e(tag, "Error in onOfferCreated callback: ${t.message}", t)
                                             }
@@ -470,8 +620,8 @@ class WebRtcManager(
                 }
 
                 val currentState = pc.signalingState()
-                if (hasRemoteDescriptionSet || currentState != PeerConnection.SignalingState.STABLE) {
-                    Log.w(tag, "handleRemoteOffer ignored: already set or state is $currentState (expected STABLE)")
+                if (currentState != PeerConnection.SignalingState.STABLE) {
+                    Log.w(tag, "handleRemoteOffer ignored: state is $currentState (expected STABLE)")
                     return@executeOnRtcThread
                 }
 
@@ -547,6 +697,14 @@ class WebRtcManager(
                         Log.e(tag, "createAnswer returned null SessionDescription")
                         return
                     }
+                    val hdProfile = MediaQualityPolicy.audioProfileFor(
+                        statsCollector.networkStats.value.quality,
+                        isVideoCall = false
+                    )
+                    val tunedAnswer = SessionDescription(
+                        answerDesc.type,
+                        MediaQualityPolicy.enhanceOpusSdp(answerDesc.description, hdProfile)
+                    )
                     Log.d(tag, "Answer created successfully. Dispatching setLocalDescription to worker thread...")
 
                     executeOnRtcThread {
@@ -563,7 +721,7 @@ class WebRtcManager(
                                         Log.d(tag, "Local description set successfully (Answer)")
                                         scope.launch {
                                             try {
-                                                onAnswerCreated(answerDesc)
+                                                onAnswerCreated(tunedAnswer)
                                             } catch (t: Throwable) {
                                                 Log.e(tag, "Error in onAnswerCreated callback: ${t.message}", t)
                                             }
@@ -578,7 +736,7 @@ class WebRtcManager(
                                 override fun onSetFailure(err: String?) {
                                     try { Log.e(tag, "SetLocalDescription (Answer) onSetFailure: $err") } catch (_: Throwable) {}
                                 }
-                            }, answerDesc)
+                            }, tunedAnswer)
                         } catch (t: Throwable) {
                             Log.e(tag, "Exception during setLocalDescription for answer: ${t.message}", t)
                         }
@@ -615,8 +773,8 @@ class WebRtcManager(
                 Log.d(tag, "Handling remote answer in state: $currentState (hasRemoteDesc=$hasRemoteDescriptionSet)")
 
                 // Guard: Remote answer can ONLY be set in HAVE_LOCAL_OFFER state
-                // Duplicate answers arriving from Firebase in STABLE or other states MUST be safely ignored
-                if (hasRemoteDescriptionSet || currentState != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+                // Allow renegotiation answers when PeerConnection is back in HAVE_LOCAL_OFFER
+                if (currentState != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
                     Log.w(tag, "Ignoring duplicate or unexpected remote answer: state=$currentState, hasRemoteDesc=$hasRemoteDescriptionSet")
                     return@executeOnRtcThread
                 }
@@ -725,14 +883,21 @@ class WebRtcManager(
         return newMuted
     }
 
+    fun cycleAudioRoute(): AudioRoute {
+        val next = audioSwitchManager.cycleAudioRoute()
+        _isSpeakerOn.value = (next == AudioRoute.SPEAKER)
+        return next
+    }
+
+    fun selectAudioRoute(route: AudioRoute): AudioRoute {
+        val effective = audioSwitchManager.selectAudioRoute(route)
+        _isSpeakerOn.value = (effective == AudioRoute.SPEAKER)
+        return effective
+    }
+
     fun toggleSpeaker(): Boolean {
-        val newSpeaker = !_isSpeakerOn.value
-        executeOnRtcThread {
-            audioSwitchManager.setSpeakerphoneOn(newSpeaker)
-        }
-        _isSpeakerOn.value = newSpeaker
-        CallSessionCoordinator.updateSpeakerState(newSpeaker)
-        return newSpeaker
+        val next = cycleAudioRoute()
+        return next == AudioRoute.SPEAKER
     }
 
     fun endCall() {
@@ -742,6 +907,9 @@ class WebRtcManager(
             return
         }
 
+        cancelReconnect()
+        qualityMonitorJob?.cancel()
+        qualityMonitorJob = null
         currentObserver?.isDetached = true
         statsCollector.stop()
         statsCollector.reset()

@@ -38,13 +38,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * OpenChat WhatsApp-Grade Always-On Foreground Keep-Alive & Data Sync Service.
+ * OpenChat Foreground Session & Event-Bridge Service.
  *
- * Capabilities:
- * - Runs as a foreground service with FOREGROUND_SERVICE_TYPE_DATA_SYNC (Android 14+ compatible).
- * - START_STICKY with stopWithTask = false to prevent OS termination when cleared from recents.
- * - Maintains active WebSocket and Firebase Realtime Database connections for instant message and call delivery.
- * - Integrates directly with BackendManager to ensure outbox synchronization and inbox processing.
+ * Lifecycle policy:
+ * - Event-driven & session-scoped (`START_NOT_STICKY`) — NOT a permanent always-on daemon.
+ * - Background wake-up and deferrable sync are handled by FCM + WorkManager (`DataSyncWorker`).
+ * - Delegates incoming notification events to `BackendManager.dispatchIncomingEvent(...)` for
+ *   deduplication and consistent routing.
+ * - Automatically detaches its foreground notification after `SYNCING_AUTO_HIDE_MS` when visible,
+ *   and hands off to `DataSyncWorker` on timeout or task removal.
  */
 class OpenChatKeepAliveService : Service() {
     private val tag = "OpenChat_KeepAlive"
@@ -196,7 +198,7 @@ class OpenChatKeepAliveService : Service() {
                 observeSignalingAndIncoming()
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int) {
@@ -280,7 +282,11 @@ class OpenChatKeepAliveService : Service() {
             isInForeground = true
             scheduleForegroundAutoHide(visible)
         } catch (e: Exception) {
-            Log.w(tag, "Failed to startForeground: ${e.message}")
+            Log.w(tag, "Failed to startForeground (falling back to WorkManager): ${e.message}")
+            try {
+                com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
+            } catch (_: Exception) {}
+            stopSelf()
         }
     }
 
@@ -371,6 +377,7 @@ class OpenChatKeepAliveService : Service() {
                     val callerName = snapshot.child("caller_name").getValue(String::class.java)
                         ?: getString(R.string.common_friend)
                     val callType = snapshot.child("call_type").getValue(String::class.java) ?: "audio"
+                    val createdAt = snapshot.child("created_at").getValue(String::class.java)
 
                     if (callId.isBlank() || callType != "audio" || CallSessionGuard.isVideoCall(callId, callType)) {
                         Log.w(tag, "Audio listener ignored non-audio payload: callId=$callId, type=$callType")
@@ -387,6 +394,23 @@ class OpenChatKeepAliveService : Service() {
 
                     Log.i(tag, "Incoming background AUDIO call: $callId from $callerId")
                     serviceScope.launch {
+                        // Ghost-call guard: verify authoritative status & invitation freshness BEFORE ringing!
+                        val check = ServiceLocator.callRepository.verifyActiveAudioInvitation(callId, createdAt)
+                        if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
+                            Log.i(tag, "Blocked ghost/stale AUDIO call=$callId (verdict=${check.verdict}, status=${check.status})")
+                            ServiceLocator.callRepository.clearIncomingAudioCall(uid)
+                            OpenChatNotificationManager.cancelIncomingCallNotification(applicationContext)
+                            val shouldMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
+                                status = check.status,
+                                connectedAtRaw = check.connectedAt,
+                                wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                            )
+                            if (shouldMissed && BackendManager.shouldProcessMissedCallOnce("audio_$callId")) {
+                                OpenChatNotificationManager.showMissedCallNotification(applicationContext, callerName)
+                            }
+                            return@launch
+                        }
+
                         // Mutual exclusion: block if a video or different audio call is already active
                         if (CallSessionGuard.isAnyCallActive() ||
                             com.msi.openchat.feature.videocall.VideoCallManager.isCallActive() ||
@@ -405,6 +429,7 @@ class OpenChatKeepAliveService : Service() {
                             return@launch
                         }
 
+                        // Only NOW tell caller we are genuinely Ringing...
                         try {
                             ServiceLocator.callRepository.sendSignaling(callId, callerId, "ringing", "{}")
                             ServiceLocator.callRepository.updateAudioCallStatus(callId, "ringing")
@@ -447,6 +472,7 @@ class OpenChatKeepAliveService : Service() {
                     val callerName = snapshot.child("caller_name").getValue(String::class.java)
                         ?: getString(R.string.common_friend)
                     val callType = snapshot.child("call_type").getValue(String::class.java) ?: "video"
+                    val createdAt = snapshot.child("created_at").getValue(String::class.java)
 
                     if (callId.isBlank() || callType != "video" || !CallSessionGuard.isVideoCall(callId, callType)) {
                         Log.w(tag, "Video listener ignored non-video payload: callId=$callId, type=$callType")
@@ -461,6 +487,24 @@ class OpenChatKeepAliveService : Service() {
 
                     Log.i(tag, "Incoming background VIDEO call: $callId from $callerId")
                     serviceScope.launch {
+                        val signaling = com.msi.openchat.feature.videocall.VideoCallSignaling(ServiceLocator.sessionManager)
+                        // Ghost-call guard: verify authoritative status & freshness TTL BEFORE ringing!
+                        val check = signaling.verifyActiveVideoInvitation(callId, createdAt)
+                        if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
+                            Log.i(tag, "Blocked ghost/stale VIDEO call=$callId (verdict=${check.verdict}, status=${check.status})")
+                            signaling.clearIncomingVideoCall(uid)
+                            OpenChatNotificationManager.cancelIncomingVideoCallNotification(applicationContext)
+                            val shouldMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
+                                status = check.status,
+                                connectedAtRaw = check.connectedAt,
+                                wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                            )
+                            if (shouldMissed && BackendManager.shouldProcessMissedCallOnce("video_$callId")) {
+                                OpenChatNotificationManager.showMissedVideoCallNotification(applicationContext, callerName)
+                            }
+                            return@launch
+                        }
+
                         // Mutual exclusion: block if an audio or video call is already active
                         if (CallSessionGuard.isAnyCallActive() ||
                             CallSessionCoordinator.isActive() ||
@@ -468,15 +512,14 @@ class OpenChatKeepAliveService : Service() {
                         ) {
                             Log.w(tag, "Another call is active, declining incoming video call as busy: $callId")
                             try {
-                                val signaling = com.msi.openchat.feature.videocall.VideoCallSignaling(ServiceLocator.sessionManager)
                                 signaling.notifyBusy(callId, callerId)
                                 signaling.clearIncomingVideoCall(uid)
                             } catch (_: Exception) {}
                             return@launch
                         }
 
+                        // Only NOW tell caller we are genuinely Ringing...
                         try {
-                            val signaling = com.msi.openchat.feature.videocall.VideoCallSignaling(ServiceLocator.sessionManager)
                             signaling.updateCallStatus(callId, "ringing")
                             signaling.sendSignaling(callId, callerId, "ringing", "{}")
                         } catch (_: Exception) {}
@@ -602,79 +645,28 @@ class OpenChatKeepAliveService : Service() {
 
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                 val notifKey = snapshot.key.orEmpty()
-                val type = readField(snapshot, "type")
-                when (type) {
-                    "friend_request" -> {
-                        val requestId = readField(snapshot, "request_id")
-                        val senderId = readField(snapshot, "sender_id")
-                        val senderName = readField(snapshot, "sender_name")
-                            .ifBlank { getString(R.string.common_someone) }
-                        OpenChatNotificationManager.showFriendRequestNotification(
-                            context = applicationContext,
-                            requestId = requestId,
-                            senderId = senderId,
-                            senderName = senderName
-                        )
-                    }
-                    "friend_accepted" -> {
-                        val conversationId = readField(snapshot, "conversation_id")
-                        val accepterId = readField(snapshot, "accepter_id")
-                        val accepterName = readField(snapshot, "accepter_name")
-                            .ifBlank { getString(R.string.common_friend) }
-                        OpenChatNotificationManager.showFriendAcceptedNotification(
-                            context = applicationContext,
-                            conversationId = conversationId,
-                            friendId = accepterId,
-                            friendName = accepterName
-                        )
-                    }
-                    "new_friend" -> {
-                        val friendId = readField(snapshot, "friend_id").ifBlank { readField(snapshot, "sender_id") }
-                        val friendName = readField(snapshot, "friend_name").ifBlank { getString(R.string.common_friend) }
-                        OpenChatNotificationManager.showNewFriendAddedNotification(
-                            context = applicationContext,
-                            friendId = friendId,
-                            friendName = friendName,
-                            conversationId = readField(snapshot, "conversation_id")
-                        )
-                    }
-                    "missed_audio_call" -> {
-                        val callerName = readField(snapshot, "caller_name").ifBlank { getString(R.string.common_friend) }
-                        OpenChatNotificationManager.showMissedCallNotification(applicationContext, callerName)
-                    }
-                    "missed_video_call" -> {
-                        val callerName = readField(snapshot, "caller_name").ifBlank { getString(R.string.common_friend) }
-                        OpenChatNotificationManager.showMissedVideoCallNotification(applicationContext, callerName)
-                    }
-                    "feature_announcement" -> {
-                        OpenChatNotificationManager.showAnnouncementNotification(
-                            applicationContext,
-                            readField(snapshot, "title"),
-                            readField(snapshot, "body")
-                        )
-                    }
-                    "app_update" -> {
-                        OpenChatNotificationManager.showAppUpdateNotification(
-                            applicationContext,
-                            readField(snapshot, "title"),
-                            readField(snapshot, "body")
-                        )
-                    }
-                    "security_alert" -> {
-                        OpenChatNotificationManager.showSecurityAlertNotification(
-                            applicationContext,
-                            readField(snapshot, "title"),
-                            readField(snapshot, "body")
-                        )
-                    }
-                    "account_important" -> {
-                        OpenChatNotificationManager.showImportantAccountNotification(
-                            applicationContext,
-                            readField(snapshot, "title"),
-                            readField(snapshot, "body")
-                        )
+                val rawMap = HashMap<String, String>()
+                snapshot.children.forEach { child ->
+                    val k = child.key ?: return@forEach
+                    if (k == "data") {
+                        child.children.forEach { nested ->
+                            val nk = nested.key ?: return@forEach
+                            nested.value?.toString()?.let { rawMap.putIfAbsent(nk, it) }
+                        }
+                    } else {
+                        child.value?.toString()?.let { rawMap[k] = it }
                     }
                 }
+                val event = com.msi.openchat.core.backend.IncomingEvent.fromRawMap(
+                    data = rawMap,
+                    fallbackEventId = notifKey,
+                    isHighPriority = true,
+                    source = com.msi.openchat.core.backend.IncomingEvent.SOURCE_RTDB
+                )
+                BackendManager.dispatchIncomingEvent(
+                    context = applicationContext,
+                    event = event
+                )
                 if (notifKey.isNotBlank()) {
                     snapshot.ref.removeValue()
                 }

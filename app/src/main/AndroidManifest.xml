@@ -6,23 +6,13 @@
     <!-- Network permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
     <!-- Audio recording, camera & WebRTC calling permissions -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" tools:ignore="PermissionImpliesUnsupportedChromeOsHardware" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
-        android:usesPermissionFlags="neverForLocation"
-        tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
-        android:usesPermissionFlags="neverForLocation"
-        tools:targetApi="tiramisu" />
 
     <!-- Foreground location permissions (optional, runtime-gated for websites/sharing; NO background location) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -269,26 +259,28 @@
             </intent-filter>
         </receiver>
 
-        <!-- Active Voice Call Foreground Service -->
+        <!-- Active Voice Call Foreground Service (survives recents swipe while call is active) -->
         <service
             android:name="com.msi.openchat.service.call.OpenChatCallService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="microphone|phoneCall" />
 
-        <!-- Active Video Call Foreground Service -->
+        <!-- Active Video Call Foreground Service (survives recents swipe while call is active) -->
         <service
             android:name="com.msi.openchat.feature.videocall.VideoCallService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="camera|microphone|phoneCall" />
 
-        <!-- Continuous Realtime Keep-Alive Service (persists when cleared from recents) -->
+        <!-- Session-Scoped Event Bridge Service (stops with task; WorkManager & FCM handle background) -->
         <service
             android:name="com.msi.openchat.service.call.OpenChatKeepAliveService"
             android:exported="false"
-            android:stopWithTask="false"
+            android:stopWithTask="true"
             android:foregroundServiceType="dataSync" />
 
-        <!-- Device Boot & Package Update Receiver for Data Sync & Keep-Alive -->
+        <!-- Device Boot & Package Update Receiver for WorkManager Sync Recovery -->
         <receiver
             android:name="com.msi.openchat.service.sync.OpenChatBootReceiver"
             android:enabled="true"
@@ -296,8 +288,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
 

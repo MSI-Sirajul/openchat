@@ -75,6 +75,10 @@ object BackendManager {
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Offline)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
+    // Lightweight event-updated diagnostics (zero polling)
+    private val _connectionDiagnostics = MutableStateFlow(ConnectionDiagnostics())
+    val connectionDiagnostics: StateFlow<ConnectionDiagnostics> = _connectionDiagnostics.asStateFlow()
+
     // Auth State observable
     private val _currentFirebaseUser = MutableStateFlow<FirebaseUser?>(null)
     val currentFirebaseUser: StateFlow<FirebaseUser?> = _currentFirebaseUser.asStateFlow()
@@ -93,15 +97,30 @@ object BackendManager {
     private var firebaseConnectedListener: ValueEventListener? = null
     private var serverTimeOffsetListener: ValueEventListener? = null
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
-    private var heartbeatJob: Job? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var reconnectJob: Job? = null
+    private val reconnectBackoff = ReconnectBackoffPolicy()
+    private val eventDeduplicator = EventDeduplicator()
     @Volatile
     private var isNetworkAvailable = false
     @Volatile
     private var isFirebaseConnected = false
     @Volatile
+    private var isAppForegrounded = false
+    @Volatile
+    private var networkTransportLabel = "none"
+    @Volatile
+    private var lastConnectedAtMs: Long = 0L
+    @Volatile
+    private var lastSyncAtMs: Long = 0L
+    @Volatile
+    private var lastErrorMessage: String? = null
+    @Volatile
     private var lastReauthAttemptAtMs: Long = 0L
     @Volatile
     private var reauthCredentialsRejected: Boolean = false
+    @Volatile
+    private var lastUploadedFcmTokenKey: String? = null
 
     @Volatile
     var serverTimeOffsetMs: Long = 0L
@@ -218,10 +237,9 @@ object BackendManager {
             // 3. Setup Auth State Observer
             setupAuthStateObserver()
 
-            // 4. Setup Network & Firebase Connection Observers
+            // 4. Setup Network & Firebase Connection Observers (event-driven; no continuous polling)
             setupNetworkMonitoring(appCtx)
             setupFirebaseConnectionObserver()
-            startHeartbeatMonitor()
 
             // 5. Refresh FCM Token in background
             refreshFcmToken()
@@ -261,11 +279,8 @@ object BackendManager {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val token = task.result
-                    val ctx = appContext
-                    val uid = if (ctx != null) safeCurrentUid(ctx) else FirebaseManager.auth?.currentUser?.uid
-                    if (!uid.isNullOrBlank() && !token.isNullOrBlank()) {
-                        FirebaseManager.usersRef.child(uid).child("fcm_token").setValue(token)
-                        Log.d(TAG, "FCM token updated successfully")
+                    if (!token.isNullOrBlank()) {
+                        updateFcmToken(token)
                     }
                 }
             }
@@ -274,7 +289,103 @@ object BackendManager {
         }
     }
 
+    /**
+     * Uploads [token] to `/users/{uid}/fcm_token` only if it differs from the last uploaded token
+     * for the authenticated user, avoiding redundant database writes.
+     */
+    fun updateFcmToken(token: String) {
+        val trimmed = token.trim()
+        if (trimmed.isEmpty()) return
+        val ctx = appContext
+        val uid = if (ctx != null) safeCurrentUid(ctx) else FirebaseManager.auth?.currentUser?.uid
+        if (uid.isNullOrBlank()) return
+        val cacheKey = "$uid:$trimmed"
+        if (lastUploadedFcmTokenKey == cacheKey) {
+            return
+        }
+        try {
+            FirebaseManager.usersRef.child(uid).child("fcm_token").setValue(trimmed)
+                .addOnSuccessListener {
+                    lastUploadedFcmTokenKey = cacheKey
+                    Log.d(TAG, "FCM token updated successfully")
+                }
+                .addOnFailureListener { e ->
+                    Log.w(TAG, "FCM token upload failed: ${e.message}")
+                }
+        } catch (e: Exception) {
+            Log.w(TAG, "FCM token update notice: ${e.message}")
+        }
+    }
+
+    /**
+     * Validates the current Firebase Auth session and optionally forces an ID token refresh.
+     */
+    suspend fun validateAndRefreshAuthToken(forceRefresh: Boolean = false): Boolean =
+        withContext(Dispatchers.IO) {
+            val user = try {
+                FirebaseManager.auth?.currentUser
+            } catch (_: Exception) {
+                null
+            } ?: return@withContext restoreSessionIfNeeded()
+            return@withContext try {
+                kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                    suspendCancellableCoroutine { cont ->
+                        user.getIdToken(forceRefresh).addOnCompleteListener { task ->
+                            if (cont.isActive) {
+                                cont.resume(task.isSuccessful)
+                            }
+                        }
+                    }
+                } ?: false
+            } catch (e: Exception) {
+                lastErrorMessage = e.message
+                publishDiagnostics()
+                false
+            }
+        }
+
+    fun onAppForegrounded(context: Context? = null) {
+        context?.let {
+            if (!isInitialized) initialize(it) else appContext = it.applicationContext ?: it
+        }
+        isAppForegrounded = true
+        reconnectBackoff.reset()
+        val ctx = appContext
+        if (ctx != null) {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                isNetworkAvailable = evaluateNetworkAvailability(cm)
+                networkTransportLabel = evaluateTransportLabel(cm)
+            }
+        }
+        recomputeConnectionState()
+        if (isNetworkAvailable && !isFirebaseConnected) {
+            scheduleReconnectAttempt(immediate = true)
+        }
+    }
+
+    fun onAppBackgrounded() {
+        isAppForegrounded = false
+        reconnectJob?.cancel()
+        reconnectJob = null
+        publishDiagnostics()
+        // When idle in background with no active call, avoid keeping extra reconnect timers alive;
+        // FCM push and WorkManager DataSyncWorker handle background wake-up & deferrable sync.
+    }
+
+    fun recordSyncCompleted() {
+        lastSyncAtMs = System.currentTimeMillis()
+        lastErrorMessage = null
+        publishDiagnostics()
+    }
+
+    fun recordSyncError(error: String?) {
+        lastErrorMessage = error?.take(200)
+        publishDiagnostics()
+    }
+
     fun onUserLoggedOut() {
+        val ctxForWorkCancel = appContext
         synchronized(this) {
             val listenersSnapshot = activeConversationListeners.values.toList()
             activeConversationListeners.clear()
@@ -283,8 +394,12 @@ object BackendManager {
                     query.removeEventListener(listener)
                 } catch (_: Exception) {}
             }
-            heartbeatJob?.cancel()
-            heartbeatJob = null
+            reconnectJob?.cancel()
+            reconnectJob = null
+            reconnectBackoff.reset()
+            eventDeduplicator.clear()
+            lastUploadedFcmTokenKey = null
+            lastErrorMessage = null
             outboxQueue?.clearAllQueues()
             outboxQueue = null
             inboxProcessor = null
@@ -294,7 +409,13 @@ object BackendManager {
             reauthCredentialsRejected = false
             _connectionState.value = ConnectionState.Offline
             _currentFirebaseUser.value = null
+            publishDiagnostics()
             Log.i(TAG, "BackendManager listeners, outbox, and session cleared on user logout")
+        }
+        if (ctxForWorkCancel != null) {
+            try {
+                com.msi.openchat.service.sync.DataSyncWorker.cancelAllWork(ctxForWorkCancel)
+            } catch (_: Exception) {}
         }
     }
 
@@ -307,16 +428,20 @@ object BackendManager {
             appContext = appCtx
             lastReauthAttemptAtMs = 0L
             reauthCredentialsRejected = false
+            lastUploadedFcmTokenKey = null
+            reconnectBackoff.reset()
+            eventDeduplicator.clear()
             bindSubsystemsLocked(appCtx, newUserId)
             val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             if (cm != null) {
                 isNetworkAvailable = evaluateNetworkAvailability(cm)
-            }
-            if (heartbeatJob?.isActive != true) {
-                startHeartbeatMonitor()
+                networkTransportLabel = evaluateTransportLabel(cm)
             }
             refreshFcmToken()
             recomputeConnectionState()
+            if (isNetworkAvailable && !isFirebaseConnected && isAppForegrounded) {
+                scheduleReconnectAttempt(immediate = true)
+            }
             Log.i(TAG, "BackendManager re-bound to user: $newUserId")
         }
     }
@@ -351,20 +476,44 @@ object BackendManager {
         }
     }
 
+    private fun evaluateTransportLabel(cm: ConnectivityManager): String {
+        return try {
+            val active = cm.activeNetwork ?: return "none"
+            val caps = cm.getNetworkCapabilities(active) ?: return "none"
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+                else -> "other"
+            }
+        } catch (_: Exception) {
+            "none"
+        }
+    }
+
     private fun setupNetworkMonitoring(context: Context) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        networkCallback?.let { existing ->
+            try {
+                cm.unregisterNetworkCallback(existing)
+            } catch (_: Exception) {}
+        }
         isNetworkAvailable = evaluateNetworkAvailability(cm)
+        networkTransportLabel = evaluateTransportLabel(cm)
         recomputeConnectionState()
 
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
 
-        cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+        val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 Log.d(TAG, "Network interface connected")
                 val wasAvailable = isNetworkAvailable
                 isNetworkAvailable = true
+                networkTransportLabel = evaluateTransportLabel(cm)
+                reconnectBackoff.reset()
                 recomputeConnectionState()
                 if (!wasAvailable || !isFirebaseConnected) {
                     onNetworkRestored()
@@ -375,45 +524,81 @@ object BackendManager {
                 val stillAvailable = evaluateNetworkAvailability(cm)
                 Log.d(TAG, "Network interface lost (stillAvailable=$stillAvailable)")
                 isNetworkAvailable = stillAvailable
+                networkTransportLabel = evaluateTransportLabel(cm)
+                if (!stillAvailable) {
+                    reconnectJob?.cancel()
+                    reconnectJob = null
+                }
                 recomputeConnectionState()
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 val wasAvailable = isNetworkAvailable
                 val nowAvailable = evaluateNetworkAvailability(cm)
-                if (nowAvailable != wasAvailable) {
+                val newTransport = evaluateTransportLabel(cm)
+                val transportChanged = newTransport != networkTransportLabel
+                networkTransportLabel = newTransport
+                if (nowAvailable != wasAvailable || transportChanged) {
                     isNetworkAvailable = nowAvailable
-                    recomputeConnectionState()
                     if (nowAvailable) {
+                        reconnectBackoff.reset()
+                    }
+                    recomputeConnectionState()
+                    if (nowAvailable && (!wasAvailable || !isFirebaseConnected)) {
                         onNetworkRestored()
                     }
                 }
             }
-        })
+        }
+        try {
+            cm.registerNetworkCallback(request, callback)
+            networkCallback = callback
+        } catch (e: Exception) {
+            lastErrorMessage = e.message
+            Log.w(TAG, "Failed registering network callback: ${e.message}")
+            publishDiagnostics()
+        }
     }
 
     private fun setupFirebaseConnectionObserver() {
         try {
             val connectedRef = FirebaseManager.database.getReference(".info/connected")
+            firebaseConnectedListener?.let { old ->
+                try { connectedRef.removeEventListener(old) } catch (_: Exception) {}
+            }
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val connected = snapshot.getValue(Boolean::class.java) ?: false
                     isFirebaseConnected = connected
+                    if (connected) {
+                        lastConnectedAtMs = System.currentTimeMillis()
+                        lastErrorMessage = null
+                        reconnectBackoff.reset()
+                        reconnectJob?.cancel()
+                        reconnectJob = null
+                    }
                     Log.d(TAG, "Firebase .info/connected updated: $connected")
                     recomputeConnectionState()
                     if (connected) {
                         onNetworkRestored()
+                    } else if (isNetworkAvailable && isAppForegrounded) {
+                        scheduleReconnectAttempt(immediate = false)
                     }
                 }
 
                 override fun onCancelled(error: DatabaseError) {
+                    lastErrorMessage = error.message
                     Log.w(TAG, "Firebase connection observer cancelled: ${error.message}")
+                    publishDiagnostics()
                 }
             }
             connectedRef.addValueEventListener(listener)
             firebaseConnectedListener = listener
 
             val offsetRef = FirebaseManager.database.getReference(".info/serverTimeOffset")
+            serverTimeOffsetListener?.let { old ->
+                try { offsetRef.removeEventListener(old) } catch (_: Exception) {}
+            }
             val offsetListener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val offset = (snapshot.value as? Number)?.toLong() ?: 0L
@@ -426,28 +611,81 @@ object BackendManager {
             offsetRef.addValueEventListener(offsetListener)
             serverTimeOffsetListener = offsetListener
         } catch (e: Exception) {
+            lastErrorMessage = e.message
             Log.w(TAG, "Error attaching Firebase connection observer: ${e.message}")
+            publishDiagnostics()
         }
     }
 
-    private fun recomputeConnectionState() {
+    private fun recomputeConnectionState(nextRetryDelayMs: Long = 0L) {
         val newState = when {
             !isNetworkAvailable -> ConnectionState.Offline
             isFirebaseConnected -> ConnectionState.Connected
-            else -> ConnectionState.Reconnecting(ServiceLocator.getString(R.string.common_reconnecting_backend))
+            else -> ConnectionState.Reconnecting(
+                reason = try {
+                    ServiceLocator.getString(R.string.common_reconnecting_backend)
+                } catch (_: Exception) {
+                    "Reconnecting..."
+                },
+                attempt = reconnectBackoff.attemptCount,
+                nextRetryDelayMs = nextRetryDelayMs
+            )
         }
         _connectionState.value = newState
+        publishDiagnostics()
     }
 
-    private fun startHeartbeatMonitor() {
-        heartbeatJob?.cancel()
-        heartbeatJob = scope.launch {
-            while (isActive) {
-                delay(25000L) // 25-second heartbeat
-                if (isNetworkAvailable && !isFirebaseConnected) {
-                    Log.d(TAG, "Heartbeat: Reconnecting Firebase socket...")
-                    restoreSessionIfNeeded()
-                }
+    private fun publishDiagnostics() {
+        _connectionDiagnostics.value = ConnectionDiagnostics(
+            isNetworkAvailable = isNetworkAvailable,
+            isFirebaseConnected = isFirebaseConnected,
+            isAppForegrounded = isAppForegrounded,
+            networkTransport = networkTransportLabel,
+            reconnectAttempt = reconnectBackoff.attemptCount,
+            lastConnectedAtMs = lastConnectedAtMs,
+            lastSyncAtMs = lastSyncAtMs,
+            lastError = lastErrorMessage
+        )
+    }
+
+    /**
+     * Schedules a single cancellation-safe reconnect attempt using exponential backoff + jitter.
+     * Runs only while the app is foregrounded and network is available — never polls in background.
+     */
+    private fun scheduleReconnectAttempt(immediate: Boolean) {
+        if (!isNetworkAvailable || isFirebaseConnected) return
+        if (!immediate && !isAppForegrounded) return
+        if (reconnectJob?.isActive == true && !immediate) return
+
+        reconnectJob?.cancel()
+        val delayMs = if (immediate) {
+            0L
+        } else {
+            reconnectBackoff.nextDelayMs() ?: run {
+                Log.w(TAG, "Reconnect backoff exhausted (${reconnectBackoff.attemptCount} attempts); awaiting network change or foreground")
+                return
+            }
+        }
+        recomputeConnectionState(nextRetryDelayMs = delayMs)
+        reconnectJob = scope.launch {
+            if (delayMs > 0L) {
+                Log.d(TAG, "Scheduling reconnect attempt #${reconnectBackoff.attemptCount} in ${delayMs}ms")
+                delay(delayMs)
+            }
+            if (!isActive || !isNetworkAvailable || isFirebaseConnected || !isAppForegrounded) {
+                return@launch
+            }
+            val ok = try {
+                restoreSessionIfNeeded()
+            } catch (e: Exception) {
+                lastErrorMessage = e.message
+                false
+            }
+            if (ok && isFirebaseConnected) {
+                reconnectBackoff.reset()
+                recomputeConnectionState()
+            } else if (isActive && isNetworkAvailable && !isFirebaseConnected && isAppForegrounded) {
+                scheduleReconnectAttempt(immediate = false)
             }
         }
     }
@@ -458,7 +696,11 @@ object BackendManager {
                 restoreSessionIfNeeded()
                 // Drain any pending outbox messages across all conversations
                 outboxQueue?.drainAll()
+                lastSyncAtMs = System.currentTimeMillis()
+                publishDiagnostics()
             } catch (e: Exception) {
+                lastErrorMessage = e.message
+                publishDiagnostics()
                 Log.w(TAG, "Error in onNetworkRestored: ${e.message}")
             }
         }
@@ -639,7 +881,11 @@ object BackendManager {
         }
 
         val listenerEntry = messagesQuery to listener
-        activeConversationListeners[conversationId] = listenerEntry
+        activeConversationListeners.put(conversationId, listenerEntry)?.let { (oldQuery, oldListener) ->
+            try {
+                oldQuery.removeEventListener(oldListener)
+            } catch (_: Exception) {}
+        }
         messagesQuery.addChildEventListener(listener)
 
         val authRecoveryJob = launch {
@@ -953,5 +1199,334 @@ object BackendManager {
         if (profile?.isDeleted == true) return null
         return profile?.avatarUrl?.trim()?.takeIf { it.isNotBlank() }
             ?: profile?.avatar?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    // =========================================================================
+    // 5. Centralized Event-Driven Dispatch & Idempotency
+    // =========================================================================
+
+    /**
+     * Callback boundary used by [dispatchIncomingEvent] so routing, deduplication,
+     * and validation can be unit-tested cleanly without triggering live Firebase calls.
+     */
+    interface IncomingEventHandler {
+        fun onMessage(event: IncomingEvent)
+        fun onAudioCall(event: IncomingEvent)
+        fun onVideoCall(event: IncomingEvent)
+        fun onCallCancel(event: IncomingEvent)
+        fun onMissedAudioCall(event: IncomingEvent)
+        fun onMissedVideoCall(event: IncomingEvent)
+        fun onFriendRequest(event: IncomingEvent)
+        fun onFriendAccepted(event: IncomingEvent)
+        fun onNewFriend(event: IncomingEvent)
+        fun onAnnouncement(event: IncomingEvent)
+        fun onAppUpdate(event: IncomingEvent)
+        fun onSecurityAlert(event: IncomingEvent)
+        fun onAccountImportant(event: IncomingEvent)
+        fun onSync(event: IncomingEvent)
+    }
+
+    fun resetEventDeduplicationForTests() {
+        eventDeduplicator.clear()
+    }
+
+    /**
+     * Single centralized dispatcher for incoming push (FCM) and realtime (RTDB) events.
+     * Validates authentication, recipient UID, payload completeness, priority, and idempotency
+     * before routing to the appropriate isolated handler.
+     */
+    fun dispatchIncomingEvent(
+        context: Context,
+        event: IncomingEvent,
+        authenticatedUidOverride: String? = null,
+        isCallBusyOverride: Boolean? = null,
+        handler: IncomingEventHandler = DefaultIncomingEventHandler(context.applicationContext)
+    ): IncomingEvent.DispatchResult {
+        val currentUid = authenticatedUidOverride ?: safeCurrentUid(context)
+        if (currentUid.isNullOrBlank()) {
+            Log.d(TAG, "Ignored incoming event ${event.type} (unauthenticated session)")
+            return IncomingEvent.DispatchResult.IGNORED_UNAUTHENTICATED
+        }
+
+        // Strict recipient check when sender supplies a target UID
+        val targetUid = event.recipientId
+        if (!targetUid.isNullOrBlank() && targetUid != currentUid) {
+            Log.w(TAG, "Rejected incoming event ${event.type}: recipient mismatch")
+            return IncomingEvent.DispatchResult.IGNORED_WRONG_RECIPIENT
+        }
+
+        // Validate required call identifiers before routing to call handlers
+        if ((event.type == IncomingEvent.Type.AUDIO_CALL || event.type == IncomingEvent.Type.VIDEO_CALL) &&
+            event.callId.isBlank()
+        ) {
+            return IncomingEvent.DispatchResult.IGNORED_INVALID_PAYLOAD
+        }
+
+        // Require high priority for time-sensitive FCM call alerts (RTDB active listeners are already live)
+        if (event.source == IncomingEvent.SOURCE_FCM &&
+            (event.type == IncomingEvent.Type.AUDIO_CALL || event.type == IncomingEvent.Type.VIDEO_CALL) &&
+            !event.isHighPriority
+        ) {
+            Log.w(TAG, "Deferred non-high-priority FCM call event ${event.callId} to WorkManager sync")
+            handler.onSync(event)
+            return IncomingEvent.DispatchResult.IGNORED_LOW_PRIORITY
+        }
+
+        // Idempotency check across FCM/RTDB/retries
+        if (event.eventId.isNotBlank() && !eventDeduplicator.shouldProcess(event.eventId)) {
+            Log.d(TAG, "Skipped duplicate incoming event id=${event.eventId}")
+            return IncomingEvent.DispatchResult.IGNORED_DUPLICATE
+        }
+
+        val isBusy = isCallBusyOverride ?: (
+            com.msi.openchat.service.call.CallSessionGuard.isAnyCallActive() ||
+                com.msi.openchat.service.call.CallSessionCoordinator.isActive() ||
+                com.msi.openchat.feature.videocall.VideoCallManager.isCallActive()
+            )
+
+        when (event.type) {
+            IncomingEvent.Type.VIDEO_CALL -> {
+                if (!com.msi.openchat.service.call.CallSessionGuard.isVideoCall(event.callId, event.callType)) {
+                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
+                    handler.onAudioCall(event)
+                } else {
+                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
+                    handler.onVideoCall(event)
+                }
+            }
+            IncomingEvent.Type.AUDIO_CALL -> {
+                if (com.msi.openchat.service.call.CallSessionGuard.isVideoCall(event.callId, event.callType)) {
+                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
+                    handler.onVideoCall(event)
+                } else {
+                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
+                    handler.onAudioCall(event)
+                }
+            }
+            IncomingEvent.Type.CALL_CANCEL -> handler.onCallCancel(event)
+            IncomingEvent.Type.MISSED_AUDIO_CALL -> handler.onMissedAudioCall(event)
+            IncomingEvent.Type.MISSED_VIDEO_CALL -> handler.onMissedVideoCall(event)
+            IncomingEvent.Type.MESSAGE, IncomingEvent.Type.UNKNOWN -> handler.onMessage(event)
+            IncomingEvent.Type.FRIEND_REQUEST -> handler.onFriendRequest(event)
+            IncomingEvent.Type.FRIEND_ACCEPTED -> handler.onFriendAccepted(event)
+            IncomingEvent.Type.NEW_FRIEND -> handler.onNewFriend(event)
+            IncomingEvent.Type.ANNOUNCEMENT -> handler.onAnnouncement(event)
+            IncomingEvent.Type.APP_UPDATE -> handler.onAppUpdate(event)
+            IncomingEvent.Type.SECURITY_ALERT -> handler.onSecurityAlert(event)
+            IncomingEvent.Type.ACCOUNT_IMPORTANT -> handler.onAccountImportant(event)
+            IncomingEvent.Type.SYNC -> handler.onSync(event)
+        }
+        return IncomingEvent.DispatchResult.HANDLED
+    }
+
+    fun shouldProcessMissedCallOnce(key: String): Boolean {
+        if (key.isBlank()) return true
+        return eventDeduplicator.shouldProcess("MISSED_CALL:$key")
+    }
+
+    private class DefaultIncomingEventHandler(
+        private val appContext: Context
+    ) : IncomingEventHandler {
+
+        override fun onMessage(event: IncomingEvent) {
+            val convId = event.conversationId
+            if (convId.isNotBlank() && event.source == IncomingEvent.SOURCE_FCM) {
+                try {
+                    ServiceLocator.initialize(appContext)
+                    kotlinx.coroutines.runBlocking {
+                        kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                            ensureAuthenticatedForBackgroundSync()
+                            if (com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId)) {
+                                ServiceLocator.chatRepository.markMessagesAsRead(convId)
+                            } else {
+                                ServiceLocator.chatRepository.markMessagesAsDelivered(convId)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Background delivery ack failed for conv=$convId: ${e.message}")
+                }
+            }
+            if (!com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId)) {
+                com.msi.openchat.service.notification.OpenChatNotificationManager.showMessageNotification(
+                    context = appContext,
+                    conversationId = convId,
+                    senderId = event.senderId,
+                    senderName = event.title.ifBlank { appContext.getString(R.string.app_name) },
+                    content = event.body.ifBlank { appContext.getString(R.string.notif_new_update) },
+                    messageType = event.messageType,
+                    isGroupMessage = event.isGroupMessage
+                )
+            }
+        }
+
+        override fun onAudioCall(event: IncomingEvent) {
+            val callerName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
+            if (event.source == IncomingEvent.SOURCE_FCM && event.callId.isNotBlank()) {
+                val shouldRing = try {
+                    ServiceLocator.initialize(appContext)
+                    kotlinx.coroutines.runBlocking {
+                        kotlinx.coroutines.withTimeoutOrNull(4_500L) {
+                            ensureAuthenticatedForBackgroundSync()
+                            val check = ServiceLocator.callRepository.verifyActiveAudioInvitation(event.callId)
+                            if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
+                                val myUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId().orEmpty()
+                                if (myUid.isNotBlank()) ServiceLocator.callRepository.clearIncomingAudioCall(myUid)
+                                val notifyMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
+                                    status = check.status,
+                                    connectedAtRaw = check.connectedAt,
+                                    wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                                )
+                                if (notifyMissed && shouldProcessMissedCallOnce("audio_${event.callId}")) {
+                                    com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedCallNotification(appContext, callerName)
+                                }
+                                false
+                            } else {
+                                true
+                            }
+                        } ?: false
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                if (!shouldRing) {
+                    Log.i(TAG, "Suppressed ghost/stale FCM AUDIO call=${event.callId}")
+                    return
+                }
+            }
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showIncomingCallNotification(
+                context = appContext,
+                callId = event.callId,
+                callerId = event.senderId,
+                callerName = callerName
+            )
+        }
+
+        override fun onVideoCall(event: IncomingEvent) {
+            val callerName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
+            if (event.source == IncomingEvent.SOURCE_FCM && event.callId.isNotBlank()) {
+                val shouldRing = try {
+                    ServiceLocator.initialize(appContext)
+                    kotlinx.coroutines.runBlocking {
+                        kotlinx.coroutines.withTimeoutOrNull(4_500L) {
+                            ensureAuthenticatedForBackgroundSync()
+                            val signaling = com.msi.openchat.feature.videocall.VideoCallSignaling(ServiceLocator.sessionManager)
+                            val check = signaling.verifyActiveVideoInvitation(event.callId)
+                            if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
+                                val myUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId().orEmpty()
+                                if (myUid.isNotBlank()) signaling.clearIncomingVideoCall(myUid)
+                                val notifyMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
+                                    status = check.status,
+                                    connectedAtRaw = check.connectedAt,
+                                    wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                                )
+                                if (notifyMissed && shouldProcessMissedCallOnce("video_${event.callId}")) {
+                                    com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedVideoCallNotification(appContext, callerName)
+                                }
+                                false
+                            } else {
+                                true
+                            }
+                        } ?: false
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                if (!shouldRing) {
+                    Log.i(TAG, "Suppressed ghost/stale FCM VIDEO call=${event.callId}")
+                    return
+                }
+            }
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showIncomingVideoCallNotification(
+                context = appContext,
+                callId = event.callId,
+                callerId = event.senderId,
+                callerName = callerName
+            )
+        }
+
+        override fun onCallCancel(event: IncomingEvent) {
+            if (com.msi.openchat.service.call.CallSessionGuard.isVideoCall(event.callId, event.callType)) {
+                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingVideoCallNotification(appContext)
+            } else if (com.msi.openchat.service.call.CallSessionGuard.isAudioCallId(event.callId)) {
+                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingCallNotification(appContext)
+            } else {
+                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingCallNotification(appContext)
+                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingVideoCallNotification(appContext)
+            }
+        }
+
+        override fun onMissedAudioCall(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedCallNotification(
+                appContext,
+                event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
+            )
+        }
+
+        override fun onMissedVideoCall(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedVideoCallNotification(
+                appContext,
+                event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
+            )
+        }
+
+        override fun onFriendRequest(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showFriendRequestNotification(
+                context = appContext,
+                requestId = event.requestId,
+                senderId = event.senderId,
+                senderName = event.senderName.ifBlank { appContext.getString(R.string.common_someone) }
+            )
+        }
+
+        override fun onFriendAccepted(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showFriendAcceptedNotification(
+                context = appContext,
+                conversationId = event.conversationId,
+                friendId = event.senderId,
+                friendName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
+            )
+        }
+
+        override fun onNewFriend(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showNewFriendAddedNotification(
+                context = appContext,
+                friendId = event.senderId,
+                friendName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) },
+                conversationId = event.conversationId
+            )
+        }
+
+        override fun onAnnouncement(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showAnnouncementNotification(
+                appContext, event.title, event.body
+            )
+        }
+
+        override fun onAppUpdate(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showAppUpdateNotification(
+                appContext, event.title, event.body
+            )
+        }
+
+        override fun onSecurityAlert(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showSecurityAlertNotification(
+                appContext, event.title, event.body
+            )
+        }
+
+        override fun onAccountImportant(event: IncomingEvent) {
+            com.msi.openchat.service.notification.OpenChatNotificationManager.showImportantAccountNotification(
+                appContext, event.title, event.body
+            )
+        }
+
+        override fun onSync(event: IncomingEvent) {
+            try {
+                com.msi.openchat.service.sync.DataSyncWorker.triggerImmediateSync(appContext)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed enqueueing WorkManager sync from event dispatch: ${e.message}")
+            }
+        }
     }
 }

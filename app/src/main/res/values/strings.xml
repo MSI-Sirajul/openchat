@@ -440,6 +440,9 @@
     <string name="call_switch_to_earpiece_cd">Switch to earpiece</string>
     <string name="call_switch_to_speaker_cd">Switch to speaker</string>
     <string name="call_earpiece">Earpiece</string>
+    <string name="call_bluetooth">Bluetooth</string>
+    <string name="call_headset">Headset</string>
+    <string name="call_switch_audio_route_cd">Switch audio output route</string>
     <string name="call_voice_label">Voice Call</string>
     <string name="call_audio_label">Audio</string>
     <string name="call_video_label">Video</string>

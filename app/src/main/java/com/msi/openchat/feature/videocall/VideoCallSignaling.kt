@@ -85,7 +85,7 @@ class VideoCallSignaling(
             suspendCancellableCoroutine<Resource<CallSession>> { continuation ->
                 FirebaseManager.database.reference.updateChildren(updates).addOnCompleteListener { task ->
                     if (task.isSuccessful) {
-                        videoCallsRef.child(callId).child("status").onDisconnect().setValue("ended")
+                        videoCallsRef.child(callId).child("status").onDisconnect().setValue("missed")
                         usersRef.child(receiverId).child("incomingVideoCall").onDisconnect().removeValue()
                         continuation.resume(
                             Resource.Success(
@@ -267,8 +267,13 @@ class VideoCallSignaling(
             updates["status"] = status
             if (endReason != null) updates["end_reason"] = endReason
             if (durationSeconds > 0) updates["duration_seconds"] = durationSeconds
-            if (status == "connected") updates["connected_at"] = System.currentTimeMillis().toString()
-            val isTerminal = status in listOf("ended", "declined", "busy", "missed", "failed")
+            if (status == "connected") {
+                updates["connected_at"] = System.currentTimeMillis().toString()
+                try {
+                    videoCallsRef.child(callId).child("status").onDisconnect().cancel()
+                } catch (_: Exception) {}
+            }
+            val isTerminal = status in listOf("ended", "declined", "busy", "missed", "failed", "cancelled", "canceled")
             if (isTerminal) {
                 updates["ended_at"] = System.currentTimeMillis().toString()
             }
@@ -321,6 +326,118 @@ class VideoCallSignaling(
     suspend fun notifyBusy(callId: String, callerId: String) {
         updateCallStatus(callId, "busy", ServiceLocator.getString(R.string.call_receiver_busy))
         sendSignaling(callId, callerId, "bye", "{\"reason\":\"busy\"}")
+    }
+
+    data class VideoInvitationCheck(
+        val verdict: com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict,
+        val status: String? = null,
+        val createdAt: String? = null,
+        val connectedAt: String? = null,
+        val callerId: String? = null
+    )
+
+    suspend fun verifyActiveVideoInvitation(
+        callId: String,
+        fallbackCreatedAt: String? = null
+    ): VideoInvitationCheck = withContext(Dispatchers.IO) {
+        if (callId.isBlank() || CallSessionGuard.isAudioCallId(callId)) {
+            return@withContext VideoInvitationCheck(
+                verdict = com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.INVALID
+            )
+        }
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                suspendCancellableCoroutine<VideoInvitationCheck> { continuation ->
+                    videoCallsRef.child(callId).addListenerForSingleValueEvent(object : ValueEventListener {
+                        override fun onDataChange(snapshot: DataSnapshot) {
+                            if (!snapshot.exists()) {
+                                continuation.resume(
+                                    VideoInvitationCheck(
+                                        verdict = com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED,
+                                        status = "missed",
+                                        createdAt = fallbackCreatedAt
+                                    )
+                                )
+                                return
+                            }
+                            val status = snapshot.child("status").getValue(String::class.java)
+                            val createdAt = snapshot.child("created_at").getValue(String::class.java) ?: fallbackCreatedAt
+                            val connectedAt = snapshot.child("connected_at").getValue(String::class.java)
+                            val callerId = snapshot.child("caller_id").getValue(String::class.java)
+                            val verdict = com.msi.openchat.service.call.CallInvitationValidator.evaluate(
+                                callId = callId,
+                                status = status,
+                                createdAtRaw = createdAt,
+                                connectedAtRaw = connectedAt
+                            )
+                            continuation.resume(
+                                VideoInvitationCheck(
+                                    verdict = verdict,
+                                    status = status,
+                                    createdAt = createdAt,
+                                    connectedAt = connectedAt,
+                                    callerId = callerId
+                                )
+                            )
+                        }
+
+                        override fun onCancelled(error: DatabaseError) {
+                            val fresh = com.msi.openchat.service.call.CallInvitationValidator.isInvitationFresh(fallbackCreatedAt)
+                            continuation.resume(
+                                VideoInvitationCheck(
+                                    verdict = if (fresh) {
+                                        com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING
+                                    } else {
+                                        com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
+                                    },
+                                    createdAt = fallbackCreatedAt
+                                )
+                            )
+                        }
+                    })
+                }
+            } ?: VideoInvitationCheck(
+                verdict = com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED,
+                status = "missed",
+                createdAt = fallbackCreatedAt
+            )
+        } catch (_: Exception) {
+            VideoInvitationCheck(
+                verdict = com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED,
+                status = "missed",
+                createdAt = fallbackCreatedAt
+            )
+        }
+    }
+
+    fun writeMissedCallNotification(
+        receiverId: String,
+        callId: String,
+        callerId: String,
+        callerName: String
+    ) {
+        if (receiverId.isBlank() || callId.isBlank()) return
+        try {
+            val notifId = "${callId}_missed"
+            val payload = hashMapOf<String, Any?>(
+                "id" to notifId,
+                "type" to "missed_video_call",
+                "call_id" to callId,
+                "sender_id" to callerId,
+                "sender_name" to callerName.ifBlank { ServiceLocator.getString(R.string.common_friend) },
+                "title" to ServiceLocator.getString(R.string.chat_call_missed_video),
+                "body" to callerName.ifBlank { ServiceLocator.getString(R.string.common_friend) },
+                "created_at" to System.currentTimeMillis().toString(),
+                "is_read" to false
+            )
+            FirebaseManager.database.reference
+                .child("notifications")
+                .child(receiverId)
+                .child(notifId)
+                .setValue(payload)
+        } catch (e: Exception) {
+            Log.w(tag, "writeMissedCallNotification warning: ${e.message}")
+        }
     }
 
     /**

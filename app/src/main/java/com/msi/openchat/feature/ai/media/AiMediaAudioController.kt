@@ -1,13 +1,17 @@
 package com.msi.openchat.feature.ai.media
 
+import android.content.BroadcastReceiver
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
 import com.example.R
+import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.service.call.AudioSwitchManager
 import java.util.Locale
 
 /**
@@ -22,6 +26,7 @@ object AiMediaAudioController {
     private var activeSeekBar: SeekBar? = null
     private var activeTimeText: TextView? = null
     private var isPrepared = false
+    private var noisyReceiver: BroadcastReceiver? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val progressTask = object : Runnable {
@@ -83,6 +88,21 @@ object AiMediaAudioController {
                 setDataSource(url)
                 setOnPreparedListener {
                     isPrepared = true
+                    ServiceLocator.contextOrNull()?.let { ctx ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            AudioSwitchManager.resolvePreferredOutputDevice(ctx)?.let { dev ->
+                                try { setPreferredDevice(dev) } catch (_: Exception) {}
+                            }
+                        }
+                        noisyReceiver = AudioSwitchManager.registerBecomingNoisyReceiver(ctx) {
+                            val mp = player
+                            if (mp != null && isPrepared && mp.isPlaying) {
+                                mp.pause()
+                                activePlayBtn?.setImageResource(R.drawable.ic_play_24)
+                                handler.removeCallbacks(progressTask)
+                            }
+                        }
+                    }
                     seekBar.max = duration.coerceAtLeast(1)
                     timeText.text = "0:00 / ${formatMs(duration)}"
                     playBtn.setImageResource(R.drawable.ic_pause_24)
@@ -139,6 +159,10 @@ object AiMediaAudioController {
         try {
             player?.release()
         } catch (_: Exception) {}
+        ServiceLocator.contextOrNull()?.let { ctx ->
+            AudioSwitchManager.unregisterReceiverSafely(ctx, noisyReceiver)
+        }
+        noisyReceiver = null
         player = null
         activeUrl = null
         activePlayBtn = null

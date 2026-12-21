@@ -1,9 +1,11 @@
 package com.msi.openchat.feature.voice
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.MediaRecorder
 import android.os.Build
 import android.util.Log
+import com.msi.openchat.service.call.AudioSwitchManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +55,15 @@ class AudioRecorderHelper(
             val file = File(context.cacheDir, "record_${System.currentTimeMillis()}.m4a")
             outputFile = file
 
+            val preferredMic = AudioSwitchManager.resolvePreferredInputDevice(context)
+            val isBluetoothMic = preferredMic != null && (
+                preferredMic.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && preferredMic.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                )
+            if (isBluetoothMic) {
+                AudioSwitchManager.setBluetoothMicCaptureEnabled(context, true)
+            }
+
             val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(context)
             } else {
@@ -61,12 +72,23 @@ class AudioRecorderHelper(
             }
 
             recorder.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setAudioSource(
+                    if (isBluetoothMic) MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                    else MediaRecorder.AudioSource.MIC
+                )
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setAudioEncodingBitRate(128000)
-                setAudioSamplingRate(44100)
+                setAudioSamplingRate(if (isBluetoothMic) 16000 else 44100)
                 setOutputFile(file.absolutePath)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && preferredMic != null) {
+                    try {
+                        setPreferredDevice(preferredMic)
+                        Log.i("AudioRecorderHelper", "Recording using preferred mic: ${preferredMic.productName} (type=${preferredMic.type})")
+                    } catch (e: Exception) {
+                        Log.w("AudioRecorderHelper", "Preferred mic fallback to default: ${e.message}")
+                    }
+                }
                 prepare()
                 start()
             }
@@ -146,6 +168,7 @@ class AudioRecorderHelper(
             Log.e("AudioRecorderHelper", "Error stopping recorder: ${e.message}")
         } finally {
             mediaRecorder = null
+            AudioSwitchManager.setBluetoothMicCaptureEnabled(context, false)
         }
 
         if (discard) {

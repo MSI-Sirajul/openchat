@@ -17,6 +17,9 @@ data class AudioCallSessionState(
     val durationSeconds: Int = 0,
     val isMuted: Boolean = false,
     val isSpeakerOn: Boolean = false,
+    val activeAudioRoute: AudioRoute = AudioRoute.EARPIECE,
+    val availableAudioRoutes: List<AudioRoute> = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+    val activeAudioDeviceName: String? = null,
     val isCallActive: Boolean = true,
     val networkStats: CallNetworkStats = CallNetworkStats(),
     val errorMessage: String? = null
@@ -46,6 +49,12 @@ object CallSessionCoordinator {
 
     private val _isSpeakerOn = MutableStateFlow(false)
     val isSpeakerOn: StateFlow<Boolean> = _isSpeakerOn.asStateFlow()
+
+    private val _activeAudioRoute = MutableStateFlow(AudioRoute.EARPIECE)
+    val activeAudioRoute: StateFlow<AudioRoute> = _activeAudioRoute.asStateFlow()
+
+    private val _availableAudioRoutes = MutableStateFlow(listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER))
+    val availableAudioRoutes: StateFlow<List<AudioRoute>> = _availableAudioRoutes.asStateFlow()
 
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
@@ -94,6 +103,8 @@ object CallSessionCoordinator {
         }
         _durationSeconds.value = state.durationSeconds
         _isSpeakerOn.value = state.isSpeakerOn
+        _activeAudioRoute.value = state.activeAudioRoute
+        _availableAudioRoutes.value = state.availableAudioRoutes
         _isMuted.value = state.isMuted
         _callState.value = state.connectionState
     }
@@ -117,9 +128,24 @@ object CallSessionCoordinator {
 
     fun updateSpeakerState(speakerOn: Boolean) {
         _isSpeakerOn.value = speakerOn
-        if (_uiState.value.isSpeakerOn != speakerOn) {
-            _uiState.value = _uiState.value.copy(isSpeakerOn = speakerOn)
+        val route = if (speakerOn) AudioRoute.SPEAKER else AudioRoute.EARPIECE
+        _activeAudioRoute.value = route
+        if (_uiState.value.isSpeakerOn != speakerOn || _uiState.value.activeAudioRoute != route) {
+            _uiState.value = _uiState.value.copy(isSpeakerOn = speakerOn, activeAudioRoute = route)
         }
+    }
+
+    fun updateAudioRoute(snapshot: AudioDeviceSnapshot) {
+        val speakerOn = snapshot.activeRoute == AudioRoute.SPEAKER
+        _activeAudioRoute.value = snapshot.activeRoute
+        _availableAudioRoutes.value = snapshot.availableRoutes
+        _isSpeakerOn.value = speakerOn
+        _uiState.value = _uiState.value.copy(
+            isSpeakerOn = speakerOn,
+            activeAudioRoute = snapshot.activeRoute,
+            availableAudioRoutes = snapshot.availableRoutes,
+            activeAudioDeviceName = snapshot.activeDeviceName
+        )
     }
 
     fun updateMuteState(muted: Boolean) {
@@ -136,9 +162,23 @@ object CallSessionCoordinator {
     fun toggleSpeaker() {
         val svc = activeServiceRef?.get()
         if (svc != null) {
-            svc.toggleSpeaker()
+            svc.cycleAudioRoute()
         } else {
-            _isSpeakerOn.value = !_isSpeakerOn.value
+            val next = AudioSwitchManager.computeNextRoute(_availableAudioRoutes.value, _activeAudioRoute.value)
+            _activeAudioRoute.value = next
+            _isSpeakerOn.value = (next == AudioRoute.SPEAKER)
+        }
+    }
+
+    fun cycleAudioRoute(): AudioRoute {
+        val svc = activeServiceRef?.get()
+        return if (svc != null) {
+            svc.cycleAudioRoute()
+        } else {
+            val next = AudioSwitchManager.computeNextRoute(_availableAudioRoutes.value, _activeAudioRoute.value)
+            _activeAudioRoute.value = next
+            _isSpeakerOn.value = (next == AudioRoute.SPEAKER)
+            next
         }
     }
 
@@ -176,6 +216,8 @@ object CallSessionCoordinator {
             _currentCallId.value = null
             _callState.value = WebRtcCallState.ENDED
             _durationSeconds.value = 0
+            _activeAudioRoute.value = AudioRoute.EARPIECE
+            _availableAudioRoutes.value = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
             presentedUiCallId = null
             _uiState.value = AudioCallSessionState(
                 callId = "",

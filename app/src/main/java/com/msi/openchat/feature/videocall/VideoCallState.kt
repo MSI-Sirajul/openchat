@@ -52,6 +52,15 @@ data class VideoCallUiState(
     val isCameraEnabled: Boolean = true,
     val isFrontCamera: Boolean = true,
     val isSpeakerOn: Boolean = true,
+    val activeAudioRoute: com.msi.openchat.service.call.AudioRoute = com.msi.openchat.service.call.AudioRoute.SPEAKER,
+    val availableAudioRoutes: List<com.msi.openchat.service.call.AudioRoute> = listOf(
+        com.msi.openchat.service.call.AudioRoute.EARPIECE,
+        com.msi.openchat.service.call.AudioRoute.SPEAKER
+    ),
+    val activeAudioDeviceName: String? = null,
+    val networkQuality: com.msi.openchat.service.call.NetworkQuality = com.msi.openchat.service.call.NetworkQuality.UNKNOWN,
+    val rttMs: Int = 0,
+    val qualityLabel: String = "HD Audio",
     val durationSeconds: Int = 0,
     val formattedDuration: String = "00:00",
     val hasRemoteVideo: Boolean = false,

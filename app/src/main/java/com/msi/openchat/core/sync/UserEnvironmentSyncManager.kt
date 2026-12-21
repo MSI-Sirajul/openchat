@@ -302,7 +302,7 @@ class UserEnvironmentSyncManager(
                 } catch (_: Exception) {}
 
                 try {
-                    com.msi.openchat.service.call.OpenChatKeepAliveService.start(context)
+                    com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(context)
                     com.msi.openchat.core.backend.BackendManager.outbox.drainAll()
                 } catch (_: Exception) {}
 

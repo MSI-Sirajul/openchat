@@ -444,10 +444,18 @@ class OpenChatCallService : Service(), SensorEventListener {
             }
 
             ACTION_TOGGLE_MUTE -> {
+                if (currentCallId.isBlank() || hasEnded) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 toggleMute()
             }
 
             ACTION_TOGGLE_SPEAKER -> {
+                if (currentCallId.isBlank() || hasEnded) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 toggleSpeaker()
             }
 
@@ -460,8 +468,22 @@ class OpenChatCallService : Service(), SensorEventListener {
                 endCallInternal(getString(R.string.call_ended_sentence), updateRemote = false)
                 return START_NOT_STICKY
             }
+            else -> {
+                if (currentCallId.isBlank() || hasEnded) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+            }
         }
-        return START_STICKY
+        return if (currentCallId.isNotBlank() && !hasEnded) START_STICKY else START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int) {
+        endCallInternal(getString(R.string.call_ended_sentence), updateRemote = false)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        endCallInternal(getString(R.string.call_ended_sentence), updateRemote = false)
     }
 
     /**
@@ -637,14 +659,42 @@ class OpenChatCallService : Service(), SensorEventListener {
         return newMuted
     }
 
-    fun toggleSpeaker(): Boolean {
-        val newSpeaker = webRtcManager?.toggleSpeaker() ?: !_callUiState.value.isSpeakerOn
-        if (newSpeaker) {
+    fun cycleAudioRoute(): AudioRoute {
+        val next = webRtcManager?.cycleAudioRoute() ?: AudioSwitchManager.computeNextRoute(
+            _callUiState.value.availableAudioRoutes,
+            _callUiState.value.activeAudioRoute
+        )
+        if (next != AudioRoute.EARPIECE) {
             releaseProximityWakeLock()
         }
-        publishState(_callUiState.value.copy(isSpeakerOn = newSpeaker))
+        publishState(
+            _callUiState.value.copy(
+                activeAudioRoute = next,
+                isSpeakerOn = next == AudioRoute.SPEAKER
+            )
+        )
         refreshOngoingNotification()
-        return newSpeaker
+        return next
+    }
+
+    fun selectAudioRoute(route: AudioRoute): AudioRoute {
+        val effective = webRtcManager?.selectAudioRoute(route) ?: route
+        if (effective != AudioRoute.EARPIECE) {
+            releaseProximityWakeLock()
+        }
+        publishState(
+            _callUiState.value.copy(
+                activeAudioRoute = effective,
+                isSpeakerOn = effective == AudioRoute.SPEAKER
+            )
+        )
+        refreshOngoingNotification()
+        return effective
+    }
+
+    fun toggleSpeaker(): Boolean {
+        val next = cycleAudioRoute()
+        return next == AudioRoute.SPEAKER
     }
 
     fun endCall() {
@@ -652,19 +702,37 @@ class OpenChatCallService : Service(), SensorEventListener {
         val cid = currentCallId
         val peer = currentContactId
         val duration = _callUiState.value.durationSeconds
+        val isUnansweredOutgoing = !currentIsIncoming &&
+            duration == 0 &&
+            _callUiState.value.connectionState != WebRtcCallState.CONNECTED &&
+            _callUiState.value.connectionState != WebRtcCallState.RECONNECTING
         endCallInternal(getString(R.string.call_ended_sentence), updateRemote = false)
         if (cid.isNotBlank()) {
             remoteSyncScope.launch {
                 try {
                     if (peer.isNotBlank()) {
-                        ServiceLocator.callRepository.sendSignaling(cid, peer, "bye", "{\"reason\":\"ended\"}")
+                        val byeReason = if (isUnansweredOutgoing) "cancelled" else "ended"
+                        ServiceLocator.callRepository.sendSignaling(cid, peer, "bye", "{\"reason\":\"$byeReason\"}")
                     }
                     ServiceLocator.callRepository.updateCallStatus(
                         callId = cid,
-                        status = "ended",
+                        status = if (isUnansweredOutgoing) "missed" else "ended",
                         durationSeconds = duration,
-                        endReason = getString(R.string.call_normal_hangup)
+                        endReason = getString(
+                            if (isUnansweredOutgoing) R.string.call_cancelled_by_caller else R.string.call_normal_hangup
+                        )
                     )
+                    if (isUnansweredOutgoing && peer.isNotBlank()) {
+                        val myUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId().orEmpty()
+                        val myName = try {
+                            val p = ServiceLocator.userRepository.getCurrentUserProfile()
+                            if (p is com.msi.openchat.core.common.Resource.Success) {
+                                p.data?.displayName?.ifBlank { p.data.username }
+                            } else null
+                        } catch (_: Exception) { null } ?: getString(R.string.common_friend)
+                        ServiceLocator.callRepository.writeMissedCallNotification(peer, cid, myUid, myName)
+                        ServiceLocator.callRepository.clearIncomingAudioCall(peer)
+                    }
                 } catch (_: Exception) {}
             }
         }
@@ -733,6 +801,15 @@ class OpenChatCallService : Service(), SensorEventListener {
                         )
                         if (currentContactId.isNotBlank()) {
                             ServiceLocator.callRepository.sendSignaling(cid, currentContactId, "bye", "{\"reason\":\"timeout\"}")
+                            val myUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId().orEmpty()
+                            val myName = try {
+                                val p = ServiceLocator.userRepository.getCurrentUserProfile()
+                                if (p is com.msi.openchat.core.common.Resource.Success) {
+                                    p.data?.displayName?.ifBlank { p.data.username }
+                                } else null
+                            } catch (_: Exception) { null } ?: getString(R.string.common_friend)
+                            ServiceLocator.callRepository.writeMissedCallNotification(currentContactId, cid, myUid, myName)
+                            ServiceLocator.callRepository.clearIncomingAudioCall(currentContactId)
                         }
                     } catch (_: Exception) {}
                 }
@@ -833,6 +910,7 @@ class OpenChatCallService : Service(), SensorEventListener {
                     "declined" -> endCallInternal(getString(R.string.call_declined_title), updateRemote = false)
                     "busy" -> endCallInternal(getString(R.string.call_user_busy), updateRemote = false)
                     "missed" -> endCallInternal(getString(R.string.call_no_answer_title), updateRemote = false)
+                    "cancelled", "canceled" -> endCallInternal(getString(R.string.call_cancelled_by_caller), updateRemote = false)
                     "ended" -> endCallInternal(getString(R.string.call_ended_title), updateRemote = false)
                     "failed" -> endCallInternal(getString(R.string.call_failed_title), updateRemote = false)
                 }
@@ -852,7 +930,6 @@ class OpenChatCallService : Service(), SensorEventListener {
                     }
                 }
                 "offer" -> {
-                    if (hasProcessedOffer) return
                     hasProcessedOffer = true
                     callTimeoutJob?.cancel()
                     val sdp = payload.optString("sdp")
@@ -864,7 +941,6 @@ class OpenChatCallService : Service(), SensorEventListener {
                     }
                 }
                 "answer" -> {
-                    if (hasProcessedAnswer) return
                     hasProcessedAnswer = true
                     callTimeoutJob?.cancel()
                     val sdp = payload.optString("sdp")
@@ -969,16 +1045,16 @@ class OpenChatCallService : Service(), SensorEventListener {
             combine(
                 _callUiState,
                 CallSessionCoordinator.durationSeconds,
-                CallSessionCoordinator.isSpeakerOn,
+                CallSessionCoordinator.activeAudioRoute,
                 CallSessionCoordinator.isMuted
-            ) { state, duration, isSpeakerOn, isMuted ->
+            ) { state, duration, activeRoute, isMuted ->
                 NotificationRenderKey(
                     contactName = currentContactName,
                     statusLabel = state.callStatus,
                     duration = duration,
                     isConnected = state.connectionState == WebRtcCallState.CONNECTED,
                     isMuted = isMuted,
-                    isSpeakerOn = isSpeakerOn,
+                    activeRoute = activeRoute,
                     isActive = state.isCallActive
                 )
             }.collect { key ->
@@ -989,7 +1065,7 @@ class OpenChatCallService : Service(), SensorEventListener {
                     durationSeconds = key.duration,
                     isConnected = key.isConnected,
                     isMuted = key.isMuted,
-                    isSpeakerOn = key.isSpeakerOn
+                    isSpeakerOn = key.activeRoute == AudioRoute.SPEAKER
                 )
                 val manager = getSystemService(NotificationManager::class.java)
                 manager?.notify(Constants.NOTIFICATION_ID_ACTIVE_CALL, notification)
@@ -1003,7 +1079,7 @@ class OpenChatCallService : Service(), SensorEventListener {
         val duration: Int,
         val isConnected: Boolean,
         val isMuted: Boolean,
-        val isSpeakerOn: Boolean,
+        val activeRoute: AudioRoute,
         val isActive: Boolean
     )
 
@@ -1090,8 +1166,19 @@ class OpenChatCallService : Service(), SensorEventListener {
 
         val muteTitle = getString(if (isMuted) R.string.call_unmute else R.string.call_mute)
         val muteIcon = if (isMuted) R.drawable.ic_mic_off_24 else R.drawable.ic_mic_24
-        val speakerTitle = getString(if (isSpeakerOn) R.string.call_earpiece else R.string.call_speaker)
-        val speakerIcon = if (isSpeakerOn) R.drawable.ic_volume_up_24 else R.drawable.ic_volume_off_24
+        val activeRoute = _callUiState.value.activeAudioRoute
+        val speakerTitle = when (activeRoute) {
+            AudioRoute.BLUETOOTH -> getString(R.string.call_bluetooth)
+            AudioRoute.WIRED_HEADSET -> getString(R.string.call_headset)
+            AudioRoute.SPEAKER -> getString(R.string.call_speaker)
+            AudioRoute.EARPIECE -> getString(R.string.call_earpiece)
+        }
+        val speakerIcon = when (activeRoute) {
+            AudioRoute.BLUETOOTH -> R.drawable.ic_bluetooth_audio_24
+            AudioRoute.WIRED_HEADSET -> R.drawable.ic_headset_24
+            AudioRoute.SPEAKER -> R.drawable.ic_volume_up_24
+            AudioRoute.EARPIECE -> R.drawable.ic_earpiece_24
+        }
 
         return NotificationCompat.Builder(this, Constants.CHANNEL_ACTIVE_CALLS)
             .setContentTitle(getString(R.string.call_notif_voice_title, contactName))
@@ -1149,7 +1236,7 @@ class OpenChatCallService : Service(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type != Sensor.TYPE_PROXIMITY) return
-        if (hasEnded || _callUiState.value.isSpeakerOn) {
+        if (hasEnded || _callUiState.value.activeAudioRoute != AudioRoute.EARPIECE) {
             releaseProximityWakeLock()
             return
         }

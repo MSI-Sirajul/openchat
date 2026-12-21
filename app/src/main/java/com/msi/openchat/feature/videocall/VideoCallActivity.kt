@@ -50,6 +50,7 @@ import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeManager
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
+import com.msi.openchat.service.call.AudioRoute
 import com.msi.openchat.service.call.CallMediaType
 import com.msi.openchat.service.call.CallPhase
 import com.msi.openchat.service.call.CallSessionCoordinator
@@ -131,7 +132,7 @@ class VideoCallActivity : AppCompatActivity() {
     private var latestControlVisualKey: ControlVisualKey = ControlVisualKey(
         isMuted = false,
         isCameraEnabled = true,
-        isSpeakerOn = true,
+        activeAudioRoute = AudioRoute.SPEAKER,
         isReconnecting = false
     )
 
@@ -601,7 +602,7 @@ class VideoCallActivity : AppCompatActivity() {
             videoService?.switchCamera() ?: VideoCallManager.switchCamera()
         }
         binding.btnSpeaker.setOnClickListener {
-            videoService?.toggleSpeaker() ?: VideoCallManager.toggleSpeaker()
+            videoService?.cycleAudioRoute() ?: VideoCallManager.cycleAudioRoute()
         }
         binding.btnEndCall.setOnClickListener {
             val reason = if (_uiState.value is CallUiState.OutgoingRinging) {
@@ -925,7 +926,7 @@ class VideoCallActivity : AppCompatActivity() {
             val signaling = VideoCallSignaling(com.msi.openchat.core.di.ServiceLocator.sessionManager)
             signaling.listenCallSession(cid).collectLatest { session ->
                 if (hasAcceptedIncoming || isTerminating) return@collectLatest
-                if (session == null || session.status in listOf("ended", "declined", "missed", "failed", "busy")) {
+                if (session == null || session.status in listOf("ended", "declined", "missed", "failed", "busy", "cancelled", "canceled")) {
                     _uiState.value = CallUiState.Ended(
                         callId = cid,
                         peerId = targetPeerId,
@@ -1118,14 +1119,14 @@ class VideoCallActivity : AppCompatActivity() {
                                 ControlVisualKey(
                                     isMuted = state.isMuted,
                                     isCameraEnabled = state.isCameraEnabled,
-                                    isSpeakerOn = state.isSpeakerOn,
+                                    activeAudioRoute = state.activeAudioRoute,
                                     isReconnecting = state.isReconnecting
                                 )
                             } else {
                                 ControlVisualKey(
                                     isMuted = false,
                                     isCameraEnabled = (state as? CallUiState.OutgoingRinging)?.isCameraEnabled ?: true,
-                                    isSpeakerOn = true,
+                                    activeAudioRoute = AudioRoute.SPEAKER,
                                     isReconnecting = false
                                 )
                             }
@@ -1146,6 +1147,28 @@ class VideoCallActivity : AppCompatActivity() {
                                     key.isMuted,
                                     autoEnterEnabled = isCallPipEligible()
                                 )
+                            }
+                        }
+                }
+
+                // 6. Live adaptive video/audio quality & ping badge
+                launch {
+                    uiState
+                        .map { state ->
+                            if (state is CallUiState.Connected && !state.isConnecting) {
+                                when {
+                                    state.isReconnecting -> getString(R.string.common_reconnecting_ellipsis)
+                                    state.qualityLabel.isNotBlank() -> state.qualityLabel
+                                    else -> ""
+                                }
+                            } else {
+                                ""
+                            }
+                        }
+                        .distinctUntilChanged()
+                        .collect { subtitle ->
+                            if (subtitle.isNotBlank()) {
+                                binding.textPeerSubtitle.text = subtitle
                             }
                         }
                 }
@@ -1279,23 +1302,23 @@ class VideoCallActivity : AppCompatActivity() {
             )
         }
 
-        if (key.isSpeakerOn) {
-            binding.btnSpeaker.setImageResource(R.drawable.ic_volume_up_24)
-            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(activeBg)
-            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(activeFg)
-            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_earpiece_cd)
-        } else {
-            binding.btnSpeaker.setImageResource(R.drawable.ic_earpiece_24)
-            binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(normalBg)
-            binding.btnSpeaker.imageTintList = ColorStateList.valueOf(normalFg)
-            binding.btnSpeaker.contentDescription = getString(R.string.call_switch_to_speaker_cd)
+        val isRouteActive = key.activeAudioRoute != AudioRoute.EARPIECE
+        val routeIcon = when (key.activeAudioRoute) {
+            AudioRoute.BLUETOOTH -> R.drawable.ic_bluetooth_audio_24
+            AudioRoute.WIRED_HEADSET -> R.drawable.ic_headset_24
+            AudioRoute.SPEAKER -> R.drawable.ic_volume_up_24
+            AudioRoute.EARPIECE -> R.drawable.ic_earpiece_24
         }
+        binding.btnSpeaker.setImageResource(routeIcon)
+        binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(if (isRouteActive) activeBg else normalBg)
+        binding.btnSpeaker.imageTintList = ColorStateList.valueOf(if (isRouteActive) activeFg else normalFg)
+        binding.btnSpeaker.contentDescription = getString(R.string.call_switch_audio_route_cd)
     }
 
     private data class ControlVisualKey(
         val isMuted: Boolean,
         val isCameraEnabled: Boolean,
-        val isSpeakerOn: Boolean,
+        val activeAudioRoute: AudioRoute,
         val isReconnecting: Boolean
     )
 
