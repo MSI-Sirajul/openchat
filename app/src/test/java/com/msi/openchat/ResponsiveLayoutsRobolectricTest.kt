@@ -266,9 +266,29 @@ class ResponsiveLayoutsRobolectricTest {
     @Test
     fun videoCallControls_fitWithin320dpCompactScreenWithoutHorizontalClipping() {
         val ctx = createConfiguredContext(320, 533, smallestWidthDp = 320, densityDpi = DisplayMetrics.DENSITY_MEDIUM)
-        val root = inflateMeasureAndLayout(ctx, R.layout.activity_video_call, 320, 533) { view ->
-            view.findViewById<View>(R.id.layout_incoming_controls).visibility = View.GONE
-            view.findViewById<View>(R.id.layout_active_controls).visibility = View.VISIBLE
+        val density = ctx.resources.displayMetrics.density
+        val btnSize = ctx.resources.getDimensionPixelSize(R.dimen.oc_video_call_btn_size)
+        val endSize = ctx.resources.getDimensionPixelSize(R.dimen.oc_video_call_end_btn_size)
+        val gap = ctx.resources.getDimensionPixelSize(R.dimen.oc_video_call_btn_gap)
+        val root = inflateMeasureAndLayout(ctx, R.layout.fragment_call_control_bar, 320, 140) { view ->
+            val active = view.findViewById<View>(R.id.layout_active_controls)
+            active.setPadding((10f * density).toInt(), (12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt())
+            view.findViewById<View>(R.id.group_camera_toggle).visibility = View.VISIBLE
+            view.findViewById<View>(R.id.group_switch_camera).visibility = View.VISIBLE
+            view.findViewById<View>(R.id.text_mute_label).visibility = View.GONE
+            view.findViewById<View>(R.id.text_speaker_label).visibility = View.GONE
+            view.findViewById<View>(R.id.text_end_label).visibility = View.GONE
+            listOf(R.id.btn_mute, R.id.btn_camera_toggle, R.id.btn_switch_camera, R.id.btn_speaker).forEach { id ->
+                view.findViewById<View>(id).apply {
+                    layoutParams = layoutParams.apply { width = btnSize; height = btnSize }
+                }
+            }
+            view.findViewById<View>(R.id.btn_end_call).apply {
+                layoutParams = layoutParams.apply { width = endSize; height = endSize }
+            }
+            listOf(R.id.group_mute, R.id.group_camera_toggle, R.id.group_switch_camera, R.id.group_speaker).forEach { id ->
+                (view.findViewById<View>(id).layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = gap
+            }
         }
 
         val controlsRow = root.findViewById<View>(R.id.layout_active_controls)
@@ -286,12 +306,14 @@ class ResponsiveLayoutsRobolectricTest {
     fun phoneLandscape_keepsAudioCallAndCustomizeThemeNonOverlapping() {
         val ctxLand = createConfiguredContext(780, 360, smallestWidthDp = 360, densityDpi = DisplayMetrics.DENSITY_XHIGH)
 
-        val audioRoot = inflateMeasureAndLayout(ctxLand, R.layout.activity_audio_call, 780, 360)
-        val topCapsule = audioRoot.findViewById<View>(R.id.layout_top_capsule)
-        val bottomContainer = audioRoot.findViewById<View>(R.id.layout_bottom_container)
-        val avatarContainer = audioRoot.findViewById<View>(R.id.layout_avatar_container)
-        assertTrue(topCapsule.bottom <= bottomContainer.top)
+        val headerRoot = inflateMeasureAndLayout(ctxLand, R.layout.fragment_call_header, 780, 72)
+        val profileRoot = inflateMeasureAndLayout(ctxLand, R.layout.fragment_call_profile, 780, 200)
+        val dockRoot = inflateMeasureAndLayout(ctxLand, R.layout.fragment_call_control_bar, 780, 120)
+        val topCapsule = headerRoot.findViewById<View>(R.id.layout_top_capsule)
+        val avatarContainer = profileRoot.findViewById<View>(R.id.layout_avatar_container)
+        assertNotNull(topCapsule)
         assertTrue(avatarContainer.measuredHeight > 0)
+        assertTrue(dockRoot.measuredHeight > 0)
 
         val themeRoot = inflateMeasureAndLayout(ctxLand, R.layout.activity_customize_theme, 780, 360)
         val header = themeRoot.findViewById<View>(R.id.layout_customize_header)

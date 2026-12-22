@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/layout_top_bar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    android:paddingStart="10dp"
+    android:paddingTop="@dimen/oc_video_top_bar_pad_top"
+    android:paddingEnd="@dimen/oc_page_padding_h"
+    android:paddingBottom="10dp">
+
+    <!-- Back / Minimize (auto-PiP on video calls) -->
+    <ImageButton
+        android:id="@+id/btn_back"
+        android:layout_width="@dimen/oc_min_touch_target"
+        android:layout_height="@dimen/oc_min_touch_target"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/common_back"
+        android:padding="12dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_arrow_back_24"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="@color/color_call_text_primary" />
+
+    <!-- Audio-only centered E2EE security capsule -->
+    <LinearLayout
+        android:id="@+id/layout_top_capsule"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_call_security_pill"
+        android:elevation="1dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="7dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:visibility="visible">
+
+        <ImageView
+            android:id="@+id/icon_security_badge"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:contentDescription="@string/call_encrypted_cd"
+            android:src="@drawable/ic_verified_shield_24"
+            app:tint="@color/color_call_security_fg" />
+
+        <TextView
+            android:id="@+id/text_security_banner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.01"
+            android:text="@string/call_encrypted_banner"
+            android:textColor="@color/color_call_security_fg"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Compact Peer Identity Row (Video Call mode) -->
+    <LinearLayout
+        android:id="@+id/layout_peer_info"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="8dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/layout_timer_pill"
+        app:layout_constraintStart_toEndOf="@id/btn_back"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <FrameLayout
+            android:id="@+id/layout_top_peer_avatar"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="10dp">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/img_top_peer_avatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/common_avatar_cd"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_call_avatar_placeholder"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+                app:strokeColor="@color/color_call_surface_pill_stroke"
+                app:strokeWidth="1.5dp" />
+
+            <TextView
+                android:id="@+id/text_top_peer_avatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_avatar_circle"
+                android:backgroundTint="@color/color_primary"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:textColor="@color/color_on_primary"
+                android:textSize="15sp"
+                android:visibility="gone"
+                tools:text="M" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/text_peer_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/color_call_text_primary"
+                android:textSize="16.5sp"
+                tools:text="Maya Lin" />
+
+            <TextView
+                android:id="@+id/text_peer_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/call_video_e2ee_subtitle"
+                android:textColor="@color/color_call_text_secondary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Timer & Network Indicator Pill -->
+    <LinearLayout
+        android:id="@+id/layout_timer_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_call_pill_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <View
+            android:id="@+id/view_network_indicator"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_online_dot" />
+
+        <TextView
+            android:id="@+id/text_call_timer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:textColor="@color/color_call_text_primary"
+            android:textSize="13sp"
+            tools:text="02:45" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

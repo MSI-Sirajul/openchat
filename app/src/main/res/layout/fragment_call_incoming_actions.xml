@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/layout_incoming_controls"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:gravity="center_horizontal|bottom"
+    android:orientation="horizontal"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="10dp">
+
+    <!-- Decline Pull-Up Track -->
+    <LinearLayout
+        android:id="@+id/group_pull_decline"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="@dimen/oc_video_incoming_gap"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/track_decline"
+            android:layout_width="78dp"
+            android:layout_height="156dp"
+            android:background="@drawable/bg_call_pull_track"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingVertical="10dp">
+
+            <!-- Animated rising upward chevron arrows -->
+            <LinearLayout
+                android:id="@+id/arrows_decline"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="4dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/arrow_decline_3"
+                    android:layout_width="20dp"
+                    android:layout_height="14dp"
+                    android:alpha="0.30"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron_up_24"
+                    app:tint="#FFFFB4AB" />
+
+                <ImageView
+                    android:id="@+id/arrow_decline_2"
+                    android:layout_width="20dp"
+                    android:layout_height="14dp"
+                    android:alpha="0.58"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron_up_24"
+                    app:tint="#FFFFB4AB" />
+
+                <ImageView
+                    android:id="@+id/arrow_decline_1"
+                    android:layout_width="20dp"
+                    android:layout_height="14dp"
+                    android:alpha="0.90"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron_up_24"
+                    app:tint="#FFFFB4AB" />
+            </LinearLayout>
+
+            <!-- Draggable Pull-Up Decline Button -->
+            <ImageButton
+                android:id="@+id/btn_decline"
+                android:layout_width="@dimen/oc_video_incoming_btn_size"
+                android:layout_height="@dimen/oc_video_incoming_btn_size"
+                android:layout_gravity="bottom|center_horizontal"
+                android:background="@drawable/bg_call_end_button"
+                android:contentDescription="@string/call_pull_up_decline"
+                android:elevation="6dp"
+                android:padding="16dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_call_end_24"
+                app:tint="#FFFFFF" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/text_decline_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="sans-serif-bold"
+            android:text="@string/friends_decline_button"
+            android:textColor="@color/color_call_decline_label"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:id="@+id/text_decline_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:alpha="0.72"
+            android:fontFamily="sans-serif"
+            android:text="@string/call_pull_up_hint"
+            android:textColor="@color/color_call_text_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Accept Pull-Up Track -->
+    <LinearLayout
+        android:id="@+id/group_pull_accept"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/track_accept"
+            android:layout_width="78dp"
+            android:layout_height="156dp"
+            android:background="@drawable/bg_call_pull_track"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingVertical="10dp">
+
+            <!-- Animated rising upward chevron arrows -->
+            <LinearLayout
+                android:id="@+id/arrows_accept"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="4dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/arrow_accept_3"
+                    android:layout_width="20dp"
+                    android:layout_height="14dp"
+                    android:alpha="0.30"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron_up_24"
+                    app:tint="#FFA8F0C6" />
+
+                <ImageView
+                    android:id="@+id/arrow_accept_2"
+                    android:layout_width="20dp"
+                    android:layout_height="14dp"
+                    android:alpha="0.58"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron_up_24"
+                    app:tint="#FFA8F0C6" />
+
+                <ImageView
+                    android:id="@+id/arrow_accept_1"
+                    android:layout_width="20dp"
+                    android:layout_height="14dp"
+                    android:alpha="0.90"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron_up_24"
+                    app:tint="#FFA8F0C6" />
+            </LinearLayout>
+
+            <!-- Draggable Pull-Up Accept Button -->
+            <ImageButton
+                android:id="@+id/btn_accept"
+                android:layout_width="@dimen/oc_video_incoming_btn_size"
+                android:layout_height="@dimen/oc_video_incoming_btn_size"
+                android:layout_gravity="bottom|center_horizontal"
+                android:background="@drawable/bg_call_accept_button"
+                android:contentDescription="@string/call_pull_up_accept"
+                android:elevation="6dp"
+                android:padding="16dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/outline_call_24"
+                app:tint="#FFFFFF" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/text_accept_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="sans-serif-bold"
+            android:text="@string/friends_accept_button"
+            android:textColor="@color/color_call_accept_label"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:id="@+id/text_accept_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:alpha="0.72"
+            android:fontFamily="sans-serif"
+            android:text="@string/call_pull_up_hint"
+            android:textColor="@color/color_call_text_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</LinearLayout>

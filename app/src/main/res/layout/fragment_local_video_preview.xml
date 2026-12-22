@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/card_local_preview"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:clipChildren="true"
+    android:clipToPadding="true"
+    android:elevation="0dp">
+
+    <!-- Zero black bar local WebRTC camera preview with smooth rounded clipping -->
+    <org.webrtc.SurfaceViewRenderer
+        android:id="@+id/local_video_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center" />
+
+    <!-- Camera Off state overlay -->
+    <LinearLayout
+        android:id="@+id/layout_local_camera_off"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_video_local_off"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="8dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <ImageView
+            android:id="@+id/icon_local_camera_off"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:contentDescription="@string/call_video_camera_off"
+            android:src="@drawable/baseline_videocam_off_24"
+            app:tint="@color/color_call_local_off_fg" />
+
+        <TextView
+            android:id="@+id/text_local_camera_off"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:text="@string/call_video_camera_off"
+            android:textColor="@color/color_call_local_off_fg"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</FrameLayout>

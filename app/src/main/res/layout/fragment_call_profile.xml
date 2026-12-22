@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/scroll_call_profile"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:overScrollMode="ifContentScrolls"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:id="@+id/layout_remote_placeholder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/oc_page_padding_h"
+        android:paddingVertical="12dp">
+
+        <!-- Clean Peer Avatar (NO pulse ring behind profile!) -->
+        <FrameLayout
+            android:id="@+id/layout_avatar_container"
+            android:layout_width="@dimen/oc_call_avatar_ring_size"
+            android:layout_height="@dimen/oc_call_avatar_ring_size">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/img_contact_avatar"
+                android:layout_width="@dimen/oc_call_avatar_size"
+                android:layout_height="@dimen/oc_call_avatar_size"
+                android:layout_gravity="center"
+                android:contentDescription="@string/common_avatar_cd"
+                android:elevation="8dp"
+                android:scaleType="centerCrop"
+                android:visibility="gone"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.OpenChat.Circle"
+                app:strokeColor="#66FFFFFF"
+                app:strokeWidth="2.5dp"
+                tools:src="@drawable/ic_call_avatar_placeholder"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/text_contact_initial"
+                android:layout_width="@dimen/oc_call_avatar_size"
+                android:layout_height="@dimen/oc_call_avatar_size"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_avatar_circle"
+                android:backgroundTint="@color/color_primary"
+                android:elevation="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:textColor="@color/color_on_primary"
+                android:textSize="38sp"
+                tools:text="M"
+                tools:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Peer Name -->
+        <TextView
+            android:id="@+id/text_contact_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:letterSpacing="-0.015"
+            android:maxLines="2"
+            android:shadowColor="#55000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:textColor="@color/color_call_text_primary"
+            android:textSize="@dimen/oc_text_call_name"
+            tools:text="Maya Lin" />
+
+        <!-- Status / Duration Pill -->
+        <LinearLayout
+            android:id="@+id/layout_status_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_call_pill_surface"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="8dp">
+
+            <View
+                android:id="@+id/view_status_dot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_online_dot"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/text_call_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:textColor="@color/color_call_text_primary"
+                android:textSize="@dimen/oc_text_call_status"
+                tools:text="Calling..." />
+        </LinearLayout>
+
+        <!-- Quality / Subtitle / HD Audio Caption -->
+        <TextView
+            android:id="@+id/text_audio_quality_caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="sans-serif"
+            android:gravity="center"
+            android:text="@string/call_hd_voice_caption"
+            android:textColor="@color/color_call_text_secondary"
+            android:textSize="12.5sp" />
+
+        <!-- Optional E2EE chip for Video Call Stage -->
+        <LinearLayout
+            android:id="@+id/layout_video_security_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_call_security_pill"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="5dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <ImageView
+                android:id="@+id/icon_video_security_badge"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@string/call_encrypted_cd"
+                android:src="@drawable/ic_verified_shield_24"
+                app:tint="@color/color_call_security_fg" />
+
+            <TextView
+                android:id="@+id/text_video_security_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:text="@string/call_encrypted_banner"
+                android:textColor="@color/color_call_security_fg"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

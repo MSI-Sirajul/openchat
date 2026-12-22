@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_call_background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_call_bg">
+
+    <!-- Optional custom theme wallpaper fallback -->
+    <ImageView
+        android:id="@+id/img_audio_call_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <!-- Full-screen heavily blurred peer profile photo backdrop -->
+    <ImageView
+        android:id="@+id/img_call_bg_blur"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <!-- Atmospheric scrim for crisp legibility over any blurred photo brightness -->
+    <View
+        android:id="@+id/view_audio_call_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_call_scrim_gradient"
+        android:visibility="gone" />
+
+</FrameLayout>

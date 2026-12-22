@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/card_control_dock"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    app:cardBackgroundColor="@color/color_call_control_dock"
+    app:cardCornerRadius="30dp"
+    app:cardElevation="8dp"
+    app:cardPreventCornerOverlap="false"
+    app:strokeColor="@color/color_call_control_dock_stroke"
+    app:strokeWidth="1dp">
+
+    <LinearLayout
+        android:id="@+id/layout_active_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="14dp">
+
+        <!-- Mute Mic -->
+        <LinearLayout
+            android:id="@+id/group_mute"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/oc_audio_call_btn_gap"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btn_mute"
+                android:layout_width="@dimen/oc_audio_call_btn_size"
+                android:layout_height="@dimen/oc_audio_call_btn_size"
+                android:background="@drawable/bg_call_control_button"
+                android:contentDescription="@string/call_mute_mic_cd"
+                android:elevation="1dp"
+                android:padding="13dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_mic_24"
+                app:tint="@color/color_call_control_btn_icon" />
+
+            <TextView
+                android:id="@+id/text_mute_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/call_mute"
+                android:textColor="@color/color_call_text_secondary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <!-- Camera Toggle (Video Call mode only) -->
+        <LinearLayout
+            android:id="@+id/group_camera_toggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/oc_video_call_btn_gap"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/btn_camera_toggle"
+                android:layout_width="@dimen/oc_video_call_btn_size"
+                android:layout_height="@dimen/oc_video_call_btn_size"
+                android:background="@drawable/bg_call_control_button"
+                android:contentDescription="@string/call_disable_camera_cd"
+                android:elevation="1dp"
+                android:padding="11dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/baseline_videocam_24"
+                app:tint="@color/color_call_control_btn_icon" />
+        </LinearLayout>
+
+        <!-- Switch Camera (Video Call mode only) -->
+        <LinearLayout
+            android:id="@+id/group_switch_camera"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/oc_video_call_btn_gap"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/btn_switch_camera"
+                android:layout_width="@dimen/oc_video_call_btn_size"
+                android:layout_height="@dimen/oc_video_call_btn_size"
+                android:background="@drawable/bg_call_control_button"
+                android:contentDescription="@string/call_video_switch_camera_cd"
+                android:elevation="1dp"
+                android:padding="11dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/baseline_cameraswitch_24"
+                app:tint="@color/color_call_control_btn_icon" />
+        </LinearLayout>
+
+        <!-- Audio Route (Bluetooth / Headset / Speaker / Earpiece) -->
+        <LinearLayout
+            android:id="@+id/group_speaker"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/oc_audio_call_btn_gap"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btn_speaker"
+                android:layout_width="@dimen/oc_audio_call_btn_size"
+                android:layout_height="@dimen/oc_audio_call_btn_size"
+                android:background="@drawable/bg_call_control_button"
+                android:contentDescription="@string/call_switch_audio_route_cd"
+                android:elevation="1dp"
+                android:padding="13dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_earpiece_24"
+                app:tint="@color/color_call_control_btn_icon" />
+
+            <TextView
+                android:id="@+id/text_speaker_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/call_earpiece"
+                android:textColor="@color/color_call_text_secondary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <!-- End / Cancel Call -->
+        <LinearLayout
+            android:id="@+id/group_end_call"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btn_end_call"
+                android:layout_width="@dimen/oc_audio_call_end_btn_size"
+                android:layout_height="@dimen/oc_audio_call_end_btn_size"
+                android:background="@drawable/bg_call_end_button"
+                android:contentDescription="@string/call_end_voice_cd"
+                android:elevation="4dp"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_call_end_24"
+                app:tint="#FFFFFF" />
+
+            <TextView
+                android:id="@+id/text_end_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:fontFamily="sans-serif-bold"
+                android:text="@string/call_end_short"
+                android:textColor="@color/color_call_decline_label"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

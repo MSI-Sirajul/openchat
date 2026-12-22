@@ -1,8 +1,6 @@
 package com.msi.openchat.feature.videocall
 
 import android.Manifest
-import android.animation.ObjectAnimator
-import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -11,28 +9,20 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
-import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -50,6 +40,11 @@ import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeManager
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
+import com.msi.openchat.feature.calls.ui.CallBackgroundFragment
+import com.msi.openchat.feature.calls.ui.CallControlBarFragment
+import com.msi.openchat.feature.calls.ui.CallHeaderFragment
+import com.msi.openchat.feature.calls.ui.CallIncomingActionsFragment
+import com.msi.openchat.feature.calls.ui.CallProfileFragment
 import com.msi.openchat.service.call.AudioRoute
 import com.msi.openchat.service.call.CallMediaType
 import com.msi.openchat.service.call.CallPhase
@@ -69,22 +64,31 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.hypot
 
 /**
  * Single unified Activity for ALL video call states:
  * OutgoingRinging, IncomingRinging, Connected, and Ended.
  *
- * Uses one layout (`activity_video_call.xml`) with zero Activity/Fragment transitions,
- * zero layout swaps, zero `setContentView` re-calls, PiP support, and 200-300ms animations
- * triggered strictly on [CallPhase] changes via `distinctUntilChanged()`.
+ * Composes 6 reusable modular Fragments:
+ * - [CallBackgroundFragment]: full-screen blurred peer photo / wallpaper backdrop
+ * - [CallHeaderFragment]: back button, peer avatar/name/quality subtitle & live timer pill
+ * - [CallProfileFragment]: peer avatar/name/status stage when waiting or remote cam off (no pulse ring)
+ * - [LocalVideoPreviewFragment]: full-screen outgoing camera morphing smoothly into floating rounded overlay
+ * - [CallControlBarFragment]: outgoing/connected Mute, Camera, Switch Camera, Audio Route & End dock
+ * - [CallIncomingActionsFragment]: animated pull-up-to-accept & pull-up-to-decline controls
  */
 class VideoCallActivity : AppCompatActivity() {
 
     private val tag = "OpenChat_VideoCallUI"
 
     private lateinit var binding: ActivityVideoCallBinding
+    private lateinit var backgroundFragment: CallBackgroundFragment
+    private lateinit var headerFragment: CallHeaderFragment
+    private lateinit var profileFragment: CallProfileFragment
+    private lateinit var controlBarFragment: CallControlBarFragment
+    private lateinit var incomingActionsFragment: CallIncomingActionsFragment
+    private lateinit var localPreviewFragment: LocalVideoPreviewFragment
+
     private var videoService: VideoCallService? = null
     private var isServiceBound = false
 
@@ -105,14 +109,9 @@ class VideoCallActivity : AppCompatActivity() {
     }
 
     private var activeCallWakeLock: PowerManager.WakeLock? = null
-    private var pulseAnimator: ObjectAnimator? = null
     private var dismissReceiver: BroadcastReceiver? = null
     private var incomingSessionJob: Job? = null
     private var peerProfileJob: Job? = null
-
-    private var hasDraggedPreview = false
-    private var pendingResizeCenterX: Float? = null
-    private var pendingResizeCenterY: Float? = null
 
     private var isOutgoing = false
     private var isIncoming = false
@@ -129,6 +128,7 @@ class VideoCallActivity : AppCompatActivity() {
     private var lastRenderedPhase: CallPhase? = null
     private var latestResolvedTheme: ResolvedTheme? = null
     private var isRemoteVideoShowing: Boolean = false
+    private var isLocalPreviewFullscreen: Boolean = false
     private var latestControlVisualKey: ControlVisualKey = ControlVisualKey(
         isMuted = false,
         isCameraEnabled = true,
@@ -301,15 +301,15 @@ class VideoCallActivity : AppCompatActivity() {
 
         binding = ActivityVideoCallBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        setupFragments()
         ensureKeepScreenOn()
-        acquireCallWakeLock(causeWakeUp = isIncoming)
+        acquireCallWakeLock()
 
         VideoCallManager.initialize(applicationContext)
         VideoCallManager.resumeActivityClassName = VideoCallActivity::class.java.name
 
         setupEdgeToEdge()
-        setupViews()
-        setupDraggablePreview()
         setupBackNavigation()
         registerDismissReceiver()
         bindVideoService()
@@ -318,6 +318,81 @@ class VideoCallActivity : AppCompatActivity() {
         observeVideoManagerState()
         observeReactiveUi()
         checkPermissionsAndStart()
+    }
+
+    private fun setupFragments() {
+        val fm = supportFragmentManager
+        backgroundFragment = (fm.findFragmentById(R.id.fragment_call_background) as? CallBackgroundFragment)
+            ?: CallBackgroundFragment()
+        headerFragment = (fm.findFragmentById(R.id.fragment_call_header) as? CallHeaderFragment)
+            ?: CallHeaderFragment()
+        profileFragment = (fm.findFragmentById(R.id.fragment_call_profile) as? CallProfileFragment)
+            ?: CallProfileFragment()
+        controlBarFragment = (fm.findFragmentById(R.id.fragment_call_control_bar) as? CallControlBarFragment)
+            ?: CallControlBarFragment()
+        incomingActionsFragment = (fm.findFragmentById(R.id.fragment_call_incoming_actions) as? CallIncomingActionsFragment)
+            ?: CallIncomingActionsFragment()
+        localPreviewFragment = (fm.findFragmentById(R.id.fragment_local_video_preview) as? LocalVideoPreviewFragment)
+            ?: LocalVideoPreviewFragment()
+
+        if (fm.findFragmentById(R.id.fragment_call_background) == null) {
+            fm.beginTransaction()
+                .replace(R.id.fragment_call_background, backgroundFragment)
+                .replace(R.id.fragment_local_video_preview, localPreviewFragment)
+                .replace(R.id.fragment_call_profile, profileFragment)
+                .replace(R.id.fragment_call_header, headerFragment)
+                .replace(R.id.fragment_call_control_bar, controlBarFragment)
+                .replace(R.id.fragment_call_incoming_actions, incomingActionsFragment)
+                .commitNow()
+        }
+
+        backgroundFragment.setBackdropPolarityListener {
+            applyDynamicVideoTheme()
+        }
+        headerFragment.configure(isVideo = true) {
+            onBackPressedDispatcher.onBackPressed()
+        }
+        profileFragment.configure(isVideoCall = true)
+        controlBarFragment.configure(
+            isVideo = true,
+            callback = object : CallControlBarFragment.Listener {
+                override fun onMuteClicked() {
+                    videoService?.toggleMute() ?: VideoCallManager.toggleMute()
+                }
+
+                override fun onAudioRouteClicked() {
+                    videoService?.cycleAudioRoute() ?: VideoCallManager.cycleAudioRoute()
+                }
+
+                override fun onCameraToggleClicked() {
+                    videoService?.toggleCamera() ?: VideoCallManager.toggleCamera()
+                }
+
+                override fun onSwitchCameraClicked() {
+                    videoService?.switchCamera() ?: VideoCallManager.switchCamera()
+                }
+
+                override fun onEndCallClicked() {
+                    val reason = if (_uiState.value is CallUiState.OutgoingRinging) {
+                        getString(R.string.call_cancelled_by_caller)
+                    } else {
+                        getString(R.string.call_ended_by_user)
+                    }
+                    endOrCancelCall(reason)
+                }
+            }
+        )
+        incomingActionsFragment.configure(
+            isVideo = true,
+            onAcceptAction = { acceptIncomingCall() },
+            onDeclineAction = { declineIncomingCall() }
+        )
+        localPreviewFragment.setOnRendererReadyListener { renderer ->
+            renderer.keepScreenOn = true
+            if (hasCameraAndMicPermissions()) {
+                attachRenderers()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -374,9 +449,13 @@ class VideoCallActivity : AppCompatActivity() {
 
     private fun emitInitialState() {
         val current = VideoCallManager.uiState.value
-        if (current.status !is VideoCallStatus.Idle &&
-            (targetCallId.isBlank() || current.callId == targetCallId || current.callId.isBlank())
-        ) {
+        val matchesCall = when {
+            current.status is VideoCallStatus.Idle -> false
+            targetCallId.isNotBlank() && current.callId.isNotBlank() -> current.callId == targetCallId
+            targetCallId.isNotBlank() && current.callId.isBlank() -> false
+            else -> true
+        }
+        if (matchesCall) {
             syncFromVideoManager(current)
             return
         }
@@ -433,17 +512,17 @@ class VideoCallActivity : AppCompatActivity() {
         if (::binding.isInitialized) {
             binding.rootVideoCall.keepScreenOn = true
             binding.remoteVideoView.keepScreenOn = true
-            binding.localVideoView.keepScreenOn = true
+            localPreviewFragment.getLocalVideoView()?.keepScreenOn = true
         }
     }
 
     private fun setupEdgeToEdge() {
-        val topBase = binding.layoutTopBar.paddingTop
+        val topBase = binding.fragmentCallHeader.paddingTop
         val bottomLp = binding.layoutBottomControls.layoutParams as? ViewGroup.MarginLayoutParams
         val baseBottomMargin = bottomLp?.bottomMargin ?: 0
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootVideoCall) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.layoutTopBar.updatePadding(top = systemBars.top + (topBase / 3))
+            binding.fragmentCallHeader.updatePadding(top = systemBars.top + topBase)
             (binding.layoutBottomControls.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
                 lp.bottomMargin = baseBottomMargin + systemBars.bottom
                 binding.layoutBottomControls.layoutParams = lp
@@ -490,7 +569,7 @@ class VideoCallActivity : AppCompatActivity() {
         }
     }
 
-    private fun acquireCallWakeLock(causeWakeUp: Boolean = false) {
+    private fun acquireCallWakeLock() {
         try {
             if (activeCallWakeLock?.isHeld == true) return
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
@@ -542,10 +621,11 @@ class VideoCallActivity : AppCompatActivity() {
     private fun attachRenderers() {
         if (!hasCameraAndMicPermissions()) return
         val inPip = isInPictureInPictureMode
-        if (!inPip && !localRendererAttached && binding.cardLocalPreview.visibility == View.VISIBLE) {
-            binding.localVideoView.setZOrderMediaOverlay(true)
-            videoService?.attachLocalRenderer(binding.localVideoView)
-                ?: VideoCallManager.attachLocalRenderer(binding.localVideoView)
+        val localView = localPreviewFragment.getLocalVideoView()
+        if (!inPip && !localRendererAttached && localView != null && binding.fragmentLocalVideoPreview.visibility == View.VISIBLE) {
+            localView.setZOrderMediaOverlay(!isLocalPreviewFullscreen)
+            videoService?.attachLocalRenderer(localView)
+                ?: VideoCallManager.attachLocalRenderer(localView)
             localRendererAttached = true
         }
         if (!remoteRendererAttached) {
@@ -559,10 +639,11 @@ class VideoCallActivity : AppCompatActivity() {
         try {
             videoService?.detachLocalRenderer() ?: VideoCallManager.detachLocalRenderer()
         } catch (_: Throwable) {}
+        val localView = localPreviewFragment.getLocalVideoView()
         if (localRendererAttached) {
             localRendererAttached = false
-            try { binding.localVideoView.clearImage() } catch (_: Throwable) {}
-            try { binding.localVideoView.release() } catch (_: Throwable) {}
+            try { localView?.clearImage() } catch (_: Throwable) {}
+            try { localView?.release() } catch (_: Throwable) {}
         }
     }
 
@@ -570,61 +651,17 @@ class VideoCallActivity : AppCompatActivity() {
         try {
             videoService?.detachRenderers() ?: VideoCallManager.detachRenderers()
         } catch (_: Throwable) {}
+        val localView = localPreviewFragment.getLocalVideoView()
         if (localRendererAttached) {
             localRendererAttached = false
-            try { binding.localVideoView.clearImage() } catch (_: Throwable) {}
-            try { binding.localVideoView.release() } catch (_: Throwable) {}
+            try { localView?.clearImage() } catch (_: Throwable) {}
+            try { localView?.release() } catch (_: Throwable) {}
         }
         if (remoteRendererAttached) {
             remoteRendererAttached = false
             try { binding.remoteVideoView.clearImage() } catch (_: Throwable) {}
             try { binding.remoteVideoView.release() } catch (_: Throwable) {}
         }
-    }
-
-    private fun setupViews() {
-        binding.localVideoView.setZOrderMediaOverlay(true)
-        applyLocalPreviewRoundedCorners()
-        if (hasCameraAndMicPermissions()) {
-            attachRenderers()
-        }
-
-        binding.btnBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-        binding.btnMute.setOnClickListener {
-            videoService?.toggleMute() ?: VideoCallManager.toggleMute()
-        }
-        binding.btnCameraToggle.setOnClickListener {
-            videoService?.toggleCamera() ?: VideoCallManager.toggleCamera()
-        }
-        binding.btnSwitchCamera.setOnClickListener {
-            videoService?.switchCamera() ?: VideoCallManager.switchCamera()
-        }
-        binding.btnSpeaker.setOnClickListener {
-            videoService?.cycleAudioRoute() ?: VideoCallManager.cycleAudioRoute()
-        }
-        binding.btnEndCall.setOnClickListener {
-            val reason = if (_uiState.value is CallUiState.OutgoingRinging) {
-                getString(R.string.call_cancelled_by_caller)
-            } else {
-                getString(R.string.call_ended_by_user)
-            }
-            endOrCancelCall(reason)
-        }
-        binding.btnAcceptIncoming.setOnClickListener {
-            acceptIncomingCall()
-        }
-        binding.btnDeclineIncoming.setOnClickListener {
-            declineIncomingCall()
-        }
-    }
-
-    private fun applyLocalPreviewRoundedCorners() {
-        val cornerRadiusPx = LocalVideoPreviewLayoutHelper.CORNER_RADIUS_DP * resources.displayMetrics.density
-        LocalVideoPreviewLayoutHelper.applySmoothRoundedCorners(binding.cardLocalPreview, cornerRadiusPx)
-        LocalVideoPreviewLayoutHelper.applySmoothRoundedCorners(binding.localVideoView, cornerRadiusPx)
-        LocalVideoPreviewLayoutHelper.applySmoothRoundedCorners(binding.layoutLocalCameraOff, cornerRadiusPx)
     }
 
     private fun endOrCancelCall(reason: String) {
@@ -638,244 +675,8 @@ class VideoCallActivity : AppCompatActivity() {
         finish()
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupDraggablePreview() {
-        val density = resources.displayMetrics.density
-        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
-        val snapInterpolator = DecelerateInterpolator()
-
-        var isPinching = false
-        var justFinishedPinch = false
-        var needReanchorDrag = false
-        var downRawX = 0f
-        var downRawY = 0f
-        var lastRawX = 0f
-        var lastRawY = 0f
-
-        var pinchBaseWidthPx = 0
-        var pinchScaleFactor = 1f
-        var pinchMinScale = 0.5f
-        var pinchMaxScale = 2.2f
-        var pinchCenterX = 0f
-        var pinchCenterY = 0f
-
-        binding.cardLocalPreview.addOnLayoutChangeListener { view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            val sizeChanged = (right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)
-            val boundsChanged = sizeChanged || left != oldLeft || top != oldTop
-            if (sizeChanged) {
-                applyLocalPreviewRoundedCorners()
-            }
-            val cx = pendingResizeCenterX
-            val cy = pendingResizeCenterY
-            if (boundsChanged && cx != null && cy != null) {
-                pendingResizeCenterX = null
-                pendingResizeCenterY = null
-                val pos = LocalVideoPreviewLayoutHelper.calculateCenteredPosition(
-                    centerX = cx,
-                    centerY = cy,
-                    widthPx = view.width,
-                    heightPx = view.height,
-                    parentWidthPx = binding.rootVideoCall.width,
-                    parentHeightPx = binding.rootVideoCall.height
-                )
-                view.x = pos.x
-                view.y = pos.y
-            }
-        }
-
-        val scaleDetector = ScaleGestureDetector(
-            this,
-            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                    val view = binding.cardLocalPreview
-                    view.animate().cancel()
-                    isPinching = true
-                    justFinishedPinch = false
-                    hasDraggedPreview = false
-                    pinchBaseWidthPx = (view.width.takeIf { it > 0 } ?: view.layoutParams.width).coerceAtLeast(1)
-                    val parentW = binding.rootVideoCall.width
-                    val parentH = binding.rootVideoCall.height
-                    val minSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
-                        currentWidthPx = pinchBaseWidthPx,
-                        scaleFactor = 0.01f,
-                        density = density,
-                        parentWidthPx = parentW,
-                        parentHeightPx = parentH
-                    )
-                    val maxSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
-                        currentWidthPx = pinchBaseWidthPx,
-                        scaleFactor = 100f,
-                        density = density,
-                        parentWidthPx = parentW,
-                        parentHeightPx = parentH
-                    )
-                    pinchMinScale = (minSize.widthPx.toFloat() / pinchBaseWidthPx).coerceAtMost(1f)
-                    pinchMaxScale = (maxSize.widthPx.toFloat() / pinchBaseWidthPx).coerceAtLeast(1f)
-                    pinchCenterX = view.x + (view.width / 2f)
-                    pinchCenterY = view.y + (view.height / 2f)
-                    pinchScaleFactor = 1f
-                    view.pivotX = view.width / 2f
-                    view.pivotY = view.height / 2f
-                    return true
-                }
-
-                override fun onScale(detector: ScaleGestureDetector): Boolean {
-                    val view = binding.cardLocalPreview
-                    val step = detector.scaleFactor
-                    if (!step.isFinite() || step <= 0f) return false
-
-                    val nextScale = (pinchScaleFactor * step).coerceIn(pinchMinScale, pinchMaxScale)
-                    if (abs(nextScale - pinchScaleFactor) >= 0.001f) {
-                        pinchScaleFactor = nextScale
-                        view.scaleX = nextScale
-                        view.scaleY = nextScale
-                    }
-                    return true
-                }
-
-                override fun onScaleEnd(detector: ScaleGestureDetector) {
-                    val view = binding.cardLocalPreview
-                    val parentW = binding.rootVideoCall.width
-                    val parentH = binding.rootVideoCall.height
-                    val targetSize = LocalVideoPreviewLayoutHelper.calculateScaledSize(
-                        currentWidthPx = pinchBaseWidthPx.coerceAtLeast(1),
-                        scaleFactor = pinchScaleFactor,
-                        density = density,
-                        parentWidthPx = parentW,
-                        parentHeightPx = parentH
-                    )
-
-                    view.scaleX = 1f
-                    view.scaleY = 1f
-
-                    val lp = view.layoutParams
-                    if (lp.width != targetSize.widthPx || lp.height != targetSize.heightPx) {
-                        pendingResizeCenterX = pinchCenterX
-                        pendingResizeCenterY = pinchCenterY
-                        lp.width = targetSize.widthPx
-                        lp.height = targetSize.heightPx
-                        view.layoutParams = lp
-                    } else if (parentW > 0 && parentH > 0) {
-                        val pos = LocalVideoPreviewLayoutHelper.calculateCenteredPosition(
-                            centerX = pinchCenterX,
-                            centerY = pinchCenterY,
-                            widthPx = view.width,
-                            heightPx = view.height,
-                            parentWidthPx = parentW,
-                            parentHeightPx = parentH
-                        )
-                        view.x = pos.x
-                        view.y = pos.y
-                    }
-
-                    isPinching = false
-                    justFinishedPinch = true
-                    hasDraggedPreview = false
-                }
-            }
-        )
-
-        binding.cardLocalPreview.setOnTouchListener { view, event ->
-            scaleDetector.onTouchEvent(event)
-
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    view.parent?.requestDisallowInterceptTouchEvent(true)
-                    view.animate().cancel()
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    lastRawX = event.rawX
-                    lastRawY = event.rawY
-                    hasDraggedPreview = false
-                    justFinishedPinch = false
-                    needReanchorDrag = false
-                    true
-                }
-                MotionEvent.ACTION_POINTER_DOWN -> {
-                    view.parent?.requestDisallowInterceptTouchEvent(true)
-                    view.animate().cancel()
-                    hasDraggedPreview = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (!isPinching && !scaleDetector.isInProgress && !justFinishedPinch && event.pointerCount == 1) {
-                        if (needReanchorDrag) {
-                            lastRawX = event.rawX
-                            lastRawY = event.rawY
-                            needReanchorDrag = false
-                        }
-                        val dx = event.rawX - lastRawX
-                        val dy = event.rawY - lastRawY
-                        val totalDist = hypot(
-                            (event.rawX - downRawX).toDouble(),
-                            (event.rawY - downRawY).toDouble()
-                        ).toFloat()
-
-                        if (hasDraggedPreview || totalDist > touchSlop) {
-                            hasDraggedPreview = true
-                            val parentWidth = binding.rootVideoCall.width.toFloat()
-                            val parentHeight = binding.rootVideoCall.height.toFloat()
-                            val cardWidth = view.width.toFloat()
-                            val cardHeight = view.height.toFloat()
-
-                            view.x = (view.x + dx).coerceIn(0f, (parentWidth - cardWidth).coerceAtLeast(0f))
-                            view.y = (view.y + dy).coerceIn(0f, (parentHeight - cardHeight).coerceAtLeast(0f))
-                        }
-                        lastRawX = event.rawX
-                        lastRawY = event.rawY
-                    }
-                    true
-                }
-                MotionEvent.ACTION_POINTER_UP -> {
-                    if (event.pointerCount <= 2 && !isPinching && !justFinishedPinch) {
-                        needReanchorDrag = true
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (hasDraggedPreview && !justFinishedPinch && !isPinching) {
-                        val parentWidth = binding.rootVideoCall.width.toFloat()
-                        val cardWidth = view.width.toFloat()
-                        if (parentWidth > 0f && cardWidth > 0f) {
-                            val margin = 16f * density
-                            val centerX = view.x + (cardWidth / 2f)
-                            val maxRightX = (parentWidth - cardWidth - margin).coerceAtLeast(0f)
-                            val targetX = if (centerX < (parentWidth / 2f)) {
-                                margin.coerceAtMost(maxRightX)
-                            } else {
-                                maxRightX
-                            }
-                            view.animate()
-                                .x(targetX)
-                                .setDuration(220L)
-                                .setInterpolator(snapInterpolator)
-                                .start()
-                        }
-                    }
-                    hasDraggedPreview = false
-                    justFinishedPinch = false
-                    needReanchorDrag = false
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    if (isPinching) {
-                        view.scaleX = 1f
-                        view.scaleY = 1f
-                        isPinching = false
-                    }
-                    hasDraggedPreview = false
-                    justFinishedPinch = false
-                    needReanchorDrag = false
-                    true
-                }
-                else -> false
-            }
-        }
-    }
-
     private fun checkPermissionsAndStart() {
         if (isIncoming && !autoAccept && !hasAcceptedIncoming) {
-            // Show incoming ringing UI immediately over lock screen without blocking on permissions first
             proceedWithCall()
             return
         }
@@ -897,9 +698,7 @@ class VideoCallActivity : AppCompatActivity() {
         }
 
         when {
-            autoAccept && targetCallId.isNotBlank() -> {
-                acceptIncomingCall()
-            }
+            autoAccept && targetCallId.isNotBlank() -> acceptIncomingCall()
             isOutgoing && targetPeerId.isNotBlank() -> {
                 acquireCallWakeLock()
                 VideoCallService.startService(this, targetPeerName)
@@ -907,7 +706,7 @@ class VideoCallActivity : AppCompatActivity() {
                     ?: VideoCallManager.startOutgoingCall(applicationContext, targetPeerId, targetPeerName)
             }
             isIncoming && targetCallId.isNotBlank() -> {
-                acquireCallWakeLock(causeWakeUp = true)
+                acquireCallWakeLock()
                 AppServiceManager.startCallRinging(
                     this,
                     targetCallId,
@@ -923,7 +722,7 @@ class VideoCallActivity : AppCompatActivity() {
         if (cid.isBlank()) return
         incomingSessionJob?.cancel()
         incomingSessionJob = lifecycleScope.launch {
-            val signaling = VideoCallSignaling(com.msi.openchat.core.di.ServiceLocator.sessionManager)
+            val signaling = VideoCallSignaling(ServiceLocator.sessionManager)
             signaling.listenCallSession(cid).collectLatest { session ->
                 if (hasAcceptedIncoming || isTerminating) return@collectLatest
                 if (session == null || session.status in listOf("ended", "declined", "missed", "failed", "busy", "cancelled", "canceled")) {
@@ -1000,10 +799,15 @@ class VideoCallActivity : AppCompatActivity() {
     }
 
     private fun syncFromVideoManager(mgrState: VideoCallUiState) {
+        if (targetCallId.isNotBlank() && mgrState.callId.isNotBlank() && mgrState.callId != targetCallId) {
+            return
+        }
         if (mgrState.status is VideoCallStatus.Idle && _uiState.value !is CallUiState.Ended) {
-            // Preserve initial local state until VideoCallManager moves out of Idle
             if (isIncoming && !hasAcceptedIncoming) return
             if (isOutgoing && mgrState.callId.isBlank()) return
+        }
+        if (isIncoming && !hasAcceptedIncoming && mgrState.callId.isBlank() && mgrState.status !is VideoCallStatus.IncomingRinging) {
+            return
         }
         _uiState.value = mgrState.toCallUiState(
             fallbackCallId = targetCallId,
@@ -1028,7 +832,6 @@ class VideoCallActivity : AppCompatActivity() {
                     }
                 }
 
-                // 1. Animate ONLY on CallPhase change via distinctUntilChanged
                 launch {
                     uiState
                         .map { it.phase() }
@@ -1038,22 +841,18 @@ class VideoCallActivity : AppCompatActivity() {
                         }
                 }
 
-                // 2. Peer identity & profile avatar
                 launch {
                     uiState
                         .map { it.peerId to it.peerName }
                         .distinctUntilChanged()
                         .collect { (peerId, name) ->
                             val resolved = name.ifBlank { getString(R.string.home_openchat_contact) }
-                            binding.textPeerName.text = resolved
-                            binding.textStageName.text = resolved
-                            binding.textRemoteAvatarInitial.text = resolved.take(1).uppercase()
-                            binding.textTopPeerAvatar.text = resolved.take(1).uppercase()
+                            headerFragment.setPeerIdentity(resolved, null)
+                            profileFragment.setPeerProfile(resolved, null)
                             loadAndObservePeerProfile(peerId, resolved)
                         }
                 }
 
-                // 3. Status / timer / placeholder status text
                 launch {
                     uiState
                         .map { state ->
@@ -1078,22 +877,16 @@ class VideoCallActivity : AppCompatActivity() {
                                 state is CallUiState.Connected && !state.isConnecting -> 1
                                 else -> 0
                             }
-                            Triple(timerLabel, stageLabel, indicatorState)
+                            val showDot = state is CallUiState.Connected && !state.isConnecting
+                            Quad(timerLabel, stageLabel, indicatorState, showDot)
                         }
                         .distinctUntilChanged()
-                        .collect { (timerLabel, stageLabel, indicatorState) ->
-                            binding.textCallTimer.text = timerLabel
-                            binding.textPlaceholderStatus.text = stageLabel
-                            val indicatorColor = when (indicatorState) {
-                                1 -> latestResolvedTheme?.global?.online ?: ContextCompat.getColor(this@VideoCallActivity, R.color.color_status_online)
-                                2 -> 0xFFF59E0B.toInt()
-                                else -> latestResolvedTheme?.global?.primary ?: ContextCompat.getColor(this@VideoCallActivity, R.color.color_primary)
-                            }
-                            binding.viewNetworkIndicator.backgroundTintList = ColorStateList.valueOf(indicatorColor)
+                        .collect { (timerLabel, stageLabel, indicatorState, showDot) ->
+                            headerFragment.setTimerAndIndicator(timerLabel, indicatorState)
+                            profileFragment.setStatus(stageLabel, showDot)
                         }
                 }
 
-                // 4. Remote video stage fade-in / fade-out + adaptive overlay polarity
                 launch {
                     uiState
                         .map { state -> state is CallUiState.Connected && state.hasRemoteVideo }
@@ -1103,7 +896,7 @@ class VideoCallActivity : AppCompatActivity() {
                             binding.remoteVideoView.visibility =
                                 if (hasRemoteVideo) View.VISIBLE else View.INVISIBLE
                             CallUiAnimator.fadeVisibility(
-                                view = binding.layoutRemotePlaceholder,
+                                view = binding.fragmentCallProfile,
                                 visible = !hasRemoteVideo,
                                 animate = lastRenderedPhase != null
                             )
@@ -1111,7 +904,6 @@ class VideoCallActivity : AppCompatActivity() {
                         }
                 }
 
-                // 5. Control icons, camera-off overlay, reconnecting banner & PiP actions
                 launch {
                     uiState
                         .map { state ->
@@ -1134,7 +926,13 @@ class VideoCallActivity : AppCompatActivity() {
                         .distinctUntilChanged()
                         .collect { key ->
                             latestControlVisualKey = key
-                            renderVideoControls(key)
+                            localPreviewFragment.setCameraEnabled(key.isCameraEnabled)
+                            controlBarFragment.renderStates(
+                                muted = key.isMuted,
+                                cameraEnabled = key.isCameraEnabled,
+                                activeRoute = key.activeAudioRoute,
+                                deviceName = (_uiState.value as? CallUiState.Connected)?.activeAudioDeviceName
+                            )
 
                             val inPip = isInPictureInPictureMode
                             binding.textReconnectingBanner.visibility =
@@ -1151,7 +949,6 @@ class VideoCallActivity : AppCompatActivity() {
                         }
                 }
 
-                // 6. Live adaptive video/audio quality & ping badge
                 launch {
                     uiState
                         .map { state ->
@@ -1168,7 +965,7 @@ class VideoCallActivity : AppCompatActivity() {
                         .distinctUntilChanged()
                         .collect { subtitle ->
                             if (subtitle.isNotBlank()) {
-                                binding.textPeerSubtitle.text = subtitle
+                                headerFragment.setSubtitle(subtitle)
                             }
                         }
                 }
@@ -1176,143 +973,29 @@ class VideoCallActivity : AppCompatActivity() {
         }
     }
 
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
     private fun applyDynamicVideoTheme() {
         val resolved = latestResolvedTheme ?: return
-        val stageBg = if (resolved.isAmoled || resolved.isDark) {
-            resolved.global.background
-        } else {
-            ColorUtils.blendARGB(resolved.global.background, resolved.global.primary, 0.06f)
-        }
-        window.decorView.setBackgroundColor(stageBg)
-        binding.rootVideoCall.setBackgroundColor(stageBg)
+        backgroundFragment.applyTheme(resolved)
 
-        val overlayDark = resolved.isDark || isRemoteVideoShowing
+        val liveBackdrop = isRemoteVideoShowing ||
+            isLocalPreviewFullscreen ||
+            backgroundFragment.isUsingBlurredPhotoOrWallpaper()
+        val overlayDark = resolved.isDark || liveBackdrop
+
+        window.decorView.setBackgroundColor(resolved.global.background)
+        binding.rootVideoCall.setBackgroundColor(resolved.global.background)
+
         val insetsController = WindowCompat.getInsetsController(window, binding.rootVideoCall)
         insetsController.isAppearanceLightStatusBars = !overlayDark
         insetsController.isAppearanceLightNavigationBars = !overlayDark
 
-        // Stage placeholder (visible when remote video is not active)
-        binding.textStageName.setTextColor(resolved.global.primaryText)
-        binding.textPlaceholderStatus.setTextColor(resolved.global.primaryText)
-        (binding.textPlaceholderStatus.background?.mutate() as? GradientDrawable)?.apply {
-            val pillFill = ColorUtils.blendARGB(resolved.global.surface, resolved.global.primary, if (resolved.isDark) 0.14f else 0.09f)
-            setColor(pillFill)
-            setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1), resolved.global.cardStroke)
-        }
-        (binding.ringPulse.background?.mutate() as? GradientDrawable)?.apply {
-            setColor(ColorUtils.setAlphaComponent(resolved.global.primary, if (resolved.isDark) 52 else 36))
-            setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(resolved.global.primary, 96))
-        }
-        binding.textRemoteAvatarInitial.backgroundTintList = ColorStateList.valueOf(resolved.global.primary)
-        binding.textRemoteAvatarInitial.setTextColor(resolved.global.onPrimary)
-        binding.imgRemoteAvatar.strokeColor = ColorStateList.valueOf(resolved.global.surface)
-
-        // Adaptive Top Bar & Dock surfaces (Daylight Material 3 when waiting; protective scrim during live video)
-        val topBarBg = if (isRemoteVideoShowing) {
-            ContextCompat.getColor(this, R.color.color_call_video_scrim_top)
-        } else {
-            Color.TRANSPARENT
-        }
-        val topFg = if (isRemoteVideoShowing) Color.WHITE else resolved.global.primaryText
-        val topSubFg = if (isRemoteVideoShowing) 0xFFD9E2EC.toInt() else resolved.global.secondaryText
-        val timerPillBg = if (isRemoteVideoShowing) {
-            0x73000000
-        } else {
-            ColorUtils.blendARGB(resolved.global.surface, resolved.global.primary, if (resolved.isDark) 0.14f else 0.09f)
-        }
-        val timerPillStroke = if (isRemoteVideoShowing) 0x40FFFFFF else resolved.global.cardStroke
-
-        binding.layoutTopBar.setBackgroundColor(topBarBg)
-        binding.btnBack.imageTintList = ColorStateList.valueOf(topFg)
-        binding.textPeerName.setTextColor(topFg)
-        binding.textPeerSubtitle.setTextColor(topSubFg)
-        binding.textCallTimer.setTextColor(topFg)
-        (binding.layoutTimerPill.background?.mutate() as? GradientDrawable)?.apply {
-            setColor(timerPillBg)
-            setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1), timerPillStroke)
-        }
-
-        val dockBg = when {
-            isRemoteVideoShowing -> ContextCompat.getColor(this, R.color.color_call_video_dock_overlay)
-            resolved.isAmoled -> resolved.global.surface
-            else -> ColorUtils.setAlphaComponent(resolved.global.surface, 244)
-        }
-        val dockStroke = if (isRemoteVideoShowing) 0x33FFFFFF else resolved.global.cardStroke
-        val density = resources.displayMetrics.density
-        binding.cardVideoDock.setCardBackgroundColor(dockBg)
-        binding.cardVideoDock.strokeColor = dockStroke
-        binding.cardVideoDock.strokeWidth = (1f * density).toInt().coerceAtLeast(1)
-        binding.cardVideoDock.radius = 28f * density
-        binding.cardVideoDock.cardElevation = if (resolved.isAmoled && !isRemoteVideoShowing) 0f else 6f * density
-
-        renderVideoControls(latestControlVisualKey)
-    }
-
-    private fun renderVideoControls(key: ControlVisualKey) {
-        val resolved = latestResolvedTheme
-        val darkDock = isRemoteVideoShowing || (resolved?.isDark == true)
-        val normalBg = when {
-            isRemoteVideoShowing -> 0x4DFFFFFF
-            resolved != null -> ColorUtils.blendARGB(resolved.global.surfaceVariant, resolved.global.primary, if (resolved.isDark) 0.10f else 0.05f)
-            else -> ContextCompat.getColor(this, R.color.color_call_control_btn_bg)
-        }
-        val normalFg = when {
-            isRemoteVideoShowing -> Color.WHITE
-            resolved != null -> resolved.global.primaryText
-            else -> ContextCompat.getColor(this, R.color.color_call_control_btn_icon)
-        }
-        val activeBg = resolved?.global?.primary ?: ContextCompat.getColor(this, R.color.color_call_control_btn_active_bg)
-        val activeFg = resolved?.global?.onPrimary ?: ContextCompat.getColor(this, R.color.color_call_control_btn_active_icon)
-        val mutedBg = if (darkDock) 0xFF4A1D21.toInt() else ContextCompat.getColor(this, R.color.color_call_control_muted_bg)
-        val mutedFg = if (darkDock) 0xFFFFB4AB.toInt() else ContextCompat.getColor(this, R.color.color_call_control_muted_icon)
-
-        if (key.isMuted) {
-            binding.btnMute.setImageResource(R.drawable.ic_mic_off_24)
-            binding.btnMute.backgroundTintList = ColorStateList.valueOf(mutedBg)
-            binding.btnMute.imageTintList = ColorStateList.valueOf(mutedFg)
-            binding.btnMute.contentDescription = getString(R.string.call_unmute_mic_cd)
-        } else {
-            binding.btnMute.setImageResource(R.drawable.ic_mic_24)
-            binding.btnMute.backgroundTintList = ColorStateList.valueOf(normalBg)
-            binding.btnMute.imageTintList = ColorStateList.valueOf(normalFg)
-            binding.btnMute.contentDescription = getString(R.string.call_mute_mic_cd)
-        }
-
-        if (key.isCameraEnabled) {
-            binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_24)
-            binding.btnCameraToggle.backgroundTintList = ColorStateList.valueOf(normalBg)
-            binding.btnCameraToggle.imageTintList = ColorStateList.valueOf(normalFg)
-            binding.btnCameraToggle.contentDescription = getString(R.string.call_disable_camera_cd)
-            binding.layoutLocalCameraOff.visibility = View.GONE
-        } else {
-            binding.btnCameraToggle.setImageResource(R.drawable.baseline_videocam_off_24)
-            binding.btnCameraToggle.backgroundTintList = ColorStateList.valueOf(mutedBg)
-            binding.btnCameraToggle.imageTintList = ColorStateList.valueOf(mutedFg)
-            binding.btnCameraToggle.contentDescription = getString(R.string.call_enable_camera_cd)
-            binding.layoutLocalCameraOff.visibility = View.VISIBLE
-        }
-
-        binding.btnSwitchCamera.backgroundTintList = ColorStateList.valueOf(normalBg)
-        binding.btnSwitchCamera.imageTintList = ColorStateList.valueOf(normalFg)
-        if (lastRenderedPhase == CallPhase.CONNECTED) {
-            CallUiAnimator.setControlEnabledInPlace(
-                clickableView = binding.btnSwitchCamera,
-                enabled = key.isCameraEnabled,
-                animate = false
-            )
-        }
-
-        val isRouteActive = key.activeAudioRoute != AudioRoute.EARPIECE
-        val routeIcon = when (key.activeAudioRoute) {
-            AudioRoute.BLUETOOTH -> R.drawable.ic_bluetooth_audio_24
-            AudioRoute.WIRED_HEADSET -> R.drawable.ic_headset_24
-            AudioRoute.SPEAKER -> R.drawable.ic_volume_up_24
-            AudioRoute.EARPIECE -> R.drawable.ic_earpiece_24
-        }
-        binding.btnSpeaker.setImageResource(routeIcon)
-        binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(if (isRouteActive) activeBg else normalBg)
-        binding.btnSpeaker.imageTintList = ColorStateList.valueOf(if (isRouteActive) activeFg else normalFg)
-        binding.btnSpeaker.contentDescription = getString(R.string.call_switch_audio_route_cd)
+        val showTopScrim = isRemoteVideoShowing || isLocalPreviewFullscreen
+        headerFragment.applyTheme(resolved, overlayDark = overlayDark, showTopScrim = showTopScrim)
+        profileFragment.applyTheme(resolved, useLightForegrounds = overlayDark)
+        controlBarFragment.applyTheme(resolved, darkSurface = overlayDark)
+        incomingActionsFragment.applyTheme(resolved, useLightForegrounds = overlayDark)
     }
 
     private data class ControlVisualKey(
@@ -1330,81 +1013,82 @@ class VideoCallActivity : AppCompatActivity() {
 
         when (newPhase) {
             CallPhase.OUTGOING_RINGING -> {
-                binding.layoutIncomingControls.visibility = View.GONE
+                incomingActionsFragment.setRowVisible(false)
+                binding.fragmentCallIncomingActions.visibility = View.GONE
                 if (!inPip) {
-                    binding.layoutActiveControls.visibility = View.VISIBLE
-                    binding.cardLocalPreview.visibility =
-                        if (hasCameraAndMicPermissions()) View.VISIBLE else View.GONE
+                    controlBarFragment.setRowVisible(true)
+                    binding.fragmentCallControlBar.visibility = View.VISIBLE
+                    val canShowLocal = hasCameraAndMicPermissions()
+                    binding.fragmentLocalVideoPreview.visibility = if (canShowLocal) View.VISIBLE else View.GONE
+                    isLocalPreviewFullscreen = canShowLocal
+                    if (canShowLocal) {
+                        localPreviewFragment.applyLayoutMode(
+                            container = binding.fragmentLocalVideoPreview,
+                            parent = binding.rootVideoCall,
+                            fullscreen = true,
+                            animate = false
+                        )
+                    }
                 }
-                CallUiAnimator.setControlEnabledInPlace(binding.btnEndCall, enabled = true, animate = false)
-                CallUiAnimator.setControlEnabledInPlace(binding.btnMute, enabled = false, animate = false)
-                CallUiAnimator.setControlEnabledInPlace(binding.btnCameraToggle, enabled = false, animate = false)
-                CallUiAnimator.setControlEnabledInPlace(binding.btnSwitchCamera, enabled = false, animate = false)
-                CallUiAnimator.setControlEnabledInPlace(binding.btnSpeaker, enabled = false, animate = false)
-
-                if (pulseAnimator?.isRunning != true) {
-                    pulseAnimator = CallUiAnimator.startPulseRing(binding.ringPulse)
-                }
+                controlBarFragment.setControlsEnabled(enabled = false, animate = false)
+                applyDynamicVideoTheme()
             }
 
             CallPhase.INCOMING_RINGING -> {
-                binding.layoutActiveControls.visibility = View.GONE
+                controlBarFragment.setRowVisible(false)
+                binding.fragmentCallControlBar.visibility = View.GONE
+                isLocalPreviewFullscreen = false
                 if (!inPip) {
-                    binding.layoutIncomingControls.visibility = View.VISIBLE
-                    binding.cardLocalPreview.visibility = View.GONE
+                    incomingActionsFragment.setRowVisible(true)
+                    binding.fragmentCallIncomingActions.visibility = View.VISIBLE
+                    binding.fragmentLocalVideoPreview.visibility = View.GONE
                 }
-
-                if (pulseAnimator?.isRunning != true) {
-                    pulseAnimator = CallUiAnimator.startPulseRing(binding.ringPulse)
-                }
+                applyDynamicVideoTheme()
             }
 
             CallPhase.CONNECTED -> {
                 AppServiceManager.stopCallRinging(this)
-                CallUiAnimator.stopPulseRing(pulseAnimator, binding.ringPulse)
-                pulseAnimator = null
+                val morphFromFullscreen = isLocalPreviewFullscreen && prevPhase == CallPhase.OUTGOING_RINGING
+                isLocalPreviewFullscreen = false
 
                 if (!inPip) {
-                    binding.cardLocalPreview.visibility = View.VISIBLE
+                    binding.fragmentLocalVideoPreview.visibility = View.VISIBLE
+                    localPreviewFragment.applyLayoutMode(
+                        container = binding.fragmentLocalVideoPreview,
+                        parent = binding.rootVideoCall,
+                        fullscreen = false,
+                        animate = morphFromFullscreen
+                    )
                     if (hasCameraAndMicPermissions()) {
                         attachRenderers()
                     }
                 }
 
                 if (animate && prevPhase == CallPhase.INCOMING_RINGING) {
+                    controlBarFragment.resetGroupAlphas()
+                    controlBarFragment.setRowVisible(true)
+                    incomingActionsFragment.setRowVisible(false)
                     CallUiAnimator.crossFadeIncomingToActive(
-                        incomingRow = binding.layoutIncomingControls,
-                        activeRow = binding.layoutActiveControls,
-                        activeButtonsToEnable = listOf(
-                            binding.btnMute,
-                            binding.btnCameraToggle,
-                            binding.btnSwitchCamera,
-                            binding.btnSpeaker,
-                            binding.btnEndCall
-                        )
+                        incomingRow = binding.fragmentCallIncomingActions,
+                        activeRow = binding.fragmentCallControlBar,
+                        activeButtonsToEnable = controlBarFragment.getActiveButtons()
                     )
                 } else {
-                    binding.layoutIncomingControls.visibility = View.GONE
+                    incomingActionsFragment.setRowVisible(false)
+                    binding.fragmentCallIncomingActions.visibility = View.GONE
                     if (!inPip) {
-                        binding.layoutActiveControls.visibility = View.VISIBLE
+                        controlBarFragment.setRowVisible(true)
+                        binding.fragmentCallControlBar.visibility = View.VISIBLE
                     }
-                    CallUiAnimator.setControlEnabledInPlace(binding.btnEndCall, enabled = true, animate = false)
-                    CallUiAnimator.setControlEnabledInPlace(binding.btnMute, enabled = true, animate = animate)
-                    CallUiAnimator.setControlEnabledInPlace(binding.btnCameraToggle, enabled = true, animate = animate)
-                    CallUiAnimator.setControlEnabledInPlace(
-                        binding.btnSwitchCamera,
-                        enabled = latestControlVisualKey.isCameraEnabled,
-                        animate = animate
-                    )
-                    CallUiAnimator.setControlEnabledInPlace(binding.btnSpeaker, enabled = true, animate = animate)
+                    controlBarFragment.setControlsEnabled(enabled = true, animate = animate)
                 }
+                applyDynamicVideoTheme()
             }
 
             CallPhase.ENDED -> {
                 incomingSessionJob?.cancel()
                 AppServiceManager.stopCallRinging(this)
-                CallUiAnimator.stopPulseRing(pulseAnimator, binding.ringPulse)
-                pulseAnimator = null
+                incomingActionsFragment.setRowVisible(false)
                 releaseRenderers()
                 val reason = (_uiState.value as? CallUiState.Ended)?.reason.orEmpty()
                 if (reason.isNotBlank() && !isTerminating) {
@@ -1420,6 +1104,26 @@ class VideoCallActivity : AppCompatActivity() {
     private fun enterPipMode(): Boolean {
         val isMuted = VideoCallManager.uiState.value.isMicMuted
         return VideoCallPipHelper.enterPip(this, binding.remoteVideoView, isMuted)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!isInPictureInPictureMode && binding.fragmentLocalVideoPreview.visibility == View.VISIBLE) {
+            localPreviewFragment.applyLayoutMode(
+                container = binding.fragmentLocalVideoPreview,
+                parent = binding.rootVideoCall,
+                fullscreen = isLocalPreviewFullscreen,
+                animate = false
+            )
+        }
+        if (isInPictureInPictureMode || isCallPipEligible()) {
+            VideoCallPipHelper.updateParamsForCallState(
+                this,
+                binding.remoteVideoView,
+                latestControlVisualKey.isMuted,
+                autoEnterEnabled = isCallPipEligible()
+            )
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -1440,14 +1144,20 @@ class VideoCallActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
             releaseLocalRenderer()
-            binding.layoutTopBar.visibility = View.GONE
+            binding.fragmentCallHeader.visibility = View.GONE
             binding.layoutBottomControls.visibility = View.GONE
-            binding.cardLocalPreview.visibility = View.GONE
+            binding.fragmentLocalVideoPreview.visibility = View.GONE
             binding.textReconnectingBanner.visibility = View.GONE
         } else {
-            binding.layoutTopBar.visibility = View.VISIBLE
+            binding.fragmentCallHeader.visibility = View.VISIBLE
             binding.layoutBottomControls.visibility = View.VISIBLE
-            binding.cardLocalPreview.visibility = View.VISIBLE
+            binding.fragmentLocalVideoPreview.visibility = View.VISIBLE
+            localPreviewFragment.applyLayoutMode(
+                container = binding.fragmentLocalVideoPreview,
+                parent = binding.rootVideoCall,
+                fullscreen = isLocalPreviewFullscreen,
+                animate = false
+            )
             if (!isFinishing && VideoCallManager.isCallActive() && hasCameraAndMicPermissions()) {
                 attachRenderers()
             }
@@ -1515,36 +1225,13 @@ class VideoCallActivity : AppCompatActivity() {
             else -> fallbackName
         }
         val avatarUrl = AvatarHelper.resolveAvatarUrl(profile)
-        binding.textPeerName.text = resolvedName
-        binding.textStageName.text = resolvedName
-        binding.textRemoteAvatarInitial.text = resolvedName.take(1).uppercase()
-
-        AvatarHelper.loadAvatar(
-            imageView = binding.imgTopPeerAvatar,
-            letterTextView = binding.textTopPeerAvatar,
-            avatarUrl = avatarUrl,
-            displayName = resolvedName,
-            fallbackDrawable = R.drawable.ic_call_avatar_placeholder
-        )
-
-        if (!avatarUrl.isNullOrBlank()) {
-            AvatarHelper.loadAvatar(
-                imageView = binding.imgRemoteAvatar,
-                letterTextView = binding.textRemoteAvatarInitial,
-                avatarUrl = avatarUrl,
-                displayName = resolvedName,
-                fallbackDrawable = R.drawable.ic_call_avatar_placeholder
-            )
-        } else {
-            binding.imgRemoteAvatar.visibility = View.GONE
-            binding.textRemoteAvatarInitial.visibility = View.VISIBLE
-        }
+        headerFragment.setPeerIdentity(resolvedName, avatarUrl)
+        profileFragment.setPeerProfile(resolvedName, avatarUrl)
+        backgroundFragment.setPeerAvatarUrl(avatarUrl)
     }
 
     override fun onDestroy() {
         AppServiceManager.stopCallRinging(this)
-        pulseAnimator?.cancel()
-        pulseAnimator = null
         incomingSessionJob?.cancel()
         peerProfileJob?.cancel()
         dismissReceiver?.let {
