@@ -296,7 +296,8 @@ class CallControlBarFragment : Fragment() {
         }
         val dockStroke = if (darkSurface) 0x30FFFFFF else resolved.global.cardStroke
         val labelColor = if (darkSurface) 0xFFE2E8F0.toInt() else resolved.global.secondaryText
-        val endLabelColor = if (darkSurface) 0xFFFFB4AB.toInt() else ContextCompat.getColor(requireContext(), R.color.color_call_decline_label)
+        val ctx = context ?: return
+        val endLabelColor = if (darkSurface) 0xFFFFB4AB.toInt() else ContextCompat.getColor(ctx, R.color.color_call_decline_label)
 
         b.cardControlDock.setCardBackgroundColor(dockBg)
         b.cardControlDock.strokeColor = dockStroke

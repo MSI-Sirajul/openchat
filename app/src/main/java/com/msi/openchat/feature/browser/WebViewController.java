@@ -194,7 +194,7 @@ public final class WebViewController {
                 : mimeType.trim();
 
         Runnable enqueue = () -> enqueueDownload(finalUrl, safeName, finalMime, contentLength);
-        if (settings.isConfirmDownloadsEnabled() && !activity.isFinishing()) {
+        if (settings.isConfirmDownloadsEnabled() && !activity.isFinishing() && !activity.isDestroyed()) {
             AlertDialog dlg = new MaterialAlertDialogBuilder(activity)
                     .setTitle("Download file?")
                     .setMessage(safeName + "\nFrom: " + WebSecurityManager.extractHost(finalUrl))
@@ -403,12 +403,26 @@ public final class WebViewController {
                 Toast.makeText(activity, "Pop-up blocked", Toast.LENGTH_SHORT).show();
                 return false;
             }
+            if (!(resultMsg.obj instanceof WebView.WebViewTransport)) {
+                return false;
+            }
             WebView temp = new WebView(activity);
+            android.webkit.WebSettings tempSettings = temp.getSettings();
+            tempSettings.setJavaScriptEnabled(false);
+            tempSettings.setAllowFileAccess(false);
+            tempSettings.setAllowContentAccess(false);
+            tempSettings.setGeolocationEnabled(false);
+            tempSettings.setSaveFormData(false);
+            tempSettings.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             temp.setWebViewClient(new WebViewClient() {
                 @Override
                 public boolean shouldOverrideUrlLoading(@NonNull WebView wv, @NonNull WebResourceRequest req) {
                     if (req.getUrl() != null) {
                         String url = req.getUrl().toString();
+                        String scheme = req.getUrl().getScheme() == null ? "" : req.getUrl().getScheme().toLowerCase(Locale.US);
+                        if ("http".equals(scheme)) {
+                            url = "https://" + url.substring("http://".length());
+                        }
                         if (WebSecurityManager.isSafePublicHttpsUrl(url)) {
                             callbacks.onOpenNewTabRequested(url, tab.isIncognito);
                         }
@@ -433,32 +447,59 @@ public final class WebViewController {
         public void onPermissionRequest(@NonNull PermissionRequest request) {
             String origin = request.getOrigin() != null ? request.getOrigin().toString() : "";
             String[] resources = request.getResources();
-            if (resources == null || resources.length == 0 || origin.isEmpty() || activity.isFinishing()) {
+            if (resources == null
+                    || resources.length == 0
+                    || origin.isEmpty()
+                    || activity.isFinishing()
+                    || activity.isDestroyed()
+                    || !WebSecurityManager.isSecureUrl(origin)) {
                 request.deny();
                 return;
             }
+            java.util.List<String> filteredList = new java.util.ArrayList<>();
             boolean needsCam = false;
             boolean needsMic = false;
             for (String r : resources) {
-                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) needsCam = true;
-                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) needsMic = true;
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                    needsCam = true;
+                    filteredList.add(r);
+                } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                    needsMic = true;
+                    filteredList.add(r);
+                }
             }
-            if ((!needsCam || library.isPermissionAllowed(origin, WebLibraryManager.PERM_CAMERA))
-                    && (!needsMic || library.isPermissionAllowed(origin, WebLibraryManager.PERM_MICROPHONE))
-                    && (needsCam || needsMic)) {
-                request.grant(resources);
+            if (filteredList.isEmpty()) {
+                request.deny();
                 return;
             }
-            String what = needsCam && needsMic ? "camera & microphone" : needsCam ? "camera" : needsMic ? "microphone" : "device access";
+            boolean hasCamPerm = !needsCam
+                    || ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+            boolean hasMicPerm = !needsMic
+                    || ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            if (!hasCamPerm || !hasMicPerm) {
+                request.deny();
+                return;
+            }
+            final String[] filteredResources = filteredList.toArray(new String[0]);
+            if ((!needsCam || library.isPermissionAllowed(origin, WebLibraryManager.PERM_CAMERA))
+                    && (!needsMic || library.isPermissionAllowed(origin, WebLibraryManager.PERM_MICROPHONE))) {
+                request.grant(filteredResources);
+                return;
+            }
+            String what = needsCam && needsMic ? "camera & microphone" : needsCam ? "camera" : "microphone";
             final boolean fCam = needsCam;
             final boolean fMic = needsMic;
             AlertDialog dlg = new MaterialAlertDialogBuilder(activity)
                     .setTitle("Website permission request")
-                    .setMessage(origin + " wants to use your " + what + ".")
+                    .setMessage(WebSecurityManager.extractHost(origin) + " wants to use your " + what + ".")
                     .setPositiveButton("Allow", (d, w) -> {
+                        if (activity.isFinishing() || activity.isDestroyed()) {
+                            request.deny();
+                            return;
+                        }
                         if (fCam) library.setPermissionAllowed(origin, WebLibraryManager.PERM_CAMERA, true);
                         if (fMic) library.setPermissionAllowed(origin, WebLibraryManager.PERM_MICROPHONE, true);
-                        request.grant(resources);
+                        request.grant(filteredResources);
                     })
                     .setNegativeButton("Deny", (d, w) -> request.deny())
                     .setOnCancelListener(d -> request.deny())
@@ -503,7 +544,7 @@ public final class WebViewController {
 
         @Override
         public boolean onJsAlert(@NonNull WebView view, @NonNull String url, @NonNull String message, @NonNull JsResult result) {
-            if (activity.isFinishing()) {
+            if (activity.isFinishing() || activity.isDestroyed()) {
                 result.cancel();
                 return true;
             }
@@ -519,7 +560,7 @@ public final class WebViewController {
 
         @Override
         public boolean onJsConfirm(@NonNull WebView view, @NonNull String url, @NonNull String message, @NonNull JsResult result) {
-            if (activity.isFinishing()) {
+            if (activity.isFinishing() || activity.isDestroyed()) {
                 result.cancel();
                 return true;
             }
@@ -542,7 +583,7 @@ public final class WebViewController {
                 @NonNull String defaultValue,
                 @NonNull JsPromptResult result
         ) {
-            if (activity.isFinishing()) {
+            if (activity.isFinishing() || activity.isDestroyed()) {
                 result.cancel();
                 return true;
             }

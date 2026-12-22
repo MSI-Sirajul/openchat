@@ -1455,7 +1455,11 @@ object BackendManager {
             IncomingEvent.Type.CALL_CANCEL -> handler.onCallCancel(event)
             IncomingEvent.Type.MISSED_AUDIO_CALL -> handler.onMissedAudioCall(event)
             IncomingEvent.Type.MISSED_VIDEO_CALL -> handler.onMissedVideoCall(event)
-            IncomingEvent.Type.MESSAGE, IncomingEvent.Type.UNKNOWN -> handler.onMessage(event)
+            IncomingEvent.Type.MESSAGE -> handler.onMessage(event)
+            IncomingEvent.Type.UNKNOWN -> {
+                Log.w(TAG, "Ignored unknown incoming event type")
+                return IncomingEvent.DispatchResult.IGNORED_INVALID_PAYLOAD
+            }
             IncomingEvent.Type.FRIEND_REQUEST -> handler.onFriendRequest(event)
             IncomingEvent.Type.FRIEND_ACCEPTED -> handler.onFriendAccepted(event)
             IncomingEvent.Type.NEW_FRIEND -> handler.onNewFriend(event)

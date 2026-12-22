@@ -377,6 +377,12 @@ class CallIncomingActionsFragment : Fragment() {
 
     override fun onDestroyView() {
         stopHintAnimations()
+        _binding?.let { b ->
+            b.btnAccept.animate().cancel()
+            b.btnDecline.animate().cancel()
+            b.arrowsAccept.animate().cancel()
+            b.arrowsDecline.animate().cancel()
+        }
         _binding = null
         super.onDestroyView()
     }

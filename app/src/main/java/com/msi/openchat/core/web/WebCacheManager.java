@@ -152,14 +152,22 @@ public final class WebCacheManager {
 
     public void clearWebViewCache(@Nullable Context context) {
         if (context == null) return;
-        try {
-            WebView temp = new WebView(context);
-            temp.clearCache(true);
-            temp.clearFormData();
-            temp.clearHistory();
-            temp.destroy();
-        } catch (Throwable ignored) {
-            // Headless unit tests or restricted WebView providers may not support WebView creation.
+        Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        Runnable wipe = () -> {
+            try {
+                WebView temp = new WebView(app);
+                temp.clearCache(true);
+                temp.clearFormData();
+                temp.clearHistory();
+                temp.destroy();
+            } catch (Throwable ignored) {
+                // Headless unit tests or restricted WebView providers may not support WebView creation.
+            }
+        };
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            wipe.run();
+        } else {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(wipe);
         }
     }
 

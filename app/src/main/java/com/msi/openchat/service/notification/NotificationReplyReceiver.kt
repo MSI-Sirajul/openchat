@@ -48,7 +48,7 @@ class NotificationReplyReceiver : BroadcastReceiver() {
             return
         }
 
-        Log.i(tag, "Received inline reply for conversation $conversationId: '$replyText'")
+        Log.i(tag, "Received inline reply for conversation $conversationId (length=${replyText.length})")
 
         val appContext = context.applicationContext
         val pendingResult = goAsync()
@@ -58,6 +58,10 @@ class NotificationReplyReceiver : BroadcastReceiver() {
                     ServiceLocator.initialize(appContext)
                     com.msi.openchat.core.backend.BackendManager.initialize(appContext)
                     com.msi.openchat.core.backend.BackendManager.ensureAuthenticatedForBackgroundSync()
+                    if (!ServiceLocator.sessionManager.isAuthenticated()) {
+                        Log.w(tag, "Aborting inline reply: unauthenticated session")
+                        return@withTimeoutOrNull
+                    }
                     ServiceLocator.chatRepository.markMessagesAsRead(conversationId)
                     ServiceLocator.chatRepository.sendTextMessage(
                         conversationId = conversationId,

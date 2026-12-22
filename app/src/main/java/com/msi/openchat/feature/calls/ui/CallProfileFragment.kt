@@ -137,7 +137,8 @@ class CallProfileFragment : Fragment() {
             if (useLightForegrounds) 0x80FFFFFF.toInt() else resolved.global.surface
         )
 
-        val secFg = if (useLightForegrounds) 0xFFE6F4EA.toInt() else ContextCompat.getColor(requireContext(), R.color.color_call_security_fg)
+        val ctx = context ?: return
+        val secFg = if (useLightForegrounds) 0xFFE6F4EA.toInt() else ContextCompat.getColor(ctx, R.color.color_call_security_fg)
         val secBg = if (useLightForegrounds) 0x550D1520 else ColorUtils.blendARGB(resolved.global.surface, resolved.global.primary, 0.08f)
         b.iconVideoSecurityBadge.imageTintList = ColorStateList.valueOf(secFg)
         b.textVideoSecurityLabel.setTextColor(secFg)

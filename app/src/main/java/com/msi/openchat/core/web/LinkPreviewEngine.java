@@ -102,14 +102,16 @@ public final class LinkPreviewEngine {
                 JSONObject o = new JSONObject(raw);
                 String url = o.optString("url", "");
                 String domain = o.optString("domain", "");
-                if (url.isEmpty() || domain.isEmpty()) return null;
+                if (url.isEmpty() || domain.isEmpty() || !WebSecurityManager.isSafePublicHttpUrl(url)) return null;
                 PreviewStatus status = PreviewStatus.valueOf(o.optString("status", PreviewStatus.READY.name()));
                 MediaPreviewEngine.MediaKind kind = MediaPreviewEngine.MediaKind.valueOf(
                         o.optString("mediaKind", MediaPreviewEngine.MediaKind.WEBSITE.name())
                 );
                 String desc = o.isNull("description") ? null : o.optString("description", null);
                 String img = o.isNull("imageUrl") ? null : o.optString("imageUrl", null);
+                if (img != null && !WebSecurityManager.isSafePublicHttpUrl(img)) img = null;
                 String fav = o.isNull("faviconUrl") ? null : o.optString("faviconUrl", null);
+                if (fav != null && !WebSecurityManager.isSafePublicHttpUrl(fav)) fav = null;
                 return new LinkPreviewResult(
                         status,
                         url,
@@ -410,13 +412,20 @@ public final class LinkPreviewEngine {
         String resolvedImg = firstNonBlankNullable(ogImage, twitterImage, fallbackThumbnail);
         String resolvedFav = favicon != null ? favicon : buildDefaultFaviconUrl(url);
 
+        if (resolvedTitle.length() > 140) {
+            resolvedTitle = resolvedTitle.substring(0, 137).trim() + "…";
+        }
+        String resolvedDomain = ogSite != null && !ogSite.trim().isEmpty() ? ogSite.trim() : domain;
+        if (resolvedDomain.length() > 80) {
+            resolvedDomain = resolvedDomain.substring(0, 77).trim() + "…";
+        }
         if (resolvedDesc != null && resolvedDesc.length() > 180) {
             resolvedDesc = resolvedDesc.substring(0, 177).trim() + "…";
         }
         return new LinkPreviewResult(
                 PreviewStatus.READY,
                 url,
-                ogSite != null && !ogSite.trim().isEmpty() ? ogSite : domain,
+                resolvedDomain,
                 resolvedTitle,
                 resolvedDesc,
                 resolvedImg,

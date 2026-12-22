@@ -300,6 +300,8 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
                 refreshToolbarUi(tab);
                 return;
             }
+        } else {
+            webViewController.applyCookiePolicy(wv, tab.isIncognito);
         }
         binding.containerBrowserWebview.removeAllViews();
         binding.containerBrowserWebview.addView(
@@ -547,15 +549,16 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
 
     @Override
     public void onTabUpdated(@NonNull BrowserTab tab) {
+        if (binding == null || isFinishing() || isDestroyed()) return;
         BrowserTab active = tabManager.getActiveTab();
-        if (active != null && active.id.equals(tab.id) && binding != null) {
+        if (active != null && active.id.equals(tab.id)) {
             refreshToolbarUi(tab);
         }
     }
 
     @Override
     public void onPageError(@NonNull BrowserTab tab, @NonNull String message) {
-        if (binding == null) return;
+        if (binding == null || isFinishing() || isDestroyed()) return;
         binding.viewBrowserError.textBrowserErrorDesc.setText(message);
         View overlay = binding.viewBrowserError.layoutBrowserErrorRoot;
         if (overlay.getVisibility() != View.VISIBLE) {
@@ -569,7 +572,7 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
 
     @Override
     public void onClearError(@NonNull BrowserTab tab) {
-        if (binding == null) return;
+        if (binding == null || isFinishing() || isDestroyed()) return;
         binding.viewBrowserError.layoutBrowserErrorRoot.setVisibility(View.GONE);
     }
 
@@ -588,7 +591,7 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
 
     @Override
     public void onShowCustomView(@NonNull View view, @NonNull WebChromeClient.CustomViewCallback callback) {
-        if (customFullscreenView != null) {
+        if (binding == null || isFinishing() || isDestroyed() || customFullscreenView != null) {
             callback.onCustomViewHidden();
             return;
         }
@@ -603,9 +606,11 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
     @Override
     public void onHideCustomView() {
         if (customFullscreenView == null) return;
-        binding.containerBrowserFullscreen.removeAllViews();
-        binding.containerBrowserFullscreen.setVisibility(View.GONE);
-        binding.browserContentShell.setVisibility(View.VISIBLE);
+        if (binding != null) {
+            binding.containerBrowserFullscreen.removeAllViews();
+            binding.containerBrowserFullscreen.setVisibility(View.GONE);
+            binding.browserContentShell.setVisibility(View.VISIBLE);
+        }
         customFullscreenView = null;
         if (customViewCallback != null) {
             customViewCallback.onCustomViewHidden();

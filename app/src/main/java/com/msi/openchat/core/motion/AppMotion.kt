@@ -95,10 +95,10 @@ object AppMotion {
         popExit = R.anim.slide_out_right
     )
     private val QUAD_CHAT_ZOOM_FADE = TransitionAnimQuad(
-        enter = R.anim.oc_zoom_in,
-        exit = R.anim.oc_zoom_out,
-        popEnter = R.anim.oc_zoom_in,
-        popExit = R.anim.oc_zoom_out
+        enter = R.anim.chat_enter,
+        exit = R.anim.chat_exit,
+        popEnter = R.anim.chat_pop_enter,
+        popExit = R.anim.chat_pop_exit
     )
     private val QUAD_MODAL_RISE = TransitionAnimQuad(
         enter = R.anim.rise_up_enter,

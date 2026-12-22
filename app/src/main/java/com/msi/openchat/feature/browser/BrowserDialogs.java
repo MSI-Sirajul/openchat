@@ -59,6 +59,7 @@ public final class BrowserDialogs {
             @NonNull ResolvedTheme resolved,
             @NonNull TabCallbacks callbacks
     ) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
         BottomSheetDialog sheet = new BottomSheetDialog(activity);
         DialogBrowserTabsBinding b = DialogBrowserTabsBinding.inflate(LayoutInflater.from(activity));
         ResolvedGlobalTheme g = resolved.getGlobal();
@@ -122,6 +123,7 @@ public final class BrowserDialogs {
             @NonNull ResolvedTheme resolved,
             @NonNull MenuActionCallbacks callbacks
     ) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
         BottomSheetDialog sheet = new BottomSheetDialog(activity);
         DialogBrowserMenuBinding b = DialogBrowserMenuBinding.inflate(LayoutInflater.from(activity));
         ResolvedGlobalTheme g = resolved.getGlobal();
@@ -194,6 +196,7 @@ public final class BrowserDialogs {
             @NonNull BrowserTab tab,
             @NonNull Runnable onClearSiteData
     ) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
         boolean isHttps = WebSecurityManager.isSecureUrl(tab.url);
         String host = WebSecurityManager.extractHost(tab.url);
         String msg = (isHttps

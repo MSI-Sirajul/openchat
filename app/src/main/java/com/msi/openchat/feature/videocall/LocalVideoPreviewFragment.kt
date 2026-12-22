@@ -160,6 +160,10 @@ class LocalVideoPreviewFragment : Fragment() {
             duration = 420L
             interpolator = FastOutSlowInInterpolator()
             addUpdateListener { anim ->
+                if (_binding == null || !isAdded) {
+                    anim.cancel()
+                    return@addUpdateListener
+                }
                 val f = anim.animatedValue as Float
                 val w = (startW + (targetW - startW) * f).roundToInt().coerceAtLeast(1)
                 val h = (startH + (targetH - startH) * f).roundToInt().coerceAtLeast(1)

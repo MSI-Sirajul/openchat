@@ -153,8 +153,15 @@ public final class AIHttpClient {
                 path = path.substring(0, path.length() - "/models".length());
             }
             int port = uri.getPort();
+            if (port != -1 && (port < 1 || port > 65535)) {
+                return new EndpointValidationResult(false, "", "Endpoint port is out of valid range.");
+            }
             String portPart = port > 0 ? ":" + port : "";
-            String normalized = scheme + "://" + host + portPart + path;
+            String normalizedHost = host;
+            while (normalizedHost.endsWith(".")) {
+                normalizedHost = normalizedHost.substring(0, normalizedHost.length() - 1);
+            }
+            String normalized = scheme + "://" + normalizedHost + portPart + path;
             return new EndpointValidationResult(true, normalized, "Valid HTTPS endpoint.");
         } catch (Exception e) {
             return new EndpointValidationResult(false, "", "Malformed endpoint URL.");
@@ -166,35 +173,46 @@ public final class AIHttpClient {
         if (h.startsWith("[") && h.endsWith("]") && h.length() > 2) {
             h = h.substring(1, h.length() - 1);
         }
+        while (h.endsWith(".")) {
+            h = h.substring(0, h.length() - 1);
+        }
+        if (h.isEmpty()) return true;
         if ("localhost".equals(h)
                 || h.endsWith(".localhost")
                 || h.endsWith(".local")
                 || h.endsWith(".internal")
+                || h.endsWith(".home.arpa")
                 || "metadata.google.internal".equals(h)
                 || "0.0.0.0".equals(h)
-                || "::1".equals(h)) {
+                || "::1".equals(h)
+                || "0:0:0:0:0:0:0:1".equals(h)) {
             return true;
         }
         try {
-            InetAddress addr = InetAddress.getByName(h);
-            if (addr.isLoopbackAddress()
-                    || addr.isLinkLocalAddress()
-                    || addr.isSiteLocalAddress()
-                    || addr.isAnyLocalAddress()
-                    || addr.isMulticastAddress()) {
-                return true;
-            }
-            byte[] bytes = addr.getAddress();
-            if (bytes.length == 4) {
-                int b0 = bytes[0] & 0xFF;
-                int b1 = bytes[1] & 0xFF;
-                // Block 100.64.0.0/10 (CGNAT) and 169.254.0.0/16 (cloud metadata)
-                if (b0 == 100 && (b1 >= 64 && b1 <= 127)) return true;
-                if (b0 == 169 && b1 == 254) return true;
-            } else if (bytes.length == 16) {
-                int first = bytes[0] & 0xFF;
-                // Unique local IPv6 fc00::/7
-                if ((first & 0xFE) == 0xFC) return true;
+            InetAddress[] addrs = InetAddress.getAllByName(h);
+            for (InetAddress addr : addrs) {
+                if (addr.isLoopbackAddress()
+                        || addr.isLinkLocalAddress()
+                        || addr.isSiteLocalAddress()
+                        || addr.isAnyLocalAddress()
+                        || addr.isMulticastAddress()) {
+                    return true;
+                }
+                byte[] bytes = addr.getAddress();
+                if (bytes.length == 4) {
+                    int b0 = bytes[0] & 0xFF;
+                    int b1 = bytes[1] & 0xFF;
+                    // Block 0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8, 100.64.0.0/10 (CGNAT), 169.254.0.0/16 (cloud metadata)
+                    if (b0 == 0 || b0 == 10 || b0 == 127) return true;
+                    if (b0 == 100 && (b1 >= 64 && b1 <= 127)) return true;
+                    if (b0 == 169 && b1 == 254) return true;
+                } else if (bytes.length == 16) {
+                    int first = bytes[0] & 0xFF;
+                    int second = bytes[1] & 0xFF;
+                    // Unique local IPv6 fc00::/7 and link-local fe80::/10
+                    if ((first & 0xFE) == 0xFC) return true;
+                    if (first == 0xFE && (second & 0xC0) == 0x80) return true;
+                }
             }
             return false;
         } catch (Exception ignored) {

@@ -133,6 +133,10 @@ public final class WebSecurityManager {
         if (h.startsWith("[") && h.endsWith("]") && h.length() > 2) {
             h = h.substring(1, h.length() - 1);
         }
+        while (h.endsWith(".")) {
+            h = h.substring(0, h.length() - 1);
+        }
+        if (h.isEmpty()) return true;
         if ("localhost".equals(h)
                 || h.endsWith(".localhost")
                 || h.endsWith(".local")
@@ -140,6 +144,7 @@ public final class WebSecurityManager {
                 || h.endsWith(".home.arpa")
                 || "0.0.0.0".equals(h)
                 || "::1".equals(h)
+                || "0:0:0:0:0:0:0:1".equals(h)
                 || "metadata.google.internal".equals(h)) {
             return true;
         }
@@ -251,17 +256,33 @@ public final class WebSecurityManager {
      * Checks whether a download URL and filename are safe to pass to DownloadManager.
      */
     public static boolean isSafeDownload(@Nullable String url, @Nullable String filename) {
+        if (url == null || url.trim().isEmpty()) return false;
         UrlCheckResult check = validatePublicUrl(url, true);
         if (!check.allowed) return false;
+        if (hasBlockedExtension(filename)) return false;
         String safe = sanitizeDownloadFilename(filename, "download");
-        int dot = safe.lastIndexOf('.');
-        if (dot >= 0 && dot < safe.length() - 1) {
-            String ext = safe.substring(dot + 1).toLowerCase(Locale.US);
-            if (BLOCKED_DOWNLOAD_EXTENSIONS.contains(ext)) {
-                return false;
-            }
+        return !hasBlockedExtension(safe);
+    }
+
+    private static boolean hasBlockedExtension(@Nullable String rawName) {
+        if (rawName == null) return false;
+        String name = rawName.trim();
+        int q = name.indexOf('?');
+        if (q >= 0) name = name.substring(0, q);
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        if (slash >= 0 && slash < name.length() - 1) {
+            name = name.substring(slash + 1);
         }
-        return true;
+        name = CONTROL_CHARS.matcher(name).replaceAll("").trim();
+        while (name.endsWith(".") || name.endsWith(" ")) {
+            name = name.substring(0, name.length() - 1);
+        }
+        int dot = name.lastIndexOf('.');
+        if (dot >= 0 && dot < name.length() - 1) {
+            String ext = name.substring(dot + 1).trim().toLowerCase(Locale.US);
+            return BLOCKED_DOWNLOAD_EXTENSIONS.contains(ext);
+        }
+        return false;
     }
 
     @NonNull

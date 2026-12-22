@@ -92,7 +92,9 @@ public final class BrowserSettingsManager {
 
     @NonNull
     public String getCustomSearchTemplate() {
-        return prefs.getString(KEY_CUSTOM_SEARCH_TEMPLATE, "").trim();
+        String raw = prefs.getString(KEY_CUSTOM_SEARCH_TEMPLATE, "").trim();
+        if (raw.isEmpty() || !raw.contains("%s")) return "";
+        return WebSecurityManager.isSafePublicHttpsUrl(raw.replace("%s", "test")) ? raw : "";
     }
 
     public void setCustomSearchTemplate(@Nullable String template) {
