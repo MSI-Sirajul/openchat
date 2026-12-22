@@ -68,6 +68,7 @@
     <string name="auth_or_continue_with">or</string>
     <string name="auth_google_continue">Continue with Google</string>
     <string name="auth_google_signup">Sign up with Google</string>
+    <string name="default_web_client_id" translatable="false">610942504921-auibvfvrepbaiurtls2bdappqd00vkcm.apps.googleusercontent.com</string>
     <string name="auth_google_config_missing">Google Sign-In is not configured for this build.</string>
     <string name="auth_google_no_account_available">No Google account found on this device. Please add a Google account and try again.</string>
     <string name="auth_dont_have_account">Don\'t have an account?  Sign Up</string>
