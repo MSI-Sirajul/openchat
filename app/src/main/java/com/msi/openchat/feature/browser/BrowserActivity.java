@@ -144,8 +144,13 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
 
         binding.btnBrowserReloadStop.setOnClickListener(v -> {
             BrowserTab active = tabManager.getActiveTab();
-            WebView wv = active != null ? tabManager.getWebView(active.id) : null;
-            if (active == null || wv == null) return;
+            if (active == null) return;
+            WebView wv = tabManager.getWebView(active.id);
+            if (wv == null) {
+                active.errorMessage = null;
+                attachAndShowTab(active, true);
+                return;
+            }
             if (active.isLoading) {
                 wv.stopLoading();
                 active.isLoading = false;
@@ -168,9 +173,16 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
         });
         binding.btnBrowserHome.setOnClickListener(v -> {
             BrowserTab active = tabManager.getActiveTab();
-            WebView wv = active != null ? tabManager.getWebView(active.id) : null;
-            if (active != null && wv != null) {
-                webViewController.loadUrlSafely(wv, active, settings.getHomepageUrl());
+            if (active == null) return;
+            String homeUrl = settings.getHomepageUrl();
+            active.url = homeUrl;
+            active.errorMessage = null;
+            onClearError(active);
+            WebView wv = tabManager.getWebView(active.id);
+            if (wv == null) {
+                attachAndShowTab(active, true);
+            } else {
+                webViewController.loadUrlSafely(wv, active, homeUrl);
             }
         });
         binding.btnBrowserBookmark.setOnClickListener(v -> toggleBookmarkForActiveTab());
@@ -178,18 +190,28 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
 
         binding.viewBrowserError.btnBrowserErrorRetry.setOnClickListener(v -> {
             BrowserTab active = tabManager.getActiveTab();
-            WebView wv = active != null ? tabManager.getWebView(active.id) : null;
-            if (active != null && wv != null) {
-                onClearError(active);
+            if (active == null) return;
+            active.errorMessage = null;
+            onClearError(active);
+            WebView wv = tabManager.getWebView(active.id);
+            if (wv == null) {
+                attachAndShowTab(active, true);
+            } else {
                 webViewController.loadUrlSafely(wv, active, active.url);
             }
         });
         binding.viewBrowserError.btnBrowserErrorHome.setOnClickListener(v -> {
             BrowserTab active = tabManager.getActiveTab();
-            WebView wv = active != null ? tabManager.getWebView(active.id) : null;
-            if (active != null && wv != null) {
-                onClearError(active);
-                webViewController.loadUrlSafely(wv, active, settings.getHomepageUrl());
+            if (active == null) return;
+            String homeUrl = settings.getHomepageUrl();
+            active.url = homeUrl;
+            active.errorMessage = null;
+            onClearError(active);
+            WebView wv = tabManager.getWebView(active.id);
+            if (wv == null) {
+                attachAndShowTab(active, true);
+            } else {
+                webViewController.loadUrlSafely(wv, active, homeUrl);
             }
         });
 
@@ -549,6 +571,14 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
     public void onClearError(@NonNull BrowserTab tab) {
         if (binding == null) return;
         binding.viewBrowserError.layoutBrowserErrorRoot.setVisibility(View.GONE);
+    }
+
+    @Override
+    public void onRenderProcessGone(@NonNull BrowserTab tab, @NonNull WebView deadView, boolean didCrash) {
+        if (binding != null) {
+            binding.containerBrowserWebview.removeView(deadView);
+        }
+        tabManager.detachAndDestroyWebView(tab.id);
     }
 
     @Override

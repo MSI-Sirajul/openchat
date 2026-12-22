@@ -137,12 +137,16 @@ public final class ChromiumEngineHelper {
             }
         } catch (Throwable ignored) {}
 
-        // Respect hardware/GPU rendering toggle (default ON for smooth 60/120fps scrolling & WebGL).
+        // Use software compositing on emulators to avoid EGL_BAD_ATTRIBUTE / renderer crashes;
+        // on real devices rely on default LAYER_TYPE_NONE (native window hardware acceleration)
+        // instead of forcing an extra offscreen hardware FBO texture layer.
         try {
-            if (settings.isHardwareAccelerationEnabled()) {
-                webView.setLayerType(WebView.LAYER_TYPE_HARDWARE, null);
-            } else {
+            boolean useSoftware = !settings.isHardwareAccelerationEnabled()
+                    || com.msi.openchat.core.performance.DevicePerformanceTier.isEmulator();
+            if (useSoftware) {
                 webView.setLayerType(WebView.LAYER_TYPE_SOFTWARE, null);
+            } else {
+                webView.setLayerType(WebView.LAYER_TYPE_NONE, null);
             }
         } catch (Throwable ignored) {}
 

@@ -60,7 +60,7 @@ import kotlin.coroutines.resume
  * - Safe, idempotent initialization with offline persistence enabled.
  * - Single source of truth: StateFlow<ConnectionState> (Connected, Reconnecting, Offline).
  * - Exposes high-level typed messaging, call session coordination, presence, and profile sync.
- * - Media uploads locked with "Media uploads are temporarily unavailable".
+ * - Media uploads backed by Firebase Storage aligned with storage.rules.
  * - WhatsApp-grade outbox/inbox processing with strict (serverTimestamp, seq) deterministic ordering.
  * - Manages persistent connection heartbeat, token refresh, and automatic listener re-subscription.
  */
@@ -923,20 +923,122 @@ object BackendManager {
     }
 
     // =========================================================================
-    // 3. Media Upload Lockdown (Disabled without UI removal)
+    // 3. Firebase Storage Media Uploads (aligned with storage.rules)
     // =========================================================================
 
-    /**
-     * Media uploads locked: Returns clear "temporarily unavailable" state.
-     * UI and feature code remain fully intact.
-     */
+    private fun resolveStorageFolder(bucket: String): Pair<String, Long> {
+        return when (bucket) {
+            Constants.BUCKET_AVATARS -> "avatars" to 25L * 1024L * 1024L
+            Constants.BUCKET_IMAGES -> "chat_images" to 50L * 1024L * 1024L
+            Constants.BUCKET_AUDIO,
+            Constants.BUCKET_VOICE_CHAT,
+            Constants.BUCKET_VOICE_MESSAGES -> "chat_audio" to 50L * 1024L * 1024L
+            Constants.BUCKET_VIDEOS -> "chat_videos" to 100L * 1024L * 1024L
+            else -> "chat_attachments" to 100L * 1024L * 1024L
+        }
+    }
+
+    private fun resolveExtensionForMime(fileName: String, mimeType: String): String {
+        val fromName = fileName.substringAfterLast('.', "").lowercase()
+        if (fromName.isNotBlank() && fromName.length <= 5 && fromName.all { it.isLetterOrDigit() }) {
+            return fromName
+        }
+        return when (mimeType.lowercase()) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/gif" -> "gif"
+            "image/jpeg", "image/jpg" -> "jpg"
+            "audio/aac" -> "aac"
+            "audio/ogg" -> "ogg"
+            "audio/wav" -> "wav"
+            "audio/mpeg", "audio/mp3" -> "mp3"
+            "audio/mp4", "audio/m4a" -> "m4a"
+            "video/webm" -> "webm"
+            "video/3gpp" -> "3gp"
+            "video/mp4" -> "mp4"
+            else -> "bin"
+        }
+    }
+
+    private fun formatStorageUploadError(error: Throwable?): String {
+        if (error is com.google.firebase.storage.StorageException) {
+            return when (error.errorCode) {
+                com.google.firebase.storage.StorageException.ERROR_BUCKET_NOT_FOUND,
+                com.google.firebase.storage.StorageException.ERROR_PROJECT_NOT_FOUND ->
+                    "Cloud storage is not configured for this project yet."
+                com.google.firebase.storage.StorageException.ERROR_NOT_AUTHENTICATED,
+                com.google.firebase.storage.StorageException.ERROR_NOT_AUTHORIZED ->
+                    "Permission denied while uploading media. Please sign in again."
+                com.google.firebase.storage.StorageException.ERROR_QUOTA_EXCEEDED ->
+                    "Storage quota exceeded. Please try again later."
+                com.google.firebase.storage.StorageException.ERROR_RETRY_LIMIT_EXCEEDED ->
+                    "Upload timed out. Check your connection and retry."
+                else -> error.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: ServiceLocator.getString(R.string.common_media_uploads_unavailable)
+            }
+        }
+        return error?.localizedMessage?.takeIf { it.isNotBlank() }
+            ?: ServiceLocator.getString(R.string.common_media_uploads_unavailable)
+    }
+
     suspend fun uploadFile(
         file: File,
         mimeType: String,
         bucket: String = Constants.BUCKET_IMAGES,
         onProgress: (Float) -> Unit = {}
     ): Resource<String> = withContext(Dispatchers.IO) {
-        Resource.Error(ServiceLocator.getString(R.string.common_media_uploads_unavailable))
+        if (!file.exists() || file.length() <= 0L) {
+            return@withContext Resource.Error("Selected file is missing or empty.")
+        }
+        val uid = FirebaseManager.auth?.currentUser?.uid
+            ?: ServiceLocator.sessionManager.getUserId()
+            ?: return@withContext Resource.Error("Please sign in to upload media.")
+        val (folder, maxBytes) = resolveStorageFolder(bucket)
+        if (file.length() > maxBytes) {
+            val maxMb = maxBytes / (1024L * 1024L)
+            return@withContext Resource.Error("File exceeds the ${maxMb} MB limit.")
+        }
+        val storageInstance = FirebaseManager.getStorage()
+            ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_media_uploads_unavailable))
+        val ext = resolveExtensionForMime(file.name, mimeType)
+        val remotePath = "$folder/$uid/${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.$ext"
+        val ref = storageInstance.reference.child(remotePath)
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+            .setContentType(mimeType.ifBlank { "application/octet-stream" })
+            .build()
+
+        suspendCancellableCoroutine<Resource<String>> { cont ->
+            try {
+                val task = ref.putFile(android.net.Uri.fromFile(file), metadata)
+                task.addOnProgressListener { snap ->
+                    val total = snap.totalByteCount
+                    if (total > 0L) {
+                        onProgress((snap.bytesTransferred.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                    }
+                }.addOnSuccessListener {
+                    ref.downloadUrl
+                        .addOnSuccessListener { uri ->
+                            onProgress(1f)
+                            if (cont.isActive) cont.resume(Resource.Success(uri.toString()))
+                        }
+                        .addOnFailureListener { urlErr ->
+                            Log.w(TAG, "Failed to resolve download URL for $remotePath: ${urlErr.message}")
+                            if (cont.isActive) cont.resume(Resource.Error(formatStorageUploadError(urlErr), urlErr))
+                        }
+                }.addOnFailureListener { uploadErr ->
+                    Log.w(TAG, "Firebase Storage upload failed for $remotePath: ${uploadErr.message}")
+                    if (cont.isActive) cont.resume(Resource.Error(formatStorageUploadError(uploadErr), uploadErr))
+                }
+                cont.invokeOnCancellation {
+                    try {
+                        task.cancel()
+                    } catch (_: Throwable) {}
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Unable to start upload for $remotePath: ${t.message}")
+                if (cont.isActive) cont.resume(Resource.Error(formatStorageUploadError(t), t))
+            }
+        }
     }
 
     private suspend fun uploadFileInternal(
@@ -945,7 +1047,10 @@ object BackendManager {
         bucket: String,
         onProgress: (Float) -> Unit
     ): String? {
-        return null
+        return when (val res = uploadFile(file, mimeType, bucket, onProgress)) {
+            is Resource.Success -> res.data
+            else -> null
+        }
     }
 
     suspend fun uploadBytes(
@@ -954,7 +1059,50 @@ object BackendManager {
         mimeType: String,
         bucket: String = Constants.BUCKET_IMAGES
     ): Resource<String> = withContext(Dispatchers.IO) {
-        Resource.Error(ServiceLocator.getString(R.string.common_media_uploads_unavailable))
+        if (bytes.isEmpty()) {
+            return@withContext Resource.Error("File data is empty.")
+        }
+        val uid = FirebaseManager.auth?.currentUser?.uid
+            ?: ServiceLocator.sessionManager.getUserId()
+            ?: return@withContext Resource.Error("Please sign in to upload media.")
+        val (folder, maxBytes) = resolveStorageFolder(bucket)
+        if (bytes.size.toLong() > maxBytes) {
+            val maxMb = maxBytes / (1024L * 1024L)
+            return@withContext Resource.Error("File exceeds the ${maxMb} MB limit.")
+        }
+        val storageInstance = FirebaseManager.getStorage()
+            ?: return@withContext Resource.Error(ServiceLocator.getString(R.string.common_media_uploads_unavailable))
+        val ext = resolveExtensionForMime(fileName, mimeType)
+        val remotePath = "$folder/$uid/${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.$ext"
+        val ref = storageInstance.reference.child(remotePath)
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+            .setContentType(mimeType.ifBlank { "application/octet-stream" })
+            .build()
+
+        suspendCancellableCoroutine<Resource<String>> { cont ->
+            try {
+                val task = ref.putBytes(bytes, metadata)
+                task.addOnSuccessListener {
+                    ref.downloadUrl
+                        .addOnSuccessListener { uri ->
+                            if (cont.isActive) cont.resume(Resource.Success(uri.toString()))
+                        }
+                        .addOnFailureListener { urlErr ->
+                            if (cont.isActive) cont.resume(Resource.Error(formatStorageUploadError(urlErr), urlErr))
+                        }
+                }.addOnFailureListener { uploadErr ->
+                    Log.w(TAG, "Firebase Storage byte upload failed for $remotePath: ${uploadErr.message}")
+                    if (cont.isActive) cont.resume(Resource.Error(formatStorageUploadError(uploadErr), uploadErr))
+                }
+                cont.invokeOnCancellation {
+                    try {
+                        task.cancel()
+                    } catch (_: Throwable) {}
+                }
+            } catch (t: Throwable) {
+                if (cont.isActive) cont.resume(Resource.Error(formatStorageUploadError(t), t))
+            }
+        }
     }
 
     /**
@@ -964,8 +1112,9 @@ object BackendManager {
         if (fileIdOrPath.startsWith("http://") || fileIdOrPath.startsWith("https://")) {
             return fileIdOrPath
         }
-        val targetBucket = bucket ?: Constants.BUCKET_IMAGES
-        return "https://firebasestorage.googleapis.com/v0/b/${FirebaseManager.STORAGE_BUCKET}/o/${targetBucket}%2F${fileIdOrPath}?alt=media"
+        val folder = resolveStorageFolder(bucket ?: Constants.BUCKET_IMAGES).first
+        val encodedPath = java.net.URLEncoder.encode("$folder/$fileIdOrPath", "UTF-8").replace("+", "%20")
+        return "https://firebasestorage.googleapis.com/v0/b/${FirebaseManager.STORAGE_BUCKET}/o/$encodedPath?alt=media"
     }
 
     // =========================================================================

@@ -60,6 +60,7 @@ public final class WebViewController {
         void onOpenNewTabRequested(@NonNull String url, boolean incognito);
         void onShowCustomView(@NonNull View view, @NonNull WebChromeClient.CustomViewCallback callback);
         void onHideCustomView();
+        default void onRenderProcessGone(@NonNull BrowserTab tab, @NonNull WebView deadView, boolean didCrash) {}
     }
 
     private final Activity activity;
@@ -359,6 +360,7 @@ public final class WebViewController {
             tab.errorMessage = crashed
                     ? "The browser engine restarted after an unexpected error. Tap Retry to reload."
                     : "This tab was closed to free memory. Tap Retry to reload.";
+            callbacks.onRenderProcessGone(tab, view, crashed);
             callbacks.onPageError(tab, tab.errorMessage);
             callbacks.onTabUpdated(tab);
             return true;
@@ -412,6 +414,12 @@ public final class WebViewController {
                         }
                     }
                     BrowserTabManager.destroyWebViewSafely(temp);
+                    return true;
+                }
+
+                @Override
+                public boolean onRenderProcessGone(@NonNull WebView wv, @NonNull RenderProcessGoneDetail detail) {
+                    BrowserTabManager.destroyWebViewSafely(wv);
                     return true;
                 }
             });

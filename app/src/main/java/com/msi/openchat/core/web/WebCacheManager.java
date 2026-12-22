@@ -158,8 +158,8 @@ public final class WebCacheManager {
             temp.clearFormData();
             temp.clearHistory();
             temp.destroy();
-        } catch (Exception ignored) {
-            // Headless unit tests may not support WebView creation.
+        } catch (Throwable ignored) {
+            // Headless unit tests or restricted WebView providers may not support WebView creation.
         }
     }
 

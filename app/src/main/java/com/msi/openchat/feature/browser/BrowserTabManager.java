@@ -99,6 +99,17 @@ public final class BrowserTabManager {
         }
     }
 
+    /**
+     * Detaches and destroys a tab's WebView (e.g. after a renderer crash) while keeping
+     * the tab metadata intact so Retry/Reload can recreate a fresh WebView cleanly.
+     */
+    public void detachAndDestroyWebView(@NonNull String tabId) {
+        WebView dead = webViews.remove(tabId);
+        if (dead != null) {
+            destroyWebViewSafely(dead);
+        }
+    }
+
     public boolean closeTab(@NonNull String tabId) {
         int index = -1;
         for (int i = 0; i < tabs.size(); i++) {
@@ -172,16 +183,21 @@ public final class BrowserTabManager {
     public static void destroyWebViewSafely(@NonNull WebView webView) {
         try {
             webView.stopLoading();
+        } catch (Throwable ignored) {}
+        try {
             webView.setWebChromeClient(null);
             webView.setDownloadListener(null);
-            webView.loadUrl("about:blank");
+        } catch (Throwable ignored) {}
+        try {
             if (webView.getParent() instanceof android.view.ViewGroup) {
                 ((android.view.ViewGroup) webView.getParent()).removeView(webView);
             }
             webView.removeAllViews();
+        } catch (Throwable ignored) {}
+        try {
             webView.destroy();
-        } catch (Exception ignored) {
-            // Safe teardown in headless tests or destroyed windows.
+        } catch (Throwable ignored) {
+            // Safe teardown in headless tests, destroyed windows, or crashed renderers.
         }
     }
 }

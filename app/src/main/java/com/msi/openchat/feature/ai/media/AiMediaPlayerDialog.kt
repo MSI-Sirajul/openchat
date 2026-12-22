@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -103,6 +104,11 @@ object AiMediaPlayerDialog {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             setBackgroundColor(Color.BLACK)
+            if (com.msi.openchat.core.performance.DevicePerformanceTier.isEmulator()) {
+                setLayerType(WebView.LAYER_TYPE_SOFTWARE, null)
+            } else {
+                setLayerType(WebView.LAYER_TYPE_NONE, null)
+            }
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -140,6 +146,27 @@ object AiMediaPlayerDialog {
                         return false
                     }
                     openSafeExternalLink(context, target.toString())
+                    return true
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: RenderProcessGoneDetail?
+                ): Boolean {
+                    try {
+                        (view?.parent as? ViewGroup)?.removeView(view)
+                        view?.destroy()
+                    } catch (_: Throwable) {}
+                    try {
+                        if (dialog.isShowing) {
+                            dialog.dismiss()
+                        }
+                    } catch (_: Throwable) {}
+                    Toast.makeText(
+                        context,
+                        "Video player restarted. Try opening the video in Browser.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return true
                 }
             }
