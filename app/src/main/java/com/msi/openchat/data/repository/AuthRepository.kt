@@ -104,12 +104,6 @@ class AuthRepository(
     fun isAuthVerificationLink(rawLink: String?): Boolean {
         val candidate = rawLink?.trim().orEmpty()
         if (candidate.isBlank()) return false
-        val firebaseDetected = try {
-            auth.isSignInWithEmailLink(candidate)
-        } catch (_: Exception) {
-            false
-        }
-        if (firebaseDetected) return true
 
         val uri = try {
             Uri.parse(candidate)
@@ -122,13 +116,13 @@ class AuthRepository(
         val mode = uri.getQueryParameter("mode")?.lowercase().orEmpty()
         val oobCode = uri.getQueryParameter("oobCode").orEmpty()
 
-        val hasActionQuery = oobCode.isNotBlank() && (mode == "signin" || mode == "verifyemail")
+        val hasVerifyQuery = oobCode.isNotBlank() && mode == "verifyemail"
         val isRedirectTarget = (scheme == "https" &&
             (host == "msi-dev-2705a.firebaseapp.com" || host == "msi-dev-2705a.web.app") &&
             (path.startsWith("/auth/verify") || path.startsWith("/__/auth/action"))) ||
             (scheme == "openchat" && host == "auth" && path.startsWith("/verify"))
 
-        return hasActionQuery || isRedirectTarget
+        return hasVerifyQuery || (mode != "signin" && isRedirectTarget)
     }
 
     suspend fun isUsernameAvailable(username: String): Resource<Boolean> = withContext(Dispatchers.IO) {
@@ -186,44 +180,14 @@ class AuthRepository(
             username = cleanUsername,
             displayName = cleanDisplayName,
             phoneNumber = cleanPhone,
-            usedPasswordFallback = false,
+            usedPasswordFallback = true,
             emailSentAtMs = 0L
         )
         sessionManager.secureStorage.savePendingSignup(draft)
 
         return@withContext try {
             val actionCodeSettings = buildEmailLinkActionCodeSettings()
-            var linkException: Exception? = null
-            val sent = suspendCancellableCoroutine<Boolean> { cont ->
-                auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings)
-                    .addOnCompleteListener { task ->
-                        if (task.isSuccessful) {
-                            cont.resume(true)
-                        } else {
-                            linkException = task.exception
-                            cont.resume(false)
-                        }
-                    }
-            }
-
-            if (sent) {
-                sessionManager.secureStorage.savePendingSignup(
-                    draft.copy(usedPasswordFallback = false, emailSentAtMs = System.currentTimeMillis())
-                )
-                Resource.Success(false)
-            } else {
-                val errMsg = linkException?.message.orEmpty()
-                val isEmailLinkDisabled = errMsg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ||
-                    errMsg.contains("operation is not allowed", ignoreCase = true) ||
-                    errMsg.contains("sign-in method is disabled", ignoreCase = true)
-
-                if (!isEmailLinkDisabled) {
-                    Resource.Error(mapSignupException(linkException), linkException)
-                } else {
-                    // Fallback when Email Link passwordless option is not yet toggled on in Firebase Console
-                    sendFallbackPasswordVerificationEmail(draft, actionCodeSettings)
-                }
-            }
+            sendStandardVerificationEmail(draft, actionCodeSettings)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -232,75 +196,7 @@ class AuthRepository(
         }
     }
 
-    /**
-     * Passwordless email-link sign-in / sign-up entry point.
-     * Works for both new and existing accounts without requiring a password.
-     */
-    suspend fun sendPasswordlessEmailLink(
-        email: String,
-        displayName: String? = null,
-        username: String? = null
-    ): Resource<Boolean> = withContext(Dispatchers.IO) {
-        val cleanEmail = email.trim()
-        if (!isValidEmailFormat(cleanEmail)) {
-            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_invalid_email))
-        }
-        val cleanUsername = username?.trim()?.removePrefix("@")?.takeIf { it.isNotBlank() }
-            ?: deriveCleanUsername(cleanEmail, "user")
-        val cleanDisplayName = displayName?.trim()?.takeIf { it.isNotBlank() }
-            ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
-
-        val draft = SecureStorageManager.PendingSignupDraft(
-            email = cleanEmail,
-            password = "",
-            username = cleanUsername,
-            displayName = cleanDisplayName,
-            phoneNumber = null,
-            usedPasswordFallback = false,
-            emailSentAtMs = 0L
-        )
-        sessionManager.secureStorage.savePendingSignup(draft)
-
-        return@withContext try {
-            val actionCodeSettings = buildEmailLinkActionCodeSettings()
-            var linkException: Exception? = null
-            val sent = withTimeoutOrNull(AUTH_TIMEOUT_MS) {
-                suspendCancellableCoroutine<Boolean> { cont ->
-                    auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings)
-                        .addOnCompleteListener { task ->
-                            if (!cont.isActive) return@addOnCompleteListener
-                            if (task.isSuccessful) {
-                                cont.resume(true)
-                            } else {
-                                linkException = task.exception
-                                cont.resume(false)
-                            }
-                        }
-                }
-            } ?: false
-
-            if (sent) {
-                sessionManager.secureStorage.savePendingSignup(
-                    draft.copy(usedPasswordFallback = false, emailSentAtMs = System.currentTimeMillis())
-                )
-                Resource.Success(true)
-            } else {
-                val msg = if (linkException != null) {
-                    mapSignupException(linkException)
-                } else {
-                    ServiceLocator.getString(R.string.auth_google_timeout)
-                }
-                Resource.Error(msg, linkException)
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            Log.e(tag, "sendPasswordlessEmailLink error: ${e.message}", e)
-            Resource.Error(mapSignupException(e), e)
-        }
-    }
-
-    private suspend fun sendFallbackPasswordVerificationEmail(
+    private suspend fun sendStandardVerificationEmail(
         draft: SecureStorageManager.PendingSignupDraft,
         actionCodeSettings: ActionCodeSettings
     ): Resource<Boolean> {
@@ -382,48 +278,8 @@ class AuthRepository(
         }
 
         val draft = sessionManager.secureStorage.getPendingSignup()
-        val isEmailLinkSignIn = try {
-            auth.isSignInWithEmailLink(link)
-        } catch (_: Exception) {
-            val uri = runCatching { Uri.parse(link) }.getOrNull()
-            uri?.getQueryParameter("mode").equals("signIn", ignoreCase = true) &&
-                !uri?.getQueryParameter("oobCode").isNullOrBlank()
-        }
 
-        if (isEmailLinkSignIn) {
-            val emailToVerify = draft?.email?.trim()
-                ?: sessionManager.getUserEmail()?.trim()
-                ?: runCatching { Uri.parse(link).getQueryParameter("email")?.trim() }.getOrNull()
-
-            if (emailToVerify.isNullOrBlank() || !isValidEmailFormat(emailToVerify)) {
-                return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_verify_missing_email))
-            }
-
-            var linkError: Exception? = null
-            val user = suspendCancellableCoroutine<FirebaseUser?> { cont ->
-                auth.signInWithEmailLink(emailToVerify, link)
-                    .addOnCompleteListener { task ->
-                        if (task.isSuccessful) cont.resume(task.result?.user)
-                        else {
-                            linkError = task.exception
-                            cont.resume(null)
-                        }
-                    }
-            } ?: return@withContext Resource.Error(
-                mapSignInException(linkError),
-                linkError
-            )
-
-            // Attach the user's chosen password so @username / phone / email + password login works immediately
-            val desiredPassword = draft?.password?.takeIf { it.length >= 6 }
-            if (desiredPassword != null) {
-                attachOrUpdatePassword(user, emailToVerify, desiredPassword)
-            }
-
-            return@withContext finalizeVerifiedAccount(user, emailToVerify, draft)
-        }
-
-        // Fallback verification link (mode=verifyEmail&oobCode=...)
+        // Standard email verification link (mode=verifyEmail&oobCode=...)
         val oobCode = runCatching { Uri.parse(link).getQueryParameter("oobCode")?.trim() }.getOrNull()
         if (oobCode.isNullOrBlank()) {
             return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_verify_invalid_link))
@@ -496,33 +352,6 @@ class AuthRepository(
         }
 
         Resource.Error(ServiceLocator.getString(R.string.auth_verify_check_inbox_prompt))
-    }
-
-    private suspend fun attachOrUpdatePassword(
-        user: FirebaseUser,
-        email: String,
-        password: String
-    ) {
-        val hasPasswordProvider = try {
-            user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
-        } catch (_: Exception) {
-            false
-        }
-        try {
-            if (!hasPasswordProvider) {
-                val linked = suspendCancellableCoroutine<Boolean> { cont ->
-                    user.linkWithCredential(EmailAuthProvider.getCredential(email, password))
-                        .addOnCompleteListener { cont.resume(it.isSuccessful) }
-                }
-                if (linked) return
-            }
-            suspendCancellableCoroutine<Boolean> { cont ->
-                user.updatePassword(password)
-                    .addOnCompleteListener { cont.resume(it.isSuccessful) }
-            }
-        } catch (e: Exception) {
-            Log.w(tag, "Unable to attach/update signup password cleanly: ${e.message}")
-        }
     }
 
     private suspend fun finalizeVerifiedAccount(
@@ -901,10 +730,11 @@ class AuthRepository(
                 }
             }
             if (authResult == null) {
-                val msg = if (authException != null) {
-                    mapSignInException(authException)
-                } else {
-                    ServiceLocator.getString(R.string.auth_google_timeout)
+                val msg = when (authException) {
+                    is FirebaseAuthUserCollisionException ->
+                        ServiceLocator.getString(R.string.auth_google_account_collision)
+                    null -> ServiceLocator.getString(R.string.auth_google_timeout)
+                    else -> mapSignInException(authException)
                 }
                 return@withContext GoogleSignInOutcome.Error(msg)
             }
@@ -925,7 +755,7 @@ class AuthRepository(
 
             val displayName = user.displayName?.takeIf { it.isNotBlank() }
                 ?: googleCred.displayName.takeIf { it.isNotBlank() }
-                ?: email.substringBefore("@")
+                ?: email.substringBefore("@").replaceFirstChar { it.uppercase() }
             val photoUrl = user.photoUrl?.toString()?.takeIf { it.isNotBlank() }
                 ?: googleCred.photoUrl?.takeIf { it.isNotBlank() }
             val userId = user.uid
@@ -934,10 +764,11 @@ class AuthRepository(
                 userRepository.fetchExistingProfileOrNull(userId)
             }
 
-            // Build or merge profile seamlessly so Google users never hang or get trapped
-            // on a forced password screen when signing in or creating an account.
             val targetProfile = if (existingProfile != null) {
+                val resolvedUsername = existingProfile.username?.takeIf { it.isNotBlank() }
+                    ?: allocateAvailableGoogleUsername(email, userId)
                 existingProfile.copy(
+                    username = resolvedUsername,
                     displayName = existingProfile.displayName.ifBlank { displayName },
                     name = existingProfile.name?.takeIf { it.isNotBlank() }
                         ?: existingProfile.displayName.ifBlank { displayName },
@@ -947,11 +778,7 @@ class AuthRepository(
                     onlineStatus = "online"
                 )
             } else {
-                val baseUsername = deriveCleanUsername(email, userId)
-                val available = withTimeoutOrNull(3_000L) {
-                    (isUsernameAvailable(baseUsername) as? Resource.Success)?.data
-                } ?: true
-                val finalUsername = if (available) baseUsername else "${baseUsername}_${userId.take(4)}"
+                val finalUsername = allocateAvailableGoogleUsername(email, userId)
                 Profile(
                     id = userId,
                     username = finalUsername,
@@ -1162,6 +989,7 @@ class AuthRepository(
     }
 
     suspend fun cancelPendingGoogleAuth() = withContext(Dispatchers.IO) {
+        runCatching { GoogleSignInHelper.clearCredentialState(sessionManager.context) }
         runCatching { auth.signOut() }
     }
 
@@ -1277,12 +1105,25 @@ class AuthRepository(
         ServiceLocator.onUserLoggedIn(userId)
 
         withContext(NonCancellable) {
+            runCatching {
+                val needsDisplayName = user.displayName.isNullOrBlank() && profile.displayName.isNotBlank()
+                val needsPhoto = user.photoUrl == null && !profile.avatarUrl.isNullOrBlank()
+                if (needsDisplayName || needsPhoto) {
+                    val req = UserProfileChangeRequest.Builder().apply {
+                        if (needsDisplayName) setDisplayName(profile.displayName)
+                        if (needsPhoto) setPhotoUri(Uri.parse(profile.avatarUrl))
+                    }.build()
+                    user.updateProfile(req)
+                }
+            }
             withTimeoutOrNull(RTDB_TIMEOUT_MS) {
                 userRepository.saveProfileToFirebase(profile)
             }
             recordTrustedDevice(userId, deviceId, markPasswordSet)
             sessionManager.secureStorage.clearPendingSignup()
-            profile.username?.let { sessionManager.secureStorage.setCachedUsername(it) }
+            profile.username?.takeIf { it.isNotBlank() }?.let {
+                sessionManager.secureStorage.setCachedUsername(it)
+            }
             sessionManager.secureStorage.setCachedDisplayName(profile.displayName)
             profile.phoneNumber?.let { sessionManager.secureStorage.setCachedPhoneNumber(it) }
         }
@@ -1293,12 +1134,33 @@ class AuthRepository(
         )
     }
 
+    private suspend fun allocateAvailableGoogleUsername(email: String, userId: String): String {
+        val base = deriveCleanUsername(email, userId)
+        val candidates = listOf(
+            base,
+            "${base}_${userId.take(4).lowercase()}",
+            "${base}_${userId.take(6).lowercase()}"
+        )
+        for (candidate in candidates) {
+            val isAvailable = withTimeoutOrNull(2_500L) {
+                (isUsernameAvailable(candidate) as? Resource.Success)?.data
+            } ?: return candidate
+            if (isAvailable) return candidate
+        }
+        return "${base}_${System.currentTimeMillis() % 10000}"
+    }
+
     internal fun deriveCleanUsername(email: String, userId: String): String {
-        return email.substringBefore("@")
+        val cleaned = email.substringBefore("@")
             .lowercase()
             .replace(Regex("[^a-z0-9_.]"), "")
-            .takeIf { it.isNotBlank() }
-            ?: "user_${userId.take(6)}"
+            .replace(Regex("[_.]{2,}"), "_")
+            .trim('.', '_')
+        return when {
+            cleaned.length >= 3 -> cleaned
+            cleaned.isNotBlank() -> "${cleaned}_${userId.take(4).lowercase()}"
+            else -> "user_${userId.take(6).lowercase()}"
+        }
     }
 
     suspend fun signInWithGoogle(idToken: String): Resource<AuthSession> = withContext(Dispatchers.IO) {

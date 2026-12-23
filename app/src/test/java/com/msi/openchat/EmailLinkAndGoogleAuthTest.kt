@@ -68,9 +68,10 @@ class EmailLinkAndGoogleAuthTest {
         assertTrue(settings.canHandleCodeInApp())
         assertEquals(context.packageName, settings.androidPackageName)
 
-        assertTrue(repo.isAuthVerificationLink("https://msi-dev-2705a.firebaseapp.com/auth/verify?mode=signIn&oobCode=abc123"))
         assertTrue(repo.isAuthVerificationLink("https://msi-dev-2705a.web.app/__/auth/action?mode=verifyEmail&oobCode=xyz789"))
-        assertTrue(repo.isAuthVerificationLink("openchat://auth/verify?oobCode=custom123&mode=signIn"))
+        assertTrue(repo.isAuthVerificationLink("openchat://auth/verify?oobCode=custom123&mode=verifyEmail"))
+        assertFalse(repo.isAuthVerificationLink("https://msi-dev-2705a.firebaseapp.com/auth/verify?mode=signIn&oobCode=abc123"))
+        assertFalse(repo.isAuthVerificationLink("openchat://auth/verify?oobCode=custom123&mode=signIn"))
         assertFalse(repo.isAuthVerificationLink("https://example.com/unrelated"))
         assertFalse(repo.isAuthVerificationLink(""))
     }
@@ -112,6 +113,11 @@ class EmailLinkAndGoogleAuthTest {
         val repo = ServiceLocator.authRepository
         assertEquals("john_dot_doe", repo.escapeLookupSegment("@John.Doe"))
         assertEquals("alice_42", repo.escapeLookupSegment("alice_42"))
+        assertEquals("john_doe", repo.deriveCleanUsername("..John__Doe.@gmail.com", "ABCDEF123"))
+        assertEquals("ab_abcd", repo.deriveCleanUsername("ab@gmail.com", "ABCDEF123"))
+        assertEquals("user_abcdef", repo.deriveCleanUsername("...@gmail.com", "ABCDEF123"))
+        assertEquals(0, context.resources.getIdentifier("buttonPasswordlessLogin", "id", context.packageName))
+        assertEquals(0, context.resources.getIdentifier("buttonPasswordlessSignup", "id", context.packageName))
     }
 
     @Test

@@ -264,59 +264,6 @@ class AuthViewModel(
         }
     }
 
-    fun sendPasswordlessEmailLink(rawEmail: String, displayName: String? = null, username: String? = null) {
-        val cleanEmail = rawEmail.trim()
-        if (!authRepository.isValidEmailFormat(cleanEmail)) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = ServiceLocator.getString(R.string.auth_error_invalid_email)
-            )
-            return
-        }
-        if (_uiState.value.isLoading) return
-
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                email = cleanEmail,
-                isLoading = true,
-                loadingTitleRes = R.string.auth_dialog_checking_account,
-                loadingDescRes = R.string.auth_passwordless_sending_desc,
-                errorMessage = null,
-                successMessage = null
-            )
-            when (val res = authRepository.sendPasswordlessEmailLink(cleanEmail, displayName, username)) {
-                is Resource.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        loadingTitleRes = null,
-                        loadingDescRes = null,
-                        showEmailConfirmDialog = true,
-                        verificationEmailSent = true,
-                        emailConfirmationMessage = ServiceLocator.getString(
-                            R.string.auth_passwordless_sent_status,
-                            cleanEmail
-                        ),
-                        emailConfirmationError = null
-                    )
-                }
-                is Resource.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        loadingTitleRes = null,
-                        loadingDescRes = null,
-                        errorMessage = res.message
-                    )
-                }
-                else -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        loadingTitleRes = null,
-                        loadingDescRes = null
-                    )
-                }
-            }
-        }
-    }
-
     fun verifySignupNow(pastedLink: String? = null) {
         if (_uiState.value.isCheckingConfirmation) return
         viewModelScope.launch {
@@ -655,18 +602,18 @@ class AuthViewModel(
         }
     }
 
-    fun launchGoogleSignIn(context: android.content.Context) {
+    fun launchGoogleSignIn(context: android.content.Context, isSignUp: Boolean = !_uiState.value.isLogin) {
         if (_uiState.value.isLoading) return
         val deviceId = DeviceTrustManager.getDeviceId(context)
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isLoading = true,
-                loadingTitleRes = R.string.auth_dialog_checking_account,
-                loadingDescRes = R.string.auth_dialog_signing_in_desc,
+                loadingTitleRes = if (isSignUp) R.string.auth_dialog_creating_account else R.string.auth_dialog_checking_account,
+                loadingDescRes = if (isSignUp) R.string.auth_dialog_google_signup_desc else R.string.auth_dialog_signing_in_desc,
                 errorMessage = null,
                 successMessage = null
             )
-            when (val credResult = GoogleSignInHelper.requestGoogleIdToken(context)) {
+            when (val credResult = GoogleSignInHelper.requestGoogleIdToken(context, isSignUp = isSignUp)) {
                 is GoogleCredentialResult.Success -> {
                     when (val outcome = authRepository.startGoogleSignInFlow(credResult, deviceId)) {
                         is GoogleSignInOutcome.SignedIn -> {

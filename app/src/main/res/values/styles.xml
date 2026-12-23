@@ -35,6 +35,71 @@
         <item name="android:insetBottom">0dp</item>
     </style>
 
+    <!-- Minimal flat AOSP / MD3 underlined auth input (no rounded card background) -->
+    <style name="OpenChat.AuthInput" parent="Widget.Material3.TextInputLayout.FilledBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="boxBackgroundMode">filled</item>
+        <item name="boxBackgroundColor">@android:color/transparent</item>
+        <item name="boxCornerRadiusTopStart">0dp</item>
+        <item name="boxCornerRadiusTopEnd">0dp</item>
+        <item name="boxCornerRadiusBottomStart">0dp</item>
+        <item name="boxCornerRadiusBottomEnd">0dp</item>
+        <item name="boxStrokeColor">@color/selector_auth_input_stroke</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="hintTextColor">?attr/ocLinkAccent</item>
+        <item name="android:textColorHint">?attr/ocMutedText</item>
+        <item name="startIconTint">?attr/ocMutedText</item>
+        <item name="endIconTint">?attr/ocMutedText</item>
+        <item name="errorIconTint">?attr/ocColorError</item>
+    </style>
+
+    <!-- Compact minimal MD3 filled action button for Login & Signup -->
+    <style name="OpenChat.AuthPrimaryButton" parent="Widget.Material3.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/oc_min_touch_target</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/ocOnAccent</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="elevation">0dp</item>
+        <item name="backgroundTint">?attr/ocBrandAccent</item>
+        <item name="cornerRadius">6dp</item>
+        <item name="iconTint">?attr/ocOnAccent</item>
+    </style>
+
+    <!-- Compact minimal MD3 outlined button for Google auth on Login & Signup -->
+    <style name="OpenChat.AuthOutlinedButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/oc_min_touch_target</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/ocColorPrimaryText</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="elevation">0dp</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="cornerRadius">6dp</item>
+        <item name="strokeColor">?attr/ocAuthOutline</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
     <style name="TextAppearance.OpenChat.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textSize">20sp</item>
         <item name="android:textStyle">bold</item>

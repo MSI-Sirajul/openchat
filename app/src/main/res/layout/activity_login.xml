@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/scrollLogin"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -12,9 +11,9 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="20dp"
-        android:paddingTop="@dimen/oc_auth_top_gap"
-        android:paddingBottom="@dimen/oc_auth_top_gap">
+        android:paddingHorizontal="24dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -25,77 +24,38 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintVertical_bias="0.32"
+            app:layout_constraintVertical_bias="0.42"
             app:layout_constraintWidth_max="@dimen/oc_auth_max_width">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_login_brand"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="@dimen/oc_auth_top_gap"
-                android:paddingBottom="16dp">
+            <!-- Minimal Header: App Icon + Welcome Text only -->
+            <FrameLayout
+                android:id="@+id/cardLoginLogo"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_horizontal">
 
-                <FrameLayout
-                    android:id="@+id/cardLoginLogo"
-                    android:layout_width="@dimen/oc_auth_logo_size"
-                    android:layout_height="@dimen/oc_auth_logo_size">
-
-                    <com.google.android.material.imageview.ShapeableImageView
-                        android:id="@+id/imgLoginLogo"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@color/openchat_surface"
-                        android:contentDescription="@string/auth_logo_cd"
-                        android:padding="2dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_launcher_round_foreground_inset"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
-                        app:strokeColor="@color/openchat_logo_ring"
-                        app:strokeWidth="1.5dp" />
-                </FrameLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/app_name"
-                    android:textColor="@color/openchat_navy"
-                    android:textSize="@dimen/oc_text_auth_headline"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    android:text="@string/auth_brand_tagline"
-                    android:textColor="@color/openchat_secondary"
-                    android:textSize="@dimen/oc_text_auth_subtitle" />
-            </LinearLayout>
+                <ImageView
+                    android:id="@+id/imgLoginLogo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/auth_logo_cd"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_launcher_round_foreground_inset" />
+            </FrameLayout>
 
             <TextView
+                android:id="@+id/textLoginWelcome"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="12dp"
+                android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:text="@string/auth_welcome_back"
                 android:textColor="@color/openchat_navy"
-                android:textSize="@dimen/oc_text_auth_headline"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center"
-                android:text="@string/auth_login_subtitle"
-                android:textColor="@color/openchat_secondary"
-                android:textSize="@dimen/oc_text_auth_subtitle" />
-
-
+            <!-- Inline Success Banner -->
             <LinearLayout
                 android:id="@+id/cardLoginSuccess"
                 android:layout_width="match_parent"
@@ -110,8 +70,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="10dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:textColor="@color/openchat_success_text"
                     android:textSize="13sp" />
 
@@ -121,12 +81,12 @@
                     android:background="@color/openchat_success_stroke" />
             </LinearLayout>
 
+            <!-- Flat AOSP / MD3 Input Fields -->
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilLoginIdentity"
-                style="@style/OpenChat.Input"
-                android:layout_marginTop="18dp"
-                android:hint="@string/auth_email_or_username"
-                app:startIconDrawable="@drawable/ic_person">
+                style="@style/OpenChat.AuthInput"
+                android:layout_marginTop="20dp"
+                android:hint="@string/auth_email_or_username">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputLoginIdentity"
@@ -135,16 +95,17 @@
                     android:imeOptions="actionNext"
                     android:inputType="textEmailAddress"
                     android:maxLines="1"
-                    android:textColor="@color/openchat_navy" />
+                    android:paddingHorizontal="4dp"
+                    android:textColor="@color/openchat_navy"
+                    android:textSize="15sp" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilLoginPassword"
-                style="@style/OpenChat.Input"
-                android:layout_marginTop="10dp"
+                style="@style/OpenChat.AuthInput"
+                android:layout_marginTop="8dp"
                 android:hint="@string/auth_password"
-                app:endIconMode="password_toggle"
-                app:startIconDrawable="@drawable/outline_password_24">
+                app:endIconMode="password_toggle">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputLoginPassword"
@@ -153,13 +114,16 @@
                     android:imeOptions="actionDone"
                     android:inputType="textPassword"
                     android:maxLines="1"
-                    android:textColor="@color/openchat_navy" />
+                    android:paddingHorizontal="4dp"
+                    android:textColor="@color/openchat_navy"
+                    android:textSize="15sp" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <!-- Compact Remember Me + Forgot Password Row -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -173,10 +137,10 @@
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:minHeight="@dimen/oc_min_touch_target"
-                    android:paddingStart="8dp"
+                    android:paddingStart="6dp"
                     android:text="@string/auth_remember_me"
                     android:textColor="@color/openchat_secondary"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     app:buttonCompat="@drawable/selector_checkbox_remember_me"
                     app:buttonIcon="@null"
                     app:buttonTint="@null"
@@ -186,26 +150,25 @@
                     android:id="@+id/textForgotPassword"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:ellipsize="end"
                     android:gravity="center_vertical"
                     android:maxLines="2"
                     android:minHeight="@dimen/oc_min_touch_target"
-                    android:padding="8dp"
+                    android:paddingHorizontal="4dp"
                     android:text="@string/auth_forgot_password"
                     android:textColor="@color/openchat_link_blue"
-                    android:textSize="14sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
+            <!-- Compact Minimal Action Buttons -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/buttonLogin"
-                style="@style/OpenChat.PrimaryButton"
+                style="@style/OpenChat.AuthPrimaryButton"
                 android:layout_marginTop="12dp"
-                android:text="@string/auth_sign_in_button"
-                app:icon="@drawable/outline_login_24"
-                app:iconGravity="textStart"
-                app:iconPadding="12dp" />
+                android:text="@string/auth_sign_in_button" />
 
-
+            <!-- Hairline Divider -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -222,10 +185,10 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="12dp"
+                    android:layout_marginHorizontal="10dp"
                     android:text="@string/auth_or_continue_with"
                     android:textColor="@color/openchat_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <View
                     android:layout_width="0dp"
@@ -236,55 +199,27 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/buttonGoogleLogin"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:minHeight="@dimen/oc_primary_btn_min_height"
+                style="@style/OpenChat.AuthOutlinedButton"
+                android:layout_marginTop="14dp"
                 android:text="@string/auth_google_continue"
-                android:textAllCaps="false"
-                android:textColor="@color/openchat_navy"
-                android:textSize="@dimen/oc_text_primary_btn"
-                app:backgroundTint="@color/openchat_surface"
-                app:cornerRadius="29dp"
                 app:icon="@drawable/ic_google_logo"
                 app:iconGravity="textStart"
-                app:iconPadding="12dp"
-                app:iconTint="@null"
-                app:strokeColor="@color/openchat_outline"
-                app:strokeWidth="1dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/buttonPasswordlessLogin"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:minHeight="@dimen/oc_primary_btn_min_height"
-                android:text="@string/auth_passwordless_button"
-                android:textAllCaps="false"
-                android:textColor="@color/openchat_navy"
-                android:textSize="@dimen/oc_text_primary_btn"
-                app:backgroundTint="@color/openchat_surface"
-                app:cornerRadius="29dp"
-                app:icon="@drawable/outline_mail_24"
-                app:iconGravity="textStart"
-                app:iconPadding="12dp"
-                app:iconTint="@color/openchat_link_blue"
-                app:strokeColor="@color/openchat_outline"
-                app:strokeWidth="1dp" />
+                app:iconPadding="10dp"
+                app:iconSize="18dp"
+                app:iconTint="@null" />
 
             <TextView
                 android:id="@+id/textLoginSwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="10dp"
+                android:background="?attr/selectableItemBackground"
                 android:gravity="center"
                 android:minHeight="@dimen/oc_min_touch_target"
-                android:padding="12dp"
+                android:padding="10dp"
                 android:text="@string/auth_dont_have_account"
                 android:textColor="@color/openchat_secondary"
-                android:textSize="14sp" />
+                android:textSize="13.5sp" />
 
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>

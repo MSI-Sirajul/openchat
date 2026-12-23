@@ -131,6 +131,9 @@
     <string name="auth_google_timeout">Sign-in timed out. Please check your connection and try again.</string>
     <string name="auth_google_setup_failed">Could not finish creating your account. Please try again.</string>
     <string name="auth_google_email_missing">Google did not provide an email address for this account.</string>
+    <string name="auth_google_interrupted">Google Sign-In was interrupted. Please try again.</string>
+    <string name="auth_google_account_collision">An account already exists with this email using a different sign-in method.</string>
+    <string name="auth_dialog_google_signup_desc">Creating your account with Google…</string>
     <string name="auth_dialog_checking_account">Checking your account…</string>
     <string name="auth_dialog_verifying_device">Verifying your password…</string>
     <string name="auth_dialog_verifying_device_desc">Confirming your password and trusting this device…</string>
@@ -1899,12 +1902,6 @@
     <string name="browser_site_data_cleared">Site data cleared</string>
     <string name="browser_open_custom_tab">Open in Chrome Custom Tab</string>
     <string name="browser_engine_note">Powered by Jetpack Webkit (Chromium WebView) &amp; Chrome Custom Tabs with OpenChat HTTPS, cookie &amp; download safeguards.</string>
-    <string name="auth_passwordless_button">Continue with Email Link</string>
-    <string name="auth_passwordless_dialog_title">Passwordless Sign-In</string>
-    <string name="auth_passwordless_dialog_message">Enter your email address to receive a one-tap sign-in or sign-up link. No password needed.</string>
-    <string name="auth_passwordless_send_button">Send Link</string>
-    <string name="auth_passwordless_sending_desc">Sending your secure sign-in link…</string>
-    <string name="auth_passwordless_sent_status">A passwordless sign-in link has been sent to %1$s. Open the link from your email to continue.</string>
     <string name="call_overlay_perm_title">Display over other apps</string>
     <string name="call_overlay_perm_message">Allow OpenChat to display video calls over other apps so Picture-in-Picture works smoothly while multitasking.</string>
     <string name="call_overlay_perm_allow">Allow</string>

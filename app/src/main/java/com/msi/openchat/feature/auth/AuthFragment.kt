@@ -182,11 +182,7 @@ class AuthFragment : Fragment() {
         }
 
         binding.viewLogin.buttonGoogleLogin.setOnClickListener {
-            viewModel.launchGoogleSignIn(requireContext())
-        }
-
-        binding.viewLogin.buttonPasswordlessLogin.setOnClickListener {
-            showPasswordlessEmailDialog(isSignup = false)
+            viewModel.launchGoogleSignIn(requireContext(), isSignUp = false)
         }
 
         binding.viewLogin.textLoginSwitch.setOnClickListener {
@@ -240,11 +236,7 @@ class AuthFragment : Fragment() {
         }
 
         binding.viewSignup.buttonGoogleSignup.setOnClickListener {
-            viewModel.launchGoogleSignIn(requireContext())
-        }
-
-        binding.viewSignup.buttonPasswordlessSignup.setOnClickListener {
-            showPasswordlessEmailDialog(isSignup = true)
+            viewModel.launchGoogleSignIn(requireContext(), isSignUp = true)
         }
 
         binding.viewSignup.inputSignupName.addTextChangedListener(object : SimpleTextWatcher() {
@@ -412,10 +404,8 @@ class AuthFragment : Fragment() {
 
                         binding.viewLogin.buttonLogin.isEnabled = !state.isLoading
                         binding.viewLogin.buttonGoogleLogin.isEnabled = !state.isLoading
-                        binding.viewLogin.buttonPasswordlessLogin.isEnabled = !state.isLoading
                         binding.viewSignup.buttonCreateAccount.isEnabled = !state.isLoading
                         binding.viewSignup.buttonGoogleSignup.isEnabled = !state.isLoading
-                        binding.viewSignup.buttonPasswordlessSignup.isEnabled = !state.isLoading
                         binding.viewGooglePassword.buttonGooglePasswordSubmit.isEnabled = !state.isLoading
                         binding.viewGooglePassword.buttonGooglePasswordCancel.isEnabled = !state.isLoading
                         binding.viewGooglePassword.buttonGoogleStepBack.isEnabled = !state.isLoading
@@ -680,36 +670,6 @@ class AuthFragment : Fragment() {
             .setPositiveButton(R.string.auth_reset_password_send_button) { _, _ ->
                 val email = input.text.toString().trim()
                 viewModel.sendPasswordReset(email)
-            }
-            .setNegativeButton(R.string.common_cancel, null)
-            .show()
-        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(requireContext(), dlg)
-    }
-
-    private fun showPasswordlessEmailDialog(isSignup: Boolean) {
-        val currentInput = if (isSignup) {
-            binding.viewSignup.inputSignupEmail.text?.toString()?.trim().orEmpty()
-        } else {
-            binding.viewLogin.inputLoginIdentity.text?.toString()?.trim().orEmpty()
-        }
-        val input = EditText(requireContext()).apply {
-            hint = getString(R.string.auth_email_address)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            if (currentInput.contains("@")) {
-                setText(currentInput)
-                setSelection(currentInput.length)
-            }
-            setPadding(48, 32, 48, 32)
-        }
-        val dlg = AlertDialog.Builder(requireContext())
-            .setTitle(R.string.auth_passwordless_dialog_title)
-            .setMessage(R.string.auth_passwordless_dialog_message)
-            .setView(input)
-            .setPositiveButton(R.string.auth_passwordless_send_button) { _, _ ->
-                val email = input.text.toString().trim()
-                val displayName = if (isSignup) binding.viewSignup.inputSignupName.text?.toString()?.trim().orEmpty() else ""
-                val username = if (isSignup) binding.viewSignup.inputSignupUsername.text?.toString()?.trim().orEmpty() else ""
-                viewModel.sendPasswordlessEmailLink(email, displayName, username)
             }
             .setNegativeButton(R.string.common_cancel, null)
             .show()
