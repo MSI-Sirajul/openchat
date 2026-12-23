@@ -924,6 +924,17 @@ class OpenChatAiRepository {
             throw IllegalArgumentException("There is no text to translate.")
         }
         val safeLanguage = targetLanguage.trim().ifBlank { "English" }
+        if (isEngineConfiguredForActiveProvider()) {
+            return withContext(Dispatchers.IO) {
+                AIErrorManager.sanitizeModelOutput(
+                    ServiceLocator.openChatAIEngine.translateMessage(
+                        activeUserId(),
+                        cleaned,
+                        safeLanguage
+                    )
+                )
+            }
+        }
         val prompt = "Translate the following chat message into $safeLanguage. " +
             "Preserve tone, emojis, names, and links. Return ONLY the translated text with no quotes or explanation:\n\n$cleaned"
         return executeUnaryGeneration(fastModel, prompt)

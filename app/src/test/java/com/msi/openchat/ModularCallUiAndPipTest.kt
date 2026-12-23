@@ -224,4 +224,44 @@ class ModularCallUiAndPipTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
     }
+
+    @Test
+    fun audioCallControlBar_centersEndCallBetweenMuteAndSpeaker() {
+        val intent = Intent(context, AudioCallActivity::class.java).apply {
+            putExtra(AudioCallActivity.EXTRA_IS_INCOMING, false)
+            putExtra(AudioCallActivity.EXTRA_CONTACT_ID, "peer_aud_order_1")
+            putExtra(AudioCallActivity.EXTRA_CONTACT_NAME, "MD Sirajul Islam")
+        }
+        val controller = Robolectric.buildActivity(AudioCallActivity::class.java, intent).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idle()
+            val row = activity.findViewById<android.widget.LinearLayout>(R.id.layout_active_controls)
+            assertNotNull(row)
+            val visibleIds = (0 until row.childCount)
+                .map { row.getChildAt(it) }
+                .filter { it.visibility == View.VISIBLE }
+                .map { it.id }
+            assertEquals(
+                listOf(R.id.group_mute, R.id.group_end_call, R.id.group_speaker),
+                visibleIds
+            )
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun manifest_declaresOverlayPermissionForPip() {
+        val pkgInfo = context.packageManager.getPackageInfo(
+            context.packageName,
+            android.content.pm.PackageManager.GET_PERMISSIONS
+        )
+        val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        assertTrue(
+            "AndroidManifest must declare SYSTEM_ALERT_WINDOW for system-wide PiP support",
+            perms.contains(android.Manifest.permission.SYSTEM_ALERT_WINDOW)
+        )
+    }
 }

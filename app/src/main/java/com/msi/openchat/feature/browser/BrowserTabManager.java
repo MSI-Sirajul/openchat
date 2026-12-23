@@ -176,6 +176,12 @@ public final class BrowserTabManager {
         }
     }
 
+    public void applyThemeToAllWebViews(boolean isDarkTheme, int backgroundColor) {
+        for (WebView wv : webViews.values()) {
+            com.msi.openchat.core.web.ChromiumEngineHelper.setWebViewDarkMode(wv, isDarkTheme, backgroundColor);
+        }
+    }
+
     public void destroyAll() {
         closeAllTabs();
     }

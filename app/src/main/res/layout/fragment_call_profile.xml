@@ -72,7 +72,7 @@
             android:shadowRadius="4"
             android:textColor="@color/color_call_text_primary"
             android:textSize="@dimen/oc_text_call_name"
-            tools:text="Maya Lin" />
+            tools:text="MD Sirajul Islam" />
 
         <!-- Status / Duration Pill -->
         <LinearLayout

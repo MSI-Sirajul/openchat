@@ -97,6 +97,7 @@ public class BrowserActivity extends ThemedActivity implements WebViewController
     public void onThemeChanged(@NonNull ResolvedTheme resolvedTheme, @NonNull Set<? extends ThemeDomain> changedDomains) {
         if (binding == null) return;
         BrowserThemeApplier.applyBrowser(this, binding, resolvedTheme);
+        tabManager.applyThemeToAllWebViews(resolvedTheme.isDark(), resolvedTheme.getGlobal().getBackground());
         BrowserTab active = tabManager.getActiveTab();
         if (active != null) {
             refreshToolbarUi(active);

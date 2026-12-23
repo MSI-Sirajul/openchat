@@ -264,6 +264,59 @@ class AuthViewModel(
         }
     }
 
+    fun sendPasswordlessEmailLink(rawEmail: String, displayName: String? = null, username: String? = null) {
+        val cleanEmail = rawEmail.trim()
+        if (!authRepository.isValidEmailFormat(cleanEmail)) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = ServiceLocator.getString(R.string.auth_error_invalid_email)
+            )
+            return
+        }
+        if (_uiState.value.isLoading) return
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                email = cleanEmail,
+                isLoading = true,
+                loadingTitleRes = R.string.auth_dialog_checking_account,
+                loadingDescRes = R.string.auth_passwordless_sending_desc,
+                errorMessage = null,
+                successMessage = null
+            )
+            when (val res = authRepository.sendPasswordlessEmailLink(cleanEmail, displayName, username)) {
+                is Resource.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loadingTitleRes = null,
+                        loadingDescRes = null,
+                        showEmailConfirmDialog = true,
+                        verificationEmailSent = true,
+                        emailConfirmationMessage = ServiceLocator.getString(
+                            R.string.auth_passwordless_sent_status,
+                            cleanEmail
+                        ),
+                        emailConfirmationError = null
+                    )
+                }
+                is Resource.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loadingTitleRes = null,
+                        loadingDescRes = null,
+                        errorMessage = res.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loadingTitleRes = null,
+                        loadingDescRes = null
+                    )
+                }
+            }
+        }
+    }
+
     fun verifySignupNow(pastedLink: String? = null) {
         if (_uiState.value.isCheckingConfirmation) return
         viewModelScope.launch {

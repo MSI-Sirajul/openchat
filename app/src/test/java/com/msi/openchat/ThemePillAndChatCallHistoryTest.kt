@@ -35,9 +35,11 @@ class ThemePillAndChatCallHistoryTest {
         val me = "user_me"
         val peer = "user_peer"
 
-        val outgoingRinging = CallSession(id = "aud_1", callerId = me, receiverId = peer, callType = "audio", status = "calling")
-        val incomingRinging = CallSession(id = "aud_2", callerId = peer, receiverId = me, callType = "audio", status = "ringing")
-        val ongoing = CallSession(id = "vid_3", callerId = me, receiverId = peer, callType = "video", status = "connected", connectedAt = "1700000001000")
+        val nowMs = System.currentTimeMillis()
+        val recentStart = (nowMs - 65_000L).toString()
+        val outgoingRinging = CallSession(id = "aud_1", callerId = me, receiverId = peer, callType = "audio", status = "calling", startedAt = recentStart)
+        val incomingRinging = CallSession(id = "aud_2", callerId = peer, receiverId = me, callType = "audio", status = "ringing", startedAt = recentStart)
+        val ongoing = CallSession(id = "vid_3", callerId = me, receiverId = peer, callType = "video", status = "connected", startedAt = recentStart, connectedAt = (nowMs - 60_000L).toString())
         val completed = CallSession(id = "aud_4", callerId = me, receiverId = peer, callType = "audio", status = "ended", connectedAt = "1700000001000", durationSeconds = 135)
         val missed = CallSession(id = "vid_5", callerId = peer, receiverId = me, callType = "video", status = "missed")
         val missedFromEndedReason = CallSession(id = "aud_6", callerId = peer, receiverId = me, callType = "audio", status = "ended", endReason = "No answer")
@@ -124,6 +126,7 @@ class ThemePillAndChatCallHistoryTest {
     fun chatMessageAdapter_bindsActiveAndMissedCallEventsAndRecyclesCleanly() {
         val me = "u1"
         val peer = "u2"
+        val nowMs = System.currentTimeMillis()
         val ongoing = CallEventFormatter.toCallMessage(
             CallSession(
                 id = "vid_live",
@@ -131,8 +134,8 @@ class ThemePillAndChatCallHistoryTest {
                 receiverId = peer,
                 callType = "video",
                 status = "connected",
-                startedAt = "1700000000000",
-                connectedAt = "1700000002000",
+                startedAt = (nowMs - 70_000L).toString(),
+                connectedAt = (nowMs - 65_000L).toString(),
                 durationSeconds = 65
             ),
             "direct_u1_u2"
@@ -199,5 +202,67 @@ class ThemePillAndChatCallHistoryTest {
         assertEquals(View.GONE, callRow.visibility)
         assertEquals(View.VISIBLE, bodyTv.visibility)
         assertEquals("Hey there!", bodyTv.text.toString())
+    }
+
+    @Test
+    fun staleGhostCall_isNeverClassifiedAsActiveOrRinging() {
+        val me = "user_me"
+        val peer = "user_peer"
+        val nowMs = 1_700_000_200_000L
+        val twoMinutesAgo = (nowMs - 120_000L).toString()
+        val tenSecondsAgo = (nowMs - 10_000L).toString()
+
+        val staleOutgoing = CallSession(
+            id = "aud_stale_out",
+            callerId = me,
+            receiverId = peer,
+            callType = "audio",
+            status = "calling",
+            startedAt = twoMinutesAgo
+        )
+        val staleIncoming = CallSession(
+            id = "vid_stale_in",
+            callerId = peer,
+            receiverId = me,
+            callType = "video",
+            status = "ringing",
+            startedAt = twoMinutesAgo
+        )
+        val freshOutgoing = CallSession(
+            id = "aud_fresh_out",
+            callerId = me,
+            receiverId = peer,
+            callType = "audio",
+            status = "calling",
+            startedAt = tenSecondsAgo
+        )
+        val staleOngoing = CallSession(
+            id = "vid_stale_conn",
+            callerId = me,
+            receiverId = peer,
+            callType = "video",
+            status = "connected",
+            startedAt = (nowMs - 5 * 60 * 60 * 1000L).toString()
+        )
+
+        assertEquals(
+            CallEventState.CANCELLED,
+            CallEventFormatter.classifyState(staleOutgoing, me, nowMs, isCurrentlyLive = false)
+        )
+        assertFalse(CallEventFormatter.isActive(staleOutgoing, me, nowMs, isCurrentlyLive = false))
+
+        assertEquals(
+            CallEventState.MISSED,
+            CallEventFormatter.classifyState(staleIncoming, me, nowMs, isCurrentlyLive = false)
+        )
+        assertFalse(CallEventFormatter.isActive(staleIncoming, me, nowMs, isCurrentlyLive = false))
+
+        assertEquals(
+            CallEventState.ACTIVE_OUTGOING,
+            CallEventFormatter.classifyState(freshOutgoing, me, nowMs, isCurrentlyLive = false)
+        )
+        assertTrue(CallEventFormatter.isActive(freshOutgoing, me, nowMs, isCurrentlyLive = false))
+
+        assertFalse(CallEventFormatter.isActive(staleOngoing, me, nowMs, isCurrentlyLive = false))
     }
 }

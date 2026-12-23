@@ -26,6 +26,10 @@ class EmojiGridAdapter(
     private val onEmojiLongClick: (anchor: View, entry: EmojiEntry) -> Boolean
 ) : ListAdapter<EmojiPickerItem, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
 
+    private var selectedBgDrawable: GradientDrawable? = null
+    private var skinToneDotDrawable: GradientDrawable? = null
+    private var lastDensity: Float = 0f
+
     init {
         setHasStableIds(false)
     }
@@ -34,7 +38,29 @@ class EmojiGridAdapter(
         primaryTextColor = primaryText
         secondaryTextColor = secondaryText
         accentColor = accent
+        selectedBgDrawable = null
+        skinToneDotDrawable = null
         notifyDataSetChanged()
+    }
+
+    private fun ensureSelectedBgDrawable(density: Float): GradientDrawable {
+        val existing = selectedBgDrawable
+        if (existing != null && lastDensity == density) return existing
+        lastDensity = density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ColorUtils.setAlphaComponent(accentColor, 48))
+            setStroke((1.5f * density).toInt().coerceAtLeast(1), accentColor)
+        }.also { selectedBgDrawable = it }
+    }
+
+    private fun ensureSkinToneDotDrawable(): GradientDrawable {
+        val existing = skinToneDotDrawable
+        if (existing != null) return existing
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ColorUtils.setAlphaComponent(secondaryTextColor, 140))
+        }.also { skinToneDotDrawable = it }
     }
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
@@ -81,10 +107,11 @@ class EmojiGridAdapter(
                 )
             }
             is EmojiPickerItem.EmojiCell -> {
+                val density = holder.itemView.resources.displayMetrics.density
                 (holder as EmojiViewHolder).bind(
                     item = item,
-                    accentColor = accentColor,
-                    secondaryColor = secondaryTextColor,
+                    selectedBgDrawable = if (item.isSelectedReaction) ensureSelectedBgDrawable(density) else null,
+                    skinToneDotDrawable = if (item.hasSkinToneVariants) ensureSkinToneDotDrawable() else null,
                     onClick = onEmojiClick,
                     onLongClick = onEmojiLongClick
                 )
@@ -121,8 +148,8 @@ class EmojiGridAdapter(
 
         fun bind(
             item: EmojiPickerItem.EmojiCell,
-            accentColor: Int,
-            secondaryColor: Int,
+            selectedBgDrawable: GradientDrawable?,
+            skinToneDotDrawable: GradientDrawable?,
             onClick: (EmojiEntry) -> Unit,
             onLongClick: (View, EmojiEntry) -> Boolean
         ) {
@@ -130,25 +157,21 @@ class EmojiGridAdapter(
             glyphView.text = entry.emoji
             itemView.contentDescription = entry.name
 
-            if (item.isSelectedReaction) {
+            if (selectedBgDrawable != null) {
                 selectedBg.visibility = View.VISIBLE
-                selectedBg.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(ColorUtils.setAlphaComponent(accentColor, 48))
-                    setStroke(
-                        (1.5f * itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1),
-                        accentColor
-                    )
+                val cs = selectedBgDrawable.constantState
+                if (selectedBg.background == null || selectedBg.background.constantState !== cs) {
+                    selectedBg.background = cs?.newDrawable() ?: selectedBgDrawable
                 }
             } else {
                 selectedBg.visibility = View.GONE
             }
 
-            if (item.hasSkinToneVariants) {
+            if (skinToneDotDrawable != null) {
                 skinToneDot.visibility = View.VISIBLE
-                skinToneDot.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(ColorUtils.setAlphaComponent(secondaryColor, 140))
+                val cs = skinToneDotDrawable.constantState
+                if (skinToneDot.background == null || skinToneDot.background.constantState !== cs) {
+                    skinToneDot.background = cs?.newDrawable() ?: skinToneDotDrawable
                 }
             } else {
                 skinToneDot.visibility = View.GONE

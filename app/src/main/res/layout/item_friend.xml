@@ -38,7 +38,7 @@
             android:textSize="19sp"
             android:textStyle="bold"
             android:visibility="gone"
-            tools:text="D" />
+            tools:text="M" />
 
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/friendAvatar"
@@ -75,7 +75,7 @@
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end"
-            tools:text="David Miller" />
+            tools:text="MD Sirajul Islam" />
 
         <TextView
             android:id="@+id/friendPresence"
@@ -110,7 +110,7 @@
         android:contentDescription="@string/oc_video_calls"
         android:padding="12dp"
         android:scaleType="centerInside"
-        android:src="@drawable/ic_video_call_24"
+        android:src="@drawable/baseline_videocam_24"
         android:visibility="gone"
         app:tint="@color/oc_blue_dark" />
 

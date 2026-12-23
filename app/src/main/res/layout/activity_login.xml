@@ -254,6 +254,26 @@
                 app:strokeColor="@color/openchat_outline"
                 app:strokeWidth="1dp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/buttonPasswordlessLogin"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:minHeight="@dimen/oc_primary_btn_min_height"
+                android:text="@string/auth_passwordless_button"
+                android:textAllCaps="false"
+                android:textColor="@color/openchat_navy"
+                android:textSize="@dimen/oc_text_primary_btn"
+                app:backgroundTint="@color/openchat_surface"
+                app:cornerRadius="29dp"
+                app:icon="@drawable/outline_mail_24"
+                app:iconGravity="textStart"
+                app:iconPadding="12dp"
+                app:iconTint="@color/openchat_link_blue"
+                app:strokeColor="@color/openchat_outline"
+                app:strokeWidth="1dp" />
+
             <TextView
                 android:id="@+id/textLoginSwitch"
                 android:layout_width="match_parent"

@@ -24,6 +24,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.webkit.WebViewRenderProcess;
 import androidx.webkit.WebViewRenderProcessClient;
+import com.msi.openchat.core.theme.ThemeRuntime;
 
 import java.util.List;
 import java.util.Locale;
@@ -130,12 +131,8 @@ public final class ChromiumEngineHelper {
             }
         } catch (Throwable ignored) {}
 
-        // Apply Chromium algorithmic darkening aligned with OpenChat's active theme.
-        try {
-            if (safeFeatureCheck(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, isAppDarkTheme);
-            }
-        } catch (Throwable ignored) {}
+        // Apply Chromium algorithmic darkening / force-dark fallback aligned with OpenChat's active theme.
+        setWebViewDarkMode(webView, isAppDarkTheme, ThemeRuntime.Companion.current(context).getGlobal().getBackground());
 
         // Use software compositing on emulators to avoid EGL_BAD_ATTRIBUTE / renderer crashes;
         // on real devices rely on default LAYER_TYPE_NONE (native window hardware acceleration)
@@ -261,6 +258,34 @@ public final class ChromiumEngineHelper {
         } catch (ActivityNotFoundException | SecurityException | IllegalStateException e) {
             return false;
         }
+    }
+
+    /**
+     * Synchronizes a WebView's color scheme with OpenChat's active theme using
+     * {@code ALGORITHMIC_DARKENING} (preferred) with a {@code FORCE_DARK} fallback on older WebViews.
+     */
+    @SuppressWarnings("deprecation")
+    public static void setWebViewDarkMode(@NonNull WebView webView, boolean isAppDarkTheme, int backgroundColor) {
+        try {
+            webView.setBackgroundColor(backgroundColor);
+        } catch (Throwable ignored) {}
+        try {
+            WebSettings ws = webView.getSettings();
+            if (safeFeatureCheck(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, isAppDarkTheme);
+            } else if (safeFeatureCheck(WebViewFeature.FORCE_DARK)) {
+                WebSettingsCompat.setForceDark(
+                        ws,
+                        isAppDarkTheme ? WebSettingsCompat.FORCE_DARK_ON : WebSettingsCompat.FORCE_DARK_OFF
+                );
+            }
+            if (safeFeatureCheck(WebViewFeature.FORCE_DARK_STRATEGY)) {
+                WebSettingsCompat.setForceDarkStrategy(
+                        ws,
+                        WebSettingsCompat.DARK_STRATEGY_PREFER_WEB_THEME_OVER_USER_AGENT_DARKENING
+                );
+            }
+        } catch (Throwable ignored) {}
     }
 
     /**

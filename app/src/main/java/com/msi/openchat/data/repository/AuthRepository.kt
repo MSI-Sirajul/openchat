@@ -232,6 +232,74 @@ class AuthRepository(
         }
     }
 
+    /**
+     * Passwordless email-link sign-in / sign-up entry point.
+     * Works for both new and existing accounts without requiring a password.
+     */
+    suspend fun sendPasswordlessEmailLink(
+        email: String,
+        displayName: String? = null,
+        username: String? = null
+    ): Resource<Boolean> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim()
+        if (!isValidEmailFormat(cleanEmail)) {
+            return@withContext Resource.Error(ServiceLocator.getString(R.string.auth_error_invalid_email))
+        }
+        val cleanUsername = username?.trim()?.removePrefix("@")?.takeIf { it.isNotBlank() }
+            ?: deriveCleanUsername(cleanEmail, "user")
+        val cleanDisplayName = displayName?.trim()?.takeIf { it.isNotBlank() }
+            ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+
+        val draft = SecureStorageManager.PendingSignupDraft(
+            email = cleanEmail,
+            password = "",
+            username = cleanUsername,
+            displayName = cleanDisplayName,
+            phoneNumber = null,
+            usedPasswordFallback = false,
+            emailSentAtMs = 0L
+        )
+        sessionManager.secureStorage.savePendingSignup(draft)
+
+        return@withContext try {
+            val actionCodeSettings = buildEmailLinkActionCodeSettings()
+            var linkException: Exception? = null
+            val sent = withTimeoutOrNull(AUTH_TIMEOUT_MS) {
+                suspendCancellableCoroutine<Boolean> { cont ->
+                    auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings)
+                        .addOnCompleteListener { task ->
+                            if (!cont.isActive) return@addOnCompleteListener
+                            if (task.isSuccessful) {
+                                cont.resume(true)
+                            } else {
+                                linkException = task.exception
+                                cont.resume(false)
+                            }
+                        }
+                }
+            } ?: false
+
+            if (sent) {
+                sessionManager.secureStorage.savePendingSignup(
+                    draft.copy(usedPasswordFallback = false, emailSentAtMs = System.currentTimeMillis())
+                )
+                Resource.Success(true)
+            } else {
+                val msg = if (linkException != null) {
+                    mapSignupException(linkException)
+                } else {
+                    ServiceLocator.getString(R.string.auth_google_timeout)
+                }
+                Resource.Error(msg, linkException)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e(tag, "sendPasswordlessEmailLink error: ${e.message}", e)
+            Resource.Error(mapSignupException(e), e)
+        }
+    }
+
     private suspend fun sendFallbackPasswordVerificationEmail(
         draft: SecureStorageManager.PendingSignupDraft,
         actionCodeSettings: ActionCodeSettings
@@ -866,66 +934,47 @@ class AuthRepository(
                 userRepository.fetchExistingProfileOrNull(userId)
             }
 
-            if (isAuthNewUser || existingProfile == null) {
+            // Build or merge profile seamlessly so Google users never hang or get trapped
+            // on a forced password screen when signing in or creating an account.
+            val targetProfile = if (existingProfile != null) {
+                existingProfile.copy(
+                    displayName = existingProfile.displayName.ifBlank { displayName },
+                    name = existingProfile.name?.takeIf { it.isNotBlank() }
+                        ?: existingProfile.displayName.ifBlank { displayName },
+                    email = existingProfile.email?.takeIf { it.isNotBlank() } ?: email,
+                    phoneNumber = existingProfile.phoneNumber ?: user.phoneNumber,
+                    avatarUrl = existingProfile.avatarUrl?.takeIf { it.isNotBlank() } ?: photoUrl,
+                    onlineStatus = "online"
+                )
+            } else {
                 val baseUsername = deriveCleanUsername(email, userId)
-                val available = withTimeoutOrNull(4_000L) {
+                val available = withTimeoutOrNull(3_000L) {
                     (isUsernameAvailable(baseUsername) as? Resource.Success)?.data
                 } ?: true
                 val finalUsername = if (available) baseUsername else "${baseUsername}_${userId.take(4)}"
-                return@withContext GoogleSignInOutcome.NeedsPasswordSetup(
-                    PendingGoogleAuth(
-                        uid = userId,
-                        email = email,
-                        displayName = displayName,
-                        username = finalUsername,
-                        photoUrl = photoUrl,
-                        deviceId = deviceId,
-                        isNewUser = true,
-                        existingProfile = null
-                    )
+                Profile(
+                    id = userId,
+                    username = finalUsername,
+                    displayName = displayName,
+                    name = displayName,
+                    email = email,
+                    phoneNumber = user.phoneNumber,
+                    avatarUrl = photoUrl,
+                    statusMessage = "Available",
+                    onlineStatus = "online",
+                    showLastSeen = true,
+                    showReadReceipts = true
                 )
             }
 
-            val trustSnapshot = fetchDeviceTrustState(userId, deviceId)
-            val hasPasswordLinked = user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } ||
-                trustSnapshot.hasPasswordSet
-
-            if (trustSnapshot.isCurrentDeviceTrusted || !trustSnapshot.hasAnyTrustedDevice) {
-                val session = finalizeGoogleSession(
-                    user = user,
-                    profile = existingProfile.copy(
-                        displayName = existingProfile.displayName.ifBlank { displayName },
-                        name = existingProfile.name?.takeIf { it.isNotBlank() } ?: existingProfile.displayName.ifBlank { displayName },
-                        email = existingProfile.email?.takeIf { it.isNotBlank() } ?: email,
-                        phoneNumber = existingProfile.phoneNumber ?: user.phoneNumber,
-                        avatarUrl = existingProfile.avatarUrl?.takeIf { it.isNotBlank() } ?: photoUrl,
-                        onlineStatus = "online"
-                    ),
-                    deviceId = deviceId,
-                    markPasswordSet = null
-                )
-                return@withContext GoogleSignInOutcome.SignedIn(session)
-            }
-
-            val resolvedName = existingProfile.displayName.ifBlank { displayName }
-            val resolvedUsername = existingProfile.username?.takeIf { it.isNotBlank() }
-                ?: deriveCleanUsername(email, userId)
-            val pending = PendingGoogleAuth(
-                uid = userId,
-                email = email,
-                displayName = resolvedName,
-                username = resolvedUsername,
-                photoUrl = existingProfile.avatarUrl?.takeIf { it.isNotBlank() } ?: photoUrl,
+            Log.i(tag, "Finalizing Google session for uid=$userId (new=${isAuthNewUser || existingProfile == null})")
+            val session = finalizeGoogleSession(
+                user = user,
+                profile = targetProfile,
                 deviceId = deviceId,
-                isNewUser = false,
-                existingProfile = existingProfile
+                markPasswordSet = if (existingProfile == null) false else null
             )
-
-            return@withContext if (hasPasswordLinked) {
-                GoogleSignInOutcome.NeedsDevicePassword(pending)
-            } else {
-                GoogleSignInOutcome.NeedsPasswordSetup(pending)
-            }
+            return@withContext GoogleSignInOutcome.SignedIn(session)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -1145,37 +1194,41 @@ class AuthRepository(
     private suspend fun fetchDeviceTrustState(userId: String, deviceId: String): DeviceTrustState {
         return withTimeoutOrNull(RTDB_TIMEOUT_MS) {
             suspendCancellableCoroutine<DeviceTrustState> { continuation ->
-                FirebaseManager.getUsersRef().child(userId)
-                    .addListenerForSingleValueEvent(object : ValueEventListener {
-                        override fun onDataChange(snapshot: DataSnapshot) {
-                            if (!continuation.isActive) return
-                            val devicesSnap = snapshot.child("trustedDevices")
-                            val legacyDeviceId = snapshot.child("trustedDeviceId").getValue(String::class.java)?.trim()
-                            val isTrustedInMap = devicesSnap.child(deviceId).getValue(Boolean::class.java) == true
-                            val isTrustedLegacy = !legacyDeviceId.isNullOrBlank() && legacyDeviceId == deviceId
-                            val hasAny = devicesSnap.hasChildren() || !legacyDeviceId.isNullOrBlank()
-                            val hasPasswordSet = snapshot.child("has_password_set").getValue(Boolean::class.java) == true
+                val ref = FirebaseManager.getUsersRef().child(userId)
+                val listener = object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        if (!continuation.isActive) return
+                        val devicesSnap = snapshot.child("trustedDevices")
+                        val legacyDeviceId = snapshot.child("trustedDeviceId").getValue(String::class.java)?.trim()
+                        val isTrustedInMap = devicesSnap.child(deviceId).getValue(Boolean::class.java) == true
+                        val isTrustedLegacy = !legacyDeviceId.isNullOrBlank() && legacyDeviceId == deviceId
+                        val hasAny = devicesSnap.hasChildren() || !legacyDeviceId.isNullOrBlank()
+                        val hasPasswordSet = snapshot.child("has_password_set").getValue(Boolean::class.java) == true
+                        continuation.resume(
+                            DeviceTrustState(
+                                isCurrentDeviceTrusted = isTrustedInMap || isTrustedLegacy,
+                                hasAnyTrustedDevice = hasAny,
+                                hasPasswordSet = hasPasswordSet
+                            )
+                        )
+                    }
+
+                    override fun onCancelled(error: DatabaseError) {
+                        if (continuation.isActive) {
                             continuation.resume(
                                 DeviceTrustState(
-                                    isCurrentDeviceTrusted = isTrustedInMap || isTrustedLegacy,
-                                    hasAnyTrustedDevice = hasAny,
-                                    hasPasswordSet = hasPasswordSet
+                                    isCurrentDeviceTrusted = false,
+                                    hasAnyTrustedDevice = false,
+                                    hasPasswordSet = false
                                 )
                             )
                         }
-
-                        override fun onCancelled(error: DatabaseError) {
-                            if (continuation.isActive) {
-                                continuation.resume(
-                                    DeviceTrustState(
-                                        isCurrentDeviceTrusted = false,
-                                        hasAnyTrustedDevice = false,
-                                        hasPasswordSet = false
-                                    )
-                                )
-                            }
-                        }
-                    })
+                    }
+                }
+                continuation.invokeOnCancellation {
+                    runCatching { ref.removeEventListener(listener) }
+                }
+                ref.addListenerForSingleValueEvent(listener)
             }
         } ?: DeviceTrustState(
             isCurrentDeviceTrusted = false,

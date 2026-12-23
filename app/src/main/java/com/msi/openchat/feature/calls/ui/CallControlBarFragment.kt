@@ -98,7 +98,15 @@ class CallControlBarFragment : Fragment() {
             val pad = (11f * density).toInt()
             val endPad = (13f * density).toInt()
 
-            b.layoutActiveControls.setPadding((10f * density).toInt(), (12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt())
+            b.layoutActiveControls.removeAllViews()
+            b.layoutActiveControls.addView(b.groupMute)
+            b.layoutActiveControls.addView(b.groupCameraToggle)
+            b.layoutActiveControls.addView(b.groupSwitchCamera)
+            b.layoutActiveControls.addView(b.groupSpeaker)
+            b.layoutActiveControls.addView(b.groupEndCall)
+
+            b.layoutActiveControls.setPadding((10f * density).toInt(), (10f * density).toInt(), (10f * density).toInt(), (10f * density).toInt())
+            b.cardControlDock.radius = 28f * density
             b.groupCameraToggle.visibility = View.VISIBLE
             b.groupSwitchCamera.visibility = View.VISIBLE
             b.textMuteLabel.visibility = View.GONE
@@ -116,14 +124,21 @@ class CallControlBarFragment : Fragment() {
             listOf(b.groupMute, b.groupCameraToggle, b.groupSwitchCamera, b.groupSpeaker).forEach { grp ->
                 (grp.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = gap
             }
+            (b.groupEndCall.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = 0
         } else {
             val btnSize = resources.getDimensionPixelSize(R.dimen.oc_audio_call_btn_size)
             val endSize = resources.getDimensionPixelSize(R.dimen.oc_audio_call_end_btn_size)
             val gap = resources.getDimensionPixelSize(R.dimen.oc_audio_call_btn_gap)
-            val pad = (14f * density).toInt()
-            val endPad = (16f * density).toInt()
+            val pad = (11f * density).toInt()
+            val endPad = (13f * density).toInt()
 
-            b.layoutActiveControls.setPadding((16f * density).toInt(), (16f * density).toInt(), (16f * density).toInt(), (16f * density).toInt())
+            b.layoutActiveControls.removeAllViews()
+            b.layoutActiveControls.addView(b.groupMute)
+            b.layoutActiveControls.addView(b.groupEndCall)
+            b.layoutActiveControls.addView(b.groupSpeaker)
+
+            b.layoutActiveControls.setPadding((14f * density).toInt(), (9f * density).toInt(), (14f * density).toInt(), (9f * density).toInt())
+            b.cardControlDock.radius = 26f * density
             b.groupCameraToggle.visibility = View.GONE
             b.groupSwitchCamera.visibility = View.GONE
             b.textMuteLabel.visibility = View.VISIBLE
@@ -138,9 +153,9 @@ class CallControlBarFragment : Fragment() {
             b.btnEndCall.setPadding(endPad, endPad, endPad, endPad)
             b.btnEndCall.contentDescription = getString(R.string.call_end_voice_cd)
 
-            listOf(b.groupMute, b.groupSpeaker).forEach { grp ->
-                (grp.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = gap
-            }
+            (b.groupMute.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = gap
+            (b.groupEndCall.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = gap
+            (b.groupSpeaker.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = 0
         }
     }
 
@@ -192,7 +207,7 @@ class CallControlBarFragment : Fragment() {
         return if (isVideoMode) {
             listOf(b.btnMute, b.btnCameraToggle, b.btnSwitchCamera, b.btnSpeaker, b.btnEndCall)
         } else {
-            listOf(b.btnMute, b.btnSpeaker, b.btnEndCall)
+            listOf(b.btnMute, b.btnEndCall, b.btnSpeaker)
         }
     }
 
@@ -302,7 +317,7 @@ class CallControlBarFragment : Fragment() {
         b.cardControlDock.setCardBackgroundColor(dockBg)
         b.cardControlDock.strokeColor = dockStroke
         b.cardControlDock.strokeWidth = (1f * density).toInt().coerceAtLeast(1)
-        b.cardControlDock.radius = 30f * density
+        b.cardControlDock.radius = if (isVideoMode) 28f * density else 26f * density
         b.cardControlDock.cardElevation = if (resolved.isAmoled && !darkSurface) 0f else 8f * density
 
         b.textMuteLabel.setTextColor(labelColor)

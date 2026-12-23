@@ -610,7 +610,7 @@ class MessageActionOverlayPopup(
         MessageAction.DELETE, MessageAction.DELETE_FOR_ME, MessageAction.DELETE_FOR_EVERYONE -> R.drawable.ic_delete_24
         MessageAction.MORE -> R.drawable.ic_more_vert_24
         MessageAction.CALL_BACK -> R.drawable.outline_call_24
-        MessageAction.VIDEO_CALL -> R.drawable.ic_video_call_24
+        MessageAction.VIDEO_CALL -> R.drawable.baseline_videocam_24
     }
 
     private data class OverlayPalette(

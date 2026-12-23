@@ -10,7 +10,9 @@ import android.content.res.Configuration
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.util.Rational
 import android.view.View
@@ -181,5 +183,28 @@ object VideoCallPipHelper {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!activity.isInPictureInPictureMode) return
         updateParamsForCallState(activity, remoteVideoView, isMuted, autoEnterEnabled = true)
+    }
+
+    fun canDrawOverlays(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(context)
+        } else {
+            true
+        }
+    }
+
+    fun openOverlayPermissionSettings(activity: Activity): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        return try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${activity.packageName}")
+            )
+            activity.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to open overlay permission settings: ${e.message}")
+            false
+        }
     }
 }

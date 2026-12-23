@@ -127,7 +127,7 @@
                 android:maxLines="1"
                 android:textColor="@color/color_call_text_primary"
                 android:textSize="16.5sp"
-                tools:text="Maya Lin" />
+                tools:text="MD Sirajul Islam" />
 
             <TextView
                 android:id="@+id/text_peer_subtitle"

@@ -105,6 +105,7 @@ class ChatFragment : Fragment() {
     private var interactionController: com.msi.openchat.feature.chat.interaction.MessageInteractionController? = null
     private var composerEmojiPicker: com.msi.openchat.feature.emoji.EmojiPickerSheet? = null
     private var isEmojiPanelOpen: Boolean = false
+    private var wasNearBottomBeforeResize: Boolean = true
     private var lastNavBarBottomInset: Int = 0
     private var lastImeBottomInset: Int = 0
     private var inputBasePaddingLeft: Int = 0
@@ -246,7 +247,13 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         val call = message.callSession
         val uid = ServiceLocator.sessionManager.getUserId()
-        if (call != null && com.msi.openchat.feature.calls.CallEventFormatter.isActive(call, uid)) {
+        if (call != null && com.msi.openchat.feature.calls.CallEventFormatter.isActive(
+                call = call,
+                currentUserId = uid,
+                nowMs = System.currentTimeMillis(),
+                isCurrentlyLive = com.msi.openchat.feature.calls.CallEventFormatter.isSessionLive(call)
+            )
+        ) {
             val peerName = contactName.ifBlank { getString(R.string.common_contact) }
             val isVideo = com.msi.openchat.feature.calls.CallEventFormatter.isVideo(call)
             val intent = if (isVideo) {
@@ -587,7 +594,7 @@ class ChatFragment : Fragment() {
             if (ime.bottom > 0 && isEmojiPanelOpen) {
                 hideInlineEmojiPanel()
             }
-            if (chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+            if (chatMessageAdapter.itemCount > 0 && (wasNearBottomBeforeResize || isMessagesNearBottom(threshold = 4))) {
                 scrollToLatestMessage()
             }
             insets
@@ -1097,6 +1104,7 @@ class ChatFragment : Fragment() {
 
                 override fun onScrolled(recyclerView: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
                     val nearBottom = isMessagesNearBottom(threshold = 2)
+                    wasNearBottomBeforeResize = nearBottom || isMessagesNearBottom(threshold = 4)
                     if (nearBottom) {
                         updateJumpToBottomUi(visible = false)
                     } else if (chatMessageAdapter.itemCount > 0) {
@@ -1105,7 +1113,9 @@ class ChatFragment : Fragment() {
                 }
             })
             addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
-                if (bottom != oldBottom && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+                if (bottom < oldBottom && chatMessageAdapter.itemCount > 0 &&
+                    (wasNearBottomBeforeResize || isEmojiPanelOpen || isMessagesNearBottom(threshold = 4))
+                ) {
                     scrollToLatestMessage()
                 }
             }
@@ -1113,7 +1123,9 @@ class ChatFragment : Fragment() {
         val composerLayoutWatcher = View.OnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             val newH = bottom - top
             val oldH = oldBottom - oldTop
-            if (newH > oldH && chatMessageAdapter.itemCount > 0 && isMessagesNearBottom(threshold = 3)) {
+            if (newH > oldH && chatMessageAdapter.itemCount > 0 &&
+                (wasNearBottomBeforeResize || isEmojiPanelOpen || isMessagesNearBottom(threshold = 4))
+            ) {
                 scrollToLatestMessage()
             }
         }
@@ -1317,7 +1329,7 @@ class ChatFragment : Fragment() {
                 com.msi.openchat.core.ui.OverflowMenuPopup.Item(
                     id = 2,
                     title = getString(R.string.chat_attach_video),
-                    iconRes = R.drawable.ic_video_call_24
+                    iconRes = R.drawable.baseline_videocam_24
                 ) { videoPickerLauncher.launch(arrayOf("video/*")) },
                 com.msi.openchat.core.ui.OverflowMenuPopup.Item(
                     id = 3,
@@ -2080,6 +2092,7 @@ class ChatFragment : Fragment() {
         }
 
         isEmojiPanelOpen = true
+        wasNearBottomBeforeResize = isMessagesNearBottom(threshold = 4)
         interactionBackCallback.isEnabled = true
         val resolved = ServiceLocator.themeRuntime.resolvedTheme.value
         OpenChatMotionEngine.animateIconSwap(b.btnChatEmoji, R.drawable.ic_keyboard_24)
@@ -2093,6 +2106,11 @@ class ChatFragment : Fragment() {
         )
         applyBottomInsetsForComposer()
         scrollToLatestMessage()
+        b.containerInlineEmojiPanel.post {
+            if (_binding != null && isEmojiPanelOpen && wasNearBottomBeforeResize) {
+                scrollToLatestMessage()
+            }
+        }
     }
 
     private fun hideInlineEmojiPanel() {

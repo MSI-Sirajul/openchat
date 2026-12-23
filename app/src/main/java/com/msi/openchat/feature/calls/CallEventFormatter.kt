@@ -68,12 +68,78 @@ object CallEventFormatter {
         return r.contains("busy")
     }
 
+    const val STALE_RINGING_MS = 90_000L
+    const val STALE_ONGOING_MS = 4 * 60 * 60 * 1000L
+
+    fun isSessionLive(call: CallSession): Boolean {
+        val cid = call.id.trim()
+        if (cid.isEmpty()) return false
+        return try {
+            if (isVideo(call)) {
+                val mgr = com.msi.openchat.feature.videocall.VideoCallManager
+                mgr.isCallActive() && mgr.uiState.value.callId == cid
+            } else {
+                val coord = com.msi.openchat.service.call.CallSessionCoordinator
+                coord.isActive() && coord.currentCallId.value == cid
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun extractReferenceTimestampMs(call: CallSession): Long {
+        val raw = call.startedAt?.takeIf { it.isNotBlank() }
+            ?: call.createdAt?.takeIf { it.isNotBlank() }
+            ?: call.connectedAt?.takeIf { it.isNotBlank() }
+            ?: return 0L
+        return DateTimeUtils.parseTimestampEpochMsOrZero(raw)
+    }
+
     fun classifyState(call: CallSession, currentUserId: String?): CallEventState {
+        return classifyState(
+            call = call,
+            currentUserId = currentUserId,
+            nowMs = System.currentTimeMillis(),
+            isCurrentlyLive = isSessionLive(call)
+        )
+    }
+
+    fun classifyState(
+        call: CallSession,
+        currentUserId: String?,
+        nowMs: Long,
+        isCurrentlyLive: Boolean
+    ): CallEventState {
         val status = call.status.trim().lowercase()
         val outgoing = isOutgoing(call, currentUserId)
+        val refTs = extractReferenceTimestampMs(call)
+        val ageMs = if (refTs > 0L && nowMs > refTs) nowMs - refTs else 0L
+        val isStaleRinging = !isCurrentlyLive && refTs > 0L && ageMs > STALE_RINGING_MS
+        val isStaleOngoing = !isCurrentlyLive && refTs > 0L && ageMs > STALE_ONGOING_MS
+
         return when (status) {
-            "connected", "accepted", "connecting" -> CallEventState.ONGOING
-            "calling", "ringing" -> if (outgoing) CallEventState.ACTIVE_OUTGOING else CallEventState.ACTIVE_INCOMING
+            "connected", "accepted", "connecting" -> {
+                if (isStaleOngoing) {
+                    if (call.durationSeconds > 0 || !call.connectedAt.isNullOrBlank()) {
+                        CallEventState.COMPLETED
+                    } else {
+                        CallEventState.ENDED
+                    }
+                } else if (!isCurrentlyLive && refTs > 0L && ageMs > STALE_RINGING_MS && status == "connecting") {
+                    CallEventState.ENDED
+                } else {
+                    CallEventState.ONGOING
+                }
+            }
+            "calling", "ringing" -> {
+                if (isStaleRinging) {
+                    if (outgoing) CallEventState.CANCELLED else CallEventState.MISSED
+                } else if (outgoing) {
+                    CallEventState.ACTIVE_OUTGOING
+                } else {
+                    CallEventState.ACTIVE_INCOMING
+                }
+            }
             "missed" -> CallEventState.MISSED
             "declined", "rejected" -> CallEventState.DECLINED
             "busy" -> CallEventState.BUSY
@@ -92,7 +158,16 @@ object CallEventFormatter {
     }
 
     fun isActive(call: CallSession, currentUserId: String? = null): Boolean {
-        return when (classifyState(call, currentUserId)) {
+        return isActive(call, currentUserId, System.currentTimeMillis(), isSessionLive(call))
+    }
+
+    fun isActive(
+        call: CallSession,
+        currentUserId: String?,
+        nowMs: Long,
+        isCurrentlyLive: Boolean
+    ): Boolean {
+        return when (classifyState(call, currentUserId, nowMs, isCurrentlyLive)) {
             CallEventState.ACTIVE_OUTGOING,
             CallEventState.ACTIVE_INCOMING,
             CallEventState.ONGOING -> true

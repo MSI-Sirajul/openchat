@@ -129,6 +129,8 @@ class VideoCallActivity : AppCompatActivity() {
     private var latestResolvedTheme: ResolvedTheme? = null
     private var isRemoteVideoShowing: Boolean = false
     private var isLocalPreviewFullscreen: Boolean = false
+    private var isVideoSwapped: Boolean = false
+    private var hasCheckedOverlayPermissionThisSession: Boolean = false
     private var latestControlVisualKey: ControlVisualKey = ControlVisualKey(
         isMuted = false,
         isCameraEnabled = true,
@@ -393,6 +395,9 @@ class VideoCallActivity : AppCompatActivity() {
                 attachRenderers()
             }
         }
+        localPreviewFragment.setOnPreviewTapListener {
+            toggleVideoViewSwap()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -622,6 +627,24 @@ class VideoCallActivity : AppCompatActivity() {
         if (!hasCameraAndMicPermissions()) return
         val inPip = isInPictureInPictureMode
         val localView = localPreviewFragment.getLocalVideoView()
+        val swapActive = isVideoSwapped && !inPip && localView != null && binding.fragmentLocalVideoPreview.visibility == View.VISIBLE
+
+        if (swapActive && localView != null) {
+            if (!localRendererAttached) {
+                videoService?.attachLocalRenderer(binding.remoteVideoView)
+                    ?: VideoCallManager.attachLocalRenderer(binding.remoteVideoView)
+                localRendererAttached = true
+            }
+            if (!remoteRendererAttached) {
+                localView.setZOrderMediaOverlay(true)
+                videoService?.attachRemoteRenderer(localView)
+                    ?: VideoCallManager.attachRemoteRenderer(localView)
+                localView.setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                remoteRendererAttached = true
+            }
+            return
+        }
+
         if (!inPip && !localRendererAttached && localView != null && binding.fragmentLocalVideoPreview.visibility == View.VISIBLE) {
             localView.setZOrderMediaOverlay(!isLocalPreviewFullscreen)
             videoService?.attachLocalRenderer(localView)
@@ -633,6 +656,38 @@ class VideoCallActivity : AppCompatActivity() {
                 ?: VideoCallManager.attachRemoteRenderer(binding.remoteVideoView)
             remoteRendererAttached = true
         }
+    }
+
+    internal fun toggleVideoViewSwap() {
+        if (isInPictureInPictureMode || isLocalPreviewFullscreen || !isRemoteVideoShowing) return
+        if (!hasCameraAndMicPermissions()) return
+        isVideoSwapped = !isVideoSwapped
+        localPreviewFragment.setCameraEnabled(if (isVideoSwapped) true else latestControlVisualKey.isCameraEnabled)
+        try {
+            videoService?.detachRenderers() ?: VideoCallManager.detachRenderers()
+        } catch (_: Throwable) {}
+        localRendererAttached = false
+        remoteRendererAttached = false
+        binding.remoteVideoView.visibility = View.VISIBLE
+        attachRenderers()
+    }
+
+    private fun promptOverlayPermissionIfNeeded() {
+        if (hasCheckedOverlayPermissionThisSession || isFinishing || isDestroyed) return
+        hasCheckedOverlayPermissionThisSession = true
+        if (VideoCallPipHelper.canDrawOverlays(this)) return
+        val prefs = getSharedPreferences("openchat_call_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("overlay_perm_prompted", false)) return
+        prefs.edit().putBoolean("overlay_perm_prompted", true).apply()
+        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.call_overlay_perm_title)
+            .setMessage(R.string.call_overlay_perm_message)
+            .setPositiveButton(R.string.call_overlay_perm_allow) { _, _ ->
+                VideoCallPipHelper.openOverlayPermissionSettings(this)
+            }
+            .setNegativeButton(R.string.common_cancel, null)
+            .show()
+        com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(this, dlg)
     }
 
     private fun releaseLocalRenderer() {
@@ -802,6 +857,12 @@ class VideoCallActivity : AppCompatActivity() {
         if (targetCallId.isNotBlank() && mgrState.callId.isNotBlank() && mgrState.callId != targetCallId) {
             return
         }
+        if (mgrState.status is VideoCallStatus.Ended &&
+            targetCallId.isNotBlank() && mgrState.callId.isBlank() &&
+            targetPeerId.isNotBlank() && mgrState.peerId != targetPeerId
+        ) {
+            return
+        }
         if (mgrState.status is VideoCallStatus.Idle && _uiState.value !is CallUiState.Ended) {
             if (isIncoming && !hasAcceptedIncoming) return
             if (isOutgoing && mgrState.callId.isBlank()) return
@@ -926,7 +987,7 @@ class VideoCallActivity : AppCompatActivity() {
                         .distinctUntilChanged()
                         .collect { key ->
                             latestControlVisualKey = key
-                            localPreviewFragment.setCameraEnabled(key.isCameraEnabled)
+                            localPreviewFragment.setCameraEnabled(if (isVideoSwapped) true else key.isCameraEnabled)
                             controlBarFragment.renderStates(
                                 muted = key.isMuted,
                                 cameraEnabled = key.isCameraEnabled,
@@ -1082,6 +1143,9 @@ class VideoCallActivity : AppCompatActivity() {
                     }
                     controlBarFragment.setControlsEnabled(enabled = true, animate = animate)
                 }
+                if (!inPip) {
+                    promptOverlayPermissionIfNeeded()
+                }
                 applyDynamicVideoTheme()
             }
 
@@ -1143,7 +1207,21 @@ class VideoCallActivity : AppCompatActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
-            releaseLocalRenderer()
+            if (isVideoSwapped) {
+                isVideoSwapped = false
+                try {
+                    videoService?.detachRenderers() ?: VideoCallManager.detachRenderers()
+                } catch (_: Throwable) {}
+                localRendererAttached = false
+                remoteRendererAttached = false
+                if (hasCameraAndMicPermissions()) {
+                    videoService?.attachRemoteRenderer(binding.remoteVideoView)
+                        ?: VideoCallManager.attachRemoteRenderer(binding.remoteVideoView)
+                    remoteRendererAttached = true
+                }
+            } else {
+                releaseLocalRenderer()
+            }
             binding.fragmentCallHeader.visibility = View.GONE
             binding.layoutBottomControls.visibility = View.GONE
             binding.fragmentLocalVideoPreview.visibility = View.GONE

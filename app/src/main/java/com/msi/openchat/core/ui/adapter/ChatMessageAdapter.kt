@@ -1055,7 +1055,7 @@ class ChatMessageAdapter(
                     com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.CANCELLED ->
                         R.drawable.ic_call_end_24
                     else -> if (isVideo) {
-                        R.drawable.ic_video_call_24
+                        R.drawable.baseline_videocam_24
                     } else if (callState == com.msi.openchat.feature.calls.CallEventFormatter.CallEventState.ACTIVE_INCOMING ||
                         !isOutgoing
                     ) {

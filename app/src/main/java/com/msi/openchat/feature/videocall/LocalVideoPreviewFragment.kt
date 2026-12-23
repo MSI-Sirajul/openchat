@@ -33,6 +33,7 @@ class LocalVideoPreviewFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var onRendererReady: ((SurfaceViewRenderer) -> Unit)? = null
+    private var onPreviewTap: (() -> Unit)? = null
     private var isFullscreen: Boolean = false
     private var isCameraEnabled: Boolean = true
     private var currentCornerRadiusPx: Float = 0f
@@ -44,6 +45,10 @@ class LocalVideoPreviewFragment : Fragment() {
     fun setOnRendererReadyListener(listener: (SurfaceViewRenderer) -> Unit) {
         onRendererReady = listener
         _binding?.localVideoView?.let { listener(it) }
+    }
+
+    fun setOnPreviewTapListener(listener: (() -> Unit)?) {
+        onPreviewTap = listener
     }
 
     fun getLocalVideoView(): SurfaceViewRenderer? = _binding?.localVideoView
@@ -64,6 +69,7 @@ class LocalVideoPreviewFragment : Fragment() {
 
         binding.localVideoView.setZOrderMediaOverlay(true)
         binding.localVideoView.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+        binding.cardLocalPreview.contentDescription = getString(R.string.call_video_swap_cd)
         applyRoundedCorners(currentCornerRadiusPx)
         binding.layoutLocalCameraOff.visibility = if (isCameraEnabled) View.GONE else View.VISIBLE
 
@@ -379,6 +385,8 @@ class LocalVideoPreviewFragment : Fragment() {
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val wasCleanTap = event.actionMasked == MotionEvent.ACTION_UP &&
+                        !hasDraggedPreview && !isPinching && !justFinishedPinch && !needReanchorDrag
                     if (hasDraggedPreview && !isPinching) {
                         val edgeMargin = 14f * density
                         val topMargin = 88f * density
@@ -397,6 +405,9 @@ class LocalVideoPreviewFragment : Fragment() {
                             .setDuration(260L)
                             .setInterpolator(snapInterpolator)
                             .start()
+                    } else if (wasCleanTap) {
+                        binding.cardLocalPreview.performClick()
+                        onPreviewTap?.invoke()
                     }
                     hasDraggedPreview = false
                     justFinishedPinch = false

@@ -164,7 +164,8 @@ class UserRepository(
 
     private suspend fun fetchProfileResultFromFirebase(userId: String): RemoteProfileFetchResult =
         suspendCancellableCoroutine { continuation ->
-            usersRef.child(userId).addListenerForSingleValueEvent(object : ValueEventListener {
+            val ref = usersRef.child(userId)
+            val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     if (!continuation.isActive) return
                     if (isSnapshotDeleted(snapshot)) {
@@ -175,11 +176,16 @@ class UserRepository(
                 }
 
                 override fun onCancelled(error: DatabaseError) {
+                    Log.w(tag, "Profile fetch cancelled for $userId: ${error.code} ${error.message}")
                     if (continuation.isActive) {
                         continuation.resume(RemoteProfileFetchResult.Error)
                     }
                 }
-            })
+            }
+            continuation.invokeOnCancellation {
+                runCatching { ref.removeEventListener(listener) }
+            }
+            ref.addListenerForSingleValueEvent(listener)
         }
 
     private suspend fun ensureCurrentUserProfile(userId: String): Profile = withContext(Dispatchers.IO) {

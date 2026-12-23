@@ -33,9 +33,9 @@
     <dimen name="oc_ai_model_margin_end">28dp</dimen>
     <dimen name="oc_composer_bar_min_height">56dp</dimen>
 
-    <dimen name="oc_audio_call_btn_size">60dp</dimen>
-    <dimen name="oc_audio_call_end_btn_size">68dp</dimen>
-    <dimen name="oc_audio_call_btn_gap">26dp</dimen>
+    <dimen name="oc_audio_call_btn_size">50dp</dimen>
+    <dimen name="oc_audio_call_end_btn_size">56dp</dimen>
+    <dimen name="oc_audio_call_btn_gap">22dp</dimen>
     <dimen name="oc_video_call_btn_size">48dp</dimen>
     <dimen name="oc_video_call_end_btn_size">54dp</dimen>
     <dimen name="oc_video_call_btn_gap">11dp</dimen>

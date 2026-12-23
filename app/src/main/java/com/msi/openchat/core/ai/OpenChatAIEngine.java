@@ -554,6 +554,38 @@ public final class OpenChatAIEngine {
     }
 
     @NonNull
+    public String translateMessage(
+            @NonNull String userId,
+            @NonNull String text,
+            @NonNull String targetLanguage
+    ) {
+        if (!isMasterAiEnabled()) {
+            throw new IllegalStateException("OpenChat AI is turned off. Enable it in Settings to use AI features.");
+        }
+        String cleaned = text.trim();
+        if (cleaned.isEmpty()) {
+            throw new IllegalArgumentException("There is no text to translate.");
+        }
+        String safeLanguage = targetLanguage.trim().isEmpty() ? "English" : targetLanguage.trim();
+        AIRequest req = new AIRequest.Builder()
+                .userId(userId)
+                .executionMode(AIExecutionMode.FAST)
+                .systemPrompt("Translate the user's chat message into " + safeLanguage
+                        + ". Preserve tone, emojis, names, and links. Return ONLY the translated text with no quotes or explanation.")
+                .addMessage("user", cleaned)
+                .stream(false)
+                .maxOutputTokens(512)
+                .requestType("TRANSLATE")
+                .build();
+
+        AIResponse resp = requestManager.executeBlocking(req, null);
+        if (!resp.success || resp.text.trim().isEmpty()) {
+            throw new IllegalStateException(resp.error != null ? resp.error.userMessage : "Failed translating message.");
+        }
+        return resp.text.trim();
+    }
+
+    @NonNull
     public static List<String> parseSmartRepliesJson(@NonNull String rawText) {
         String cleaned = rawText.trim();
         if (cleaned.startsWith("```")) {

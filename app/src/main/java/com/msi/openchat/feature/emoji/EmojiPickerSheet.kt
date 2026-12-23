@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -76,6 +77,8 @@ class EmojiPickerSheet(
     private var skinTonePopup: PopupWindow? = null
     private var searchJob: Job? = null
     private var loadJob: Job? = null
+    private var renderJob: Job? = null
+    private var pendingTabScrollCategory: EmojiCategoryId? = null
     private var showAllSkinTones = false
     private var isProgrammaticScroll = false
     private var activeDataset: EmojiDataset? = null
@@ -139,6 +142,7 @@ class EmojiPickerSheet(
                 BottomSheetBehavior.from(sheet).apply {
                     state = BottomSheetBehavior.STATE_EXPANDED
                     skipCollapsed = true
+                    isDraggable = false
                 }
             }
             val blurPx = resolved?.glass?.dialogBlurPx ?: 0
@@ -271,25 +275,52 @@ class EmojiPickerSheet(
             layoutManager = glm
             adapter = gAdapter
             itemAnimator = null
-            setItemViewCacheSize(48)
+            isNestedScrollingEnabled = true
+            setHasFixedSize(true)
+            setItemViewCacheSize(16)
+            recycledViewPool.setMaxRecycledViews(EmojiGridAdapter.VIEW_TYPE_EMOJI, 36)
+            addOnItemTouchListener(object : RecyclerView.OnItemTouchListener {
+                override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                            rv.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            rv.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    return false
+                }
+                override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {}
+                override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {}
+            })
         }
 
         val tabItems = buildTabItems()
+        val resetProgrammaticScroll = Runnable { isProgrammaticScroll = false }
         val tAdapter = EmojiCategoryTabAdapter(
             tabs = tabItems,
             accentColor = palette.accent,
             inactiveColor = palette.secondaryText,
             onTabClick = { catId, tabPos ->
-                if (!searchInput.text.isNullOrEmpty()) {
+                recyclerGrid.stopScroll()
+                val hadSearch = !searchInput.text.isNullOrEmpty()
+                if (hadSearch) {
+                    pendingTabScrollCategory = catId
                     searchInput.setText("")
                 }
                 val targetPos = categoryAnchorPositions[catId]
+                    ?: if (catId == EmojiCategoryId.RECENT) 0 else null
                 if (targetPos != null) {
                     isProgrammaticScroll = true
+                    recyclerGrid.removeCallbacks(resetProgrammaticScroll)
                     tAdapterSafeSet(catId)
                     recyclerTabs.smoothScrollToPosition(tabPos)
                     glm.scrollToPositionWithOffset(targetPos, 0)
-                    recyclerGrid.postDelayed({ isProgrammaticScroll = false }, 220L)
+                    recyclerGrid.postDelayed(resetProgrammaticScroll, 260L)
+                } else if (!hadSearch) {
+                    tAdapterSafeSet(catId)
+                    recyclerTabs.smoothScrollToPosition(tabPos)
                 }
             }
         )
@@ -299,6 +330,21 @@ class EmojiPickerSheet(
             layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
             adapter = tAdapter
             itemAnimator = null
+            addOnItemTouchListener(object : RecyclerView.OnItemTouchListener {
+                override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                            rv.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            rv.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    return false
+                }
+                override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {}
+                override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {}
+            })
         }
 
         recyclerGrid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -325,52 +371,80 @@ class EmojiPickerSheet(
         })
 
         fun renderDataset(dataset: EmojiDataset, query: String) {
+            renderJob?.cancel()
             val trimmed = query.trim()
             if (trimmed.isNotEmpty()) {
-                val results = repository.searchInDataset(
-                    dataset = dataset,
-                    query = trimmed,
-                    includeSkinToneVariants = showAllSkinTones
-                )
-                categoryAnchorPositions.clear()
-                if (results.isEmpty()) {
-                    gAdapter.submitList(emptyList())
-                    layoutEmpty.visibility = View.VISIBLE
-                    textEmptyMessage.text = context.getString(R.string.emoji_picker_empty_search)
-                } else {
-                    layoutEmpty.visibility = View.GONE
-                    val canonicalSelected = selectedReactionEmoji?.let { repository.canonicalize(it, dataset) }
-                    val items = results.map { entry ->
-                        EmojiPickerItem.EmojiCell(
-                            entry = entry,
-                            sectionKey = "search",
-                            hasSkinToneVariants = !dataset.skinToneVariantsByBase[entry.baseEmoji].isNullOrEmpty(),
-                            isSelectedReaction = canonicalSelected != null && entry.emoji == canonicalSelected
+                val includeVariants = showAllSkinTones
+                renderJob = scope.launch {
+                    val (results, items) = withContext(Dispatchers.Default) {
+                        val found = repository.searchInDataset(
+                            dataset = dataset,
+                            query = trimmed,
+                            includeSkinToneVariants = includeVariants
                         )
+                        val canonicalSelected = selectedReactionEmoji?.let { repository.canonicalize(it, dataset) }
+                        val mapped = found.map { entry ->
+                            EmojiPickerItem.EmojiCell(
+                                entry = entry,
+                                sectionKey = "search",
+                                hasSkinToneVariants = !dataset.skinToneVariantsByBase[entry.baseEmoji].isNullOrEmpty(),
+                                isSelectedReaction = canonicalSelected != null && entry.emoji == canonicalSelected
+                            )
+                        }
+                        found to mapped
                     }
-                    gAdapter.submitList(items) {
-                        glm.scrollToPositionWithOffset(0, 0)
+                    if (dialog?.isShowing != true && inlineRoot == null) return@launch
+                    categoryAnchorPositions.clear()
+                    if (results.isEmpty()) {
+                        gAdapter.submitList(emptyList())
+                        layoutEmpty.visibility = View.VISIBLE
+                        textEmptyMessage.text = context.getString(R.string.emoji_picker_empty_search)
+                    } else {
+                        layoutEmpty.visibility = View.GONE
+                        gAdapter.submitList(items) {
+                            glm.scrollToPositionWithOffset(0, 0)
+                        }
                     }
                 }
                 return
             }
 
             layoutEmpty.visibility = View.GONE
-            // Flat, minimal mode: zero category/subcategory text headers in the emoji bar
-            val (items, anchors) = buildFullCatalogItems(
-                dataset = dataset,
-                includeSkinToneVariants = showAllSkinTones,
-                includeHeaders = false
-            )
-            categoryAnchorPositions.clear()
-            categoryAnchorPositions.putAll(anchors)
-            gAdapter.submitList(items)
+            val includeVariants = showAllSkinTones
+            renderJob = scope.launch {
+                val (items, anchors) = withContext(Dispatchers.Default) {
+                    buildFullCatalogItems(
+                        dataset = dataset,
+                        includeSkinToneVariants = includeVariants,
+                        includeHeaders = false
+                    )
+                }
+                if (dialog?.isShowing != true && inlineRoot == null) return@launch
+                categoryAnchorPositions.clear()
+                categoryAnchorPositions.putAll(anchors)
+                val requestedCat = pendingTabScrollCategory
+                pendingTabScrollCategory = null
+                gAdapter.submitList(items) {
+                    if (requestedCat != null) {
+                        val pos = categoryAnchorPositions[requestedCat]
+                            ?: if (requestedCat == EmojiCategoryId.RECENT) 0 else null
+                        if (pos != null) {
+                            isProgrammaticScroll = true
+                            tAdapter.setSelectedCategory(requestedCat)
+                            glm.scrollToPositionWithOffset(pos, 0)
+                            recyclerGrid.postDelayed(resetProgrammaticScroll, 260L)
+                        }
+                    }
+                }
 
-            val initialCategory = when {
-                repository.getRecentEmojis().isNotEmpty() -> EmojiCategoryId.RECENT
-                else -> EmojiCategoryId.SMILEYS_EMOTION
+                if (requestedCat == null) {
+                    val initialCategory = when {
+                        repository.getRecentEmojis().isNotEmpty() -> EmojiCategoryId.RECENT
+                        else -> EmojiCategoryId.SMILEYS_EMOTION
+                    }
+                    tAdapter.setSelectedCategory(initialCategory)
+                }
             }
-            tAdapter.setSelectedCategory(initialCategory)
         }
 
         btnAllTones.setOnClickListener {
@@ -651,6 +725,8 @@ class EmojiPickerSheet(
         dismissSkinTonePopup()
         searchJob?.cancel()
         loadJob?.cancel()
+        renderJob?.cancel()
+        pendingTabScrollCategory = null
         tabAdapter = null
         gridAdapter = null
         gridLayoutManager = null

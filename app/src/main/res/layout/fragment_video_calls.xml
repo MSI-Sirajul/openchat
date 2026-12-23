@@ -101,7 +101,7 @@
         android:layout_marginEnd="@dimen/oc_fab_margin"
         android:layout_marginBottom="@dimen/oc_fab_margin"
         android:contentDescription="@string/oc_start_video_call"
-        android:src="@drawable/ic_video_call_24"
+        android:src="@drawable/baseline_videocam_24"
         app:backgroundTint="@color/oc_blue"
         app:elevation="6dp"
         app:tint="@android:color/white"
