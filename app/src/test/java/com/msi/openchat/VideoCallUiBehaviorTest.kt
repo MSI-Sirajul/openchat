@@ -255,4 +255,89 @@ class VideoCallUiBehaviorTest {
         assertEquals(780f, pos.x, 0.01f)
         assertEquals(0f, pos.y, 0.01f)
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `local preview morph keeps layoutParams fixed mid-animation and commits target size once`() {
+        val intent = VideoCallActivity.createAutoAcceptIntent(
+            context = context,
+            callId = "vid_morph_1",
+            peerUserId = "peer_morph_1",
+            peerName = "Eve"
+        )
+        val controller = Robolectric.buildActivity(VideoCallActivity::class.java, intent).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val root = activity.findViewById<View>(R.id.root_video_call)
+            val container = activity.findViewById<View>(R.id.fragment_local_video_preview)
+            val fragment = activity.supportFragmentManager
+                .findFragmentById(R.id.fragment_local_video_preview) as com.msi.openchat.feature.videocall.LocalVideoPreviewFragment
+
+            val parentW = root.width.takeIf { it > 0 } ?: 1080
+            val parentH = root.height.takeIf { it > 0 } ?: 2400
+
+            // Measure & lay out parent to its actual window dimensions
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(parentW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(parentH, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, parentW, parentH)
+
+            // Start in fullscreen outgoing layout
+            fragment.applyLayoutMode(container, root, fullscreen = true, animate = false)
+            container.measure(
+                View.MeasureSpec.makeMeasureSpec(parentW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(parentH, View.MeasureSpec.EXACTLY)
+            )
+            container.layout(0, 0, parentW, parentH)
+            assertEquals(parentW, container.layoutParams.width)
+            assertEquals(parentH, container.layoutParams.height)
+
+            // Record every layout size change observed on SurfaceViewRenderer during the morph
+            val observedSizes = mutableListOf<Pair<Int, Int>>()
+            val localView = activity.findViewById<View>(R.id.local_video_view)
+            localView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+                val newW = r - l
+                val newH = b - t
+                if (newW != (oldR - oldL) || newH != (oldB - oldT)) {
+                    observedSizes.add(newW to newH)
+                }
+            }
+
+            // Trigger animated shrink morph to floating PiP
+            fragment.applyLayoutMode(container, root, fullscreen = false, animate = true)
+
+            // Immediately after morph starts, layoutParams must still be fullscreen (no eager resize)
+            assertEquals(parentW, container.layoutParams.width)
+            assertEquals(parentH, container.layoutParams.height)
+
+            // Step through the 420ms animation until completion
+            repeat(20) {
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+            container.measure(
+                View.MeasureSpec.makeMeasureSpec(container.layoutParams.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(container.layoutParams.height, View.MeasureSpec.EXACTLY)
+            )
+            container.layout(0, 0, container.layoutParams.width, container.layoutParams.height)
+
+            val expectedW = activity.resources.getDimensionPixelSize(R.dimen.oc_video_local_preview_width)
+            val expectedH = activity.resources.getDimensionPixelSize(R.dimen.oc_video_local_preview_height)
+            assertEquals(expectedW, container.layoutParams.width)
+            assertEquals(expectedH, container.layoutParams.height)
+            assertEquals(1f, container.scaleX, 0.001f)
+            assertEquals(1f, container.scaleY, 0.001f)
+            assertTrue(container.clipToOutline)
+            assertNotNull(container.outlineProvider)
+            assertTrue(
+                "Morph must resize SurfaceView directly to target with zero intermediate sizes, got $observedSizes",
+                observedSizes.all { it == (expectedW to expectedH) } && observedSizes.size <= 1
+            )
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+    }
 }

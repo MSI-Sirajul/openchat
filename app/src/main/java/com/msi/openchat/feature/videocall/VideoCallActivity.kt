@@ -636,7 +636,6 @@ class VideoCallActivity : AppCompatActivity() {
                 localRendererAttached = true
             }
             if (!remoteRendererAttached) {
-                localView.setZOrderMediaOverlay(true)
                 videoService?.attachRemoteRenderer(localView)
                     ?: VideoCallManager.attachRemoteRenderer(localView)
                 localView.setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FILL)
@@ -646,7 +645,6 @@ class VideoCallActivity : AppCompatActivity() {
         }
 
         if (!inPip && !localRendererAttached && localView != null && binding.fragmentLocalVideoPreview.visibility == View.VISIBLE) {
-            localView.setZOrderMediaOverlay(!isLocalPreviewFullscreen)
             videoService?.attachLocalRenderer(localView)
                 ?: VideoCallManager.attachLocalRenderer(localView)
             localRendererAttached = true

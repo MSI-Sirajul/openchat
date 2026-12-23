@@ -85,4 +85,34 @@ object LocalVideoPreviewLayoutHelper {
         view.clipToOutline = true
         view.invalidateOutline()
     }
+
+    fun applyClippedRoundedRect(
+        view: View,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        cornerRadiusPx: Float
+    ) {
+        view.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(target: View, outline: Outline) {
+                if (target.width <= 0 || target.height <= 0) return
+                val clampedLeft = left.coerceIn(0, target.width)
+                val clampedTop = top.coerceIn(0, target.height)
+                val clampedRight = right.coerceIn(clampedLeft, target.width)
+                val clampedBottom = bottom.coerceIn(clampedTop, target.height)
+                if (clampedRight > clampedLeft && clampedBottom > clampedTop) {
+                    outline.setRoundRect(
+                        clampedLeft,
+                        clampedTop,
+                        clampedRight,
+                        clampedBottom,
+                        cornerRadiusPx.coerceAtLeast(0f)
+                    )
+                }
+            }
+        }
+        view.clipToOutline = true
+        view.invalidateOutline()
+    }
 }
