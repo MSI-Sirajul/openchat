@@ -1540,9 +1540,13 @@ class AuthRepository(
             isValidEmailFormat(trimmed) -> trimmed
             trimmed.isNotBlank() -> {
                 val cleanInput = if (trimmed.startsWith("@")) trimmed.substring(1).trim() else trimmed
-                val lookedUp = kotlinx.coroutines.withTimeoutOrNull(4500L) {
-                    resolveEmailFromIdentifier(cleanInput)
-                }?.trim()?.takeIf { isValidEmailFormat(it) }
+                val lookedUp = if (ServiceLocator.networkMonitor.status.value.isConnected) {
+                    kotlinx.coroutines.withTimeoutOrNull(4500L) {
+                        resolveEmailFromIdentifier(cleanInput)
+                    }?.trim()?.takeIf { isValidEmailFormat(it) }
+                } else {
+                    null
+                }
                 lookedUp ?: when {
                     !activeUser?.email.isNullOrBlank() &&
                         (cleanInput.equals(cachedIdentifier, ignoreCase = true) ||
@@ -1574,8 +1578,14 @@ class AuthRepository(
                     (resolvedEmail.equals(cachedEmail, ignoreCase = true) ||
                         resolvedEmail.equals(sessionEmail, ignoreCase = true))))
 
-        if (!ServiceLocator.networkMonitor.status.value.isConnected && matchesOfflineCache) {
-            return@withContext Resource.Success(true)
+        if (!ServiceLocator.networkMonitor.status.value.isConnected) {
+            return@withContext if (matchesOfflineCache) {
+                Resource.Success(true)
+            } else if (!cachedPassword.isNullOrEmpty()) {
+                Resource.Error(ServiceLocator.getString(R.string.auth_incorrect_credentials))
+            } else {
+                Resource.Error(ServiceLocator.getString(R.string.auth_network_error))
+            }
         }
 
         if (activeUser != null) {

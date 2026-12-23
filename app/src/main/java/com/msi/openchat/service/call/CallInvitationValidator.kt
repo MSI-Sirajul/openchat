@@ -1,6 +1,6 @@
 package com.msi.openchat.service.call
 
-import java.time.Instant
+import com.msi.openchat.core.common.DateTimeUtils
 
 /**
  * Pure-Kotlin validator for incoming audio/video call invitations.
@@ -74,7 +74,7 @@ object CallInvitationValidator {
                 else -> numeric
             }
         }
-        return runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
+        return DateTimeUtils.parseTimestampOrNull(text)?.time
     }
 
     fun isInvitationFresh(

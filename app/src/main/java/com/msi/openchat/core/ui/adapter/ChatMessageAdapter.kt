@@ -1658,7 +1658,7 @@ class ChatMessageAdapter(
                 oldItem.serverTimestampMs == newItem.serverTimestampMs &&
                 oldItem.localFilePath == newItem.localFilePath &&
                 oldItem.mediaDurationSeconds == newItem.mediaDurationSeconds &&
-                oldItem.reactions == newItem.reactions &&
+                areReactionsEqual(oldItem.reactions, newItem.reactions) &&
                 oldItem.isEdited == newItem.isEdited &&
                 oldItem.editedAtMs == newItem.editedAtMs &&
                 oldItem.isForwarded == newItem.isForwarded &&
@@ -1669,6 +1669,21 @@ class ChatMessageAdapter(
                 oldItem.replyToText == newItem.replyToText &&
                 oldItem.replyToSenderName == newItem.replyToSenderName &&
                 oldItem.callSession == newItem.callSession
+        }
+
+        private fun areReactionsEqual(
+            oldReactions: Map<String, Map<String, Boolean>>,
+            newReactions: Map<String, Map<String, Boolean>>
+        ): Boolean {
+            if (oldReactions.size != newReactions.size) return false
+            for ((emoji, oldUsers) in oldReactions) {
+                val newUsers = newReactions[emoji] ?: return false
+                if (oldUsers.size != newUsers.size) return false
+                for ((uid, flag) in oldUsers) {
+                    if (newUsers[uid] != flag) return false
+                }
+            }
+            return true
         }
     }
 }

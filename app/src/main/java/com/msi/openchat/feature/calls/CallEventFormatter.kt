@@ -5,7 +5,7 @@ import com.example.R
 import com.msi.openchat.core.common.DateTimeUtils
 import com.msi.openchat.data.model.CallSession
 import com.msi.openchat.data.model.Message
-import java.time.Instant
+import java.util.Locale
 
 /**
  * Pure formatting, state classification, and mapping helpers for in-chat call history items.
@@ -191,7 +191,7 @@ object CallEventFormatter {
         val mins = (safe % 3600) / 60
         val secs = safe % 60
         return when {
-            hrs > 0 -> String.format("%dh %02dm %02ds", hrs, mins, secs)
+            hrs > 0 -> String.format(Locale.US, "%dh %02dm %02ds", hrs, mins, secs)
             mins > 0 -> "${mins}m ${secs}s"
             else -> "${secs}s"
         }
@@ -213,7 +213,7 @@ object CallEventFormatter {
         val rawTs = call.startedAt ?: call.createdAt ?: call.endedAt
         val epochMs = DateTimeUtils.parseTimestampEpochMsOrZero(rawTs)
         val normalizedCreatedAt = DateTimeUtils.normalizeIsoTimestampOrNull(rawTs)
-            ?: if (epochMs > 0L) Instant.ofEpochMilli(epochMs).toString() else null
+            ?: if (epochMs > 0L) DateTimeUtils.formatIsoFromEpochMs(epochMs) else null
         return Message(
             id = "$MESSAGE_ID_PREFIX${call.id}",
             conversationId = conversationId,
