@@ -225,6 +225,18 @@ class HomeFragment : Fragment() {
             viewModel.clearSelection()
         }
 
+        binding.btnSelectionPin.setOnClickListener {
+            viewModel.togglePinSelectedConversations()
+        }
+
+        binding.btnSelectionMute.setOnClickListener {
+            viewModel.toggleMuteSelectedConversations()
+        }
+
+        binding.btnSelectionMarkRead.setOnClickListener {
+            viewModel.toggleMarkReadSelectedConversations()
+        }
+
         binding.btnSelectionDelete.setOnClickListener {
             showDeleteConversationsConfirmDialog()
         }
@@ -386,6 +398,13 @@ class HomeFragment : Fragment() {
                         if (isSelecting) {
                             dismissOverflowMenu()
                             binding.textSelectionCount.text = getString(R.string.home_selection_count, selectedCount)
+                            val ctx = requireContext()
+                            val allMuted = state.selectedConversationIds.all {
+                                com.msi.openchat.core.notification.ConversationMuteManager.isMuted(ctx, it)
+                            }
+                            binding.btnSelectionMute.setImageResource(
+                                if (allMuted) R.drawable.ic_notifications_24 else R.drawable.ic_notifications_off_24
+                            )
                         }
                         val normalVis = if (isSelecting) View.GONE else View.VISIBLE
                         val selVis = if (isSelecting) View.VISIBLE else View.GONE

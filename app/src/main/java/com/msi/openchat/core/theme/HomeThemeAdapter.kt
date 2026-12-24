@@ -9,6 +9,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.R
 import com.example.databinding.FragmentHomeBinding
+import com.google.android.material.chip.Chip
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.navigation.NavigationBarView
 import com.msi.openchat.core.ui.AppBackgroundManager
@@ -84,6 +85,9 @@ object HomeThemeAdapter {
         // Toolbar Overflow & Selection Icons
         binding.imgHomeOverflowIcon.imageTintList = ColorStateList.valueOf(h.toolbarSettingsIcon)
         binding.btnSelectionClose.imageTintList = ColorStateList.valueOf(h.toolbarSelectionIcon)
+        binding.btnSelectionPin.imageTintList = ColorStateList.valueOf(h.toolbarSelectionIcon)
+        binding.btnSelectionMute.imageTintList = ColorStateList.valueOf(h.toolbarSelectionIcon)
+        binding.btnSelectionMarkRead.imageTintList = ColorStateList.valueOf(h.toolbarSelectionIcon)
         binding.btnSelectionDelete.imageTintList = ColorStateList.valueOf(h.toolbarSelectionIcon)
         binding.textSelectionCount.setTextColor(h.toolbarTitle)
 
@@ -180,5 +184,34 @@ object HomeThemeAdapter {
         emptyIcon?.imageTintList = ColorStateList.valueOf(g.primary)
         emptyTitle?.setTextColor(g.primaryText)
         emptySubtitle?.setTextColor(g.secondaryText)
+    }
+
+    fun applyFilterChip(chip: Chip, resolved: ResolvedTheme) {
+        val g = resolved.global
+        val states = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf()
+        )
+        val selectedBg = ColorUtils.setAlphaComponent(
+            g.primary,
+            if (resolved.isDark) 58 else 34
+        )
+        val unselectedBg = if (resolved.isAmoled) {
+            ColorUtils.setAlphaComponent(Color.WHITE, 18)
+        } else {
+            ColorUtils.blendARGB(g.surface, g.primaryText, if (resolved.isDark) 0.08f else 0.04f)
+        }
+        val selectedStroke = ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 190 else 155)
+        val unselectedStroke = ColorUtils.setAlphaComponent(g.divider, if (resolved.isDark) 160 else 185)
+        val selectedText = if (resolved.isDark) {
+            ColorUtils.blendARGB(g.primary, Color.WHITE, 0.35f)
+        } else {
+            ColorUtils.blendARGB(g.primary, Color.BLACK, 0.15f)
+        }
+
+        chip.chipBackgroundColor = ColorStateList(states, intArrayOf(selectedBg, unselectedBg))
+        chip.chipStrokeColor = ColorStateList(states, intArrayOf(selectedStroke, unselectedStroke))
+        chip.setTextColor(ColorStateList(states, intArrayOf(selectedText, g.secondaryText)))
+        chip.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(g.primary, 45))
     }
 }

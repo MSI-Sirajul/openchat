@@ -43,7 +43,9 @@ data class HomeUiState(
     val selectedConversationIds: Set<String> = emptySet(),
     val typingConversationIds: Set<String> = emptySet(),
     val isDeletingConversations: Boolean = false,
-    val actionMessage: String? = null
+    val actionMessage: String? = null,
+    val chatFilter: ChatListFilter = ChatListFilter.ALL,
+    val localStateRevision: Int = 0
 )
 
 class HomeViewModel(
@@ -198,6 +200,139 @@ class HomeViewModel(
     fun clearSelection() {
         if (_uiState.value.selectedConversationIds.isEmpty()) return
         _uiState.value = _uiState.value.copy(selectedConversationIds = emptySet())
+    }
+
+    fun setChatFilter(filter: ChatListFilter) {
+        if (_uiState.value.chatFilter == filter) return
+        _uiState.value = _uiState.value.copy(chatFilter = filter)
+    }
+
+    fun bumpLocalStateRevision() {
+        _uiState.value = _uiState.value.copy(localStateRevision = _uiState.value.localStateRevision + 1)
+    }
+
+    fun togglePinConversation(conversationId: String) {
+        if (conversationId.isBlank()) return
+        val ctx = ServiceLocator.contextOrNull() ?: return
+        val store = ConversationLocalStateStore.forUser(ctx, sessionManager.getUserId())
+        val nowPinned = store.togglePinned(conversationId)
+        _uiState.value = _uiState.value.copy(
+            localStateRevision = _uiState.value.localStateRevision + 1,
+            actionMessage = ServiceLocator.getString(
+                if (nowPinned) R.string.home_chat_pinned_toast else R.string.home_chat_unpinned_toast
+            )
+        )
+    }
+
+    fun toggleMuteConversation(conversationId: String) {
+        if (conversationId.isBlank()) return
+        val ctx = ServiceLocator.contextOrNull() ?: return
+        val wasMuted = com.msi.openchat.core.notification.ConversationMuteManager.isMuted(ctx, conversationId)
+        if (wasMuted) {
+            com.msi.openchat.core.notification.ConversationMuteManager.unmuteConversation(ctx, conversationId)
+        } else {
+            com.msi.openchat.core.notification.ConversationMuteManager.muteConversation(
+                ctx,
+                conversationId,
+                com.msi.openchat.core.notification.ConversationMuteManager.MuteDuration.ALWAYS
+            )
+        }
+        _uiState.value = _uiState.value.copy(
+            localStateRevision = _uiState.value.localStateRevision + 1,
+            actionMessage = ServiceLocator.getString(
+                if (wasMuted) R.string.home_chats_unmuted_toast else R.string.home_chats_muted_toast
+            )
+        )
+    }
+
+    fun togglePinSelectedConversations() {
+        val selected = _uiState.value.selectedConversationIds
+        if (selected.isEmpty()) return
+        val ctx = ServiceLocator.contextOrNull() ?: return
+        val store = ConversationLocalStateStore.forUser(ctx, sessionManager.getUserId())
+        val allPinned = selected.all { store.isPinned(it) }
+        store.setPinnedBatch(selected, pinned = !allPinned)
+        val message = when {
+            selected.size == 1 && !allPinned -> ServiceLocator.getString(R.string.home_chat_pinned_toast)
+            selected.size == 1 && allPinned -> ServiceLocator.getString(R.string.home_chat_unpinned_toast)
+            !allPinned -> ServiceLocator.getString(R.string.home_chats_pinned_toast, selected.size)
+            else -> ServiceLocator.getString(R.string.home_chats_unpinned_toast, selected.size)
+        }
+        _uiState.value = _uiState.value.copy(
+            selectedConversationIds = emptySet(),
+            localStateRevision = _uiState.value.localStateRevision + 1,
+            actionMessage = message
+        )
+    }
+
+    fun toggleMuteSelectedConversations() {
+        val selected = _uiState.value.selectedConversationIds
+        if (selected.isEmpty()) return
+        val ctx = ServiceLocator.contextOrNull() ?: return
+        val allMuted = selected.all {
+            com.msi.openchat.core.notification.ConversationMuteManager.isMuted(ctx, it)
+        }
+        for (id in selected) {
+            if (allMuted) {
+                com.msi.openchat.core.notification.ConversationMuteManager.unmuteConversation(ctx, id)
+            } else {
+                com.msi.openchat.core.notification.ConversationMuteManager.muteConversation(
+                    ctx,
+                    id,
+                    com.msi.openchat.core.notification.ConversationMuteManager.MuteDuration.ALWAYS
+                )
+            }
+        }
+        _uiState.value = _uiState.value.copy(
+            selectedConversationIds = emptySet(),
+            localStateRevision = _uiState.value.localStateRevision + 1,
+            actionMessage = ServiceLocator.getString(
+                if (allMuted) R.string.home_chats_unmuted_toast else R.string.home_chats_muted_toast
+            )
+        )
+    }
+
+    fun toggleMarkReadSelectedConversations() {
+        val selected = _uiState.value.selectedConversationIds
+        if (selected.isEmpty()) return
+        val ctx = ServiceLocator.contextOrNull() ?: return
+        val store = ConversationLocalStateStore.forUser(ctx, sessionManager.getUserId())
+        val convMap = _uiState.value.conversations.associateBy { it.id }
+        val anyUnread = selected.any { id ->
+            (convMap[id]?.unreadCount ?: 0) > 0 || store.isMarkedUnread(id)
+        }
+        if (anyUnread) {
+            store.setMarkedUnreadBatch(selected, unread = false)
+            viewModelScope.launch {
+                for (id in selected) {
+                    runCatching { chatRepository.markMessagesAsRead(id) }
+                }
+            }
+            _uiState.value = _uiState.value.copy(
+                selectedConversationIds = emptySet(),
+                localStateRevision = _uiState.value.localStateRevision + 1,
+                actionMessage = ServiceLocator.getString(R.string.home_chats_marked_read_toast)
+            )
+        } else {
+            store.setMarkedUnreadBatch(selected, unread = true)
+            _uiState.value = _uiState.value.copy(
+                selectedConversationIds = emptySet(),
+                localStateRevision = _uiState.value.localStateRevision + 1,
+                actionMessage = ServiceLocator.getString(R.string.home_chats_marked_unread_toast)
+            )
+        }
+    }
+
+    fun clearManualUnread(conversationId: String) {
+        if (conversationId.isBlank()) return
+        val ctx = ServiceLocator.contextOrNull() ?: return
+        val store = ConversationLocalStateStore.forUser(ctx, sessionManager.getUserId())
+        if (store.isMarkedUnread(conversationId)) {
+            store.setMarkedUnread(conversationId, false)
+            _uiState.value = _uiState.value.copy(
+                localStateRevision = _uiState.value.localStateRevision + 1
+            )
+        }
     }
 
     fun deleteSelectedConversations() {

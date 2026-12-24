@@ -13,12 +13,14 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.MainActivity
 import com.example.R
 import com.example.databinding.FragmentChatsBinding
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.motion.AppMotion
+import com.msi.openchat.core.notification.ConversationMuteManager
 import com.msi.openchat.core.privacy.ChatPrivacyManager
 import com.msi.openchat.core.privacy.PrivacyPinManager
 import com.msi.openchat.core.privacy.PrivacyRepository
@@ -46,7 +48,11 @@ class ChatsTabFragment : Fragment() {
     private var lastRenderedQuery: String? = null
     private var lastRenderedSelection: Set<String>? = null
     private var lastRenderedTypingIds: Set<String>? = null
+    private var lastRenderedFilter: ChatListFilter? = null
+    private var lastRenderedLocalRevision: Int = -1
+    private var isSwipeDragging: Boolean = false
     private var forceRecomputeChats: Boolean = true
+    private var swipeController: ConversationSwipeController? = null
 
     private val openHiddenChatLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -109,6 +115,7 @@ class ChatsTabFragment : Fragment() {
                         ?: getString(R.string.home_conversation_fallback)
                     val otherId = other?.id
                         ?: if (conv.participant1Id == currentUid) conv.participant2Id else conv.participant1Id
+                    viewModel.clearManualUnread(conv.id)
                     (activity as? MainActivity)?.navigateToChat(conv.id, name, otherId)
                 }
             }
@@ -119,6 +126,45 @@ class ChatsTabFragment : Fragment() {
             adapter = conversationAdapter
             com.msi.openchat.core.performance.DevicePerformanceTier.optimizeRecyclerView(this, hasFixedSize = true)
         }
+
+        val controller = ConversationSwipeController(
+            context = requireContext(),
+            getItemAt = { pos ->
+                if (pos in 0 until conversationAdapter.currentList.size) {
+                    conversationAdapter.currentList[pos]
+                } else {
+                    null
+                }
+            },
+            isPinned = { id ->
+                context?.let {
+                    ConversationLocalStateStore.forUser(it, ServiceLocator.sessionManager.getUserId()).isPinned(id)
+                } ?: false
+            },
+            isMuted = { id ->
+                context?.let { ConversationMuteManager.isMuted(it, id) } ?: false
+            },
+            isSwipeEnabled = {
+                viewModel.uiState.value.selectedConversationIds.isEmpty()
+            },
+            onSwipePin = { conv ->
+                viewModel.togglePinConversation(conv.id)
+            },
+            onSwipeMute = { conv ->
+                viewModel.toggleMuteConversation(conv.id)
+            },
+            onDragStateChanged = { dragging ->
+                isSwipeDragging = dragging
+                val allowRefresh = !dragging && viewModel.uiState.value.selectedConversationIds.isEmpty()
+                if (_binding != null && binding.swipeRefreshChats.isEnabled != allowRefresh) {
+                    binding.swipeRefreshChats.isEnabled = allowRefresh
+                }
+            }
+        )
+        swipeController = controller
+        ItemTouchHelper(controller).attachToRecyclerView(binding.chatRecyclerView)
+
+        setupFilterChips()
 
         binding.rowHiddenChatsEntry.setOnClickListener {
             val ctx = requireContext()
@@ -199,6 +245,11 @@ class ChatsTabFragment : Fragment() {
                         binding.imgFloatingAiFallback.imageTintList = ColorStateList.valueOf(h.toolbarAiIcon)
                         latestAccentColor = g.primary
                         latestAiIconColor = h.toolbarAiIcon
+                        HomeThemeAdapter.applyFilterChip(binding.chipFilterAll, resolved)
+                        HomeThemeAdapter.applyFilterChip(binding.chipFilterUnread, resolved)
+                        HomeThemeAdapter.applyFilterChip(binding.chipFilterPinned, resolved)
+                        HomeThemeAdapter.applyFilterChip(binding.chipFilterMuted, resolved)
+                        swipeController?.updateTheme(resolved)
                         syncEmptyStateLottie()
                         syncFloatingAiLottie()
                         conversationAdapter.updateTheme(resolved)
@@ -214,28 +265,90 @@ class ChatsTabFragment : Fragment() {
         }
     }
 
+    private fun setupFilterChips() {
+        binding.chipFilterAll.setOnClickListener {
+            viewModel.setChatFilter(ChatListFilter.ALL)
+            syncFilterChipSelection(ChatListFilter.ALL)
+        }
+        binding.chipFilterUnread.setOnClickListener {
+            viewModel.setChatFilter(ChatListFilter.UNREAD)
+            syncFilterChipSelection(ChatListFilter.UNREAD)
+        }
+        binding.chipFilterPinned.setOnClickListener {
+            viewModel.setChatFilter(ChatListFilter.PINNED)
+            syncFilterChipSelection(ChatListFilter.PINNED)
+        }
+        binding.chipFilterMuted.setOnClickListener {
+            viewModel.setChatFilter(ChatListFilter.MUTED)
+            syncFilterChipSelection(ChatListFilter.MUTED)
+        }
+    }
+
+    private fun syncFilterChipSelection(active: ChatListFilter) {
+        val b = _binding ?: return
+        b.chipFilterAll.isChecked = active == ChatListFilter.ALL
+        b.chipFilterUnread.isChecked = active == ChatListFilter.UNREAD
+        b.chipFilterPinned.isChecked = active == ChatListFilter.PINNED
+        b.chipFilterMuted.isChecked = active == ChatListFilter.MUTED
+    }
+
     private fun renderChatList(state: HomeUiState) {
         val ctx = context ?: return
         val query = state.searchQuery.trim().lowercase()
         val listChanged = forceRecomputeChats ||
             lastRenderedConversations !== state.conversations ||
             lastRenderedConversationsSize != state.conversations.size ||
-            lastRenderedQuery != query
+            lastRenderedQuery != query ||
+            lastRenderedFilter != state.chatFilter ||
+            lastRenderedLocalRevision != state.localStateRevision
 
         if (listChanged) {
             forceRecomputeChats = false
             lastRenderedConversations = state.conversations
             lastRenderedConversationsSize = state.conversations.size
             lastRenderedQuery = query
+            lastRenderedFilter = state.chatFilter
+            lastRenderedLocalRevision = state.localStateRevision
+
+            val stateStore = ConversationLocalStateStore.forUser(ctx, ServiceLocator.sessionManager.getUserId())
+            val pinnedMap = stateStore.getPinnedMap()
+            val manualUnreadIds = stateStore.getMarkedUnreadIds()
+            val nowMs = System.currentTimeMillis()
 
             val nonHiddenChats = state.conversations.filterNot { conv ->
                 ChatPrivacyManager.isHidden(ctx, conv.id)
             }
+            val mutedIds = nonHiddenChats
+                .filter { ConversationMuteManager.isMutedAt(ctx, it.id, nowMs) }
+                .map { it.id }
+                .toSet()
+
+            val unreadCount = nonHiddenChats.count { it.unreadCount > 0 || manualUnreadIds.contains(it.id) }
+            val pinnedCount = nonHiddenChats.count { pinnedMap.containsKey(it.id) }
+            val mutedCount = mutedIds.size
+
+            syncFilterChipSelection(state.chatFilter)
+            binding.chipFilterUnread.text = if (unreadCount > 0) {
+                getString(R.string.home_filter_unread_count, unreadCount)
+            } else {
+                getString(R.string.home_filter_unread)
+            }
+            binding.chipFilterPinned.text = if (pinnedCount > 0) {
+                getString(R.string.home_filter_pinned_count, pinnedCount)
+            } else {
+                getString(R.string.home_filter_pinned)
+            }
+            binding.chipFilterMuted.text = if (mutedCount > 0) {
+                getString(R.string.home_filter_muted_count, mutedCount)
+            } else {
+                getString(R.string.home_filter_muted)
+            }
+
             val hiddenCount = state.conversations.count { conv ->
                 ChatPrivacyManager.isHidden(ctx, conv.id)
             }.coerceAtLeast(ChatPrivacyManager.getHiddenCount(ctx))
 
-            val showHiddenRow = hiddenCount > 0 && query.isBlank()
+            val showHiddenRow = hiddenCount > 0 && query.isBlank() && state.chatFilter == ChatListFilter.ALL
             val hiddenVis = if (showHiddenRow) View.VISIBLE else View.GONE
             if (binding.rowHiddenChatsEntry.visibility != hiddenVis) {
                 binding.rowHiddenChatsEntry.visibility = hiddenVis
@@ -246,24 +359,17 @@ class ChatsTabFragment : Fragment() {
                     getString(R.string.privacy_hidden_chats_entry_subtitle, hiddenCount)
             }
 
-            val filteredChats = if (query.isBlank()) {
-                nonHiddenChats
-            } else {
-                nonHiddenChats.filter { conv ->
-                    val resolved = conv.otherUser?.getResolvedName().orEmpty().lowercase()
-                    val displayName = conv.otherUser?.displayName.orEmpty().lowercase()
-                    val name = conv.otherUser?.name.orEmpty().lowercase()
-                    val user = conv.otherUser?.username.orEmpty().lowercase()
-                    val redactSnippet = ChatPrivacyManager.shouldRedactPreview(ctx, conv.id)
-                    val text = if (redactSnippet) "" else conv.lastMessageText.orEmpty().lowercase()
-                    resolved.contains(query) ||
-                        displayName.contains(query) ||
-                        name.contains(query) ||
-                        user.contains(query) ||
-                        text.contains(query)
-                }
-            }
+            val filteredChats = ConversationLocalStateStore.filterAndSortConversations(
+                conversations = nonHiddenChats,
+                pinnedMap = pinnedMap,
+                markedUnreadIds = manualUnreadIds,
+                mutedIds = mutedIds,
+                filter = state.chatFilter,
+                searchQuery = query,
+                isPreviewRedacted = { convId -> ChatPrivacyManager.shouldRedactPreview(ctx, convId) }
+            )
 
+            conversationAdapter.submitLocalFlags(pinnedMap.keys, manualUnreadIds)
             conversationAdapter.submitList(filteredChats)
 
             val isEmpty = filteredChats.isEmpty()
@@ -273,13 +379,22 @@ class ChatsTabFragment : Fragment() {
                 binding.layoutEmptyChatsContainer.visibility = emptyVis
                 binding.textEmptyChats.visibility = emptyVis
             }
+            if (isEmpty) {
+                binding.textEmptyChats.text = when {
+                    query.isNotBlank() -> getString(R.string.home_empty_filter_search)
+                    state.chatFilter == ChatListFilter.UNREAD -> getString(R.string.home_empty_filter_unread)
+                    state.chatFilter == ChatListFilter.PINNED -> getString(R.string.home_empty_filter_pinned)
+                    state.chatFilter == ChatListFilter.MUTED -> getString(R.string.home_empty_filter_muted)
+                    else -> getString(R.string.home_empty_chats)
+                }
+            }
             syncEmptyStateLottie()
         }
 
         if (lastRenderedSelection != state.selectedConversationIds) {
             lastRenderedSelection = state.selectedConversationIds
             conversationAdapter.submitSelection(state.selectedConversationIds)
-            val isNotSelecting = state.selectedConversationIds.isEmpty()
+            val isNotSelecting = state.selectedConversationIds.isEmpty() && !isSwipeDragging
             if (binding.swipeRefreshChats.isEnabled != isNotSelecting) {
                 binding.swipeRefreshChats.isEnabled = isNotSelecting
             }
@@ -343,6 +458,7 @@ class ChatsTabFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        swipeController = null
         AppMotion.releaseLottie(_binding?.lottieEmptyChats)
         AppMotion.releaseLottie(_binding?.lottieFloatingAi)
         _binding?.swipeRefreshChats?.setOnRefreshListener(null)

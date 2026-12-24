@@ -196,6 +196,12 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
 
+        <!-- Full-Screen Edge-to-Edge Shared Media, Links & Files Gallery -->
+        <activity
+            android:name="com.msi.openchat.feature.chat.media.SharedMediaGalleryActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Video Call Actions BroadcastReceiver (Strictly Isolated from Audio) -->
         <receiver
             android:name="com.msi.openchat.feature.videocall.VideoCallActionReceiver"

@@ -795,7 +795,15 @@ class ChatFragment : Fragment() {
                 title = getString(R.string.chat_menu_media_docs),
                 iconRes = R.drawable.ic_image_24
             ) {
-                Toast.makeText(requireContext(), getString(R.string.chat_toast_media_docs), Toast.LENGTH_SHORT).show()
+                val c = context ?: return@Item
+                val title = contactName.ifBlank { getString(R.string.gallery_title_default) }
+                startActivity(
+                    com.msi.openchat.feature.chat.media.SharedMediaGalleryActivity.createIntent(
+                        context = c,
+                        conversationId = conversationId,
+                        contactName = title
+                    )
+                )
             }
             items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
                 id = 4,

@@ -16,6 +16,89 @@
             android:layout_height="match_parent"
             android:animateLayoutChanges="true">
 
+            <HorizontalScrollView
+                android:id="@+id/scrollChatFilterChips"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingHorizontal="14dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="2dp"
+                android:scrollbars="none"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent">
+
+                <LinearLayout
+                    android:id="@+id/layoutChatFilterChips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipFilterAll"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:checked="true"
+                        android:minHeight="48dp"
+                        android:text="@string/home_filter_all"
+                        android:textSize="12.5sp"
+                        app:checkedIconVisible="false"
+                        app:chipCornerRadius="18dp"
+                        app:chipMinHeight="32dp"
+                        app:chipStrokeWidth="1dp"
+                        app:ensureMinTouchTargetSize="true" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipFilterUnread"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:minHeight="48dp"
+                        android:text="@string/home_filter_unread"
+                        android:textSize="12.5sp"
+                        app:checkedIconVisible="false"
+                        app:chipCornerRadius="18dp"
+                        app:chipMinHeight="32dp"
+                        app:chipStrokeWidth="1dp"
+                        app:ensureMinTouchTargetSize="true" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipFilterPinned"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:minHeight="48dp"
+                        android:text="@string/home_filter_pinned"
+                        android:textSize="12.5sp"
+                        app:checkedIconVisible="false"
+                        app:chipCornerRadius="18dp"
+                        app:chipMinHeight="32dp"
+                        app:chipStrokeWidth="1dp"
+                        app:ensureMinTouchTargetSize="true" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipFilterMuted"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="@string/home_filter_muted"
+                        android:textSize="12.5sp"
+                        app:checkedIconVisible="false"
+                        app:chipCornerRadius="18dp"
+                        app:chipMinHeight="32dp"
+                        app:chipStrokeWidth="1dp"
+                        app:ensureMinTouchTargetSize="true" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
             <LinearLayout
                 android:id="@+id/rowHiddenChatsEntry"
                 android:layout_width="0dp"
@@ -29,7 +112,7 @@
                 android:paddingHorizontal="16dp"
                 android:paddingVertical="10dp"
                 android:visibility="gone"
-                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/scrollChatFilterChips"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toEndOf="parent">
 

@@ -29,6 +29,8 @@ class ConversationAdapter(
 
     private var selectedIds: Set<String> = emptySet()
     private var typingIds: Set<String> = emptySet()
+    private var pinnedIds: Set<String> = emptySet()
+    private var markedUnreadIds: Set<String> = emptySet()
     private var resolvedTheme: ResolvedTheme? = null
     private var paintCache: ThemePaintCache? = null
     private var cachedSelectableBgResId: Int = UNRESOLVED_BG
@@ -115,7 +117,9 @@ class ConversationAdapter(
             val id = list[i].id
             val flags = (if (ChatPrivacyManager.isLocked(context, id)) 1 else 0) or
                 (if (ChatPrivacyManager.shouldRedactPreview(context, id)) 2 else 0) or
-                (if (ConversationMuteManager.isMutedAt(context, id, nowMs)) 4 else 0)
+                (if (ConversationMuteManager.isMutedAt(context, id, nowMs)) 4 else 0) or
+                (if (pinnedIds.contains(id)) 8 else 0) or
+                (if (markedUnreadIds.contains(id)) 16 else 0)
             sig = sig * 31L + id.hashCode() * 7L + flags
         }
         if (sig != lastMetadataSignature) {
@@ -123,6 +127,22 @@ class ConversationAdapter(
             lastMetadataSignature = sig
             if (hadPrevious) {
                 notifyItemRangeChanged(0, list.size)
+            }
+        }
+    }
+
+    fun submitLocalFlags(pinned: Set<String>, manualUnread: Set<String>) {
+        if (pinnedIds == pinned && markedUnreadIds == manualUnread) return
+        val prevPinned = pinnedIds
+        val prevUnread = markedUnreadIds
+        pinnedIds = pinned
+        markedUnreadIds = manualUnread
+        for (i in 0 until currentList.size) {
+            val id = currentList[i].id
+            if (prevPinned.contains(id) != pinned.contains(id) ||
+                prevUnread.contains(id) != manualUnread.contains(id)
+            ) {
+                notifyItemChanged(i)
             }
         }
     }
@@ -165,7 +185,9 @@ class ConversationAdapter(
         val item = getItem(position)
         val paints = obtainPaintCache(holder.itemView.context)
         val isTyping = item.isPeerTyping || typingIds.contains(item.id)
-        holder.bind(item, selectedIds.contains(item.id), paints, isTyping)
+        val isPinned = pinnedIds.contains(item.id)
+        val isManuallyUnread = markedUnreadIds.contains(item.id)
+        holder.bind(item, selectedIds.contains(item.id), paints, isTyping, isPinned, isManuallyUnread)
     }
 
     class ConversationViewHolder(
@@ -205,7 +227,9 @@ class ConversationAdapter(
             conversation: Conversation,
             isSelected: Boolean,
             paints: ThemePaintCache,
-            isPeerTyping: Boolean = conversation.isPeerTyping
+            isPeerTyping: Boolean = conversation.isPeerTyping,
+            isPinned: Boolean = false,
+            isManuallyUnread: Boolean = false
         ) {
             boundConversation = conversation
             val context = binding.root.context
@@ -222,6 +246,7 @@ class ConversationAdapter(
                     binding.chatAvatarLetter.backgroundTintList = tint
                     binding.chatAvatar.backgroundTintList = tint
                 }
+                binding.imgChatPinnedIcon.imageTintList = paints.primaryTint ?: paints.subColorTint
                 binding.imgChatLockedIcon.imageTintList = paints.lockTint
                 binding.imgChatMutedIcon.imageTintList = paints.subColorTint
                 paints.badgeBgTint?.let { binding.chatUnreadBadge.backgroundTintList = it }
@@ -262,15 +287,22 @@ class ConversationAdapter(
                 conversation.lastMessageAt
             )
 
+            binding.imgChatPinnedIcon.visibility = if (isPinned) View.VISIBLE else View.GONE
             binding.imgChatLockedIcon.visibility = if (isChatLocked) View.VISIBLE else View.GONE
             binding.imgChatMutedIcon.visibility = if (isMuted) View.VISIBLE else View.GONE
 
-            if (conversation.unreadCount > 0 && !isSelected) {
+            if (!isSelected && (conversation.unreadCount > 0 || isManuallyUnread)) {
                 binding.chatUnreadBadge.visibility = View.VISIBLE
-                binding.chatUnreadBadge.text = if (conversation.unreadCount > 99) {
-                    "99+"
+                if (conversation.unreadCount > 0) {
+                    binding.chatUnreadBadge.text = if (conversation.unreadCount > 99) {
+                        "99+"
+                    } else {
+                        conversation.unreadCount.toString()
+                    }
+                    binding.chatUnreadBadge.contentDescription = null
                 } else {
-                    conversation.unreadCount.toString()
+                    binding.chatUnreadBadge.text = "•"
+                    binding.chatUnreadBadge.contentDescription = context.getString(R.string.home_unread_dot_cd)
                 }
             } else {
                 binding.chatUnreadBadge.visibility = View.GONE
