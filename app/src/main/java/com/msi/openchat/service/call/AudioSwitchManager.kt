@@ -17,6 +17,11 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.msi.openchat.core.audio.AudioDeviceModel
+import com.msi.openchat.core.audio.AudioRouteListener
+import com.msi.openchat.core.audio.AudioRouteState
+import com.msi.openchat.core.audio.AudioRouteType
+import com.msi.openchat.core.audio.AudioRoutingManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,7 +41,10 @@ data class AudioDeviceSnapshot(
     val activeRoute: AudioRoute = AudioRoute.EARPIECE,
     val activeDeviceName: String? = null,
     val hasBluetoothMic: Boolean = false,
-    val hasWiredMic: Boolean = false
+    val hasWiredMic: Boolean = false,
+    val activeRouteType: AudioRouteType = AudioRouteType.fromLegacyAudioRoute(activeRoute),
+    val availableDevices: List<AudioDeviceModel> = emptyList(),
+    val isSwitching: Boolean = false
 )
 
 /**
@@ -60,21 +68,16 @@ class AudioSwitchManager(
 ) {
     private val tag = "AudioSwitchManager"
     private val appContext = context.applicationContext
-    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    private val mainHandler = Handler(Looper.getMainLooper())
-
-    private var savedAudioMode = AudioManager.MODE_NORMAL
-    private var savedIsSpeakerOn = false
-    private var audioFocusRequest: AudioFocusRequest? = null
+    private val routingManager = AudioRoutingManager.getInstance(appContext)
+    private val sessionId = "audio_switch_${System.identityHashCode(this)}"
     private var isCallAudioActive = false
-    private var userPreferredRoute: AudioRoute? = null
-    private var scoActive = false
-    private var knownExternalRoutes: Set<AudioRoute> = emptySet()
+    private var listenerRegistered = false
 
     private val _routeSnapshot = MutableStateFlow(
         AudioDeviceSnapshot(
             availableRoutes = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
-            activeRoute = if (defaultToSpeaker) AudioRoute.SPEAKER else AudioRoute.EARPIECE
+            activeRoute = if (defaultToSpeaker) AudioRoute.SPEAKER else AudioRoute.EARPIECE,
+            activeRouteType = if (defaultToSpeaker) AudioRouteType.SPEAKER else AudioRouteType.EARPIECE
         )
     )
     val routeSnapshot: StateFlow<AudioDeviceSnapshot> = _routeSnapshot.asStateFlow()
@@ -82,380 +85,100 @@ class AudioSwitchManager(
     val activeRoute: AudioRoute
         get() = _routeSnapshot.value.activeRoute
 
-    private var deviceCallbackRegistered = false
-    private val audioDeviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-            if (!isCallAudioActive) return
-            handleDevicesChanged(reason = "added")
-        }
-
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-            if (!isCallAudioActive) return
-            handleDevicesChanged(reason = "removed")
-        }
-    }
-
-    private var legacyReceiverRegistered = false
-    private val legacyRouteReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (!isCallAudioActive) return
-            when (intent?.action) {
-                Intent.ACTION_HEADSET_PLUG -> handleDevicesChanged(reason = "headset_plug")
-                AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED -> {
-                    val state = intent.getIntExtra(
-                        AudioManager.EXTRA_SCO_AUDIO_STATE,
-                        AudioManager.SCO_AUDIO_STATE_ERROR
-                    )
-                    scoActive = (state == AudioManager.SCO_AUDIO_STATE_CONNECTED)
-                    handleDevicesChanged(reason = "sco_state_$state")
-                }
-            }
-        }
+    private val routeListener = AudioRouteListener { state ->
+        val snapshot = state.toSnapshot()
+        _routeSnapshot.value = snapshot
+        onRouteChanged?.invoke(snapshot)
     }
 
     fun startCallAudio(preferSpeakerDefault: Boolean = defaultToSpeaker) {
         try {
-            val am = audioManager ?: return
-            if (!isCallAudioActive) {
-                savedAudioMode = am.mode
-                @Suppress("DEPRECATION")
-                savedIsSpeakerOn = am.isSpeakerphoneOn
-                isCallAudioActive = true
+            isCallAudioActive = true
+            if (!listenerRegistered) {
+                listenerRegistered = true
+                routingManager.addListener(routeListener)
             }
-            userPreferredRoute = null
-
-            am.mode = AudioManager.MODE_IN_COMMUNICATION
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val playbackAttributes = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-
-                val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(playbackAttributes)
-                    .setAcceptsDelayedFocusGain(true)
-                    .setOnAudioFocusChangeListener { /* Keep call audio active; UI handles transient focus loss gracefully */ }
-                    .build()
-
-                audioFocusRequest = focusRequest
-                am.requestAudioFocus(focusRequest)
-            } else {
-                @Suppress("DEPRECATION")
-                am.requestAudioFocus(
-                    null,
-                    AudioManager.STREAM_VOICE_CALL,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-                )
-            }
-
-            registerRouteObservers(am)
-
-            val available = queryAvailableRoutes(am)
-            knownExternalRoutes = available.filter { it == AudioRoute.BLUETOOTH || it == AudioRoute.WIRED_HEADSET }.toSet()
-            val initialRoute = resolveInitialRoute(available, preferSpeakerDefault)
-            applyRouteInternal(am, initialRoute, available)
+            routingManager.startCallSession(sessionId, preferSpeakerDefault)
         } catch (t: Throwable) {
             Log.w(tag, "Failed to configure call audio focus/routing: ${t.message}")
         }
     }
 
     fun refreshRoutes() {
-        val am = audioManager ?: return
-        val available = queryAvailableRoutes(am)
-        val current = _routeSnapshot.value.activeRoute
-        val target = resolveRouteAfterChange(
-            previousExternalRoutes = knownExternalRoutes,
-            availableRoutes = available,
-            currentRoute = current,
-            userPreferredRoute = userPreferredRoute,
-            defaultToSpeaker = defaultToSpeaker
-        )
-        knownExternalRoutes = available.filter { it == AudioRoute.BLUETOOTH || it == AudioRoute.WIRED_HEADSET }.toSet()
-        if (isCallAudioActive) {
-            applyRouteInternal(am, target, available)
-        } else {
-            publishSnapshot(am, target, available)
-        }
+        routingManager.refreshAvailableDevices()
     }
 
     fun cycleAudioRoute(): AudioRoute {
-        val am = audioManager
-        val available = if (am != null) queryAvailableRoutes(am) else _routeSnapshot.value.availableRoutes
-        val next = computeNextRoute(available, _routeSnapshot.value.activeRoute)
-        selectAudioRoute(next)
-        return next
+        val next = routingManager.cycleAudioRoute()
+        return next.toLegacyAudioRoute()
     }
 
     fun selectAudioRoute(route: AudioRoute): AudioRoute {
-        val am = audioManager ?: return _routeSnapshot.value.activeRoute
-        val available = queryAvailableRoutes(am)
-        val effective = if (route in available) route else resolveInitialRoute(available, defaultToSpeaker)
-        userPreferredRoute = effective
-        applyRouteInternal(am, effective, available)
-        return effective
+        val type = AudioRouteType.fromLegacyAudioRoute(route)
+        val ok = routingManager.selectAudioRouteType(type)
+        return if (ok) type.toLegacyAudioRoute() else _routeSnapshot.value.activeRoute
+    }
+
+    fun selectAudioDevice(device: AudioDeviceModel): Boolean {
+        return routingManager.selectAudioDevice(device)
     }
 
     fun setSpeakerphoneOn(on: Boolean) {
-        selectAudioRoute(if (on) AudioRoute.SPEAKER else {
-            val am = audioManager
-            val available = if (am != null) queryAvailableRoutes(am) else emptyList()
-            when {
-                AudioRoute.BLUETOOTH in available -> AudioRoute.BLUETOOTH
-                AudioRoute.WIRED_HEADSET in available -> AudioRoute.WIRED_HEADSET
-                else -> AudioRoute.EARPIECE
+        if (on) {
+            routingManager.selectAudioRouteType(AudioRouteType.SPEAKER)
+        } else {
+            val devices = routingManager.state.availableDevices
+            val target = when {
+                AudioRoutingManager.findBestDeviceForRoute(devices, AudioRouteType.WIRED_HEADSET) != null -> AudioRouteType.WIRED_HEADSET
+                AudioRoutingManager.findBestDeviceForRoute(devices, AudioRouteType.USB_HEADSET) != null -> AudioRouteType.USB_HEADSET
+                AudioRoutingManager.findBestDeviceForRoute(devices, AudioRouteType.BLUETOOTH) != null -> AudioRouteType.BLUETOOTH
+                else -> AudioRouteType.EARPIECE
             }
-        })
+            routingManager.selectAudioRouteType(target)
+        }
     }
 
     fun isSpeakerphoneOn(): Boolean = _routeSnapshot.value.activeRoute == AudioRoute.SPEAKER
 
     fun setMicrophoneMute(muted: Boolean) {
-        try {
-            audioManager?.isMicrophoneMute = muted
-        } catch (t: Throwable) {
-            Log.w(tag, "Failed to set mic mute: ${t.message}")
-        }
+        routingManager.setMicrophoneMute(muted)
     }
 
-    fun isMicrophoneMuted(): Boolean = try {
-        audioManager?.isMicrophoneMute ?: false
-    } catch (_: Throwable) {
-        false
-    }
+    fun isMicrophoneMuted(): Boolean = routingManager.isMicrophoneMuted
 
     fun stopCallAudio() {
         try {
             isCallAudioActive = false
-            userPreferredRoute = null
-            val am = audioManager ?: return
-            unregisterRouteObservers(am)
-            stopLegacyBluetoothSco(am)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                try {
-                    am.clearCommunicationDevice()
-                } catch (t: Throwable) {
-                    Log.w(tag, "clearCommunicationDevice warning: ${t.message}")
-                }
+            if (listenerRegistered) {
+                routingManager.removeListener(routeListener)
+                listenerRegistered = false
             }
-            @Suppress("DEPRECATION")
-            am.isSpeakerphoneOn = savedIsSpeakerOn
-            am.isMicrophoneMute = false
-            am.mode = savedAudioMode
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
-                audioFocusRequest = null
-            } else {
-                @Suppress("DEPRECATION")
-                am.abandonAudioFocus(null)
-            }
-            knownExternalRoutes = emptySet()
+            routingManager.stopCallSession(sessionId)
             _routeSnapshot.value = AudioDeviceSnapshot(
                 availableRoutes = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
-                activeRoute = if (defaultToSpeaker) AudioRoute.SPEAKER else AudioRoute.EARPIECE
+                activeRoute = if (defaultToSpeaker) AudioRoute.SPEAKER else AudioRoute.EARPIECE,
+                activeRouteType = if (defaultToSpeaker) AudioRouteType.SPEAKER else AudioRouteType.EARPIECE
             )
         } catch (t: Throwable) {
             Log.w(tag, "Failed to restore audio settings: ${t.message}")
         }
     }
 
-    private fun handleDevicesChanged(reason: String) {
-        mainHandler.post {
-            if (!isCallAudioActive) return@post
-            val am = audioManager ?: return@post
-            val available = queryAvailableRoutes(am)
-            val newExternals = available.filter { it == AudioRoute.BLUETOOTH || it == AudioRoute.WIRED_HEADSET }.toSet()
-            val target = resolveRouteAfterChange(
-                previousExternalRoutes = knownExternalRoutes,
-                availableRoutes = available,
-                currentRoute = _routeSnapshot.value.activeRoute,
-                userPreferredRoute = userPreferredRoute,
-                defaultToSpeaker = defaultToSpeaker
-            )
-            // If an external headset just connected mid-call, clear old manual speaker override so audio transfers automatically!
-            if ((newExternals - knownExternalRoutes).isNotEmpty()) {
-                userPreferredRoute = null
-            }
-            knownExternalRoutes = newExternals
-            Log.i(tag, "Audio devices changed ($reason): available=$available -> target=$target")
-            applyRouteInternal(am, target, available)
-        }
-    }
-
-    private fun registerRouteObservers(am: AudioManager) {
-        if (!deviceCallbackRegistered) {
-            try {
-                am.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
-                deviceCallbackRegistered = true
-            } catch (t: Throwable) {
-                Log.w(tag, "registerAudioDeviceCallback warning: ${t.message}")
-            }
-        }
-        if (!legacyReceiverRegistered) {
-            try {
-                val filter = IntentFilter().apply {
-                    addAction(Intent.ACTION_HEADSET_PLUG)
-                    addAction(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-                }
-                ContextCompat.registerReceiver(
-                    appContext,
-                    legacyRouteReceiver,
-                    filter,
-                    ContextCompat.RECEIVER_NOT_EXPORTED
-                )
-                legacyReceiverRegistered = true
-            } catch (t: Throwable) {
-                Log.w(tag, "register legacy route receiver warning: ${t.message}")
-            }
-        }
-    }
-
-    private fun unregisterRouteObservers(am: AudioManager) {
-        if (deviceCallbackRegistered) {
-            try {
-                am.unregisterAudioDeviceCallback(audioDeviceCallback)
-            } catch (_: Throwable) {}
-            deviceCallbackRegistered = false
-        }
-        if (legacyReceiverRegistered) {
-            try {
-                appContext.unregisterReceiver(legacyRouteReceiver)
-            } catch (_: Throwable) {}
-            legacyReceiverRegistered = false
-        }
-    }
-
-    private fun applyRouteInternal(am: AudioManager, route: AudioRoute, available: List<AudioRoute>) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            applyCommunicationDeviceApi31(am, route)
-        } else {
-            applyLegacyRoute(am, route)
-        }
-        publishSnapshot(am, route, available)
-    }
-
-    @SuppressLint("NewApi")
-    private fun applyCommunicationDeviceApi31(am: AudioManager, route: AudioRoute) {
-        try {
-            if (route == AudioRoute.BLUETOOTH && !hasBluetoothConnectPermission(appContext)) {
-                Log.w(tag, "Missing BLUETOOTH_CONNECT permission; falling back to legacy route handling")
-                applyLegacyRoute(am, route)
-                return
-            }
-            val devices = am.availableCommunicationDevices
-            val targetDevice = when (route) {
-                AudioRoute.BLUETOOTH -> devices.firstOrNull { isBluetoothCommType(it.type) }
-                AudioRoute.WIRED_HEADSET -> devices.firstOrNull { isWiredHeadsetType(it.type) }
-                AudioRoute.SPEAKER -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                AudioRoute.EARPIECE -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-            }
-            if (targetDevice != null) {
-                val ok = am.setCommunicationDevice(targetDevice)
-                if (!ok) {
-                    Log.w(tag, "setCommunicationDevice returned false for route=$route (${targetDevice.productName})")
-                    applyLegacyRoute(am, route)
-                }
-            } else {
-                am.clearCommunicationDevice()
-                applyLegacyRoute(am, route)
-            }
-        } catch (se: SecurityException) {
-            Log.w(tag, "SecurityException setting communication device: ${se.message}")
-            applyLegacyRoute(am, route)
-        } catch (t: Throwable) {
-            Log.w(tag, "Error setting communication device: ${t.message}")
-            applyLegacyRoute(am, route)
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun applyLegacyRoute(am: AudioManager, route: AudioRoute) {
-        try {
-            when (route) {
-                AudioRoute.BLUETOOTH -> {
-                    am.isSpeakerphoneOn = false
-                    startLegacyBluetoothSco(am)
-                }
-                AudioRoute.WIRED_HEADSET -> {
-                    stopLegacyBluetoothSco(am)
-                    am.isSpeakerphoneOn = false
-                }
-                AudioRoute.SPEAKER -> {
-                    stopLegacyBluetoothSco(am)
-                    am.isSpeakerphoneOn = true
-                }
-                AudioRoute.EARPIECE -> {
-                    stopLegacyBluetoothSco(am)
-                    am.isSpeakerphoneOn = false
-                }
-            }
-        } catch (t: Throwable) {
-            Log.w(tag, "Legacy audio routing failed for $route: ${t.message}")
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun startLegacyBluetoothSco(am: AudioManager) {
-        if (!hasBluetoothConnectPermission(appContext)) return
-        try {
-            if (!am.isBluetoothScoOn) {
-                am.isBluetoothScoOn = true
-                am.startBluetoothSco()
-                scoActive = true
-            }
-        } catch (t: Throwable) {
-            Log.w(tag, "startBluetoothSco warning: ${t.message}")
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun stopLegacyBluetoothSco(am: AudioManager) {
-        try {
-            if (scoActive || am.isBluetoothScoOn) {
-                am.stopBluetoothSco()
-                am.isBluetoothScoOn = false
-                scoActive = false
-            }
-        } catch (_: Throwable) {}
-    }
-
-    private fun queryAvailableRoutes(am: AudioManager): List<AudioRoute> {
-        val routes = LinkedHashSet<AudioRoute>()
-        val hasBt = hasConnectedBluetoothOutput(appContext, am)
-        val hasWired = hasConnectedWiredOutput(am)
-        if (hasBt) routes.add(AudioRoute.BLUETOOTH)
-        if (hasWired) routes.add(AudioRoute.WIRED_HEADSET)
-
-        val hasEarpiece = try {
-            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                .any { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-        } catch (_: Throwable) {
-            true
-        }
-        if (hasEarpiece) {
-            routes.add(AudioRoute.EARPIECE)
-        }
-        routes.add(AudioRoute.SPEAKER)
-        return routes.toList()
-    }
-
-    private fun publishSnapshot(am: AudioManager, active: AudioRoute, available: List<AudioRoute>) {
-        val deviceName = when (active) {
-            AudioRoute.BLUETOOTH -> findBluetoothDeviceName(appContext, am)
-            AudioRoute.WIRED_HEADSET -> findWiredDeviceName(am)
-            else -> null
-        }
-        val snapshot = AudioDeviceSnapshot(
-            availableRoutes = available,
-            activeRoute = active,
-            activeDeviceName = deviceName,
-            hasBluetoothMic = resolvePreferredInputDevice(appContext)?.let { isBluetoothInputType(it.type) } == true,
-            hasWiredMic = resolvePreferredInputDevice(appContext)?.let { isWiredInputType(it.type) } == true
+    private fun AudioRouteState.toSnapshot(): AudioDeviceSnapshot {
+        val legacyRoute = activeRoute.toLegacyAudioRoute()
+        return AudioDeviceSnapshot(
+            availableRoutes = availableLegacyRoutes,
+            activeRoute = legacyRoute,
+            activeDeviceName = activeDeviceName,
+            hasBluetoothMic = hasBluetoothMic,
+            hasWiredMic = hasWiredMic,
+            activeRouteType = activeRoute,
+            availableDevices = availableDevices,
+            isSwitching = isSwitching
         )
-        _routeSnapshot.value = snapshot
-        onRouteChanged?.invoke(snapshot)
     }
+
+
 
     companion object {
         fun hasBluetoothConnectPermission(context: Context): Boolean {

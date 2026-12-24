@@ -180,7 +180,10 @@ object VideoCallManager {
                     isSpeakerOn = snapshot.activeRoute == AudioRoute.SPEAKER,
                     activeAudioRoute = snapshot.activeRoute,
                     availableAudioRoutes = snapshot.availableRoutes,
-                    activeAudioDeviceName = snapshot.activeDeviceName
+                    activeAudioDeviceName = snapshot.activeDeviceName,
+                    activeAudioRouteType = snapshot.activeRouteType,
+                    availableAudioDevices = snapshot.availableDevices,
+                    isAudioSwitching = snapshot.isSwitching
                 )
             }
         )
@@ -1353,28 +1356,17 @@ object VideoCallManager {
      */
     fun cycleAudioRoute(): AudioRoute {
         val mgr = audioSwitchManager ?: return _uiState.value.activeAudioRoute
-        val next = mgr.cycleAudioRoute()
-        val snap = mgr.routeSnapshot.value
-        _uiState.value = _uiState.value.copy(
-            isSpeakerOn = next == AudioRoute.SPEAKER,
-            activeAudioRoute = next,
-            availableAudioRoutes = snap.availableRoutes,
-            activeAudioDeviceName = snap.activeDeviceName
-        )
-        return next
+        return mgr.cycleAudioRoute()
     }
 
     fun selectAudioRoute(route: AudioRoute): AudioRoute {
         val mgr = audioSwitchManager ?: return _uiState.value.activeAudioRoute
-        val effective = mgr.selectAudioRoute(route)
-        val snap = mgr.routeSnapshot.value
-        _uiState.value = _uiState.value.copy(
-            isSpeakerOn = effective == AudioRoute.SPEAKER,
-            activeAudioRoute = effective,
-            availableAudioRoutes = snap.availableRoutes,
-            activeAudioDeviceName = snap.activeDeviceName
-        )
-        return effective
+        return mgr.selectAudioRoute(route)
+    }
+
+    fun selectAudioDevice(device: com.msi.openchat.core.audio.AudioDeviceModel): Boolean {
+        val mgr = audioSwitchManager ?: return false
+        return mgr.selectAudioDevice(device)
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.msi.openchat.service.call
 
+import com.msi.openchat.core.audio.AudioDeviceModel
+import com.msi.openchat.core.audio.AudioRouteType
 import com.msi.openchat.feature.videocall.VideoCallStatus
 import com.msi.openchat.feature.videocall.VideoCallUiState
 
@@ -61,6 +63,9 @@ sealed class CallUiState {
         val activeAudioRoute: AudioRoute = AudioRoute.EARPIECE,
         val availableAudioRoutes: List<AudioRoute> = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
         val activeAudioDeviceName: String? = null,
+        val activeAudioRouteType: AudioRouteType = AudioRouteType.fromLegacyAudioRoute(activeAudioRoute),
+        val availableAudioDevices: List<AudioDeviceModel> = emptyList(),
+        val isAudioSwitching: Boolean = false,
         val networkQuality: NetworkQuality = NetworkQuality.UNKNOWN,
         val rttMs: Int = 0,
         val qualityLabel: String = "HD Audio",
@@ -167,6 +172,9 @@ fun AudioCallSessionState.toCallUiState(
         activeAudioRoute = activeAudioRoute,
         availableAudioRoutes = availableAudioRoutes,
         activeAudioDeviceName = activeAudioDeviceName,
+        activeAudioRouteType = activeAudioRouteType,
+        availableAudioDevices = availableAudioDevices,
+        isAudioSwitching = isAudioSwitching,
         networkQuality = networkStats.quality,
         rttMs = networkStats.rttMs,
         qualityLabel = audioProfile.label
@@ -215,6 +223,9 @@ fun VideoCallUiState.toCallUiState(
                     activeAudioRoute = activeAudioRoute,
                     availableAudioRoutes = availableAudioRoutes,
                     activeAudioDeviceName = activeAudioDeviceName,
+                    activeAudioRouteType = activeAudioRouteType,
+                    availableAudioDevices = availableAudioDevices,
+                    isAudioSwitching = isAudioSwitching,
                     networkQuality = networkQuality,
                     rttMs = rttMs,
                     qualityLabel = qualityLabel,
@@ -270,6 +281,9 @@ fun VideoCallUiState.toCallUiState(
                     activeAudioRoute = activeAudioRoute,
                     availableAudioRoutes = availableAudioRoutes,
                     activeAudioDeviceName = activeAudioDeviceName,
+                    activeAudioRouteType = activeAudioRouteType,
+                    availableAudioDevices = availableAudioDevices,
+                    isAudioSwitching = isAudioSwitching,
                     networkQuality = networkQuality,
                     rttMs = rttMs,
                     qualityLabel = qualityLabel,
@@ -295,6 +309,9 @@ fun VideoCallUiState.toCallUiState(
             activeAudioRoute = activeAudioRoute,
             availableAudioRoutes = availableAudioRoutes,
             activeAudioDeviceName = activeAudioDeviceName,
+            activeAudioRouteType = activeAudioRouteType,
+            availableAudioDevices = availableAudioDevices,
+            isAudioSwitching = isAudioSwitching,
             networkQuality = networkQuality,
             rttMs = rttMs,
             qualityLabel = qualityLabel,
@@ -318,6 +335,9 @@ fun VideoCallUiState.toCallUiState(
             activeAudioRoute = activeAudioRoute,
             availableAudioRoutes = availableAudioRoutes,
             activeAudioDeviceName = activeAudioDeviceName,
+            activeAudioRouteType = activeAudioRouteType,
+            availableAudioDevices = availableAudioDevices,
+            isAudioSwitching = isAudioSwitching,
             networkQuality = networkQuality,
             rttMs = rttMs,
             qualityLabel = qualityLabel,
@@ -348,6 +368,9 @@ fun VideoCallUiState.toCallUiState(
                     activeAudioRoute = activeAudioRoute,
                     availableAudioRoutes = availableAudioRoutes,
                     activeAudioDeviceName = activeAudioDeviceName,
+                    activeAudioRouteType = activeAudioRouteType,
+                    availableAudioDevices = availableAudioDevices,
+                    isAudioSwitching = isAudioSwitching,
                     networkQuality = networkQuality,
                     rttMs = rttMs,
                     qualityLabel = qualityLabel,

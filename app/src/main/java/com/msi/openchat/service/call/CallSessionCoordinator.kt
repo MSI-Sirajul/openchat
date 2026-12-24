@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
 
+import com.msi.openchat.core.audio.AudioDeviceModel
+import com.msi.openchat.core.audio.AudioRouteType
+
 data class AudioCallSessionState(
     val callId: String = "",
     val contactName: String = "",
@@ -20,6 +23,9 @@ data class AudioCallSessionState(
     val activeAudioRoute: AudioRoute = AudioRoute.EARPIECE,
     val availableAudioRoutes: List<AudioRoute> = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
     val activeAudioDeviceName: String? = null,
+    val activeAudioRouteType: AudioRouteType = AudioRouteType.EARPIECE,
+    val availableAudioDevices: List<AudioDeviceModel> = emptyList(),
+    val isAudioSwitching: Boolean = false,
     val isCallActive: Boolean = true,
     val networkStats: CallNetworkStats = CallNetworkStats(),
     val errorMessage: String? = null
@@ -144,7 +150,10 @@ object CallSessionCoordinator {
             isSpeakerOn = speakerOn,
             activeAudioRoute = snapshot.activeRoute,
             availableAudioRoutes = snapshot.availableRoutes,
-            activeAudioDeviceName = snapshot.activeDeviceName
+            activeAudioDeviceName = snapshot.activeDeviceName,
+            activeAudioRouteType = snapshot.activeRouteType,
+            availableAudioDevices = snapshot.availableDevices,
+            isAudioSwitching = snapshot.isSwitching
         )
     }
 
@@ -180,6 +189,11 @@ object CallSessionCoordinator {
             _isSpeakerOn.value = (next == AudioRoute.SPEAKER)
             next
         }
+    }
+
+    fun selectAudioDevice(device: AudioDeviceModel): Boolean {
+        val svc = activeServiceRef?.get()
+        return svc?.selectAudioDevice(device) ?: false
     }
 
     fun toggleMute() {

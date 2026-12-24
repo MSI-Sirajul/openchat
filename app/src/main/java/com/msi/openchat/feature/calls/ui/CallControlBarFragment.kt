@@ -12,6 +12,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import com.example.R
 import com.example.databinding.FragmentCallControlBarBinding
+import com.msi.openchat.core.audio.AudioRouteType
 import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.service.call.AudioRoute
 import com.msi.openchat.service.call.CallUiAnimator
@@ -41,6 +42,8 @@ class CallControlBarFragment : Fragment() {
     private var latestMuted: Boolean = false
     private var latestCameraEnabled: Boolean = true
     private var latestRoute: AudioRoute = AudioRoute.EARPIECE
+    private var latestRouteType: AudioRouteType? = null
+    private var latestSwitching: Boolean = false
     private var latestDeviceName: String? = null
     private var latestControlsEnabled: Boolean = false
 
@@ -85,7 +88,7 @@ class CallControlBarFragment : Fragment() {
         }
 
         latestTheme?.let { applyTheme(it, latestDarkSurface) }
-        renderStates(latestMuted, latestCameraEnabled, latestRoute, latestDeviceName)
+        renderStates(latestMuted, latestCameraEnabled, latestRoute, latestDeviceName, latestRouteType, latestSwitching)
         setControlsEnabled(latestControlsEnabled, animate = false)
     }
 
@@ -219,11 +222,15 @@ class CallControlBarFragment : Fragment() {
         muted: Boolean,
         cameraEnabled: Boolean,
         activeRoute: AudioRoute,
-        deviceName: String?
+        deviceName: String?,
+        activeRouteType: AudioRouteType? = null,
+        isSwitching: Boolean = false
     ) {
         latestMuted = muted
         latestCameraEnabled = cameraEnabled
         latestRoute = activeRoute
+        latestRouteType = activeRouteType
+        latestSwitching = isSwitching
         latestDeviceName = deviceName
         val b = _binding ?: return
         val ctx = context ?: return
@@ -278,22 +285,29 @@ class CallControlBarFragment : Fragment() {
             }
         }
 
-        val isRouteHighlighted = activeRoute != AudioRoute.EARPIECE
-        val iconRes = when (activeRoute) {
-            AudioRoute.BLUETOOTH -> R.drawable.ic_bluetooth_audio_24
-            AudioRoute.WIRED_HEADSET -> R.drawable.ic_headset_24
-            AudioRoute.SPEAKER -> R.drawable.ic_volume_up_24
-            AudioRoute.EARPIECE -> R.drawable.ic_earpiece_24
+        val effectiveType = activeRouteType ?: AudioRouteType.fromLegacyAudioRoute(activeRoute)
+        val isRouteHighlighted = effectiveType != AudioRouteType.EARPIECE
+        val iconRes = when (effectiveType) {
+            AudioRouteType.BLUETOOTH -> R.drawable.ic_bluetooth_audio_24
+            AudioRouteType.WIRED_HEADSET -> R.drawable.ic_headset_24
+            AudioRouteType.USB_HEADSET -> R.drawable.ic_usb_24
+            AudioRouteType.SPEAKER -> R.drawable.ic_volume_up_24
+            AudioRouteType.EARPIECE,
+            AudioRouteType.OTHER -> R.drawable.ic_earpiece_24
         }
-        val labelText = when (activeRoute) {
-            AudioRoute.BLUETOOTH -> deviceName?.take(12)?.takeIf { it.isNotBlank() } ?: getString(R.string.call_bluetooth)
-            AudioRoute.WIRED_HEADSET -> getString(R.string.call_headset)
-            AudioRoute.SPEAKER -> getString(R.string.call_speaker)
-            AudioRoute.EARPIECE -> getString(R.string.call_earpiece)
+        val labelText = when {
+            isSwitching -> getString(R.string.call_audio_switching)
+            effectiveType == AudioRouteType.BLUETOOTH ->
+                deviceName?.take(12)?.takeIf { it.isNotBlank() } ?: getString(R.string.call_bluetooth)
+            effectiveType == AudioRouteType.WIRED_HEADSET -> getString(R.string.call_headset)
+            effectiveType == AudioRouteType.USB_HEADSET -> getString(R.string.call_usb_headset)
+            effectiveType == AudioRouteType.SPEAKER -> getString(R.string.call_speaker)
+            else -> getString(R.string.call_earpiece)
         }
         b.btnSpeaker.setImageResource(iconRes)
         b.btnSpeaker.backgroundTintList = ColorStateList.valueOf(if (isRouteHighlighted) activeBg else normalBg)
         b.btnSpeaker.imageTintList = ColorStateList.valueOf(if (isRouteHighlighted) activeFg else normalFg)
+        b.btnSpeaker.alpha = if (isSwitching) 0.72f else 1f
         b.btnSpeaker.contentDescription = getString(R.string.call_switch_audio_route_cd)
         b.textSpeakerLabel.text = labelText
     }
@@ -324,7 +338,7 @@ class CallControlBarFragment : Fragment() {
         b.textSpeakerLabel.setTextColor(labelColor)
         b.textEndLabel.setTextColor(endLabelColor)
 
-        renderStates(latestMuted, latestCameraEnabled, latestRoute, latestDeviceName)
+        renderStates(latestMuted, latestCameraEnabled, latestRoute, latestDeviceName, latestRouteType, latestSwitching)
     }
 
     override fun onDestroyView() {

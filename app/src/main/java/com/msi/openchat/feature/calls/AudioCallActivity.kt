@@ -41,6 +41,10 @@ import com.msi.openchat.core.theme.ThemeManager
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
+import com.msi.openchat.core.audio.AudioDeviceRepository
+import com.msi.openchat.core.audio.AudioRouteType
+import com.msi.openchat.core.audio.AudioRoutingManager
+import com.msi.openchat.feature.calls.ui.AudioOutputBottomSheet
 import com.msi.openchat.feature.calls.ui.CallBackgroundFragment
 import com.msi.openchat.feature.calls.ui.CallControlBarFragment
 import com.msi.openchat.feature.calls.ui.CallHeaderFragment
@@ -116,7 +120,21 @@ class AudioCallActivity : AppCompatActivity() {
     private var peerProfileJob: Job? = null
     private var lastRenderedPhase: CallPhase? = null
     private var latestResolvedTheme: ResolvedTheme? = null
+    private var activeAudioOutputSheet: AudioOutputBottomSheet? = null
     private var latestToggleState: Pair<Boolean, AudioRoute> = false to AudioRoute.EARPIECE
+
+    private val bluetoothConnectLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            AudioRoutingManager.getInstance(this).refreshAvailableDevices()
+        } else {
+            Toast.makeText(this, getString(R.string.call_bt_permission_rationale), Toast.LENGTH_SHORT).show()
+        }
+        if (!isFinishing && !isDestroyed && lastRenderedPhase != CallPhase.ENDED) {
+            presentAudioOutputSheet()
+        }
+    }
 
     private val _uiState = MutableStateFlow<CallUiState>(
         CallUiState.OutgoingRinging(
@@ -344,7 +362,7 @@ class AudioCallActivity : AppCompatActivity() {
                 }
 
                 override fun onAudioRouteClicked() {
-                    callService?.cycleAudioRoute() ?: CallSessionCoordinator.cycleAudioRoute()
+                    showAudioOutputSelector()
                 }
 
                 override fun onEndCallClicked() {
@@ -886,19 +904,33 @@ class AudioCallActivity : AppCompatActivity() {
                     uiState
                         .map { state ->
                             if (state is CallUiState.Connected) {
-                                Triple(state.isMuted, state.activeAudioRoute, state.activeAudioDeviceName)
+                                AudioControlVisualState(
+                                    muted = state.isMuted,
+                                    activeRoute = state.activeAudioRoute,
+                                    activeRouteType = state.activeAudioRouteType,
+                                    deviceName = state.activeAudioDeviceName,
+                                    isSwitching = state.isAudioSwitching
+                                )
                             } else {
-                                Triple(false, AudioRoute.EARPIECE, null)
+                                AudioControlVisualState(
+                                    muted = false,
+                                    activeRoute = AudioRoute.EARPIECE,
+                                    activeRouteType = AudioRouteType.EARPIECE,
+                                    deviceName = null,
+                                    isSwitching = false
+                                )
                             }
                         }
                         .distinctUntilChanged()
-                        .collect { (muted, route, deviceName) ->
-                            latestToggleState = muted to route
+                        .collect { visual ->
+                            latestToggleState = visual.muted to visual.activeRoute
                             controlBarFragment.renderStates(
-                                muted = muted,
+                                muted = visual.muted,
                                 cameraEnabled = false,
-                                activeRoute = route,
-                                deviceName = deviceName
+                                activeRoute = visual.activeRoute,
+                                deviceName = visual.deviceName,
+                                activeRouteType = visual.activeRouteType,
+                                isSwitching = visual.isSwitching
                             )
                         }
                 }
@@ -1031,6 +1063,8 @@ class AudioCallActivity : AppCompatActivity() {
             }
 
             CallPhase.ENDED -> {
+                activeAudioOutputSheet?.dismiss()
+                activeAudioOutputSheet = null
                 timeoutJob?.cancel()
                 AppServiceManager.stopCallRinging(this)
                 incomingActionsFragment.setRowVisible(false)
@@ -1043,6 +1077,42 @@ class AudioCallActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private data class AudioControlVisualState(
+        val muted: Boolean,
+        val activeRoute: AudioRoute,
+        val activeRouteType: AudioRouteType,
+        val deviceName: String?,
+        val isSwitching: Boolean
+    )
+
+    private fun showAudioOutputSelector() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !AudioDeviceRepository.hasBluetoothConnectPermission(this)
+        ) {
+            bluetoothConnectLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            return
+        }
+        presentAudioOutputSheet()
+    }
+
+    private fun presentAudioOutputSheet() {
+        if (isFinishing || isDestroyed) return
+        activeAudioOutputSheet?.dismiss()
+        val darkSheet = (latestResolvedTheme?.isDark == true) || backgroundFragment.isUsingBlurredPhotoOrWallpaper()
+        val sheet = AudioOutputBottomSheet(
+            this,
+            latestResolvedTheme,
+            darkSheet
+        ) { device ->
+            callService?.selectAudioDevice(device) ?: CallSessionCoordinator.selectAudioDevice(device)
+        }
+        sheet.setOnDismissListener {
+            if (activeAudioOutputSheet === sheet) activeAudioOutputSheet = null
+        }
+        activeAudioOutputSheet = sheet
+        sheet.show()
     }
 
     private fun bindAudioCallService() {
@@ -1113,6 +1183,8 @@ class AudioCallActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activeAudioOutputSheet?.dismiss()
+        activeAudioOutputSheet = null
         AppServiceManager.stopCallRinging(this)
         timeoutJob?.cancel()
         sessionWatchJob?.cancel()

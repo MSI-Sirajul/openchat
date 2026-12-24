@@ -40,6 +40,10 @@ import com.msi.openchat.core.theme.ResolvedTheme
 import com.msi.openchat.core.theme.ThemeManager
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
+import com.msi.openchat.core.audio.AudioDeviceRepository
+import com.msi.openchat.core.audio.AudioRouteType
+import com.msi.openchat.core.audio.AudioRoutingManager
+import com.msi.openchat.feature.calls.ui.AudioOutputBottomSheet
 import com.msi.openchat.feature.calls.ui.CallBackgroundFragment
 import com.msi.openchat.feature.calls.ui.CallControlBarFragment
 import com.msi.openchat.feature.calls.ui.CallHeaderFragment
@@ -131,12 +135,28 @@ class VideoCallActivity : AppCompatActivity() {
     private var isLocalPreviewFullscreen: Boolean = false
     private var isVideoSwapped: Boolean = false
     private var hasCheckedOverlayPermissionThisSession: Boolean = false
+    private var activeAudioOutputSheet: AudioOutputBottomSheet? = null
     private var latestControlVisualKey: ControlVisualKey = ControlVisualKey(
         isMuted = false,
         isCameraEnabled = true,
         activeAudioRoute = AudioRoute.SPEAKER,
+        activeAudioRouteType = AudioRouteType.SPEAKER,
+        isAudioSwitching = false,
         isReconnecting = false
     )
+
+    private val bluetoothConnectLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            AudioRoutingManager.getInstance(this).refreshAvailableDevices()
+        } else {
+            Toast.makeText(this, getString(R.string.call_bt_permission_rationale), Toast.LENGTH_SHORT).show()
+        }
+        if (!isFinishing && !isDestroyed && lastRenderedPhase != CallPhase.ENDED) {
+            presentAudioOutputSheet()
+        }
+    }
 
     private val _uiState = MutableStateFlow<CallUiState>(
         CallUiState.OutgoingRinging(
@@ -363,7 +383,7 @@ class VideoCallActivity : AppCompatActivity() {
                 }
 
                 override fun onAudioRouteClicked() {
-                    videoService?.cycleAudioRoute() ?: VideoCallManager.cycleAudioRoute()
+                    showAudioOutputSelector()
                 }
 
                 override fun onCameraToggleClicked() {
@@ -968,6 +988,8 @@ class VideoCallActivity : AppCompatActivity() {
                                     isMuted = state.isMuted,
                                     isCameraEnabled = state.isCameraEnabled,
                                     activeAudioRoute = state.activeAudioRoute,
+                                    activeAudioRouteType = state.activeAudioRouteType,
+                                    isAudioSwitching = state.isAudioSwitching,
                                     isReconnecting = state.isReconnecting
                                 )
                             } else {
@@ -975,6 +997,8 @@ class VideoCallActivity : AppCompatActivity() {
                                     isMuted = false,
                                     isCameraEnabled = (state as? CallUiState.OutgoingRinging)?.isCameraEnabled ?: true,
                                     activeAudioRoute = AudioRoute.SPEAKER,
+                                    activeAudioRouteType = AudioRouteType.SPEAKER,
+                                    isAudioSwitching = false,
                                     isReconnecting = false
                                 )
                             }
@@ -987,7 +1011,9 @@ class VideoCallActivity : AppCompatActivity() {
                                 muted = key.isMuted,
                                 cameraEnabled = key.isCameraEnabled,
                                 activeRoute = key.activeAudioRoute,
-                                deviceName = (_uiState.value as? CallUiState.Connected)?.activeAudioDeviceName
+                                deviceName = (_uiState.value as? CallUiState.Connected)?.activeAudioDeviceName,
+                                activeRouteType = key.activeAudioRouteType,
+                                isSwitching = key.isAudioSwitching
                             )
 
                             val inPip = isInPictureInPictureMode
@@ -1058,8 +1084,41 @@ class VideoCallActivity : AppCompatActivity() {
         val isMuted: Boolean,
         val isCameraEnabled: Boolean,
         val activeAudioRoute: AudioRoute,
+        val activeAudioRouteType: AudioRouteType,
+        val isAudioSwitching: Boolean,
         val isReconnecting: Boolean
     )
+
+    private fun showAudioOutputSelector() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !AudioDeviceRepository.hasBluetoothConnectPermission(this)
+        ) {
+            bluetoothConnectLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            return
+        }
+        presentAudioOutputSheet()
+    }
+
+    private fun presentAudioOutputSheet() {
+        if (isFinishing || isDestroyed) return
+        activeAudioOutputSheet?.dismiss()
+        val liveBackdrop = isRemoteVideoShowing ||
+            isLocalPreviewFullscreen ||
+            backgroundFragment.isUsingBlurredPhotoOrWallpaper()
+        val darkSheet = (latestResolvedTheme?.isDark == true) || liveBackdrop
+        val sheet = AudioOutputBottomSheet(
+            this,
+            latestResolvedTheme,
+            darkSheet
+        ) { device ->
+            videoService?.selectAudioDevice(device) ?: VideoCallManager.selectAudioDevice(device)
+        }
+        sheet.setOnDismissListener {
+            if (activeAudioOutputSheet === sheet) activeAudioOutputSheet = null
+        }
+        activeAudioOutputSheet = sheet
+        sheet.show()
+    }
 
     private fun renderPhaseTransition(newPhase: CallPhase) {
         val prevPhase = lastRenderedPhase
@@ -1145,6 +1204,8 @@ class VideoCallActivity : AppCompatActivity() {
             }
 
             CallPhase.ENDED -> {
+                activeAudioOutputSheet?.dismiss()
+                activeAudioOutputSheet = null
                 incomingSessionJob?.cancel()
                 AppServiceManager.stopCallRinging(this)
                 incomingActionsFragment.setRowVisible(false)
@@ -1308,6 +1369,8 @@ class VideoCallActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activeAudioOutputSheet?.dismiss()
+        activeAudioOutputSheet = null
         AppServiceManager.stopCallRinging(this)
         incomingSessionJob?.cancel()
         peerProfileJob?.cancel()

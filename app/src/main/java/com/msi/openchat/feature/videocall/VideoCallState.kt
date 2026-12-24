@@ -58,6 +58,9 @@ data class VideoCallUiState(
         com.msi.openchat.service.call.AudioRoute.SPEAKER
     ),
     val activeAudioDeviceName: String? = null,
+    val activeAudioRouteType: com.msi.openchat.core.audio.AudioRouteType = com.msi.openchat.core.audio.AudioRouteType.SPEAKER,
+    val availableAudioDevices: List<com.msi.openchat.core.audio.AudioDeviceModel> = emptyList(),
+    val isAudioSwitching: Boolean = false,
     val networkQuality: com.msi.openchat.service.call.NetworkQuality = com.msi.openchat.service.call.NetworkQuality.UNKNOWN,
     val rttMs: Int = 0,
     val qualityLabel: String = "HD Audio",

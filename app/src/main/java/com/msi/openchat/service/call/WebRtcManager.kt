@@ -884,15 +884,15 @@ class WebRtcManager(
     }
 
     fun cycleAudioRoute(): AudioRoute {
-        val next = audioSwitchManager.cycleAudioRoute()
-        _isSpeakerOn.value = (next == AudioRoute.SPEAKER)
-        return next
+        return audioSwitchManager.cycleAudioRoute()
     }
 
     fun selectAudioRoute(route: AudioRoute): AudioRoute {
-        val effective = audioSwitchManager.selectAudioRoute(route)
-        _isSpeakerOn.value = (effective == AudioRoute.SPEAKER)
-        return effective
+        return audioSwitchManager.selectAudioRoute(route)
+    }
+
+    fun selectAudioDevice(device: com.msi.openchat.core.audio.AudioDeviceModel): Boolean {
+        return audioSwitchManager.selectAudioDevice(device)
     }
 
     fun toggleSpeaker(): Boolean {

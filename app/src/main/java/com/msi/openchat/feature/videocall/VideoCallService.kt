@@ -257,6 +257,10 @@ class VideoCallService : Service() {
         return VideoCallManager.selectAudioRoute(route)
     }
 
+    fun selectAudioDevice(device: com.msi.openchat.core.audio.AudioDeviceModel): Boolean {
+        return VideoCallManager.selectAudioDevice(device)
+    }
+
     fun endCall(reason: String = "") {
         VideoCallManager.endCall(reason.ifBlank { getString(R.string.call_ended_sentence) })
     }

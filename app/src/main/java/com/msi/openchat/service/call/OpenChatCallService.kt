@@ -668,12 +668,6 @@ class OpenChatCallService : Service(), SensorEventListener {
         if (next != AudioRoute.EARPIECE) {
             releaseProximityWakeLock()
         }
-        publishState(
-            _callUiState.value.copy(
-                activeAudioRoute = next,
-                isSpeakerOn = next == AudioRoute.SPEAKER
-            )
-        )
         refreshOngoingNotification()
         return next
     }
@@ -683,14 +677,17 @@ class OpenChatCallService : Service(), SensorEventListener {
         if (effective != AudioRoute.EARPIECE) {
             releaseProximityWakeLock()
         }
-        publishState(
-            _callUiState.value.copy(
-                activeAudioRoute = effective,
-                isSpeakerOn = effective == AudioRoute.SPEAKER
-            )
-        )
         refreshOngoingNotification()
         return effective
+    }
+
+    fun selectAudioDevice(device: com.msi.openchat.core.audio.AudioDeviceModel): Boolean {
+        val accepted = webRtcManager?.selectAudioDevice(device) ?: false
+        if (accepted && device.routeType != com.msi.openchat.core.audio.AudioRouteType.EARPIECE) {
+            releaseProximityWakeLock()
+        }
+        refreshOngoingNotification()
+        return accepted
     }
 
     fun toggleSpeaker(): Boolean {

@@ -1957,4 +1957,17 @@
     <string name="gallery_file_fallback">Document</string>
     <string name="gallery_media_item_cd">Shared media item</string>
     <string name="gallery_open_failed">Unable to open item</string>
+
+    <!-- Centralized Call Audio Routing & Output Selector -->
+    <string name="call_usb_headset">USB</string>
+    <string name="call_audio_output_title">Audio Output</string>
+    <string name="call_audio_output_subtitle">Choose where call audio plays</string>
+    <string name="call_audio_bt_subtitle">Bluetooth audio</string>
+    <string name="call_audio_ble_subtitle">Bluetooth LE Audio</string>
+    <string name="call_audio_wired_subtitle">Wired audio</string>
+    <string name="call_audio_usb_subtitle">USB audio</string>
+    <string name="call_audio_speaker_subtitle">Phone loudspeaker</string>
+    <string name="call_audio_earpiece_subtitle">Phone earpiece</string>
+    <string name="call_audio_switching">Switching…</string>
+    <string name="call_bt_permission_rationale">Allow Bluetooth access to detect and route calls to connected Bluetooth headsets.</string>
 </resources>
