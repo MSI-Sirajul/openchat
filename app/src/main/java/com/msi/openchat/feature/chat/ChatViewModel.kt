@@ -12,6 +12,7 @@ import com.msi.openchat.data.repository.ChatRepository
 import com.msi.openchat.data.repository.UserRepository
 import com.msi.openchat.feature.voice.AudioPlayerHelper
 import com.msi.openchat.feature.voice.AudioRecorderHelper
+import com.msi.openchat.feature.voice.VoiceRecordingManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,8 +40,15 @@ data class ChatUiState(
     val errorMessage: String? = null,
     val isRecordingVoice: Boolean = false,
     val recordingState: AudioRecorderHelper.RecordingState = AudioRecorderHelper.RecordingState.IDLE,
+    val voiceRecorderState: VoiceRecordingManager.State = VoiceRecordingManager.State.IDLE,
     val recordingDurationSeconds: Int = 0,
+    val recordingElapsedMs: Long = 0L,
     val recordingAmplitude: Float = 0f,
+    val recordingWaveform: List<Float> = emptyList(),
+    val isRecordingPreviewPlaying: Boolean = false,
+    val recordingPreviewProgress: Float = 0f,
+    val recordingPreviewPositionMs: Long = 0L,
+    val recordingPreviewSpeed: Float = 1.0f,
     val lastSentMessageId: String? = null,
     val currentlyPlayingMessageId: String? = null,
     val playbackProgress: Float = 0f,
@@ -395,7 +403,7 @@ class ChatViewModel(
     private fun applyContactProfile(profile: Profile) {
         if (profile.isDeleted) {
             typingStopJob?.cancel()
-            if (audioRecorderHelper.isRecording.value) {
+            if (audioRecorderHelper.hasActiveSession()) {
                 audioRecorderHelper.stopRecording(discard = true)
             }
             chatRepository.setTypingStatus(conversationId, false)
@@ -533,6 +541,49 @@ class ChatViewModel(
         viewModelScope.launch {
             audioRecorderHelper.amplitudeFlow.collect { amp ->
                 _uiState.value = _uiState.value.copy(recordingAmplitude = amp)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.recorderState.collect { recState ->
+                _uiState.value = _uiState.value.copy(voiceRecorderState = recState)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.recordingElapsedMs.collect { ms ->
+                _uiState.value = _uiState.value.copy(recordingElapsedMs = ms)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.waveformSamples.collect { samples ->
+                _uiState.value = _uiState.value.copy(recordingWaveform = samples)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.isPreviewPlaying.collect { playing ->
+                _uiState.value = _uiState.value.copy(isRecordingPreviewPlaying = playing)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.previewProgress.collect { prog ->
+                _uiState.value = _uiState.value.copy(recordingPreviewProgress = prog)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.previewPositionMs.collect { pos ->
+                _uiState.value = _uiState.value.copy(recordingPreviewPositionMs = pos)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.previewPlaybackSpeed.collect { speed ->
+                _uiState.value = _uiState.value.copy(recordingPreviewSpeed = speed)
+            }
+        }
+        viewModelScope.launch {
+            audioRecorderHelper.recordingError.collect { err ->
+                if (!err.isNullOrBlank()) {
+                    _uiState.value = _uiState.value.copy(errorMessage = err)
+                    audioRecorderHelper.clearError()
+                }
             }
         }
         viewModelScope.launch {
@@ -927,11 +978,41 @@ class ChatViewModel(
 
     @JvmOverloads
     fun startVoiceRecording(
-        initialState: AudioRecorderHelper.RecordingState = AudioRecorderHelper.RecordingState.RECORDING_HOLD
+        initialState: AudioRecorderHelper.RecordingState = AudioRecorderHelper.RecordingState.RECORDING_LOCKED
     ): Boolean {
         if (!guardContactNotDeleted()) return false
+        audioPlayerHelper.stopAudio()
         return audioRecorderHelper.startRecording(initialState)
     }
+
+    fun pauseVoiceRecording() {
+        audioRecorderHelper.pauseRecording()
+    }
+
+    fun resumeVoiceRecording() {
+        if (!guardContactNotDeleted()) return
+        audioPlayerHelper.stopAudio()
+        audioRecorderHelper.resumeRecording()
+    }
+
+    fun toggleVoicePreviewPlayback() {
+        audioPlayerHelper.stopAudio()
+        audioRecorderHelper.togglePreviewPlayback()
+    }
+
+    fun pauseVoicePreviewPlayback() {
+        audioRecorderHelper.pausePreviewPlayback()
+    }
+
+    fun seekVoicePreview(fraction: Float) {
+        audioRecorderHelper.seekPreviewToFraction(fraction)
+    }
+
+    fun cycleVoicePreviewSpeed() {
+        audioRecorderHelper.cyclePreviewSpeed()
+    }
+
+    fun hasActiveVoiceRecordingSession(): Boolean = audioRecorderHelper.hasActiveSession()
 
     fun lockVoiceRecording() {
         audioRecorderHelper.lockRecording()
@@ -951,48 +1032,53 @@ class ChatViewModel(
             )
             return
         }
-        val duration = _uiState.value.recordingDurationSeconds
-        val elapsedMs = audioRecorderHelper.getElapsedMs()
-        val audioFile = audioRecorderHelper.stopRecording(discard = false) ?: return
+        audioRecorderHelper.stopAndFinalize { result ->
+            if (result == null) {
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = ServiceLocator.getString(R.string.chat_voice_too_short)
+                )
+                return@stopAndFinalize
+            }
+            val audioFile = result.file
+            val sendDuration = result.durationSeconds.coerceAtLeast(1)
+            val ext = audioFile.extension.ifBlank { "aac" }
 
-        if (duration < 1 && elapsedMs < 800L) {
+            // Cache permanently in offline media directory before sending
+            val persistentAudio = com.msi.openchat.data.local.OfflineMediaManager.saveMediaLocally(
+                ServiceLocator.context,
+                audioFile,
+                "${System.currentTimeMillis()}_voice.$ext"
+            )
             audioFile.delete()
-            return
-        }
-        val sendDuration = duration.coerceAtLeast(1)
 
-        // Cache permanently in offline media directory before sending
-        val persistentAudio = com.msi.openchat.data.local.OfflineMediaManager.saveMediaLocally(
-            ServiceLocator.context,
-            audioFile,
-            "${System.currentTimeMillis()}_voice.m4a"
-        )
-        audioFile.delete()
-
-        _uiState.value = _uiState.value.copy(isSending = true)
-        viewModelScope.launch {
-            when (val res = chatRepository.sendVoiceMessage(conversationId, persistentAudio, sendDuration)) {
-                is Resource.Success -> {
-                    val messageWithLocal = res.data.copy(localFilePath = persistentAudio.absolutePath)
-                    ServiceLocator.messageDao.updateLocalFilePath(res.data.id, persistentAudio.absolutePath)
-                    _uiState.value = _uiState.value.copy(
-                        messages = mergeSortedMessages(_uiState.value.messages, messageWithLocal),
-                        isSending = false,
-                        lastSentMessageId = res.data.id
-                    )
+            _uiState.value = _uiState.value.copy(isSending = true)
+            viewModelScope.launch {
+                when (val res = chatRepository.sendVoiceMessage(conversationId, persistentAudio, sendDuration)) {
+                    is Resource.Success -> {
+                        val messageWithLocal = res.data.copy(localFilePath = persistentAudio.absolutePath)
+                        ServiceLocator.messageDao.updateLocalFilePath(res.data.id, persistentAudio.absolutePath)
+                        _uiState.value = _uiState.value.copy(
+                            messages = mergeSortedMessages(_uiState.value.messages, messageWithLocal),
+                            isSending = false,
+                            lastSentMessageId = res.data.id
+                        )
+                    }
+                    is Resource.Error -> {
+                        _uiState.value = _uiState.value.copy(
+                            isSending = false,
+                            errorMessage = res.message
+                        )
+                    }
+                    else -> Unit
                 }
-                is Resource.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isSending = false,
-                        errorMessage = res.message
-                    )
-                }
-                else -> Unit
             }
         }
     }
 
     fun playVoiceMessage(message: Message) {
+        if (audioRecorderHelper.isPreviewPlaying.value) {
+            audioRecorderHelper.pausePreviewPlayback()
+        }
         if (_uiState.value.currentlyPlayingMessageId == message.id) {
             audioPlayerHelper.stopAudio()
             return

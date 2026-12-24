@@ -1,38 +1,32 @@
 package com.msi.openchat.feature.voice
 
 import android.content.Context
-import android.media.AudioDeviceInfo
-import android.media.MediaRecorder
-import android.os.Build
-import android.util.Log
-import com.msi.openchat.service.call.AudioSwitchManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import java.io.File
 
+/**
+ * Reactive Kotlin bridge over the single native Java [VoiceRecordingManager] engine.
+ * Preserves existing [ServiceLocator], [ChatViewModel], and test contracts with zero
+ * duplicate [android.media.MediaRecorder] or [android.media.MediaPlayer] instances.
+ */
 class AudioRecorderHelper(
     private val context: Context,
+    @Suppress("UNUSED_PARAMETER")
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 ) {
     enum class RecordingState {
         IDLE,
         RECORDING_HOLD,
-        RECORDING_LOCKED
+        RECORDING_LOCKED,
+        RECORDING_PAUSED
     }
 
-    private var mediaRecorder: MediaRecorder? = null
-    private var outputFile: File? = null
-    private var timerJob: Job? = null
-    private var amplitudeJob: Job? = null
-    private var startedAtMs: Long = 0L
+    val manager: VoiceRecordingManager = VoiceRecordingManager(context)
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
@@ -40,150 +34,181 @@ class AudioRecorderHelper(
     private val _recordingState = MutableStateFlow(RecordingState.IDLE)
     val recordingState: StateFlow<RecordingState> = _recordingState.asStateFlow()
 
+    private val _recorderState = MutableStateFlow(VoiceRecordingManager.State.IDLE)
+    val recorderState: StateFlow<VoiceRecordingManager.State> = _recorderState.asStateFlow()
+
     private val _recordingDurationSeconds = MutableStateFlow(0)
     val recordingDurationSeconds: StateFlow<Int> = _recordingDurationSeconds.asStateFlow()
+
+    private val _recordingElapsedMs = MutableStateFlow(0L)
+    val recordingElapsedMs: StateFlow<Long> = _recordingElapsedMs.asStateFlow()
 
     private val _amplitudeFlow = MutableStateFlow(0f)
     val amplitudeFlow: StateFlow<Float> = _amplitudeFlow.asStateFlow()
 
+    private val _waveformSamples = MutableStateFlow<List<Float>>(emptyList())
+    val waveformSamples: StateFlow<List<Float>> = _waveformSamples.asStateFlow()
+
+    private val _isPreviewPlaying = MutableStateFlow(false)
+    val isPreviewPlaying: StateFlow<Boolean> = _isPreviewPlaying.asStateFlow()
+
+    private val _previewProgress = MutableStateFlow(0f)
+    val previewProgress: StateFlow<Float> = _previewProgress.asStateFlow()
+
+    private val _previewPositionMs = MutableStateFlow(0L)
+    val previewPositionMs: StateFlow<Long> = _previewPositionMs.asStateFlow()
+
+    private val _previewPlaybackSpeed = MutableStateFlow(1.0f)
+    val previewPlaybackSpeed: StateFlow<Float> = _previewPlaybackSpeed.asStateFlow()
+
+    private val _recordingError = MutableStateFlow<String?>(null)
+    val recordingError: StateFlow<String?> = _recordingError.asStateFlow()
+
+    private var preferredActiveState: RecordingState = RecordingState.RECORDING_LOCKED
+
+    init {
+        manager.setListener(object : VoiceRecordingManager.Listener {
+            override fun onStateChanged(state: VoiceRecordingManager.State) {
+                _recorderState.value = state
+                when (state) {
+                    VoiceRecordingManager.State.IDLE -> {
+                        _isRecording.value = false
+                        _recordingState.value = RecordingState.IDLE
+                        _amplitudeFlow.value = 0f
+                        _isPreviewPlaying.value = false
+                        _previewProgress.value = 0f
+                        _previewPositionMs.value = 0L
+                        _recordingElapsedMs.value = 0L
+                        _recordingDurationSeconds.value = 0
+                        _waveformSamples.value = emptyList()
+                    }
+                    VoiceRecordingManager.State.RECORDING -> {
+                        _isRecording.value = true
+                        _recordingState.value = preferredActiveState
+                    }
+                    VoiceRecordingManager.State.PAUSED -> {
+                        _isRecording.value = false
+                        _recordingState.value = RecordingState.RECORDING_PAUSED
+                        _amplitudeFlow.value = 0f
+                    }
+                }
+            }
+
+            override fun onAmplitudeSample(normalizedAmplitude: Float, waveformSnapshot: FloatArray) {
+                _amplitudeFlow.value = normalizedAmplitude
+                _waveformSamples.value = waveformSnapshot.toList()
+            }
+
+            override fun onDurationUpdated(elapsedMs: Long, elapsedSeconds: Int) {
+                _recordingElapsedMs.value = elapsedMs
+                _recordingDurationSeconds.value = elapsedSeconds
+            }
+
+            override fun onPreviewPlaybackStateChanged(
+                isPlaying: Boolean,
+                progress: Float,
+                positionMs: Long,
+                durationMs: Long
+            ) {
+                _isPreviewPlaying.value = isPlaying
+                _previewProgress.value = progress
+                _previewPositionMs.value = positionMs
+                if (durationMs > _recordingElapsedMs.value && _recorderState.value == VoiceRecordingManager.State.PAUSED) {
+                    _recordingElapsedMs.value = durationMs
+                }
+            }
+
+            override fun onPlaybackSpeedChanged(speed: Float) {
+                _previewPlaybackSpeed.value = speed
+            }
+
+            override fun onError(message: String) {
+                _recordingError.value = message
+            }
+        })
+    }
+
     @JvmOverloads
-    fun startRecording(initialState: RecordingState = RecordingState.RECORDING_HOLD): Boolean {
-        if (mediaRecorder != null || _isRecording.value) {
-            stopRecording(discard = true)
+    fun startRecording(initialState: RecordingState = RecordingState.RECORDING_LOCKED): Boolean {
+        preferredActiveState = if (initialState == RecordingState.IDLE || initialState == RecordingState.RECORDING_PAUSED) {
+            RecordingState.RECORDING_LOCKED
+        } else {
+            initialState
         }
-        return try {
-            val file = File(context.cacheDir, "record_${System.currentTimeMillis()}.m4a")
-            outputFile = file
+        _recordingError.value = null
+        _waveformSamples.value = emptyList()
+        _recordingElapsedMs.value = 0L
+        _recordingDurationSeconds.value = 0
+        _previewProgress.value = 0f
+        _previewPositionMs.value = 0L
+        _isPreviewPlaying.value = false
+        _recorderState.value = VoiceRecordingManager.State.RECORDING
+        _recordingState.value = preferredActiveState
+        _isRecording.value = true
+        manager.startRecording()
+        return true
+    }
 
-            val preferredMic = AudioSwitchManager.resolvePreferredInputDevice(context)
-            val isBluetoothMic = preferredMic != null && (
-                preferredMic.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && preferredMic.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
-                )
-            if (isBluetoothMic) {
-                AudioSwitchManager.setBluetoothMicCaptureEnabled(context, true)
-            }
+    fun pauseRecording() {
+        manager.pauseRecording()
+    }
 
-            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
+    fun resumeRecording() {
+        _recordingError.value = null
+        preferredActiveState = RecordingState.RECORDING_LOCKED
+        manager.resumeRecording()
+    }
 
-            recorder.apply {
-                setAudioSource(
-                    if (isBluetoothMic) MediaRecorder.AudioSource.VOICE_COMMUNICATION
-                    else MediaRecorder.AudioSource.MIC
-                )
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(128000)
-                setAudioSamplingRate(if (isBluetoothMic) 16000 else 44100)
-                setOutputFile(file.absolutePath)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && preferredMic != null) {
-                    try {
-                        setPreferredDevice(preferredMic)
-                        Log.i("AudioRecorderHelper", "Recording using preferred mic: ${preferredMic.productName} (type=${preferredMic.type})")
-                    } catch (e: Exception) {
-                        Log.w("AudioRecorderHelper", "Preferred mic fallback to default: ${e.message}")
-                    }
-                }
-                prepare()
-                start()
-            }
+    fun togglePreviewPlayback() {
+        manager.togglePreviewPlayback()
+    }
 
-            mediaRecorder = recorder
-            startedAtMs = System.currentTimeMillis()
-            _isRecording.value = true
-            _recordingState.value = if (initialState == RecordingState.IDLE) {
-                RecordingState.RECORDING_HOLD
-            } else {
-                initialState
-            }
-            _recordingDurationSeconds.value = 0
-            _amplitudeFlow.value = 0f
+    fun pausePreviewPlayback() {
+        manager.pausePreviewPlayback()
+    }
 
-            timerJob?.cancel()
-            timerJob = scope.launch {
-                while (isActive && _isRecording.value) {
-                    delay(1000)
-                    _recordingDurationSeconds.value += 1
-                }
-            }
+    fun seekPreviewToFraction(fraction: Float) {
+        manager.seekPreviewToFraction(fraction)
+    }
 
-            amplitudeJob?.cancel()
-            var smoothed = 0f
-            amplitudeJob = scope.launch {
-                while (isActive && _isRecording.value) {
-                    val raw = try {
-                        mediaRecorder?.maxAmplitude ?: 0
-                    } catch (_: Exception) {
-                        0
-                    }
-                    val norm = (raw / 18000f).coerceIn(0f, 1f)
-                    smoothed = smoothed * 0.35f + norm * 0.65f
-                    _amplitudeFlow.value = smoothed
-                    delay(AMPLITUDE_SAMPLE_INTERVAL_MS)
-                }
-            }
-            true
-        } catch (e: Exception) {
-            Log.e("AudioRecorderHelper", "Failed to start recording: ${e.message}")
-            stopRecording(discard = true)
-            false
-        }
+    fun cyclePreviewSpeed(): Float {
+        return manager.cyclePlaybackSpeed()
+    }
+
+    fun clearError() {
+        _recordingError.value = null
     }
 
     fun lockRecording() {
+        preferredActiveState = RecordingState.RECORDING_LOCKED
         if (_recordingState.value == RecordingState.RECORDING_HOLD) {
             _recordingState.value = RecordingState.RECORDING_LOCKED
         }
     }
 
-    fun getElapsedMs(): Long {
-        return if (_isRecording.value && startedAtMs > 0L) {
-            (System.currentTimeMillis() - startedAtMs).coerceAtLeast(0L)
-        } else {
-            0L
+    fun hasActiveSession(): Boolean = manager.hasActiveSession() || _recorderState.value != VoiceRecordingManager.State.IDLE
+
+    fun getElapsedMs(): Long = manager.elapsedMs
+
+    fun stopAndFinalize(onStopped: (VoiceRecordingManager.RecordedResult?) -> Unit) {
+        manager.stopAndFinalize { result ->
+            onStopped(result)
         }
     }
 
     fun stopRecording(discard: Boolean = false): File? {
-        timerJob?.cancel()
-        timerJob = null
-        amplitudeJob?.cancel()
-        amplitudeJob = null
-        _isRecording.value = false
-        _recordingState.value = RecordingState.IDLE
-        _amplitudeFlow.value = 0f
-        startedAtMs = 0L
-
-        try {
-            mediaRecorder?.apply {
-                stop()
-                release()
-            }
-        } catch (e: Exception) {
-            Log.e("AudioRecorderHelper", "Error stopping recorder: ${e.message}")
-        } finally {
-            mediaRecorder = null
-            AudioSwitchManager.setBluetoothMicCaptureEnabled(context, false)
-        }
-
         if (discard) {
-            outputFile?.delete()
-            outputFile = null
-            _recordingDurationSeconds.value = 0
+            manager.cancelAndDiscard()
             return null
         }
-
-        val result = outputFile
-        outputFile = null
-        return result
+        var output: File? = null
+        manager.stopAndFinalize { result ->
+            output = result?.file
+        }
+        return output
     }
 
     companion object {
-        const val AMPLITUDE_SAMPLE_INTERVAL_MS = 50L
+        const val AMPLITUDE_SAMPLE_INTERVAL_MS = VoiceRecordingManager.AMPLITUDE_SAMPLE_INTERVAL_MS
     }
 }

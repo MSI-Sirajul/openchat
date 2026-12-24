@@ -91,7 +91,6 @@ object ChatThemeAdapter {
             backgroundImageView = blurBgView,
             backgroundScrimView = blurScrimView
         )
-        binding.layoutRecordingBar.setBackgroundColor(effectiveComposerBg)
         binding.layoutDeletedUserNotice.setBackgroundColor(effectiveComposerBg)
         binding.textDeletedUserNotice.setTextColor(g.secondaryText)
 
@@ -120,9 +119,7 @@ object ChatThemeAdapter {
         binding.btnChatSendOrMic.background = sendBgDrawable
         binding.btnChatSendOrMic.setColorFilter(ch.composerSendIcon)
 
-        binding.btnSendRecording.backgroundTintList = ColorStateList.valueOf(ch.composerSendBg)
-        binding.btnSendRecording.iconTint = ColorStateList.valueOf(ch.composerSendIcon)
-        binding.btnSendRecording.setTextColor(ch.composerSendIcon)
+        // Voice recording panel chrome & circular controls are themed by VoiceRecordingPanelController
 
         // 4. Smart Replies Strip & Empty State Card
         val cardTheme = resolved.component(ThemeConfig.COMPONENT_CARD)

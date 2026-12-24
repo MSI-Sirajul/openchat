@@ -47,6 +47,9 @@ import com.msi.openchat.core.theme.ThemeConfig
 import com.msi.openchat.core.ui.adapter.ChatMessageAdapter
 import com.msi.openchat.data.model.Message
 import com.msi.openchat.feature.voice.AudioRecorderHelper
+import com.msi.openchat.feature.voice.VoiceHoldGestureController
+import com.msi.openchat.feature.voice.VoiceRecordingManager
+import com.msi.openchat.feature.voice.VoiceRecordingPanelController
 import kotlinx.coroutines.launch
 
 class ChatFragment : Fragment() {
@@ -80,6 +83,8 @@ class ChatFragment : Fragment() {
     private var holdRecordCancelled: Boolean = false
     private var holdRecordLocked: Boolean = false
     private var holdRecordActive: Boolean = false
+    private var recordingPanelController: VoiceRecordingPanelController? = null
+    private var holdGestureController: VoiceHoldGestureController? = null
     private var lastObservedRecState: AudioRecorderHelper.RecordingState = AudioRecorderHelper.RecordingState.IDLE
 
     private val createPinForChatLauncher = registerForActivityResult(
@@ -668,6 +673,7 @@ class ChatFragment : Fragment() {
             )
             b.containerInlineEmojiPanel.setPadding(0, 0, 0, 0)
         }
+        holdGestureController?.updateBottomInset(bottomInset)
     }
 
     private fun pinMessagesBottomImmediate() {
@@ -1209,11 +1215,14 @@ class ChatFragment : Fragment() {
             }
         }
         binding.layoutInputBar.addOnLayoutChangeListener(composerLayoutWatcher)
+        binding.layoutRecordingBar.addOnLayoutChangeListener(composerLayoutWatcher)
         binding.layoutReplyEditBar.addOnLayoutChangeListener(composerLayoutWatcher)
         binding.containerInlineEmojiPanel.addOnLayoutChangeListener(composerLayoutWatcher)
         val initialResolved = ServiceLocator.themeRuntime.resolvedTheme.value
         chatMessageAdapter.updateResolvedTheme(initialResolved)
         ChatThemeAdapter.apply(binding, initialResolved)
+        recordingPanelController?.applyTheme(initialResolved)
+        holdGestureController?.applyTheme(initialResolved)
         latestAccentColor = initialResolved.global.primary
     }
 
@@ -1285,105 +1294,28 @@ class ChatFragment : Fragment() {
             ServiceLocator.themeRuntime.resolvedTheme.value.chat.composerSendIcon
         )
 
-        binding.btnChatSendOrMic.setOnClickListener {
+        binding.btnChatSendOrMic.setOnClickListener { v ->
             val text = binding.etMessageInput.text?.toString().orEmpty()
             if (text.isNotBlank()) {
                 chatViewModel.sendTextMessage()
                 binding.etMessageInput.setText("")
                 scrollToLatestMessage()
+            } else if (holdGestureController == null) {
+                val hasMicPermission = ContextCompat.checkSelfPermission(
+                    requireContext(),
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasMicPermission) {
+                    micRecordingLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    hideInlineEmojiPanel()
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    chatViewModel.startVoiceRecording(AudioRecorderHelper.RecordingState.RECORDING_LOCKED)
+                }
             }
         }
-
-        val density = resources.displayMetrics.density
-        val cancelThresholdPx = 96f * density
-        val lockThresholdPx = 72f * density
-
         binding.btnChatSendOrMic.setOnTouchListener { v, event ->
-            val hasText = !binding.etMessageInput.text.isNullOrBlank()
-            if (hasText) {
-                return@setOnTouchListener false
-            }
-
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    val hasMicPermission = ContextCompat.checkSelfPermission(
-                        requireContext(),
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (!hasMicPermission) {
-                        micRecordingLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        return@setOnTouchListener true
-                    }
-                    hideInlineEmojiPanel()
-                    holdRecordStartX = event.rawX
-                    holdRecordStartY = event.rawY
-                    holdRecordStartTimeMs = System.currentTimeMillis()
-                    holdRecordCancelled = false
-                    holdRecordLocked = false
-                    holdRecordActive = chatViewModel.startVoiceRecording(
-                        AudioRecorderHelper.RecordingState.RECORDING_HOLD
-                    )
-                    if (holdRecordActive) {
-                        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        binding.textSlideToCancel.translationX = 0f
-                        binding.layoutRecordingLockPill.translationY = 0f
-                        OpenChatMotionEngine.fadeZoomIn(
-                            view = binding.layoutRecordingLockPill,
-                            durationMs = OpenChatMotionEngine.DURATION_FAST,
-                            startScale = 0.75f,
-                            overshoot = true
-                        )
-                        v.animate().scaleX(1.18f).scaleY(1.18f).setDuration(120L).start()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (!holdRecordActive || holdRecordLocked || holdRecordCancelled) return@setOnTouchListener true
-                    val dx = event.rawX - holdRecordStartX
-                    val dy = event.rawY - holdRecordStartY
-                    binding.textSlideToCancel.translationX = dx.coerceIn(-cancelThresholdPx * 1.1f, 0f)
-                    binding.layoutRecordingLockPill.translationY = dy.coerceIn(-lockThresholdPx * 1.1f, 0f)
-
-                    if (dx <= -cancelThresholdPx) {
-                        holdRecordCancelled = true
-                        holdRecordActive = false
-                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
-                        binding.textSlideToCancel.translationX = 0f
-                        OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 110L)
-                        chatViewModel.cancelVoiceRecording()
-                    } else if (dy <= -lockThresholdPx) {
-                        holdRecordLocked = true
-                        holdRecordActive = false
-                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
-                        binding.layoutRecordingLockPill.translationY = 0f
-                        OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 110L)
-                        chatViewModel.lockVoiceRecording()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
-                    binding.textSlideToCancel.translationX = 0f
-                    binding.layoutRecordingLockPill.translationY = 0f
-                    OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 110L)
-                    if (holdRecordActive && !holdRecordLocked && !holdRecordCancelled) {
-                        val elapsed = System.currentTimeMillis() - holdRecordStartTimeMs
-                        holdRecordActive = false
-                        if (event.actionMasked == MotionEvent.ACTION_CANCEL || elapsed < 250L) {
-                            chatViewModel.cancelVoiceRecording()
-                            if (event.actionMasked == MotionEvent.ACTION_UP) {
-                                Toast.makeText(requireContext(), R.string.chat_voice_hold_hint, Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            chatViewModel.finishAndSendVoiceRecording()
-                        }
-                    }
-                    true
-                }
-                else -> false
-            }
+            holdGestureController?.onMicButtonTouch(v, event) ?: false
         }
 
         binding.btnChatEmoji.setOnClickListener {
@@ -1451,13 +1383,82 @@ class ChatFragment : Fragment() {
     }
 
     private fun setupRecordingBar() {
-        binding.btnCancelRecording.setOnClickListener {
-            chatViewModel.cancelVoiceRecording()
-        }
+        val controller = VoiceRecordingPanelController(
+            binding,
+            object : VoiceRecordingPanelController.Actions {
+                override fun onPlayPausePreviewClick() {
+                    chatViewModel.toggleVoicePreviewPlayback()
+                }
 
-        binding.btnSendRecording.setOnClickListener {
-            chatViewModel.finishAndSendVoiceRecording()
-        }
+                override fun onCycleSpeedClick() {
+                    chatViewModel.cycleVoicePreviewSpeed()
+                }
+
+                override fun onDeleteClick() {
+                    chatViewModel.cancelVoiceRecording()
+                }
+
+                override fun onPauseResumeClick() {
+                    if (chatViewModel.uiState.value.voiceRecorderState == VoiceRecordingManager.State.PAUSED) {
+                        chatViewModel.resumeVoiceRecording()
+                    } else {
+                        chatViewModel.pauseVoiceRecording()
+                    }
+                }
+
+                override fun onSendClick() {
+                    chatViewModel.finishAndSendVoiceRecording()
+                }
+
+                override fun onWaveformSeekChanged(fraction: Float) {
+                    chatViewModel.seekVoicePreview(fraction)
+                }
+
+                override fun onWaveformSeekFinished(fraction: Float) {
+                    chatViewModel.seekVoicePreview(fraction)
+                }
+            }
+        )
+        controller.applyTheme(ServiceLocator.themeRuntime.resolvedTheme.value)
+        recordingPanelController = controller
+
+        val holdController = VoiceHoldGestureController(
+            binding,
+            object : VoiceHoldGestureController.Actions {
+                override fun hasTextInComposer(): Boolean = !binding.etMessageInput.text.isNullOrBlank()
+
+                override fun hasMicPermission(): Boolean = ContextCompat.checkSelfPermission(
+                    requireContext(),
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+
+                override fun requestMicPermission() {
+                    micRecordingLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+
+                override fun onBeforeStartRecording() {
+                    hideInlineEmojiPanel()
+                }
+
+                override fun onStartHoldRecording(): Boolean =
+                    chatViewModel.startVoiceRecording(AudioRecorderHelper.RecordingState.RECORDING_HOLD)
+
+                override fun onLockToBottomPanel() {
+                    chatViewModel.lockVoiceRecording()
+                }
+
+                override fun onCancelRecording() {
+                    chatViewModel.cancelVoiceRecording()
+                }
+
+                override fun onReleaseToSend() {
+                    chatViewModel.finishAndSendVoiceRecording()
+                }
+            }
+        )
+        holdController.applyTheme(ServiceLocator.themeRuntime.resolvedTheme.value)
+        holdController.updateBottomInset(maxOf(lastNavBarBottomInset, lastImeBottomInset))
+        holdGestureController = holdController
     }
 
     private var activePreviewJob: kotlinx.coroutines.Job? = null
@@ -1784,6 +1785,8 @@ class ChatFragment : Fragment() {
                 launch {
                     ServiceLocator.themeRuntime.resolvedTheme.collect { resolved ->
                         ChatThemeAdapter.apply(binding, resolved)
+                        recordingPanelController?.applyTheme(resolved)
+                        holdGestureController?.applyTheme(resolved)
                         chatMessageAdapter.updateResolvedTheme(resolved)
                         composerEmojiPicker?.applyTheme(resolved)
                         val state = vm.uiState.value
@@ -2009,6 +2012,8 @@ class ChatFragment : Fragment() {
         // Composer / Recording / Deleted account bar
         if (isContactDeleted) {
             hideInlineEmojiPanel()
+            holdGestureController?.resetImmediate()
+            recordingPanelController?.resetImmediate()
             binding.layoutInputBar.visibility = View.GONE
             binding.layoutRecordingBar.visibility = View.GONE
             binding.layoutAiSmartReplies.visibility = View.GONE
@@ -2016,45 +2021,37 @@ class ChatFragment : Fragment() {
         } else {
             binding.layoutDeletedUserNotice.visibility = View.GONE
 
+            val vRecState = state.voiceRecorderState
             val recState = state.recordingState
-            val isRecActive = state.isRecordingVoice || recState != AudioRecorderHelper.RecordingState.IDLE
-            if (isRecActive) {
-                if (binding.layoutRecordingBar.visibility != View.VISIBLE) {
-                    binding.waveformLiveRecording.reset()
-                    OpenChatMotionEngine.fadeZoomIn(
-                        view = binding.layoutRecordingBar,
-                        durationMs = OpenChatMotionEngine.DURATION_FAST,
-                        startScale = 0.96f
-                    )
+            val isRecActive = vRecState != VoiceRecordingManager.State.IDLE
+            if (isRecActive && recState == AudioRecorderHelper.RecordingState.RECORDING_HOLD) {
+                recordingPanelController?.resetImmediate()
+                if (binding.layoutInputBar.visibility != View.VISIBLE) {
+                    binding.layoutInputBar.visibility = View.VISIBLE
                 }
-                if (binding.layoutInputBar.visibility != View.GONE && recState == AudioRecorderHelper.RecordingState.RECORDING_LOCKED) {
-                    binding.layoutInputBar.visibility = View.GONE
-                } else if (binding.layoutInputBar.visibility != View.GONE && recState == AudioRecorderHelper.RecordingState.RECORDING_HOLD) {
-                    binding.layoutInputBar.visibility = View.GONE
-                }
-                val min = state.recordingDurationSeconds / 60
-                val sec = state.recordingDurationSeconds % 60
-                binding.textRecordingDuration.text = getString(R.string.chat_recording_timer, min, sec)
-                val isLocked = recState == AudioRecorderHelper.RecordingState.RECORDING_LOCKED
-                binding.waveformLiveRecording.setBarColor(
-                    if (isLocked) resolvedTheme.global.primary else resolvedTheme.global.error
+                holdGestureController?.updateDuration(state.recordingElapsedMs)
+                holdGestureController?.updateAmplitude(state.recordingAmplitude)
+                lastObservedRecState = recState
+            } else if (isRecActive) {
+                holdGestureController?.hideHoldOverlay(false)
+                val waveArray = FloatArray(state.recordingWaveform.size) { i -> state.recordingWaveform[i] }
+                recordingPanelController?.renderState(
+                    vRecState,
+                    state.recordingElapsedMs,
+                    state.recordingPreviewPositionMs,
+                    waveArray,
+                    state.isRecordingPreviewPlaying,
+                    state.recordingPreviewProgress,
+                    state.recordingPreviewSpeed
                 )
-                binding.waveformLiveRecording.pushAmplitude(state.recordingAmplitude)
-                binding.textSlideToCancel.visibility = if (isLocked) View.GONE else View.VISIBLE
-                binding.btnCancelRecording.visibility = if (isLocked) View.VISIBLE else View.GONE
-                binding.btnSendRecording.visibility = if (isLocked) View.VISIBLE else View.GONE
-                if (isLocked && binding.layoutRecordingLockPill.visibility == View.VISIBLE) {
-                    OpenChatMotionEngine.fadeZoomOut(binding.layoutRecordingLockPill, durationMs = 100L)
-                }
                 lastObservedRecState = recState
             } else {
                 if (lastObservedRecState != AudioRecorderHelper.RecordingState.IDLE || binding.layoutRecordingBar.visibility != View.GONE) {
-                    binding.layoutRecordingBar.visibility = View.GONE
-                    binding.layoutRecordingLockPill.visibility = View.GONE
-                    binding.waveformLiveRecording.reset()
+                    holdGestureController?.hideHoldOverlay(true)
+                    recordingPanelController?.hidePanel()
                     lastObservedRecState = AudioRecorderHelper.RecordingState.IDLE
                 }
-                if (binding.layoutInputBar.visibility != View.VISIBLE) {
+                if (binding.layoutInputBar.visibility != View.VISIBLE && binding.layoutRecordingBar.visibility != View.VISIBLE) {
                     binding.layoutInputBar.visibility = View.VISIBLE
                 }
             }
@@ -2283,6 +2280,13 @@ class ChatFragment : Fragment() {
         activeOverflowPopup = null
         chatViewModel.setChatForeground(false)
         AppMotion.pauseLottie(_binding?.lottieChatEmpty)
+        holdGestureController?.hideHoldOverlay(false)
+        if (::conversationId.isInitialized) {
+            chatViewModel.pauseVoicePreviewPlayback()
+            if (chatViewModel.uiState.value.voiceRecorderState == VoiceRecordingManager.State.RECORDING) {
+                chatViewModel.pauseVoiceRecording()
+            }
+        }
         try {
             if (_binding?.videoPreviewPlayer?.isPlaying == true) {
                 _binding?.videoPreviewPlayer?.pause()
@@ -2311,6 +2315,13 @@ class ChatFragment : Fragment() {
         currentSearchMatchIndex = -1
         jumpUnreadCount = 0
         lastAnimatedSentId = null
+        holdGestureController?.resetImmediate()
+        holdGestureController = null
+        recordingPanelController?.resetImmediate()
+        recordingPanelController = null
+        if (::conversationId.isInitialized && chatViewModel.hasActiveVoiceRecordingSession()) {
+            chatViewModel.cancelVoiceRecording()
+        }
         lastObservedRecState = AudioRecorderHelper.RecordingState.IDLE
         holdRecordActive = false
         holdRecordLocked = false

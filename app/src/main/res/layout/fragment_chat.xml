@@ -717,77 +717,164 @@
                 android:fontFamily="sans-serif-medium" />
         </LinearLayout>
 
-        <!-- Live Waveform Audio Recording Bar (supports hold-to-record + locked modes) -->
+        <!-- WhatsApp-style Animated Voice Recording Panel (integrated in composer container) -->
         <LinearLayout
             android:id="@+id/layout_recording_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="@dimen/oc_composer_bar_min_height"
-            android:background="@color/color_composer_background"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="@dimen/oc_row_horizontal_padding"
-            android:paddingVertical="6dp"
+            android:background="@drawable/bg_voice_recording_panel"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="12dp"
             android:visibility="gone">
 
-            <ImageButton
-                android:id="@+id/btn_cancel_recording"
-                android:layout_width="@dimen/oc_min_touch_target"
-                android:layout_height="@dimen/oc_min_touch_target"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_close_24"
-                android:contentDescription="@string/chat_cancel_recording_cd"
-                app:tint="@color/color_error" />
-
-            <View
-                android:id="@+id/dot_recording_blink"
-                android:layout_width="9dp"
-                android:layout_height="9dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_avatar_circle"
-                android:backgroundTint="@color/color_error" />
-
-            <TextView
-                android:id="@+id/text_recording_duration"
-                android:layout_width="wrap_content"
+            <!-- Top Row: Play/Pause preview, live/playback waveform, tabular duration, speed selector -->
+            <LinearLayout
+                android:id="@+id/layout_recording_waveform_row"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/chat_recording_initial"
-                android:textColor="@color/color_error"
-                android:textSize="13.5sp"
-                android:fontFamily="sans-serif-medium" />
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
 
-            <com.msi.openchat.feature.voice.LiveWaveformView
-                android:id="@+id/waveform_live_recording"
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_weight="1"
-                android:layout_marginHorizontal="10dp" />
+                <ImageButton
+                    android:id="@+id/btn_recording_play_pause"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/chat_voice_play_preview_cd"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_play_24"
+                    app:tint="@color/color_composer_text" />
 
+                <com.msi.openchat.feature.voice.AudioWaveformView
+                    android:id="@+id/waveform_live_recording"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginEnd="10dp" />
+
+                <TextView
+                    android:id="@+id/text_recording_duration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:minWidth="38dp"
+                    android:gravity="end"
+                    android:text="@string/chat_voice_duration_initial"
+                    android:textColor="@color/color_composer_text"
+                    android:textSize="15sp" />
+
+                <FrameLayout
+                    android:id="@+id/btn_recording_speed"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="@string/chat_voice_speed_preview_cd"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/img_recording_speed_ring"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_speed_ring_32"
+                        app:tint="@color/color_composer_text" />
+
+                    <TextView
+                        android:id="@+id/text_recording_speed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:fontFamily="sans-serif-bold"
+                        android:includeFontPadding="false"
+                        android:text="1x"
+                        android:textColor="@color/color_composer_text"
+                        android:textSize="10.5sp" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- Hidden compatibility hint kept for existing view references -->
             <TextView
                 android:id="@+id/text_slide_to_cancel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
                 android:text="@string/chat_voice_slide_to_cancel"
-                android:textColor="@color/color_secondary_text"
-                android:textSize="12sp"
                 android:visibility="gone" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_send_recording"
-                android:layout_width="wrap_content"
+            <!-- Bottom Row: Circular Delete, Wide Pause/Resume pill, Circular Send -->
+            <LinearLayout
+                android:id="@+id/layout_recording_actions_row"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="@dimen/oc_compact_btn_min_height"
-                android:text="@string/chat_send_button"
-                android:textSize="13sp"
-                app:icon="@drawable/ic_send_24"
-                app:cornerRadius="20dp"
-                app:backgroundTint="@color/color_composer_action_bg"
-                app:iconTint="@color/color_composer_action_icon" />
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btn_cancel_recording"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="@drawable/bg_voice_delete_circle"
+                    android:contentDescription="@string/chat_voice_delete_cd"
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_delete_outline_24"
+                    app:tint="@color/color_error" />
+
+                <LinearLayout
+                    android:id="@+id/btn_recording_pause_resume"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:layout_weight="1"
+                    android:layout_marginHorizontal="12dp"
+                    android:background="@drawable/bg_voice_resume_pill"
+                    android:clickable="true"
+                    android:contentDescription="@string/chat_voice_pause_cd"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp">
+
+                    <ImageView
+                        android:id="@+id/icon_recording_pause_resume"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_pause_24"
+                        app:tint="@color/color_composer_action_bg" />
+
+                    <TextView
+                        android:id="@+id/text_recording_pause_resume"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="sans-serif-bold"
+                        android:includeFontPadding="false"
+                        android:text="@string/chat_voice_pause"
+                        android:textColor="@color/color_composer_text"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/btn_send_recording"
+                    android:layout_width="@dimen/oc_min_touch_target"
+                    android:layout_height="@dimen/oc_min_touch_target"
+                    android:background="@drawable/bg_voice_send_circle"
+                    android:contentDescription="@string/chat_voice_send_cd"
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_send_24"
+                    app:tint="@color/color_composer_action_icon" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- OpenChat AI Smart Replies Suggestion Bar -->
@@ -1052,41 +1139,142 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Floating Lock Indicator Pill (slides up above mic button during hold-to-record) -->
+    <!-- Hold-to-record horizontal floating pill (0:00  < Slide to cancel) -->
+    <LinearLayout
+        android:id="@+id/layout_hold_recording_bar"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="36dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_composer_input"
+        android:elevation="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="46dp"
+        android:visibility="gone">
+
+        <View
+            android:id="@+id/dot_hold_recording"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:background="@drawable/bg_avatar_circle"
+            android:backgroundTint="@color/color_error" />
+
+        <TextView
+            android:id="@+id/text_hold_recording_duration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:text="@string/chat_voice_duration_initial"
+            android:textColor="@color/color_composer_text"
+            android:textSize="16.5sp" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/layout_hold_slide_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/icon_hold_slide_chevron"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_left_24"
+                app:tint="@color/color_composer_hint" />
+
+            <TextView
+                android:id="@+id/text_hold_slide_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/chat_voice_slide_cancel_label"
+                android:textColor="@color/color_composer_hint"
+                android:textSize="15.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Floating Lock Indicator Pill (tall rounded capsule rising behind enlarged mic bubble during hold-to-record) -->
     <LinearLayout
         android:id="@+id/layout_recording_lock_pill"
-        android:layout_width="44dp"
+        android:layout_width="52dp"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="12dp"
-        android:layout_marginBottom="78dp"
+        android:layout_marginBottom="56dp"
         android:background="@drawable/bg_glass_pill"
         android:contentDescription="@string/chat_voice_lock_cd"
-        android:elevation="12dp"
+        android:elevation="8dp"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:paddingVertical="10dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="34dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/icon_recording_lock"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_lock_24"
-            app:tint="@color/color_primary" />
+            app:tint="@color/color_composer_text" />
+
+        <ImageView
+            android:id="@+id/icon_recording_lock_chevron"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginTop="10dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_chevron_up_24"
+            app:tint="@color/color_composer_hint" />
 
         <TextView
             android:id="@+id/text_recording_lock_arrow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
             android:importantForAccessibility="no"
-            android:includeFontPadding="false"
             android:text="▲"
-            android:textColor="@color/color_secondary_text"
-            android:textSize="10sp" />
+            android:visibility="gone" />
     </LinearLayout>
+
+    <!-- Enlarged Floating Mic Bubble (overlaps hold pill & lock capsule, matching reference design) -->
+    <FrameLayout
+        android:id="@+id/layout_hold_mic_bubble"
+        android:layout_width="76dp"
+        android:layout_height="76dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="0dp"
+        android:layout_marginBottom="0dp"
+        android:background="@drawable/bg_voice_send_circle"
+        android:clickable="false"
+        android:elevation="12dp"
+        android:focusable="false"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/icon_hold_mic_bubble"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_mic_24"
+            app:tint="@color/color_composer_action_icon" />
+    </FrameLayout>
 
     <!-- Fullscreen Media Preview Overlay (Photo / Video Viewer) -->
     <FrameLayout
