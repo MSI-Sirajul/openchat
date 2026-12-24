@@ -23,7 +23,16 @@ class OpenChatBootReceiver : BroadcastReceiver() {
         private const val TAG = "OpenChatBootReceiver"
         private const val PREFS_NAME = "openchat_boot_recovery"
         private const val KEY_LAST_BOOT_HANDLED_MS = "last_boot_handled_ms"
+        private const val ACTION_QUICKBOOT_POWERON = "android.intent.action.QUICKBOOT_POWERON"
+        private const val ACTION_HTC_QUICKBOOT_POWERON = "com.htc.intent.action.QUICKBOOT_POWERON"
         const val BOOT_COOLDOWN_MS = 60_000L
+
+        internal fun isSupportedAction(action: String?): Boolean {
+            return action == Intent.ACTION_BOOT_COMPLETED ||
+                action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+                action == ACTION_QUICKBOOT_POWERON ||
+                action == ACTION_HTC_QUICKBOOT_POWERON
+        }
 
         internal fun shouldHandleBootBroadcast(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -45,7 +54,7 @@ class OpenChatBootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+        if (!isSupportedAction(action)) {
             return
         }
         val appContext = context.applicationContext
@@ -60,10 +69,8 @@ class OpenChatBootReceiver : BroadcastReceiver() {
             AppNotificationController.initialize(appContext)
 
             if (ServiceLocator.sessionManager.isAuthenticated()) {
-                BackendManager.initialize(appContext)
-                DataSyncWorker.schedulePeriodicSync(appContext)
-                DataSyncWorker.triggerImmediateSync(appContext)
-                Log.i(TAG, "Authenticated boot recovery scheduled via WorkManager")
+                BackendManager.recallAllServicesOnBoot(appContext)
+                Log.i(TAG, "Authenticated boot recovery scheduled via BackendManager")
             } else {
                 Log.d(TAG, "User not authenticated; skipping background sync scheduling")
             }

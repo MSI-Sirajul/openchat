@@ -197,6 +197,7 @@ class OpenChatCallService : Service(), SensorEventListener {
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.initialize(applicationContext)
+        com.msi.openchat.core.backend.BackendManager.setCallServiceActive(true)
         currentContactName = getString(R.string.call_service_notification_title)
         createNotificationChannel()
         setupSensorsAndWakeLocks()
@@ -1331,6 +1332,7 @@ class OpenChatCallService : Service(), SensorEventListener {
             manager?.cancel(Constants.NOTIFICATION_ID_ACTIVE_CALL)
         }
         serviceScope.cancel()
+        com.msi.openchat.core.backend.BackendManager.setCallServiceActive(false)
         Log.i(tag, "OpenChatCallService destroyed.")
     }
 }

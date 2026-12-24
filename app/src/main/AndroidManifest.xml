@@ -40,6 +40,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Package visibility for Chrome Custom Tabs & HTTPS browsers (Android 11+) -->
     <queries>
@@ -280,14 +281,14 @@
             android:stopWithTask="false"
             android:foregroundServiceType="camera|microphone|phoneCall" />
 
-        <!-- Session-Scoped Event Bridge Service (stops with task; WorkManager & FCM handle background) -->
+        <!-- Background Event Bridge Service (survives recents swipe; bound & coordinated by BackendManager) -->
         <service
             android:name="com.msi.openchat.service.call.OpenChatKeepAliveService"
             android:exported="false"
-            android:stopWithTask="true"
+            android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- Device Boot & Package Update Receiver for WorkManager Sync Recovery -->
+        <!-- Device Boot & Package Update Receiver for Safe Backend Recovery -->
         <receiver
             android:name="com.msi.openchat.service.sync.OpenChatBootReceiver"
             android:enabled="true"
@@ -295,6 +296,18 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Internal Doze-Safe Backend & Presence Recall Receiver (Non-Exported) -->
+        <receiver
+            android:name="com.msi.openchat.service.sync.ServiceRecallReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.msi.openchat.action.RECALL_BACKEND_SERVICES" />
             </intent-filter>
         </receiver>
 

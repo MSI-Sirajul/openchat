@@ -116,6 +116,7 @@ class VideoCallService : Service() {
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.initialize(applicationContext)
+        com.msi.openchat.core.backend.BackendManager.setCallServiceActive(true)
         VideoCallManager.initialize(applicationContext)
         createNotificationChannel()
     }
@@ -424,5 +425,6 @@ class VideoCallService : Service() {
         super.onDestroy()
         stateObserverJob?.cancel()
         serviceScope.cancel()
+        com.msi.openchat.core.backend.BackendManager.setCallServiceActive(false)
     }
 }

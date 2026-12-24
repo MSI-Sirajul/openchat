@@ -1,20 +1,22 @@
 package com.msi.openchat.core.presence
 
 import android.util.Log
+import com.msi.openchat.core.backend.BackendManager
 import com.msi.openchat.core.common.NetworkMonitor
 import com.msi.openchat.core.security.SessionManager
 import com.msi.openchat.data.repository.UserRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * PresenceManager manages the client's heartbeat loop, sending periodic presence
- * pings to the backend while active and marking the session as offline on exit/backgrounding.
+ * PresenceManager delegates real-time online/offline state to [BackendManager.connectionManager]:
+ * - Keeps the user ONLINE while connected to Firebase AND within the 12-minute grace window
+ *   after the user last entered the app (does NOT mark offline immediately on minimize/screen-off).
+ * - Relies on Firebase `onDisconnect()` for immediate offline transition if the server connection drops.
+ * - Immediately writes OFFLINE on explicit logout.
+ * - Eliminates the old redundant 30-second polling loop for lower battery & database usage.
  */
 class PresenceManager(
     private val userRepository: UserRepository,
@@ -24,9 +26,6 @@ class PresenceManager(
     private val tag = "OpenChat_Presence"
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    private var heartbeatJob: Job? = null
-    private var isAppForegrounded = false
-
     init {
         observeNetwork()
     }
@@ -34,68 +33,44 @@ class PresenceManager(
     private fun observeNetwork() {
         scope.launch {
             networkMonitor.status.collect { status ->
-                if (status.isConnected && isAppForegrounded && sessionManager.isAuthenticated()) {
-                    sendHeartbeat(online = true)
+                if (status.isConnected && sessionManager.isAuthenticated()) {
+                    BackendManager.reconcilePresence()
                 }
             }
         }
     }
 
     /**
-     * Call when app enters the foreground. Starts the 30-second heartbeat loop.
+     * Call when app enters the foreground. Delegates to BackendConnectionManager so
+     * presence stays synced with server connectivity and resets the 12-minute idle timer.
      */
     fun onAppForegrounded() {
-        isAppForegrounded = true
-        startHeartbeat()
+        if (sessionManager.isAuthenticated()) {
+            BackendManager.connectionManager.onAppForegrounded(sessionManager.context)
+        }
     }
 
     /**
-     * Call when app enters background or is paused.
+     * Call when the entire app moves to background. Intentionally does NOT mark offline
+     * immediately — BackendConnectionManager keeps `onDisconnect()` armed and switches
+     * offline only after the 12-minute idle window or on server disconnect.
      */
     fun onAppBackgrounded() {
-        isAppForegrounded = false
-        stopHeartbeat()
-        scope.launch {
-            if (sessionManager.isAuthenticated()) {
-                sendHeartbeat(online = false)
-            }
-        }
+        BackendManager.connectionManager.onAppBackgrounded()
     }
 
     /**
-     * Call when user logs out.
+     * Call on explicit user logout to mark offline immediately and cancel pending timers.
      */
     fun onUserLoggedOut() {
-        stopHeartbeat()
+        BackendManager.connectionManager.onUserLoggedOut()
         scope.launch {
-            sendHeartbeat(online = false)
-        }
-    }
-
-    private fun startHeartbeat() {
-        heartbeatJob?.cancel()
-        heartbeatJob = scope.launch {
-            while (isActive) {
-                if (sessionManager.isAuthenticated()) {
-                    sendHeartbeat(online = true)
-                }
-                delay(30_000L) // 30-second heartbeat interval
+            try {
+                userRepository.updateOnlineStatus("offline")
+                Log.d(tag, "Marked user offline on logout")
+            } catch (e: Exception) {
+                Log.w(tag, "Failed to send offline presence on logout: ${e.message}")
             }
-        }
-    }
-
-    private fun stopHeartbeat() {
-        heartbeatJob?.cancel()
-        heartbeatJob = null
-    }
-
-    private suspend fun sendHeartbeat(online: Boolean) {
-        val status = if (online) "online" else "offline"
-        try {
-            userRepository.updateOnlineStatus(status)
-            Log.d(tag, "Sent presence update: $status at ${com.msi.openchat.core.common.DateTimeUtils.formatIsoCurrent()}")
-        } catch (e: Exception) {
-            Log.w(tag, "Failed to send presence heartbeat: ${e.message}")
         }
     }
 }

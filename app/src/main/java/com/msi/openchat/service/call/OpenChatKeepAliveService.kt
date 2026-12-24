@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -59,6 +60,12 @@ class OpenChatKeepAliveService : Service() {
     private var lastForegroundStatusText: String = ""
     private var isInForeground: Boolean = false
     @Volatile private var stoppedExplicitly: Boolean = false
+    inner class LocalBinder : Binder() {
+        fun getService(): OpenChatKeepAliveService = this@OpenChatKeepAliveService
+    }
+
+    private val binder = LocalBinder()
+    @Volatile private var lowResourceStandby: Boolean = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val autoHideForegroundRunnable = Runnable {
         detachForegroundNotification()
@@ -139,7 +146,18 @@ class OpenChatKeepAliveService : Service() {
         }
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    /**
+     * Drops the redundant foreground notification while an audio/video call service owns
+     * active foreground execution, minimizing CPU/notification overhead.
+     */
+    fun setLowResourceStandby(active: Boolean) {
+        lowResourceStandby = active
+        if (active) {
+            mainHandler.post { detachForegroundNotification() }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -193,12 +211,16 @@ class OpenChatKeepAliveService : Service() {
             }
             else -> {
                 stoppedExplicitly = false
-                promoteToForeground(getString(R.string.notif_keepalive_active))
+                if (!lowResourceStandby && !com.msi.openchat.core.backend.ServiceRecallCoordinator.isCallServiceActive()) {
+                    promoteToForeground(getString(R.string.notif_keepalive_active))
+                } else {
+                    detachForegroundNotification()
+                }
                 BackendManager.initialize(applicationContext)
                 observeSignalingAndIncoming()
             }
         }
-        return START_NOT_STICKY
+        return if (ServiceLocator.sessionManager.isAuthenticated()) START_STICKY else START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int) {
@@ -210,10 +232,9 @@ class OpenChatKeepAliveService : Service() {
     }
 
     private fun handleForegroundTimeout(startId: Int) {
-        Log.w(tag, "Foreground dataSync timeout reached (startId=$startId); handing off to WorkManager")
+        Log.w(tag, "Foreground dataSync timeout reached (startId=$startId); handing off to WorkManager & AlarmManager recall")
         try {
-            com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
-            com.msi.openchat.service.sync.DataSyncWorker.triggerImmediateSync(applicationContext)
+            com.msi.openchat.core.backend.ServiceRecallCoordinator.recallAfterForegroundTimeout(applicationContext)
         } catch (e: Exception) {
             Log.w(tag, "Failed scheduling fallback sync on FGS timeout: ${e.message}")
         }
@@ -714,10 +735,10 @@ class OpenChatKeepAliveService : Service() {
             Log.i(tag, "App cleared from recents - keep-alive disabled by user preference")
             return
         }
-        Log.i(tag, "App cleared from recent apps - scheduling WorkManager sync fallback")
+        Log.i(tag, "App cleared from recent apps - keeping backend alive & scheduling recall fallback")
         try {
-            com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
-            com.msi.openchat.service.sync.DataSyncWorker.triggerImmediateSync(applicationContext)
+            BackendManager.reconcilePresence()
+            com.msi.openchat.core.backend.ServiceRecallCoordinator.recallAfterTaskRemoved(applicationContext)
         } catch (e: Exception) {
             Log.w(tag, "Failed to schedule fallback sync on task removal: ${e.message}")
         }
@@ -726,14 +747,19 @@ class OpenChatKeepAliveService : Service() {
     override fun onDestroy() {
         serviceRunning = false
         detachForegroundNotification()
-        val shouldReschedule = !stoppedExplicitly && shouldRunService(applicationContext)
+        val isAuthed = try {
+            ServiceLocator.sessionManager.isAuthenticated()
+        } catch (_: Exception) {
+            false
+        }
+        val shouldReschedule = !stoppedExplicitly && isAuthed && shouldRunService(applicationContext)
         super.onDestroy()
         NotificationRepository.getInstance(applicationContext).removeListener(notifConfigListener)
         removeListeners()
         serviceScope.cancel()
         if (shouldReschedule) {
             try {
-                com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
+                com.msi.openchat.core.backend.ServiceRecallCoordinator.recallAfterTaskRemoved(applicationContext)
             } catch (e: Exception) {
                 Log.w(tag, "Failed to reschedule sync in onDestroy: ${e.message}")
             }

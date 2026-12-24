@@ -583,14 +583,19 @@ class UserRepository(
         updates["online_status"] = status
         updates["last_seen"] = ServerValue.TIMESTAMP
 
-        userNode.updateChildren(updates)
-
-        if (status == "online") {
-            // Configure automatic disconnect handling
-            val disconnectUpdates = HashMap<String, Any?>()
-            disconnectUpdates["online_status"] = "offline"
-            disconnectUpdates["last_seen"] = ServerValue.TIMESTAMP
-            userNode.onDisconnect().updateChildren(disconnectUpdates)
+        try {
+            if (status == "online") {
+                // Arm server-side disconnect hook FIRST so sudden connection drops mark offline automatically
+                val disconnectUpdates = HashMap<String, Any?>()
+                disconnectUpdates["online_status"] = "offline"
+                disconnectUpdates["last_seen"] = ServerValue.TIMESTAMP
+                userNode.onDisconnect().updateChildren(disconnectUpdates)
+            } else {
+                userNode.onDisconnect().cancel()
+            }
+            userNode.updateChildren(updates)
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to update online status ($status): ${e.message}")
         }
     }
 

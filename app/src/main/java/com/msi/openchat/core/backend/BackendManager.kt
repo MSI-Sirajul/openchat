@@ -71,13 +71,21 @@ object BackendManager {
     private var appContext: Context? = null
     private var isInitialized = false
 
+    // Dedicated event-driven connection & server-backed presence engine
+    val connectionManager: BackendConnectionManager = BackendConnectionManager(
+        scope = scope,
+        onConnectionRestored = { onNetworkRestored() },
+        onSessionRestoreRequested = { restoreSessionIfNeeded() },
+        onPresenceWriteRequested = { online -> writePresenceUpdate(online) }
+    )
+
     // Single unified connection state observable across the entire app
-    private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Offline)
-    val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+    val connectionState: StateFlow<ConnectionState>
+        get() = connectionManager.connectionState
 
     // Lightweight event-updated diagnostics (zero polling)
-    private val _connectionDiagnostics = MutableStateFlow(ConnectionDiagnostics())
-    val connectionDiagnostics: StateFlow<ConnectionDiagnostics> = _connectionDiagnostics.asStateFlow()
+    val connectionDiagnostics: StateFlow<ConnectionDiagnostics>
+        get() = connectionManager.connectionDiagnostics
 
     // Auth State observable
     private val _currentFirebaseUser = MutableStateFlow<FirebaseUser?>(null)
@@ -94,27 +102,8 @@ object BackendManager {
     // Active conversation listeners cache for seamless re-subscription upon reconnect/logout
     private val activeConversationListeners =
         ConcurrentHashMap<String, Pair<com.google.firebase.database.Query, ChildEventListener>>()
-    private var firebaseConnectedListener: ValueEventListener? = null
-    private var serverTimeOffsetListener: ValueEventListener? = null
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private var reconnectJob: Job? = null
-    private val reconnectBackoff = ReconnectBackoffPolicy()
     private val eventDeduplicator = EventDeduplicator()
-    @Volatile
-    private var isNetworkAvailable = false
-    @Volatile
-    private var isFirebaseConnected = false
-    @Volatile
-    private var isAppForegrounded = false
-    @Volatile
-    private var networkTransportLabel = "none"
-    @Volatile
-    private var lastConnectedAtMs: Long = 0L
-    @Volatile
-    private var lastSyncAtMs: Long = 0L
-    @Volatile
-    private var lastErrorMessage: String? = null
     @Volatile
     private var lastReauthAttemptAtMs: Long = 0L
     @Volatile
@@ -122,11 +111,10 @@ object BackendManager {
     @Volatile
     private var lastUploadedFcmTokenKey: String? = null
 
-    @Volatile
-    var serverTimeOffsetMs: Long = 0L
-        private set
+    val serverTimeOffsetMs: Long
+        get() = connectionManager.serverTimeOffsetMs
 
-    fun estimatedServerTimeMs(): Long = System.currentTimeMillis() + serverTimeOffsetMs
+    fun estimatedServerTimeMs(): Long = connectionManager.estimatedServerTimeMs()
 
     // Facade access to underlying Firebase subsystems
     val auth: FirebaseAuth get() = FirebaseManager.auth
@@ -237,9 +225,8 @@ object BackendManager {
             // 3. Setup Auth State Observer
             setupAuthStateObserver()
 
-            // 4. Setup Network & Firebase Connection Observers (event-driven; no continuous polling)
-            setupNetworkMonitoring(appCtx)
-            setupFirebaseConnectionObserver()
+            // 4. Start event-driven network, server-time & Firebase connection monitoring
+            connectionManager.startMonitoring(appCtx)
 
             // 5. Refresh FCM Token in background
             refreshFcmToken()
@@ -338,8 +325,7 @@ object BackendManager {
                     }
                 } ?: false
             } catch (e: Exception) {
-                lastErrorMessage = e.message
-                publishDiagnostics()
+                connectionManager.recordSyncError(e.message)
                 false
             }
         }
@@ -348,40 +334,79 @@ object BackendManager {
         context?.let {
             if (!isInitialized) initialize(it) else appContext = it.applicationContext ?: it
         }
-        isAppForegrounded = true
-        reconnectBackoff.reset()
+        connectionManager.onAppForegrounded(context)
         val ctx = appContext
-        if (ctx != null) {
-            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            if (cm != null) {
-                isNetworkAvailable = evaluateNetworkAvailability(cm)
-                networkTransportLabel = evaluateTransportLabel(cm)
-            }
-        }
-        recomputeConnectionState()
-        if (isNetworkAvailable && !isFirebaseConnected) {
-            scheduleReconnectAttempt(immediate = true)
+        if (ctx != null && ServiceLocator.sessionManager.isAuthenticated()) {
+            // Gently keep bridge bound while foregrounded (skipped automatically if a call service is active)
+            ServiceRecallCoordinator.recallService(
+                context = ctx,
+                target = ServiceRecallCoordinator.ServiceTarget.KEEP_ALIVE_BRIDGE,
+                reason = "app_foregrounded"
+            )
         }
     }
 
     fun onAppBackgrounded() {
-        isAppForegrounded = false
-        reconnectJob?.cancel()
-        reconnectJob = null
-        publishDiagnostics()
-        // When idle in background with no active call, avoid keeping extra reconnect timers alive;
-        // FCM push and WorkManager DataSyncWorker handle background wake-up & deferrable sync.
+        connectionManager.onAppBackgrounded()
+        // Intentionally keeps Firebase RTDB connection + onDisconnect() hook alive for the
+        // 12-minute active presence grace window; does NOT mark offline immediately.
     }
 
     fun recordSyncCompleted() {
-        lastSyncAtMs = System.currentTimeMillis()
-        lastErrorMessage = null
-        publishDiagnostics()
+        connectionManager.recordSyncCompleted()
     }
 
     fun recordSyncError(error: String?) {
-        lastErrorMessage = error?.take(200)
-        publishDiagnostics()
+        connectionManager.recordSyncError(error)
+    }
+
+    fun reconcilePresence() {
+        connectionManager.reconcilePresence()
+    }
+
+    fun recallService(
+        context: Context,
+        target: ServiceRecallCoordinator.ServiceTarget,
+        reason: String,
+        callId: String = "",
+        peerId: String = "",
+        peerName: String = ""
+    ): Boolean {
+        return ServiceRecallCoordinator.recallService(
+            context = context,
+            target = target,
+            reason = reason,
+            callId = callId,
+            peerId = peerId,
+            peerName = peerName
+        )
+    }
+
+    fun recallAllServices(context: Context, reason: String = "manual_recall"): Boolean {
+        if (!isInitialized) initialize(context)
+        connectionManager.refreshNetworkSnapshot(context)
+        connectionManager.reconcilePresence()
+        return ServiceRecallCoordinator.recallService(
+            context = context,
+            target = ServiceRecallCoordinator.ServiceTarget.ALL_BACKGROUND,
+            reason = reason
+        )
+    }
+
+    fun recallAllServicesOnBoot(context: Context) {
+        ServiceRecallCoordinator.recallAllServicesOnBoot(context)
+    }
+
+    fun bindServices(context: Context): Boolean {
+        return ServiceRecallCoordinator.bindKeepAliveService(context)
+    }
+
+    fun unbindServices(context: Context) {
+        ServiceRecallCoordinator.unbindKeepAliveService(context)
+    }
+
+    fun setCallServiceActive(active: Boolean) {
+        ServiceRecallCoordinator.setCallServiceActive(active)
     }
 
     fun onUserLoggedOut() {
@@ -394,12 +419,9 @@ object BackendManager {
                     query.removeEventListener(listener)
                 } catch (_: Exception) {}
             }
-            reconnectJob?.cancel()
-            reconnectJob = null
-            reconnectBackoff.reset()
+            connectionManager.onUserLoggedOut()
             eventDeduplicator.clear()
             lastUploadedFcmTokenKey = null
-            lastErrorMessage = null
             outboxQueue?.clearAllQueues()
             outboxQueue = null
             inboxProcessor = null
@@ -407,13 +429,12 @@ object BackendManager {
             boundContext = null
             lastReauthAttemptAtMs = 0L
             reauthCredentialsRejected = false
-            _connectionState.value = ConnectionState.Offline
             _currentFirebaseUser.value = null
-            publishDiagnostics()
             Log.i(TAG, "BackendManager listeners, outbox, and session cleared on user logout")
         }
         if (ctxForWorkCancel != null) {
             try {
+                ServiceRecallCoordinator.onUserLoggedOut(ctxForWorkCancel)
                 com.msi.openchat.service.sync.DataSyncWorker.cancelAllWork(ctxForWorkCancel)
             } catch (_: Exception) {}
         }
@@ -429,19 +450,10 @@ object BackendManager {
             lastReauthAttemptAtMs = 0L
             reauthCredentialsRejected = false
             lastUploadedFcmTokenKey = null
-            reconnectBackoff.reset()
             eventDeduplicator.clear()
             bindSubsystemsLocked(appCtx, newUserId)
-            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            if (cm != null) {
-                isNetworkAvailable = evaluateNetworkAvailability(cm)
-                networkTransportLabel = evaluateTransportLabel(cm)
-            }
             refreshFcmToken()
-            recomputeConnectionState()
-            if (isNetworkAvailable && !isFirebaseConnected && isAppForegrounded) {
-                scheduleReconnectAttempt(immediate = true)
-            }
+            connectionManager.onUserLoggedIn(appCtx)
             Log.i(TAG, "BackendManager re-bound to user: $newUserId")
         }
     }
@@ -463,230 +475,19 @@ object BackendManager {
         }
 
     // =========================================================================
-    // 1. Unified Connectivity & Heartbeat
+    // 1. Unified Connectivity, Presence & Recovery Hooks
     // =========================================================================
 
-    private fun evaluateNetworkAvailability(cm: ConnectivityManager): Boolean {
-        return try {
-            val active = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(active) ?: return false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun evaluateTransportLabel(cm: ConnectivityManager): String {
-        return try {
-            val active = cm.activeNetwork ?: return "none"
-            val caps = cm.getNetworkCapabilities(active) ?: return "none"
-            when {
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
-                else -> "other"
-            }
-        } catch (_: Exception) {
-            "none"
-        }
-    }
-
-    private fun setupNetworkMonitoring(context: Context) {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        networkCallback?.let { existing ->
-            try {
-                cm.unregisterNetworkCallback(existing)
-            } catch (_: Exception) {}
-        }
-        isNetworkAvailable = evaluateNetworkAvailability(cm)
-        networkTransportLabel = evaluateTransportLabel(cm)
-        recomputeConnectionState()
-
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                Log.d(TAG, "Network interface connected")
-                val wasAvailable = isNetworkAvailable
-                isNetworkAvailable = true
-                networkTransportLabel = evaluateTransportLabel(cm)
-                reconnectBackoff.reset()
-                recomputeConnectionState()
-                if (!wasAvailable || !isFirebaseConnected) {
-                    onNetworkRestored()
-                }
-            }
-
-            override fun onLost(network: Network) {
-                val stillAvailable = evaluateNetworkAvailability(cm)
-                Log.d(TAG, "Network interface lost (stillAvailable=$stillAvailable)")
-                isNetworkAvailable = stillAvailable
-                networkTransportLabel = evaluateTransportLabel(cm)
-                if (!stillAvailable) {
-                    reconnectJob?.cancel()
-                    reconnectJob = null
-                }
-                recomputeConnectionState()
-            }
-
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                val wasAvailable = isNetworkAvailable
-                val nowAvailable = evaluateNetworkAvailability(cm)
-                val newTransport = evaluateTransportLabel(cm)
-                val transportChanged = newTransport != networkTransportLabel
-                networkTransportLabel = newTransport
-                if (nowAvailable != wasAvailable || transportChanged) {
-                    isNetworkAvailable = nowAvailable
-                    if (nowAvailable) {
-                        reconnectBackoff.reset()
-                    }
-                    recomputeConnectionState()
-                    if (nowAvailable && (!wasAvailable || !isFirebaseConnected)) {
-                        onNetworkRestored()
-                    }
-                }
-            }
-        }
+    private suspend fun writePresenceUpdate(online: Boolean) {
+        val ctx = appContext ?: ServiceLocator.contextOrNull() ?: return
+        val uid = safeCurrentUid(ctx) ?: return
+        if (uid.isBlank()) return
         try {
-            cm.registerNetworkCallback(request, callback)
-            networkCallback = callback
+            ServiceLocator.initialize(ctx)
+            if (!ServiceLocator.sessionManager.isAuthenticated()) return
+            ServiceLocator.userRepository.updateOnlineStatus(if (online) "online" else "offline")
         } catch (e: Exception) {
-            lastErrorMessage = e.message
-            Log.w(TAG, "Failed registering network callback: ${e.message}")
-            publishDiagnostics()
-        }
-    }
-
-    private fun setupFirebaseConnectionObserver() {
-        try {
-            val connectedRef = FirebaseManager.database.getReference(".info/connected")
-            firebaseConnectedListener?.let { old ->
-                try { connectedRef.removeEventListener(old) } catch (_: Exception) {}
-            }
-            val listener = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    val connected = snapshot.getValue(Boolean::class.java) ?: false
-                    isFirebaseConnected = connected
-                    if (connected) {
-                        lastConnectedAtMs = System.currentTimeMillis()
-                        lastErrorMessage = null
-                        reconnectBackoff.reset()
-                        reconnectJob?.cancel()
-                        reconnectJob = null
-                    }
-                    Log.d(TAG, "Firebase .info/connected updated: $connected")
-                    recomputeConnectionState()
-                    if (connected) {
-                        onNetworkRestored()
-                    } else if (isNetworkAvailable && isAppForegrounded) {
-                        scheduleReconnectAttempt(immediate = false)
-                    }
-                }
-
-                override fun onCancelled(error: DatabaseError) {
-                    lastErrorMessage = error.message
-                    Log.w(TAG, "Firebase connection observer cancelled: ${error.message}")
-                    publishDiagnostics()
-                }
-            }
-            connectedRef.addValueEventListener(listener)
-            firebaseConnectedListener = listener
-
-            val offsetRef = FirebaseManager.database.getReference(".info/serverTimeOffset")
-            serverTimeOffsetListener?.let { old ->
-                try { offsetRef.removeEventListener(old) } catch (_: Exception) {}
-            }
-            val offsetListener = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    val offset = (snapshot.value as? Number)?.toLong() ?: 0L
-                    serverTimeOffsetMs = offset
-                    Log.d(TAG, "Firebase .info/serverTimeOffset updated: ${offset}ms")
-                }
-
-                override fun onCancelled(error: DatabaseError) {}
-            }
-            offsetRef.addValueEventListener(offsetListener)
-            serverTimeOffsetListener = offsetListener
-        } catch (e: Exception) {
-            lastErrorMessage = e.message
-            Log.w(TAG, "Error attaching Firebase connection observer: ${e.message}")
-            publishDiagnostics()
-        }
-    }
-
-    private fun recomputeConnectionState(nextRetryDelayMs: Long = 0L) {
-        val newState = when {
-            !isNetworkAvailable -> ConnectionState.Offline
-            isFirebaseConnected -> ConnectionState.Connected
-            else -> ConnectionState.Reconnecting(
-                reason = try {
-                    ServiceLocator.getString(R.string.common_reconnecting_backend)
-                } catch (_: Exception) {
-                    "Reconnecting..."
-                },
-                attempt = reconnectBackoff.attemptCount,
-                nextRetryDelayMs = nextRetryDelayMs
-            )
-        }
-        _connectionState.value = newState
-        publishDiagnostics()
-    }
-
-    private fun publishDiagnostics() {
-        _connectionDiagnostics.value = ConnectionDiagnostics(
-            isNetworkAvailable = isNetworkAvailable,
-            isFirebaseConnected = isFirebaseConnected,
-            isAppForegrounded = isAppForegrounded,
-            networkTransport = networkTransportLabel,
-            reconnectAttempt = reconnectBackoff.attemptCount,
-            lastConnectedAtMs = lastConnectedAtMs,
-            lastSyncAtMs = lastSyncAtMs,
-            lastError = lastErrorMessage
-        )
-    }
-
-    /**
-     * Schedules a single cancellation-safe reconnect attempt using exponential backoff + jitter.
-     * Runs only while the app is foregrounded and network is available — never polls in background.
-     */
-    private fun scheduleReconnectAttempt(immediate: Boolean) {
-        if (!isNetworkAvailable || isFirebaseConnected) return
-        if (!immediate && !isAppForegrounded) return
-        if (reconnectJob?.isActive == true && !immediate) return
-
-        reconnectJob?.cancel()
-        val delayMs = if (immediate) {
-            0L
-        } else {
-            reconnectBackoff.nextDelayMs() ?: run {
-                Log.w(TAG, "Reconnect backoff exhausted (${reconnectBackoff.attemptCount} attempts); awaiting network change or foreground")
-                return
-            }
-        }
-        recomputeConnectionState(nextRetryDelayMs = delayMs)
-        reconnectJob = scope.launch {
-            if (delayMs > 0L) {
-                Log.d(TAG, "Scheduling reconnect attempt #${reconnectBackoff.attemptCount} in ${delayMs}ms")
-                delay(delayMs)
-            }
-            if (!isActive || !isNetworkAvailable || isFirebaseConnected || !isAppForegrounded) {
-                return@launch
-            }
-            val ok = try {
-                restoreSessionIfNeeded()
-            } catch (e: Exception) {
-                lastErrorMessage = e.message
-                false
-            }
-            if (ok && isFirebaseConnected) {
-                reconnectBackoff.reset()
-                recomputeConnectionState()
-            } else if (isActive && isNetworkAvailable && !isFirebaseConnected && isAppForegrounded) {
-                scheduleReconnectAttempt(immediate = false)
-            }
+            Log.w(TAG, "writePresenceUpdate($online) notice: ${e.message}")
         }
     }
 
@@ -696,11 +497,10 @@ object BackendManager {
                 restoreSessionIfNeeded()
                 // Drain any pending outbox messages across all conversations
                 outboxQueue?.drainAll()
-                lastSyncAtMs = System.currentTimeMillis()
-                publishDiagnostics()
+                connectionManager.reconcilePresence()
+                connectionManager.recordSyncCompleted()
             } catch (e: Exception) {
-                lastErrorMessage = e.message
-                publishDiagnostics()
+                connectionManager.recordSyncError(e.message)
                 Log.w(TAG, "Error in onNetworkRestored: ${e.message}")
             }
         }

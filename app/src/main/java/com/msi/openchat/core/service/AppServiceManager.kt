@@ -21,10 +21,18 @@ object AppServiceManager {
     }
 
     /**
-     * Safe no-op: respects Android's default system battery optimization policies without prompts.
+     * Requests battery optimization exemption when explicitly triggered by the user
+     * for reliable background calls and message delivery.
      */
     fun requestIgnoreBatteryOptimizations(activity: Activity) {
-        // Respect system background execution limits; no exemption prompt
+        BatteryOptimizationHelper.requestIgnoreBatteryOptimization(activity)
+    }
+
+    /**
+     * Ensures backend connection manager and coordinated background services are ready.
+     */
+    fun ensureBackendServicesReady(context: Context, reason: String = "service_manager_check") {
+        com.msi.openchat.core.backend.BackendManager.recallAllServices(context.applicationContext, reason)
     }
 
     /**

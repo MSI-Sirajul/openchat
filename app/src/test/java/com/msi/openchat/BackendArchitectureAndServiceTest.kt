@@ -9,16 +9,20 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.msi.openchat.core.backend.BackendConnectionManager
 import com.msi.openchat.core.backend.BackendManager
 import com.msi.openchat.core.backend.EventDeduplicator
 import com.msi.openchat.core.backend.IncomingEvent
 import com.msi.openchat.core.backend.ReconnectBackoffPolicy
 import com.msi.openchat.core.di.ServiceLocator
+import com.msi.openchat.core.presence.PresenceHelper
+import com.msi.openchat.data.model.Profile
 import com.msi.openchat.feature.videocall.VideoCallService
 import com.msi.openchat.service.call.OpenChatCallService
 import com.msi.openchat.service.call.OpenChatKeepAliveService
 import com.msi.openchat.service.notification.OpenChatFirebaseMessagingService
 import com.msi.openchat.service.sync.OpenChatBootReceiver
+import com.msi.openchat.service.sync.ServiceRecallReceiver
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -309,7 +313,16 @@ class BackendArchitectureAndServiceTest {
 
         assertEquals(0, audioSvc.flags and ServiceInfo.FLAG_STOP_WITH_TASK)
         assertEquals(0, videoSvc.flags and ServiceInfo.FLAG_STOP_WITH_TASK)
-        assertTrue((keepAliveSvc.flags and ServiceInfo.FLAG_STOP_WITH_TASK) != 0)
+        // Keep-alive bridge survives clearing from recents
+        assertEquals(0, keepAliveSvc.flags and ServiceInfo.FLAG_STOP_WITH_TASK)
+
+        assertTrue(permissions.contains("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
+        assertTrue(permissions.contains("android.permission.RECEIVE_BOOT_COMPLETED"))
+
+        val receiversByName = pkgInfo.receivers.orEmpty().associateBy { it.name }
+        val recallReceiver = receiversByName[ServiceRecallReceiver::class.java.name]
+        assertNotNull(recallReceiver)
+        assertFalse(recallReceiver!!.exported)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             assertEquals(
@@ -327,17 +340,44 @@ class BackendArchitectureAndServiceTest {
     }
 
     @Test
-    fun `OpenChatKeepAliveService returns START_NOT_STICKY and VideoCallService stops on invalid accept`() {
+    fun `OpenChatKeepAliveService exposes LocalBinder returns START_STICKY when authenticated and VideoCallService stops on invalid accept`() {
         val keepAliveController = Robolectric.buildService(OpenChatKeepAliveService::class.java).create()
         try {
-            val result = keepAliveController.get().onStartCommand(
+            // Exposes working LocalBinder for BackendManager coordination
+            val binder = keepAliveController.get().onBind(Intent(context, OpenChatKeepAliveService::class.java))
+            assertTrue(binder is OpenChatKeepAliveService.LocalBinder)
+
+            // Unauthenticated -> START_NOT_STICKY
+            ServiceLocator.sessionManager.clearSession()
+            val unauthResult = keepAliveController.get().onStartCommand(
                 Intent(context, OpenChatKeepAliveService::class.java).apply {
                     action = OpenChatKeepAliveService.ACTION_START
                 },
                 0,
                 1
             )
-            assertEquals(Service.START_NOT_STICKY, result)
+            assertEquals(Service.START_NOT_STICKY, unauthResult)
+
+            // Authenticated -> START_STICKY
+            ServiceLocator.sessionManager.saveSession("test_token", "test_refresh", "user_1", "user@test.com")
+            val authResult = keepAliveController.get().onStartCommand(
+                Intent(context, OpenChatKeepAliveService::class.java).apply {
+                    action = OpenChatKeepAliveService.ACTION_START
+                },
+                0,
+                2
+            )
+            assertEquals(Service.START_STICKY, authResult)
+
+            // Explicit stop -> START_NOT_STICKY
+            val stopResult = keepAliveController.get().onStartCommand(
+                Intent(context, OpenChatKeepAliveService::class.java).apply {
+                    action = OpenChatKeepAliveService.ACTION_STOP
+                },
+                0,
+                3
+            )
+            assertEquals(Service.START_NOT_STICKY, stopResult)
         } finally {
             keepAliveController.destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -359,6 +399,74 @@ class BackendArchitectureAndServiceTest {
             videoController.destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+
+    @Test
+    fun `presence stays online while connected within 12-minute grace window and turns offline on disconnect or timeout`() {
+        val now = 1_700_000_000_000L
+
+        // Foreground + connected -> online
+        assertTrue(BackendConnectionManager.shouldBeOnlineNow(true, true, true, now, now))
+
+        // Backgrounded 5 minutes ago + connected -> STILL online
+        assertTrue(
+            BackendConnectionManager.shouldBeOnlineNow(
+                isNetworkAvailable = true,
+                isFirebaseConnected = true,
+                isAppForegrounded = false,
+                lastAppEntryAtMs = now - 5L * 60_000L,
+                nowMs = now
+            )
+        )
+
+        // Backgrounded 5 minutes ago + server disconnected -> OFFLINE
+        assertFalse(
+            BackendConnectionManager.shouldBeOnlineNow(
+                isNetworkAvailable = true,
+                isFirebaseConnected = false,
+                isAppForegrounded = false,
+                lastAppEntryAtMs = now - 5L * 60_000L,
+                nowMs = now
+            )
+        )
+
+        // Backgrounded 13 minutes ago + connected -> OFFLINE (passed 12-min idle window)
+        assertFalse(
+            BackendConnectionManager.shouldBeOnlineNow(
+                isNetworkAvailable = true,
+                isFirebaseConnected = true,
+                isAppForegrounded = false,
+                lastAppEntryAtMs = now - 13L * 60_000L,
+                nowMs = now
+            )
+        )
+
+        // PresenceHelper 15-minute freshness window
+        val recentOnline = Profile(
+            id = "u1",
+            onlineStatus = "online",
+            lastSeen = (now - 10L * 60_000L).toString()
+        )
+        assertTrue(PresenceHelper.isUserOnline(recentOnline, now))
+
+        val staleOnline = Profile(
+            id = "u2",
+            onlineStatus = "online",
+            lastSeen = (now - 16L * 60_000L).toString()
+        )
+        assertFalse(PresenceHelper.isUserOnline(staleOnline, now))
+
+        val disconnectedProfile = Profile(
+            id = "u3",
+            onlineStatus = "offline",
+            lastSeen = (now - 10_000L).toString()
+        )
+        assertFalse(PresenceHelper.isUserOnline(disconnectedProfile, now))
+
+        // Boot receiver accepts QUICKBOOT_POWERON too
+        assertTrue(OpenChatBootReceiver.isSupportedAction("android.intent.action.QUICKBOOT_POWERON"))
+        assertTrue(OpenChatBootReceiver.isSupportedAction("com.htc.intent.action.QUICKBOOT_POWERON"))
+        assertTrue(OpenChatBootReceiver.isSupportedAction(Intent.ACTION_BOOT_COMPLETED))
     }
 
     private fun recordingHandler(calls: MutableList<String>) = object : BackendManager.IncomingEventHandler {

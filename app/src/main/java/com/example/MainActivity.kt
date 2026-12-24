@@ -873,9 +873,12 @@ class MainActivity : AppCompatActivity(),
 
     override fun onStart() {
         super.onStart()
-        ServiceLocator.presenceManager.onAppForegrounded()
         if (ServiceLocator.sessionManager.isAuthenticated()) {
-            com.msi.openchat.service.call.OpenChatKeepAliveService.start(applicationContext)
+            com.msi.openchat.core.backend.BackendManager.recallService(
+                context = applicationContext,
+                target = com.msi.openchat.core.backend.ServiceRecallCoordinator.ServiceTarget.KEEP_ALIVE_BRIDGE,
+                reason = "main_activity_start"
+            )
         }
         if (com.msi.openchat.OpenChatApplication.shouldEnforceAppLock()) {
             val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
@@ -948,7 +951,6 @@ class MainActivity : AppCompatActivity(),
 
     override fun onStop() {
         super.onStop()
-        ServiceLocator.presenceManager.onAppBackgrounded()
         if (isFinishing && !isChangingConfigurations) {
             com.msi.openchat.OpenChatApplication.lockAppImmediatelyIfEnabled()
         }

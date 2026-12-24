@@ -10,27 +10,33 @@ import java.util.Locale
 
 /**
  * PresenceHelper evaluates accurate real-time user presence (API 25+ compatible).
- * A user is never assumed to be online purely by a database flag;
- * they must possess a fresh heartbeat within the last 75 seconds.
+ * A user stays shown as online while their server connection is active and their
+ * last server-confirmed activity is within the 15-minute presence window.
+ * If the server disconnects (Firebase `onDisconnect()` flips `online_status` to `"offline"`)
+ * or 15 minutes elapse without activity, they are shown as offline.
  */
 object PresenceHelper {
-    // Heartbeat threshold: user must have pinged within 75 seconds to be considered active
-    const val ONLINE_TIMEOUT_SECONDS = 75L
+    // Presence freshness window: 15 minutes (900 seconds), matching the 10–15 min idle rule
+    const val ONLINE_TIMEOUT_SECONDS = 15L * 60L
 
     /**
      * Determines whether the user is actively connected and online.
      */
-    fun isUserOnline(profile: Profile?): Boolean {
+    @JvmOverloads
+    fun isUserOnline(
+        profile: Profile?,
+        nowMs: Long = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
+    ): Boolean {
         if (profile == null || profile.isDeleted) return false
         if (profile.onlineStatus != "online") return false
         val lastSeenIso = profile.lastSeen ?: return false
 
         val lastSeenMs = DateTimeUtils.parseTimestampEpochMsOrZero(lastSeenIso)
         if (lastSeenMs <= 0L) return false
-        val durationSeconds = (System.currentTimeMillis() - lastSeenMs) / 1000L
+        val durationSeconds = (nowMs - lastSeenMs) / 1000L
 
-        // Account for small clock drift (e.g. -10 to +75s)
-        return durationSeconds in -10L..ONLINE_TIMEOUT_SECONDS
+        // Account for minor clock drift (e.g. -60s to +15m)
+        return durationSeconds in -60L..ONLINE_TIMEOUT_SECONDS
     }
 
     /**
