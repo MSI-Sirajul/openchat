@@ -24,11 +24,13 @@ import com.msi.openchat.service.sync.ServiceRecallReceiver
  *
  * Centralized service-binding and on-demand recall engine owned by [BackendManager].
  * Enforces strict mutual exclusion so heavy services (Audio Call, Video Call, Sync Bridge)
- * never compete unnecessarily for CPU, memory, or battery.
+ * never compete unnecessarily for CPU, memory, or battery, and never launches illegal
+ * foreground services from restricted background contexts.
  */
 object ServiceRecallCoordinator {
     private const val TAG = "ServiceRecallCoord"
     private const val REQUEST_CODE_RECALL_ALARM = 4088
+    private const val REQUEST_CODE_IDLE_CUTOFF_ALARM = 4089
     private const val DEFAULT_TASK_REMOVED_RECALL_DELAY_MS = 15_000L
     private const val DEFAULT_TIMEOUT_RECALL_DELAY_MS = 60_000L
 
@@ -80,26 +82,33 @@ object ServiceRecallCoordinator {
 
     /**
      * Marks an active audio/video call service state so the background bridge drops its
-     * redundant foreground notification and minimizes overhead during the call.
+     * redundant foreground notification and presence remains online for the whole call.
      */
     fun setCallServiceActive(active: Boolean) {
         isCallServiceActiveFlag = active
         try {
             keepAliveBinder?.getService()?.setLowResourceStandby(active)
         } catch (_: Exception) {}
+        try {
+            BackendManager.connectionManager.onCallStateChanged(active)
+        } catch (_: Exception) {}
     }
 
     /**
-     * Binds to [OpenChatKeepAliveService] if running or permitted, without forcing an illegal
-     * foreground start from restricted background states.
+     * Attaches a [ServiceConnection] to an already-running [OpenChatKeepAliveService] using
+     * flag `0` so binding NEVER illegally cold-starts a foreground service from background.
      */
     fun bindKeepAliveService(context: Context): Boolean {
         val appCtx = context.applicationContext ?: context
         if (isKeepAliveBound) return true
+        if (!OpenChatKeepAliveService.isRunning()) {
+            Log.d(TAG, "bindKeepAliveService skipped: service is not currently running")
+            return false
+        }
         return try {
             val intent = Intent(appCtx, OpenChatKeepAliveService::class.java)
-            val bound = appCtx.bindService(intent, keepAliveConnection, Context.BIND_AUTO_CREATE)
-            Log.d(TAG, "bindKeepAliveService requested (result=$bound)")
+            val bound = appCtx.bindService(intent, keepAliveConnection, 0)
+            Log.d(TAG, "bindKeepAliveService attached (result=$bound)")
             bound
         } catch (e: Exception) {
             Log.w(TAG, "Unable to bind OpenChatKeepAliveService: ${e.message}")
@@ -193,8 +202,11 @@ object ServiceRecallCoordinator {
                 } else if (!OpenChatKeepAliveService.shouldRunService(appCtx)) {
                     Log.d(TAG, "KEEP_ALIVE_BRIDGE disabled by user preference")
                     false
+                } else if (OpenChatKeepAliveService.isRunning()) {
+                    bindKeepAliveService(appCtx)
+                    true
                 } else {
-                    val started = safeStartKeepAliveBridge(appCtx)
+                    val started = OpenChatKeepAliveService.startSafe(appCtx)
                     if (started) {
                         bindKeepAliveService(appCtx)
                     } else {
@@ -212,9 +224,10 @@ object ServiceRecallCoordinator {
             ServiceTarget.ALL_BACKGROUND -> {
                 BackendManager.refreshFcmToken()
                 scheduleSyncFallback(appCtx)
-                if (!isCallServiceActive()) {
-                    val bridgeOk = safeStartKeepAliveBridge(appCtx)
-                    if (bridgeOk) {
+                if (!isCallServiceActive() && OpenChatKeepAliveService.shouldRunService(appCtx)) {
+                    if (OpenChatKeepAliveService.isRunning()) {
+                        bindKeepAliveService(appCtx)
+                    } else if (OpenChatKeepAliveService.startSafe(appCtx)) {
                         bindKeepAliveService(appCtx)
                     }
                 }
@@ -248,9 +261,8 @@ object ServiceRecallCoordinator {
     }
 
     /**
-     * Triggered when the app is cleared from Recents (`onTaskRemoved`).
-     * Schedules WorkManager + a debounced AlarmManager recall so the backend reconnects
-     * smoothly without wasting battery or crashing under Android FGS restrictions.
+     * Triggered when the app is cleared from Recents (`onTaskRemoved`) or unexpectedly destroyed.
+     * Schedules WorkManager + a debounced AlarmManager recall without crashing under FGS limits.
      */
     fun recallAfterTaskRemoved(context: Context) {
         val appCtx = context.applicationContext ?: context
@@ -285,6 +297,37 @@ object ServiceRecallCoordinator {
             return
         }
         lastRecallAtMs = now
+        scheduleAlarm(
+            appCtx = appCtx,
+            requestCode = REQUEST_CODE_RECALL_ALARM,
+            delayMs = delayMs.coerceAtLeast(5_000L),
+            reason = reason
+        )
+    }
+
+    /**
+     * Distinct Doze-safe alarm for the 12-minute presence idle cutoff so it cannot overwrite
+     * the task-removal recall alarm and still transitions offline even if the CPU sleeps.
+     */
+    fun scheduleIdlePresenceCutoff(context: Context, delayMs: Long) {
+        val appCtx = context.applicationContext ?: context
+        scheduleAlarm(
+            appCtx = appCtx,
+            requestCode = REQUEST_CODE_IDLE_CUTOFF_ALARM,
+            delayMs = delayMs.coerceAtLeast(5_000L),
+            reason = ServiceRecallReceiver.REASON_PRESENCE_IDLE_CUTOFF
+        )
+    }
+
+    fun cancelIdlePresenceCutoff(context: Context) {
+        cancelAlarm(context.applicationContext ?: context, REQUEST_CODE_IDLE_CUTOFF_ALARM)
+    }
+
+    fun cancelScheduledRecall(context: Context) {
+        cancelAlarm(context.applicationContext ?: context, REQUEST_CODE_RECALL_ALARM)
+    }
+
+    private fun scheduleAlarm(appCtx: Context, requestCode: Int, delayMs: Long, reason: String) {
         try {
             val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val intent = Intent(appCtx, ServiceRecallReceiver::class.java).apply {
@@ -293,24 +336,23 @@ object ServiceRecallCoordinator {
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 appCtx,
-                REQUEST_CODE_RECALL_ALARM,
+                requestCode,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val triggerAt = now + delayMs.coerceAtLeast(5_000L)
+            val triggerAt = System.currentTimeMillis() + delayMs
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
             } else {
                 am.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
             }
-            Log.d(TAG, "Scheduled delayed backend recall in ${delayMs}ms (reason=$reason)")
+            Log.d(TAG, "Scheduled alarm rc=$requestCode in ${delayMs}ms (reason=$reason)")
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to schedule delayed recall: ${e.message}")
+            Log.w(TAG, "Failed to schedule alarm rc=$requestCode: ${e.message}")
         }
     }
 
-    fun cancelScheduledRecall(context: Context) {
-        val appCtx = context.applicationContext ?: context
+    private fun cancelAlarm(appCtx: Context, requestCode: Int) {
         try {
             val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val intent = Intent(appCtx, ServiceRecallReceiver::class.java).apply {
@@ -318,7 +360,7 @@ object ServiceRecallCoordinator {
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 appCtx,
-                REQUEST_CODE_RECALL_ALARM,
+                requestCode,
                 intent,
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
@@ -333,18 +375,9 @@ object ServiceRecallCoordinator {
         val appCtx = context.applicationContext ?: context
         isCallServiceActiveFlag = false
         cancelScheduledRecall(appCtx)
+        cancelIdlePresenceCutoff(appCtx)
         unbindKeepAliveService(appCtx)
         OpenChatKeepAliveService.stop(appCtx)
-    }
-
-    private fun safeStartKeepAliveBridge(context: Context): Boolean {
-        return try {
-            OpenChatKeepAliveService.start(context)
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "Unable to start OpenChatKeepAliveService safely: ${e.message}")
-            false
-        }
     }
 
     private fun scheduleSyncFallback(context: Context) {

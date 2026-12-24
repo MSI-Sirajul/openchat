@@ -13,7 +13,9 @@ import com.msi.openchat.core.backend.BackendConnectionManager
 import com.msi.openchat.core.backend.BackendManager
 import com.msi.openchat.core.backend.EventDeduplicator
 import com.msi.openchat.core.backend.IncomingEvent
+import android.app.AlarmManager
 import com.msi.openchat.core.backend.ReconnectBackoffPolicy
+import com.msi.openchat.core.backend.ServiceRecallCoordinator
 import com.msi.openchat.core.di.ServiceLocator
 import com.msi.openchat.core.presence.PresenceHelper
 import com.msi.openchat.data.model.Profile
@@ -441,13 +443,38 @@ class BackendArchitectureAndServiceTest {
             )
         )
 
-        // PresenceHelper 15-minute freshness window
+        // Backgrounded 20 minutes ago + active call + connected -> STILL online
+        assertTrue(
+            BackendConnectionManager.shouldBeOnlineNow(
+                isNetworkAvailable = true,
+                isFirebaseConnected = true,
+                isAppForegrounded = false,
+                lastAppEntryAtMs = now - 20L * 60_000L,
+                nowMs = now,
+                isCallActive = true
+            )
+        )
+
+        // Active call + server disconnected -> OFFLINE
+        assertFalse(
+            BackendConnectionManager.shouldBeOnlineNow(
+                isNetworkAvailable = true,
+                isFirebaseConnected = false,
+                isAppForegrounded = false,
+                lastAppEntryAtMs = now - 2L * 60_000L,
+                nowMs = now,
+                isCallActive = true
+            )
+        )
+
+        // PresenceHelper 15-minute freshness window & formatPresenceStatus alignment
         val recentOnline = Profile(
             id = "u1",
             onlineStatus = "online",
             lastSeen = (now - 10L * 60_000L).toString()
         )
         assertTrue(PresenceHelper.isUserOnline(recentOnline, now))
+        assertEquals("Online", PresenceHelper.formatPresenceStatus(recentOnline, now))
 
         val staleOnline = Profile(
             id = "u2",
@@ -455,6 +482,7 @@ class BackendArchitectureAndServiceTest {
             lastSeen = (now - 16L * 60_000L).toString()
         )
         assertFalse(PresenceHelper.isUserOnline(staleOnline, now))
+        assertTrue(PresenceHelper.formatPresenceStatus(staleOnline, now) != "Online")
 
         val disconnectedProfile = Profile(
             id = "u3",
@@ -467,6 +495,42 @@ class BackendArchitectureAndServiceTest {
         assertTrue(OpenChatBootReceiver.isSupportedAction("android.intent.action.QUICKBOOT_POWERON"))
         assertTrue(OpenChatBootReceiver.isSupportedAction("com.htc.intent.action.QUICKBOOT_POWERON"))
         assertTrue(OpenChatBootReceiver.isSupportedAction(Intent.ACTION_BOOT_COMPLETED))
+    }
+
+    @Test
+    fun `bindKeepAliveService skips when not running, stop prevents reschedule race, and idle cutoff alarm stays isolated`() {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val shadowAlarmManager = Shadows.shadowOf(alarmManager)
+
+        // 1. Must never illegally cold-start FGS when service is not running
+        assertFalse(OpenChatKeepAliveService.isRunning())
+        assertFalse(ServiceRecallCoordinator.bindKeepAliveService(context))
+
+        // 2. Calling stop() before destroy() while authenticated must NOT schedule a recall alarm
+        ServiceRecallCoordinator.cancelScheduledRecall(context)
+        ServiceRecallCoordinator.cancelIdlePresenceCutoff(context)
+        val initialAlarmCount = shadowAlarmManager.scheduledAlarms.size
+
+        ServiceLocator.sessionManager.saveSession("test_token", "test_refresh", "user_1", "user@test.com")
+        val controller = Robolectric.buildService(OpenChatKeepAliveService::class.java).create()
+        try {
+            OpenChatKeepAliveService.stop(context)
+        } finally {
+            controller.destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(initialAlarmCount, shadowAlarmManager.scheduledAlarms.size)
+
+        // 3. Idle presence cutoff alarm and recall alarm use distinct PendingIntents
+        ServiceRecallCoordinator.scheduleDelayedRecall(context, 15_000L, "task_removed")
+        ServiceRecallCoordinator.scheduleIdlePresenceCutoff(context, 60_000L)
+        assertEquals(initialAlarmCount + 2, shadowAlarmManager.scheduledAlarms.size)
+
+        ServiceRecallCoordinator.cancelIdlePresenceCutoff(context)
+        assertEquals(initialAlarmCount + 1, shadowAlarmManager.scheduledAlarms.size)
+
+        ServiceRecallCoordinator.cancelScheduledRecall(context)
+        assertEquals(initialAlarmCount, shadowAlarmManager.scheduledAlarms.size)
     }
 
     private fun recordingHandler(calls: MutableList<String>) = object : BackendManager.IncomingEventHandler {

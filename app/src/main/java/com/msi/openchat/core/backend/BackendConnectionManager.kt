@@ -29,21 +29,26 @@ import kotlinx.coroutines.launch
  * Dedicated, event-driven connection & server-backed presence engine for OpenChat:
  * - Single source of truth for network transport, Firebase RTDB `.info/connected`,
  *   `.info/serverTimeOffset`, and exponential-backoff reconnection.
- * - Keeps the user shown as ONLINE while connected to Firebase AND within the
- *   active grace window ([PRESENCE_IDLE_TIMEOUT_MS] = 12 minutes after last app entry).
- * - Immediately transitions to OFFLINE on:
+ * - Keeps the user shown as ONLINE while connected to Firebase AND:
+ *   - app is foregrounded, OR
+ *   - a voice/video call is active, OR
+ *   - within the active grace window ([PRESENCE_IDLE_TIMEOUT_MS] = 12 minutes after last app entry).
+ * - Transitions to OFFLINE on:
  *   1. Server / network disconnect (via Firebase `onDisconnect()` on the server + network loss).
  *   2. Explicit user logout.
- *   3. Exceeding the 12-minute background idle window without reopening the app.
+ *   3. Exceeding the 12-minute background idle window without reopening the app (enforced via
+ *      both an in-process delayed job AND a Doze-safe AlarmManager cutoff check).
  * - Zero busy polling: uses `ConnectivityManager.NetworkCallback`, RTDB listeners,
- *   a low-frequency 3-minute foreground refresh, and a single delayed idle-cutoff timer
- *   while backgrounded.
+ *   a low-frequency 3-minute foreground refresh, and a single delayed idle-cutoff timer.
  */
 class BackendConnectionManager(
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
     private val onConnectionRestored: () -> Unit = {},
     private val onSessionRestoreRequested: suspend () -> Boolean = { false },
     private val onPresenceWriteRequested: suspend (online: Boolean) -> Unit = {},
+    private val isCallActiveProvider: () -> Boolean = { false },
+    private val onScheduleIdleCutoffAlarm: (Context, Long) -> Unit = { _, _ -> },
+    private val onCancelIdleCutoffAlarm: (Context) -> Unit = { _ -> },
     private val onStateDiagnosticsChanged: () -> Unit = {}
 ) {
     private val tag = "BackendConnectionMgr"
@@ -126,8 +131,8 @@ class BackendConnectionManager(
     /**
      * Called when the app truly moves to background (all Activities stopped, or screen off).
      * Intentionally does NOT mark the user offline immediately: keeps the server connection
-     * and `onDisconnect()` hook alive, and schedules a single idle-cutoff transition after
-     * [PRESENCE_IDLE_TIMEOUT_MS] (12 minutes from last app entry) if the user doesn't return.
+     * and `onDisconnect()` hook alive, and schedules a single Doze-safe idle-cutoff transition
+     * after [PRESENCE_IDLE_TIMEOUT_MS] (12 minutes from last app entry) if the user doesn't return.
      */
     fun onAppBackgrounded(nowMs: Long = System.currentTimeMillis()) {
         isAppForegrounded = false
@@ -137,41 +142,45 @@ class BackendConnectionManager(
             recordAppEntry(nowMs)
         }
 
+        val callActive = isCallActiveProvider()
         val elapsed = (nowMs - lastAppEntryAtMs).coerceAtLeast(0L)
         val remainingMs = PRESENCE_IDLE_TIMEOUT_MS - elapsed
-        if (remainingMs <= 0L) {
+        if (!callActive && remainingMs <= 0L) {
             cancelBackgroundIdleCutoff()
             requestPresenceWrite(online = false, force = true)
         } else {
             // Confirm online + server onDisconnect() once when entering background if connected
             if (isNetworkAvailable && isFirebaseConnected) {
-                requestPresenceWrite(online = true, force = false)
+                requestPresenceWrite(online = true, force = lastPublishedOnlineState != true)
             }
-            scheduleBackgroundIdleCutoff(remainingMs)
+            scheduleBackgroundIdleCutoff(if (callActive) PRESENCE_IDLE_TIMEOUT_MS else remainingMs)
         }
         publishDiagnostics()
     }
 
     /**
-     * Ensures presence matches current connectivity & idle window (safe to call from
-     * WorkManager, AlarmManager recall, or network restoration).
+     * Evaluates and applies current presence against connectivity, active call, and idle window.
+     * Safe to invoke from WorkManager, AlarmManager recall, or network restoration.
      */
     fun reconcilePresence(nowMs: Long = System.currentTimeMillis()) {
-        val ctx = appContext
-        if (ctx != null) {
-            loadPersistedLastAppEntry(ctx)
-        }
+        appContext?.let { loadPersistedLastAppEntry(it) }
+        val callActive = isCallActiveProvider()
         val shouldOnline = shouldBeOnlineNow(
             isNetworkAvailable = isNetworkAvailable,
             isFirebaseConnected = isFirebaseConnected,
             isAppForegrounded = isAppForegrounded,
             lastAppEntryAtMs = lastAppEntryAtMs,
-            nowMs = nowMs
+            nowMs = nowMs,
+            isCallActive = callActive
         )
         if (shouldOnline) {
             requestPresenceWrite(online = true, force = lastPublishedOnlineState != true)
             if (!isAppForegrounded) {
-                val remaining = (PRESENCE_IDLE_TIMEOUT_MS - (nowMs - lastAppEntryAtMs)).coerceAtLeast(0L)
+                val remaining = if (callActive) {
+                    PRESENCE_IDLE_TIMEOUT_MS
+                } else {
+                    (PRESENCE_IDLE_TIMEOUT_MS - (nowMs - lastAppEntryAtMs)).coerceAtLeast(0L)
+                }
                 if (remaining > 0L) {
                     scheduleBackgroundIdleCutoff(remaining)
                 }
@@ -183,12 +192,74 @@ class BackendConnectionManager(
         }
     }
 
+    /**
+     * Suspending variant for BroadcastReceiver (`goAsync()`) / WorkManager contexts so the
+     * RTDB presence write can complete before the OS reclaims the receiver process.
+     */
+    suspend fun reconcilePresenceNow(nowMs: Long = System.currentTimeMillis()) {
+        appContext?.let { loadPersistedLastAppEntry(it) }
+        val callActive = isCallActiveProvider()
+        val shouldOnline = shouldBeOnlineNow(
+            isNetworkAvailable = isNetworkAvailable,
+            isFirebaseConnected = isFirebaseConnected,
+            isAppForegrounded = isAppForegrounded,
+            lastAppEntryAtMs = lastAppEntryAtMs,
+            nowMs = nowMs,
+            isCallActive = callActive
+        )
+        if (shouldOnline) {
+            if (lastPublishedOnlineState != true) {
+                lastPublishedOnlineState = true
+                lastPresenceWriteAtMs = nowMs
+                try {
+                    onPresenceWriteRequested(true)
+                } catch (e: Exception) {
+                    Log.w(tag, "reconcilePresenceNow(true) notice: ${e.message}")
+                }
+            }
+            if (!isAppForegrounded) {
+                val remaining = if (callActive) {
+                    PRESENCE_IDLE_TIMEOUT_MS
+                } else {
+                    (PRESENCE_IDLE_TIMEOUT_MS - (nowMs - lastAppEntryAtMs)).coerceAtLeast(0L)
+                }
+                if (remaining > 0L) {
+                    scheduleBackgroundIdleCutoff(remaining)
+                }
+            }
+        } else if (isNetworkAvailable && isFirebaseConnected && lastPublishedOnlineState != false) {
+            cancelBackgroundIdleCutoff()
+            lastPublishedOnlineState = false
+            lastPresenceWriteAtMs = nowMs
+            try {
+                onPresenceWriteRequested(false)
+            } catch (e: Exception) {
+                Log.w(tag, "reconcilePresenceNow(false) notice: ${e.message}")
+            }
+        }
+    }
+
+    fun onCallStateChanged(callActive: Boolean, nowMs: Long = System.currentTimeMillis()) {
+        if (callActive) {
+            recordAppEntry(nowMs)
+            cancelBackgroundIdleCutoff()
+            if (isNetworkAvailable && isFirebaseConnected) {
+                requestPresenceWrite(online = true, force = false)
+            }
+        } else if (!isAppForegrounded) {
+            // Re-arm the 12-minute countdown starting from when the call ended
+            recordAppEntry(nowMs)
+            scheduleBackgroundIdleCutoff(PRESENCE_IDLE_TIMEOUT_MS)
+        }
+    }
+
     fun onUserLoggedIn(context: Context, nowMs: Long = System.currentTimeMillis()) {
         val ctx = context.applicationContext ?: context
         appContext = ctx
         lastPublishedOnlineState = null
         lastPresenceWriteAtMs = 0L
         recordAppEntry(nowMs)
+        cancelBackgroundIdleCutoff()
         reconnectBackoff.reset()
 
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -234,6 +305,7 @@ class BackendConnectionManager(
 
     fun refreshNetworkSnapshot(context: Context? = null) {
         val ctx = context?.applicationContext ?: appContext ?: return
+        appContext = ctx
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         isNetworkAvailable = evaluateNetworkAvailability(cm)
         networkTransportLabel = evaluateTransportLabel(cm)
@@ -241,11 +313,22 @@ class BackendConnectionManager(
     }
 
     fun isWithinPresenceGraceWindow(nowMs: Long = System.currentTimeMillis()): Boolean {
-        if (isAppForegrounded) return true
+        if (isAppForegrounded || isCallActiveProvider()) return true
         val lastEntry = lastAppEntryAtMs
         if (lastEntry <= 0L) return false
         val elapsed = nowMs - lastEntry
         return elapsed in -60_000L until PRESENCE_IDLE_TIMEOUT_MS
+    }
+
+    /**
+     * Marks local state as actively entered (used when HomeViewModel refreshes presence so
+     * single-source-of-truth timestamps stay aligned with `BackendConnectionManager`).
+     */
+    fun touchAppEntry(nowMs: Long = System.currentTimeMillis()) {
+        recordAppEntry(nowMs)
+        if (isNetworkAvailable && isFirebaseConnected) {
+            requestPresenceWrite(online = true, force = false)
+        }
     }
 
     private fun recordAppEntry(nowMs: Long) {
@@ -288,7 +371,6 @@ class BackendConnectionManager(
                 delay(PRESENCE_HEARTBEAT_INTERVAL_MS)
                 if (!isActive || !isAppForegrounded) break
                 if (isNetworkAvailable && isFirebaseConnected) {
-                    // Refresh timestamp so other devices always see a fresh last_seen
                     recordAppEntry(System.currentTimeMillis())
                     requestPresenceWrite(online = true, force = true)
                 }
@@ -302,14 +384,20 @@ class BackendConnectionManager(
     }
 
     private fun scheduleBackgroundIdleCutoff(delayMs: Long) {
+        val safeDelay = delayMs.coerceAtLeast(1_000L)
         backgroundIdleCutoffJob?.cancel()
         backgroundIdleCutoffJob = scope.launch {
-            delay(delayMs.coerceAtLeast(1_000L))
+            delay(safeDelay)
             if (!isActive || isAppForegrounded) return@launch
+            if (isCallActiveProvider()) {
+                scheduleBackgroundIdleCutoff(PRESENCE_IDLE_TIMEOUT_MS)
+                return@launch
+            }
             val now = System.currentTimeMillis()
             val elapsed = now - lastAppEntryAtMs
             if (elapsed >= PRESENCE_IDLE_TIMEOUT_MS) {
                 Log.i(tag, "Presence idle window (${PRESENCE_IDLE_TIMEOUT_MS / 60_000L}m) expired; marking offline")
+                cancelIdleAlarmOnly()
                 requestPresenceWrite(online = false, force = true)
                 reconnectJob?.cancel()
                 reconnectJob = null
@@ -318,11 +406,26 @@ class BackendConnectionManager(
                 scheduleBackgroundIdleCutoff(PRESENCE_IDLE_TIMEOUT_MS - elapsed)
             }
         }
+        // Mirror with a Doze-safe AlarmManager pulse so the cutoff still fires if CPU sleeps
+        appContext?.let { ctx ->
+            try {
+                onScheduleIdleCutoffAlarm(ctx, safeDelay)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun cancelIdleAlarmOnly() {
+        appContext?.let { ctx ->
+            try {
+                onCancelIdleCutoffAlarm(ctx)
+            } catch (_: Exception) {}
+        }
     }
 
     private fun cancelBackgroundIdleCutoff() {
         backgroundIdleCutoffJob?.cancel()
         backgroundIdleCutoffJob = null
+        cancelIdleAlarmOnly()
     }
 
     private fun requestPresenceWrite(online: Boolean, force: Boolean) {
@@ -536,8 +639,8 @@ class BackendConnectionManager(
 
     /**
      * Schedules a single cancellation-safe reconnect attempt using exponential backoff + jitter.
-     * Runs while foregrounded OR while inside the 12-minute active presence grace window;
-     * never polls indefinitely in deep background.
+     * Runs while foregrounded, during an active call, OR while inside the 12-minute active
+     * presence grace window; never polls indefinitely in deep background.
      */
     fun scheduleReconnectAttempt(immediate: Boolean) {
         if (!isNetworkAvailable || isFirebaseConnected) return
@@ -591,7 +694,8 @@ class BackendConnectionManager(
         /**
          * Active background grace window: 12 minutes (inside the 10–15 minute requirement).
          * Users stay shown as Online while connected to the server until either the server
-         * disconnects (`onDisconnect()`) OR 12 minutes pass without entering the app.
+         * disconnects (`onDisconnect()`), an active call ends + grace elapses, OR 12 minutes
+         * pass without entering the app.
          */
         const val PRESENCE_IDLE_TIMEOUT_MS: Long = 12L * 60L * 1000L
 
@@ -610,15 +714,17 @@ class BackendConnectionManager(
          * Pure evaluation rule for whether this client should advertise itself as "online".
          */
         @JvmStatic
+        @JvmOverloads
         fun shouldBeOnlineNow(
             isNetworkAvailable: Boolean,
             isFirebaseConnected: Boolean,
             isAppForegrounded: Boolean,
             lastAppEntryAtMs: Long,
-            nowMs: Long
+            nowMs: Long,
+            isCallActive: Boolean = false
         ): Boolean {
             if (!isNetworkAvailable || !isFirebaseConnected) return false
-            if (isAppForegrounded) return true
+            if (isAppForegrounded || isCallActive) return true
             if (lastAppEntryAtMs <= 0L) return false
             val elapsed = nowMs - lastAppEntryAtMs
             return elapsed in -60_000L until PRESENCE_IDLE_TIMEOUT_MS

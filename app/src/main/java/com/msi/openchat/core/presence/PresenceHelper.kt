@@ -42,11 +42,15 @@ object PresenceHelper {
     /**
      * Generates a user-friendly presence label ("Online", "Last seen 5m ago", "Offline", or "Unavailable").
      */
-    fun formatPresenceStatus(profile: Profile?): String {
+    @JvmOverloads
+    fun formatPresenceStatus(
+        profile: Profile?,
+        nowMs: Long = com.msi.openchat.core.backend.BackendManager.estimatedServerTimeMs()
+    ): String {
         if (profile == null) return ServiceLocator.getString(R.string.chat_status_offline)
         if (profile.isDeleted) return ServiceLocator.getString(R.string.common_unavailable)
 
-        if (isUserOnline(profile)) {
+        if (isUserOnline(profile, nowMs)) {
             return ServiceLocator.getString(R.string.chat_status_online)
         }
 
@@ -58,7 +62,7 @@ object PresenceHelper {
         val lastSeenMs = DateTimeUtils.parseTimestampEpochMsOrZero(lastSeenIso)
         if (lastSeenMs <= 0L) return ServiceLocator.getString(R.string.chat_status_offline)
 
-        val diffSeconds = (System.currentTimeMillis() - lastSeenMs) / 1000L
+        val diffSeconds = ((nowMs - lastSeenMs) / 1000L).coerceAtLeast(0L)
 
         return when {
             diffSeconds < 60L -> ServiceLocator.getString(R.string.chat_last_seen_just_now)

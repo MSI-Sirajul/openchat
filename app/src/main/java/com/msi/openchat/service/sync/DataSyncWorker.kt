@@ -137,8 +137,9 @@ class DataSyncWorker(
             // 3. Refresh pending friend requests
             ServiceLocator.friendsRepository.getReceivedRequests()
 
-            // 4. Refresh user profile & ensure FCM token stays current
+            // 4. Refresh user profile, reconcile presence & ensure FCM token stays current
             ServiceLocator.userRepository.getCurrentUserProfile()
+            BackendManager.reconcilePresence()
             BackendManager.refreshFcmToken()
 
             BackendManager.recordSyncCompleted()

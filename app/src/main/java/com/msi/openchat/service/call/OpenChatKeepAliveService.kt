@@ -99,6 +99,9 @@ class OpenChatKeepAliveService : Service() {
         @Volatile
         private var serviceRunning: Boolean = false
 
+        @Volatile
+        private var explicitStopRequested: Boolean = false
+
         @JvmStatic
         fun isRunning(): Boolean = serviceRunning
 
@@ -113,30 +116,39 @@ class OpenChatKeepAliveService : Service() {
         }
 
         @JvmStatic
-        fun start(context: Context) {
+        fun startSafe(context: Context): Boolean {
             if (!shouldRunService(context)) {
                 Log.i("OpenChat_KeepAlive", "Skipping keep-alive start (hidden and keep-active disabled)")
-                return
+                return false
             }
+            explicitStopRequested = false
             if (serviceRunning) {
-                return
+                return true
             }
             val intent = Intent(context, OpenChatKeepAliveService::class.java).apply {
                 action = ACTION_START
             }
-            try {
+            return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
                 }
+                true
             } catch (e: Exception) {
                 Log.w("OpenChat_KeepAlive", "Failed to start keep alive service: ${e.message}")
+                false
             }
         }
 
         @JvmStatic
+        fun start(context: Context) {
+            startSafe(context)
+        }
+
+        @JvmStatic
         fun stop(context: Context) {
+            explicitStopRequested = true
             val intent = Intent(context, OpenChatKeepAliveService::class.java).apply {
                 action = ACTION_STOP
             }
@@ -166,7 +178,9 @@ class OpenChatKeepAliveService : Service() {
         Log.i(tag, "OpenChatKeepAliveService created")
         createNotificationChannel()
         lastForegroundStatusText = getString(R.string.notif_keepalive_connecting)
-        promoteToForeground(lastForegroundStatusText)
+        if (!lowResourceStandby && !com.msi.openchat.core.backend.ServiceRecallCoordinator.isCallServiceActive()) {
+            promoteToForeground(lastForegroundStatusText)
+        }
         NotificationRepository.getInstance(applicationContext).addListener(notifConfigListener, false)
         BackendManager.initialize(applicationContext)
         observeConnectionState()
@@ -232,6 +246,7 @@ class OpenChatKeepAliveService : Service() {
     }
 
     private fun handleForegroundTimeout(startId: Int) {
+        stoppedExplicitly = true
         Log.w(tag, "Foreground dataSync timeout reached (startId=$startId); handing off to WorkManager & AlarmManager recall")
         try {
             com.msi.openchat.core.backend.ServiceRecallCoordinator.recallAfterForegroundTimeout(applicationContext)
@@ -303,6 +318,7 @@ class OpenChatKeepAliveService : Service() {
             isInForeground = true
             scheduleForegroundAutoHide(visible)
         } catch (e: Exception) {
+            stoppedExplicitly = true
             Log.w(tag, "Failed to startForeground (falling back to WorkManager): ${e.message}")
             try {
                 com.msi.openchat.service.sync.DataSyncWorker.schedulePeriodicSync(applicationContext)
@@ -752,7 +768,11 @@ class OpenChatKeepAliveService : Service() {
         } catch (_: Exception) {
             false
         }
-        val shouldReschedule = !stoppedExplicitly && isAuthed && shouldRunService(applicationContext)
+        val shouldReschedule = !stoppedExplicitly &&
+            !explicitStopRequested &&
+            isAuthed &&
+            shouldRunService(applicationContext)
+        explicitStopRequested = false
         super.onDestroy()
         NotificationRepository.getInstance(applicationContext).removeListener(notifConfigListener)
         removeListeners()

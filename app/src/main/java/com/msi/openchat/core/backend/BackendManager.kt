@@ -76,7 +76,14 @@ object BackendManager {
         scope = scope,
         onConnectionRestored = { onNetworkRestored() },
         onSessionRestoreRequested = { restoreSessionIfNeeded() },
-        onPresenceWriteRequested = { online -> writePresenceUpdate(online) }
+        onPresenceWriteRequested = { online -> writePresenceUpdate(online) },
+        isCallActiveProvider = { ServiceRecallCoordinator.isCallServiceActive() },
+        onScheduleIdleCutoffAlarm = { ctx, delayMs ->
+            ServiceRecallCoordinator.scheduleIdlePresenceCutoff(ctx, delayMs)
+        },
+        onCancelIdleCutoffAlarm = { ctx ->
+            ServiceRecallCoordinator.cancelIdlePresenceCutoff(ctx)
+        }
     )
 
     // Single unified connection state observable across the entire app

@@ -443,7 +443,7 @@ class HomeViewModel(
 
     private fun updatePresence() {
         viewModelScope.launch {
-            userRepository.updateOnlineStatus("online")
+            com.msi.openchat.core.backend.BackendManager.connectionManager.touchAppEntry()
         }
     }
 
