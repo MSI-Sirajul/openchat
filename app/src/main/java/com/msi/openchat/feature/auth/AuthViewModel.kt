@@ -274,16 +274,9 @@ class AuthViewModel(
             )
             when (val res = authRepository.verifyPendingSignupManually(pastedLink)) {
                 is Resource.Success -> {
-                    ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                    registerFcmDevice()
-                    _uiState.value = _uiState.value.copy(
-                        isCheckingConfirmation = false,
-                        showEmailConfirmDialog = false,
-                        verificationEmailSent = false,
-                        emailConfirmationError = null,
-                        errorMessage = null,
-                        successMessage = ServiceLocator.getString(R.string.auth_welcome_toast),
-                        isAuthenticated = true
+                    finishAuthenticatedLogin(
+                        dismissEmailDialog = true,
+                        successMessage = ServiceLocator.getString(R.string.auth_welcome_toast)
                     )
                 }
                 is Resource.Error -> {
@@ -311,17 +304,9 @@ class AuthViewModel(
             )
             when (val res = authRepository.completeSignUpWithIncomingLink(rawLink)) {
                 is Resource.Success -> {
-                    ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                    registerFcmDevice()
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isCheckingConfirmation = false,
-                        showEmailConfirmDialog = false,
-                        verificationEmailSent = false,
-                        emailConfirmationError = null,
-                        errorMessage = null,
-                        successMessage = ServiceLocator.getString(R.string.auth_welcome_toast),
-                        isAuthenticated = true
+                    finishAuthenticatedLogin(
+                        dismissEmailDialog = true,
+                        successMessage = ServiceLocator.getString(R.string.auth_welcome_toast)
                     )
                 }
                 is Resource.Error -> {
@@ -382,9 +367,7 @@ class AuthViewModel(
             if (state.isLogin) {
                 when (val result = authRepository.signIn(state.email.trim(), state.password, state.rememberMe)) {
                     is Resource.Success -> {
-                        ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                        registerFcmDevice()
-                        _uiState.value = _uiState.value.copy(isLoading = false, isAuthenticated = true)
+                        finishAuthenticatedLogin()
                     }
                     is Resource.Error -> {
                         _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
@@ -519,18 +502,7 @@ class AuthViewModel(
                     )
                     when (val res = authRepository.completeGoogleNewAccount(pending, pwd)) {
                         is Resource.Success -> {
-                            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                            registerFcmDevice()
-                            _uiState.value = _uiState.value.copy(
-                                isLoading = false,
-                                loadingTitleRes = null,
-                                loadingDescRes = null,
-                                googleAuthStep = GoogleAuthStep.NONE,
-                                pendingGoogleAuth = null,
-                                googlePassword = "",
-                                googleConfirmPassword = "",
-                                isAuthenticated = true
-                            )
+                            finishAuthenticatedLogin(clearGoogleStep = true)
                         }
                         is Resource.Error -> {
                             _uiState.value = _uiState.value.copy(
@@ -567,18 +539,7 @@ class AuthViewModel(
                     )
                     when (val res = authRepository.verifyGoogleNewDevicePassword(pending, pwd)) {
                         is Resource.Success -> {
-                            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                            registerFcmDevice()
-                            _uiState.value = _uiState.value.copy(
-                                isLoading = false,
-                                loadingTitleRes = null,
-                                loadingDescRes = null,
-                                googleAuthStep = GoogleAuthStep.NONE,
-                                pendingGoogleAuth = null,
-                                googlePassword = "",
-                                googleConfirmPassword = "",
-                                isAuthenticated = true
-                            )
+                            finishAuthenticatedLogin(clearGoogleStep = true)
                         }
                         is Resource.Error -> {
                             _uiState.value = _uiState.value.copy(
@@ -617,16 +578,9 @@ class AuthViewModel(
                 is GoogleCredentialResult.Success -> {
                     when (val outcome = authRepository.startGoogleSignInFlow(credResult, deviceId)) {
                         is GoogleSignInOutcome.SignedIn -> {
-                            ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                            registerFcmDevice()
-                            _uiState.value = _uiState.value.copy(
-                                isLoading = false,
-                                loadingTitleRes = null,
-                                loadingDescRes = null,
-                                showEmailConfirmDialog = false,
-                                googleAuthStep = GoogleAuthStep.NONE,
-                                pendingGoogleAuth = null,
-                                isAuthenticated = true
+                            finishAuthenticatedLogin(
+                                clearGoogleStep = true,
+                                dismissEmailDialog = true
                             )
                         }
                         is GoogleSignInOutcome.NeedsPasswordSetup -> {
@@ -689,9 +643,7 @@ class AuthViewModel(
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             when (val res = authRepository.signInWithGoogle(idToken)) {
                 is Resource.Success -> {
-                    ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                    registerFcmDevice()
-                    _uiState.value = _uiState.value.copy(isLoading = false, isAuthenticated = true)
+                    finishAuthenticatedLogin()
                 }
                 is Resource.Error -> {
                     _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
@@ -706,9 +658,7 @@ class AuthViewModel(
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             when (val res = authRepository.signInWithPhoneCredential(credential)) {
                 is Resource.Success -> {
-                    ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
-                    registerFcmDevice()
-                    _uiState.value = _uiState.value.copy(isLoading = false, isAuthenticated = true)
+                    finishAuthenticatedLogin()
                 }
                 is Resource.Error -> {
                     _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
@@ -716,6 +666,71 @@ class AuthViewModel(
                 else -> Unit
             }
         }
+    }
+
+    private suspend fun finishAuthenticatedLogin(
+        clearGoogleStep: Boolean = false,
+        dismissEmailDialog: Boolean = false,
+        successMessage: String? = null
+    ) {
+        ServiceLocator.sessionManager.secureStorage.setAppUnlocked(true)
+        registerFcmDevice()
+
+        val uid = ServiceLocator.sessionManager.getUserId()
+        val syncManager = ServiceLocator.userEnvironmentSyncManager
+        if (!uid.isNullOrBlank() && !syncManager.hasCompletedOneTimeSetup(uid)) {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                isCheckingConfirmation = false,
+                showEmailConfirmDialog = if (dismissEmailDialog) false else _uiState.value.showEmailConfirmDialog,
+                verificationEmailSent = if (dismissEmailDialog) false else _uiState.value.verificationEmailSent,
+                emailConfirmationError = if (dismissEmailDialog) null else _uiState.value.emailConfirmationError,
+                googleAuthStep = if (clearGoogleStep) GoogleAuthStep.NONE else _uiState.value.googleAuthStep,
+                pendingGoogleAuth = if (clearGoogleStep) null else _uiState.value.pendingGoogleAuth,
+                loadingTitleRes = R.string.auth_dialog_setting_up,
+                loadingDescRes = R.string.auth_dialog_setting_up_desc,
+                errorMessage = null
+            )
+            val progressJob = viewModelScope.launch {
+                syncManager.syncState.collect { syncState ->
+                    if (syncState is com.msi.openchat.core.sync.PostLoginSyncState.Syncing && syncState.userId == uid) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = true,
+                            loadingTitleRes = R.string.auth_dialog_setting_up,
+                            loadingDescRes = syncState.statusResId
+                        )
+                    }
+                }
+            }
+            try {
+                val synced = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    runCatching { syncManager.syncUserEnvironment(userId = uid, forceRemoteRefresh = true) }
+                        .getOrDefault(false)
+                } ?: false
+                if (!synced && !syncManager.hasCompletedOneTimeSetup(uid)) {
+                    syncManager.markCompletedOfflineFallback(uid)
+                }
+            } finally {
+                progressJob.cancel()
+            }
+        }
+
+        _uiState.value = _uiState.value.copy(
+            isLoading = false,
+            isCheckingConfirmation = false,
+            showEmailConfirmDialog = if (dismissEmailDialog) false else _uiState.value.showEmailConfirmDialog,
+            verificationEmailSent = if (dismissEmailDialog) false else _uiState.value.verificationEmailSent,
+            emailConfirmationError = if (dismissEmailDialog) null else _uiState.value.emailConfirmationError,
+            googleAuthStep = if (clearGoogleStep) GoogleAuthStep.NONE else _uiState.value.googleAuthStep,
+            pendingGoogleAuth = if (clearGoogleStep) null else _uiState.value.pendingGoogleAuth,
+            googlePassword = if (clearGoogleStep) "" else _uiState.value.googlePassword,
+            googleConfirmPassword = if (clearGoogleStep) "" else _uiState.value.googleConfirmPassword,
+            loadingTitleRes = null,
+            loadingDescRes = null,
+            errorMessage = null,
+            successMessage = successMessage ?: _uiState.value.successMessage,
+            isAuthenticated = true
+        )
     }
 
     private fun registerFcmDevice() {

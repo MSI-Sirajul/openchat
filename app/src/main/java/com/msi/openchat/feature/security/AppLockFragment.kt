@@ -384,12 +384,7 @@ class AppLockFragment : Fragment() {
                                 .setDuration(250)
                                 .withEndAction {
                                     if (!isAdded) return@withEndAction
-                                    val uid = ServiceLocator.sessionManager.getUserId()
-                                    if (!ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)) {
-                                        (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = false)
-                                    } else {
-                                        (activity as? MainActivity)?.navigateToHome()
-                                    }
+                                    (activity as? MainActivity)?.navigateToHome()
                                 }
                                 .start()
                         }

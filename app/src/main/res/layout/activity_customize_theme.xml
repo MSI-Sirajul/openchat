@@ -107,27 +107,6 @@
                     app:iconSize="16dp"
                     app:iconTint="@color/amoled_error"
                     app:strokeWidth="1dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_apply_theme"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="0dp"
-                    android:contentDescription="@string/theme_apply_button"
-                    android:insetLeft="7dp"
-                    android:insetTop="9dp"
-                    android:insetRight="7dp"
-                    android:insetBottom="9dp"
-                    android:minWidth="48dp"
-                    android:minHeight="48dp"
-                    android:padding="0dp"
-                    app:cornerRadius="999dp"
-                    app:icon="@drawable/baseline_save_24"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
-                    app:iconSize="16dp"
-                    app:strokeWidth="1dp" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
 

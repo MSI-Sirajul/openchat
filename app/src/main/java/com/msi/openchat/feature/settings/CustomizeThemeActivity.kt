@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 /**
  * Full-screen edge-to-edge Dynamic Theme & Appearance Customization Studio.
  * Provides live Home and Chat+Bubble previews, per-token HEX/RGB color picking with contrast
- * checks, wallpaper pickers, bubble shape/spacing sliders, component overrides, and Reset/Apply flows.
+ * checks, wallpaper pickers, bubble shape/spacing sliders, component overrides, auto-save, and Reset flows.
  */
 class CustomizeThemeActivity : ThemedActivity() {
 
@@ -167,7 +167,6 @@ class CustomizeThemeActivity : ThemedActivity() {
         }
 
         TooltipCompat.setTooltipText(binding.btnResetAllTheme, getString(R.string.theme_reset_all))
-        TooltipCompat.setTooltipText(binding.btnApplyTheme, getString(R.string.theme_apply_button))
 
         binding.btnResetSectionTheme.setOnClickListener {
             val category = viewModel.selectedCategory.value
@@ -194,12 +193,6 @@ class CustomizeThemeActivity : ThemedActivity() {
                     Toast.makeText(this, getString(R.string.settings_app_background_reset_toast), Toast.LENGTH_SHORT).show()
                 }
             )
-        }
-
-        binding.btnApplyTheme.setOnClickListener {
-            viewModel.applyTheme()
-            com.msi.openchat.core.motion.AppMotion.animateThemeCrossfade(this)
-            Toast.makeText(this, getString(R.string.theme_applied_toast), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -275,26 +268,8 @@ class CustomizeThemeActivity : ThemedActivity() {
     }
 
     private fun handleCloseRequest() {
-        if (!viewModel.hasUnsavedChanges.value) {
-            finish()
-            return
-        }
-        showCompactConfirmDialog(
-            title = getString(R.string.theme_unsaved_title),
-            message = getString(R.string.theme_unsaved_message),
-            positiveLabel = getString(R.string.theme_unsaved_apply),
-            positiveIsDestructive = false,
-            onPositive = {
-                viewModel.applyTheme()
-                Toast.makeText(this, getString(R.string.theme_applied_toast), Toast.LENGTH_SHORT).show()
-                finish()
-            },
-            neutralLabel = getString(R.string.theme_unsaved_discard),
-            onNeutral = {
-                viewModel.discardChanges()
-                finish()
-            }
-        )
+        // Every customization is automatically saved and applied immediately.
+        finish()
     }
 
     private fun showCompactConfirmDialog(
@@ -374,12 +349,7 @@ class CustomizeThemeActivity : ThemedActivity() {
                         binding.textThemeSectionHeading.text = getString(snap.category.titleRes)
                         renderSectionIfNeeded(snap.category, snap.config, snap.resolved, snap.componentId)
                         renderPinnedBubblesPreview(snap.category, snap.config, snap.resolved)
-                        renderToolbarStatus(snap.config, snap.resolved, viewModel.hasUnsavedChanges.value)
-                    }
-                }
-                launch {
-                    viewModel.hasUnsavedChanges.collect { hasUnsaved ->
-                        renderToolbarStatus(viewModel.draftConfig.value, viewModel.draftResolved.value, hasUnsaved)
+                        renderToolbarStatus(snap.config, snap.resolved)
                     }
                 }
             }
@@ -542,51 +512,16 @@ class CustomizeThemeActivity : ThemedActivity() {
         )
     }
 
-    private fun renderToolbarStatus(config: ThemeConfig, resolved: ResolvedTheme, hasUnsaved: Boolean) {
+    private fun renderToolbarStatus(config: ThemeConfig, resolved: ResolvedTheme) {
         val g = resolved.global
-        val primaryBtn = resolved.component(ThemeConfig.COMPONENT_BUTTON_PRIMARY)
         val count = config.countCustomOverrides()
-        val density = resources.displayMetrics.density
-        val strokePx = (1f * density).toInt().coerceAtLeast(1)
 
-        binding.textCustomizeStatus.text = when {
-            hasUnsaved -> getString(R.string.theme_status_unsaved, count)
-            count > 0 -> getString(R.string.theme_status_custom_count, count)
-            else -> getString(R.string.theme_status_saved)
-        }
-        binding.textCustomizeStatus.setTextColor(if (hasUnsaved) g.primary else g.secondaryText)
-
-        // Adaptive Save / Apply button styling for Light, Dark, System Default, and AMOLED
-        if (hasUnsaved) {
-            binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(primaryBtn.backgroundColor)
-            binding.btnApplyTheme.iconTint = ColorStateList.valueOf(primaryBtn.iconColor)
-            binding.btnApplyTheme.setTextColor(primaryBtn.textColor)
-            binding.btnApplyTheme.strokeWidth = 0
-            binding.btnApplyTheme.strokeColor = ColorStateList.valueOf(primaryBtn.backgroundColor)
-            binding.btnApplyTheme.rippleColor = ColorStateList.valueOf(
-                ColorUtils.setAlphaComponent(primaryBtn.iconColor, 48)
-            )
+        binding.textCustomizeStatus.text = if (count > 0) {
+            getString(R.string.theme_status_custom_count, count)
         } else {
-            val savedBg = if (resolved.isAmoled) {
-                g.surfaceVariant
-            } else {
-                ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 36 else 22)
-            }
-            val savedStroke = if (resolved.isAmoled) {
-                g.divider
-            } else {
-                ColorUtils.setAlphaComponent(g.primary, if (resolved.isDark) 84 else 58)
-            }
-            binding.btnApplyTheme.backgroundTintList = ColorStateList.valueOf(savedBg)
-            binding.btnApplyTheme.iconTint = ColorStateList.valueOf(g.primary)
-            binding.btnApplyTheme.setTextColor(g.primary)
-            binding.btnApplyTheme.strokeWidth = strokePx
-            binding.btnApplyTheme.strokeColor = ColorStateList.valueOf(savedStroke)
-            binding.btnApplyTheme.rippleColor = ColorStateList.valueOf(
-                ColorUtils.setAlphaComponent(g.primary, 48)
-            )
+            getString(R.string.theme_status_saved)
         }
-        binding.btnApplyTheme.isEnabled = true
+        binding.textCustomizeStatus.setTextColor(g.secondaryText)
     }
 
     private data class SectionStructureKey(

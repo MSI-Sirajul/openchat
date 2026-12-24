@@ -585,6 +585,8 @@
     <!-- Auth Status Dialog -->
     <string name="auth_dialog_signing_in">Signing in…</string>
     <string name="auth_dialog_signing_in_desc">Verifying your credentials and unlocking your workspace.</string>
+    <string name="auth_dialog_setting_up">Setting up your account…</string>
+    <string name="auth_dialog_setting_up_desc">Preparing your profile, chats, and contacts for the first time.</string>
     <string name="auth_dialog_creating_account">Creating account…</string>
     <string name="auth_dialog_creating_account_desc">Checking availability and setting up your account.</string>
     <string name="auth_dialog_login_failed">Sign in failed</string>
@@ -830,9 +832,9 @@
     <string name="theme_unsaved_message">You have unapplied theme customizations. Apply them now or discard your changes?</string>
     <string name="theme_unsaved_apply">Apply</string>
     <string name="theme_unsaved_discard">Discard</string>
-    <string name="theme_status_saved">All changes applied</string>
+    <string name="theme_status_saved">Auto-saved</string>
     <string name="theme_status_unsaved">%1$d custom • Unapplied changes</string>
-    <string name="theme_status_custom_count">%1$d customizations active</string>
+    <string name="theme_status_custom_count">%1$d customizations • Auto-saved</string>
 
     <string name="theme_section_mode_title">Theme Mode</string>
     <string name="theme_mode_system_short">System</string>

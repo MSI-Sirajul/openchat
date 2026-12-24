@@ -37,7 +37,6 @@ import com.msi.openchat.feature.home.HomeFragment
 import com.msi.openchat.feature.profile.ProfileFragment
 import com.msi.openchat.feature.security.AppLockFragment
 import com.msi.openchat.feature.settings.SettingsFragment
-import com.msi.openchat.feature.sync.PostLoginSyncFragment
 import com.msi.openchat.feature.videocall.VideoCallActivity
 import com.msi.openchat.feature.videocall.VideoCallManager
 import com.msi.openchat.feature.videocall.VideoCallStatus
@@ -583,40 +582,16 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun setupInitialFragment() {
-        val uid = ServiceLocator.sessionManager.getUserId()
         val initialFragment = when {
             !ServiceLocator.sessionManager.isAuthenticated() -> AuthFragment.newInstance()
             ServiceLocator.sessionManager.secureStorage.isAppLockRequired() &&
                     !ServiceLocator.sessionManager.secureStorage.isAppUnlocked() -> AppLockFragment.newInstance()
-            !ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid) ->
-                PostLoginSyncFragment.newInstance(forceRefresh = false)
             else -> HomeFragment.newInstance()
         }
 
         supportFragmentManager.commit {
             replace(R.id.fragment_container, initialFragment)
         }
-    }
-
-    fun navigateToPostLoginSync(forceRefresh: Boolean = true) {
-        val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
-        if (currentFragment is PostLoginSyncFragment) return
-        try {
-            while (supportFragmentManager.backStackEntryCount > 0) {
-                supportFragmentManager.popBackStackImmediate()
-            }
-        } catch (_: Exception) {
-            supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
-        }
-        supportFragmentManager.commit(allowStateLoss = true) {
-            com.msi.openchat.core.motion.AppMotion.applyFragmentTransition(
-                this,
-                this@MainActivity,
-                com.msi.openchat.core.motion.AppMotion.FragmentStyle.ROOT_FADE
-            )
-            replace(R.id.fragment_container, PostLoginSyncFragment.newInstance(forceRefresh))
-        }
-        refreshActiveCallBanner()
     }
 
     fun onUserEnvironmentSyncCompleted() {
@@ -693,9 +668,8 @@ class MainActivity : AppCompatActivity(),
                 HomeFragment.newInstance(requestNotificationSetup = requestNotificationSetup)
             )
         }
-        val uid = ServiceLocator.sessionManager.getUserId()
         val deferred = pendingPostSyncIntent
-        if (deferred != null && ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)) {
+        if (deferred != null) {
             pendingPostSyncIntent = null
             handleIntent(deferred)
         }
@@ -1060,10 +1034,6 @@ class MainActivity : AppCompatActivity(),
         val wpCfg = resolved.global.wallpaper.toAppBackgroundConfig()
 
         when (currentFragment) {
-            is PostLoginSyncFragment -> {
-                AppBackgroundManager.clearBackground(binding.imgMainAppBackground, binding.viewMainAppBackgroundScrim)
-                window.decorView.setBackgroundColor(resolved.global.background)
-            }
             is HomeFragment -> {
                 window.decorView.setBackgroundColor(resolved.global.background)
                 AppBackgroundManager.applyBackground(
@@ -1229,14 +1199,11 @@ class MainActivity : AppCompatActivity(),
 
         val hasDeferredDestination = !conversationId.isNullOrBlank() || navigateFriendRequests || data != null
         if (hasDeferredDestination) {
-            val uid = ServiceLocator.sessionManager.getUserId()
             val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
-            val isWaitingForSync = !ServiceLocator.sessionManager.isAuthenticated() ||
+            val isWaitingForAuth = !ServiceLocator.sessionManager.isAuthenticated() ||
                 currentFragment is AuthFragment ||
-                currentFragment is AppLockFragment ||
-                currentFragment is PostLoginSyncFragment ||
-                !ServiceLocator.userEnvironmentSyncManager.isEnvironmentReadyFor(uid)
-            if (isWaitingForSync) {
+                currentFragment is AppLockFragment
+            if (isWaitingForAuth) {
                 pendingPostSyncIntent = intent
                 return
             }

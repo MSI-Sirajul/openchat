@@ -470,14 +470,10 @@ class ThemeEngineAndCustomizationTest {
             studioVm.setBubbleVerticalPadding(11f)
             pumpMainLooper(4)
 
-            assertTrue(studioVm.hasUnsavedChanges.value)
-            // Unapplied draft must NOT mutate live HomeFragment yet
-            assertNotEquals(customHomeTitle, homeBinding.textHomeAppName.currentTextColor)
-
-            // Click Apply -> updates MainActivity / HomeFragment reactively WITHOUT recreate()
+            assertFalse(studioVm.hasUnsavedChanges.value)
+            // Changes auto-save & update MainActivity / HomeFragment reactively WITHOUT recreate()
             assertFalse(mainActivity.isChangingConfigurations)
             assertFalse(mainActivity.isFinishing)
-            studio.findViewById<View>(R.id.btn_apply_theme).performClick()
             pumpMainLooper(6)
 
             assertFalse(studioVm.hasUnsavedChanges.value)
@@ -529,15 +525,11 @@ class ThemeEngineAndCustomizationTest {
             val expectedPillPx = 22f * context.resources.displayMetrics.density
             assertArrayEquals(FloatArray(8) { expectedPillPx }, pillBg.cornerRadii, 0.5f)
 
-            // Unsaved changes back-press shows prompt and supports Discard
+            // Back-press finishes directly without an unsaved-changes dialog because edits auto-save
             studioVm.updateTokenColor("home.toolbarTitleColor", Color.RED)
-            assertTrue(studioVm.hasUnsavedChanges.value)
+            assertFalse(studioVm.hasUnsavedChanges.value)
             studio.onBackPressedDispatcher.onBackPressed()
             pumpMainLooper(3)
-            val unsavedDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-            unsavedDialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick() // Discard
-            pumpMainLooper(3)
-            assertFalse(studioVm.hasUnsavedChanges.value)
             assertTrue(studio.isFinishing)
         } finally {
             studioController.pause().stop().destroy()
@@ -783,8 +775,21 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(4)
             assertFalse(vm.draftConfig.value.global.amoledPureBlack)
             assertNull(vm.draftConfig.value.global.surfaceColor)
-            assertEquals(View.GONE, amoledDropdown.visibility)
-            assertFalse(amoledCheckBox.isChecked)
+            assertEquals(AppThemeMode.LIGHT, ServiceLocator.themeRuntime.config.value.mode)
+
+            val lightController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
+            val lightStudio = lightController.get()
+            try {
+                pumpMainLooper(4)
+                val lightSection = lightStudio.findViewById<LinearLayout>(R.id.layout_theme_section_content)
+                val lightAmoledDropdown = lightSection.findViewWithTag<View>("container_amoled_dropdown")
+                val lightAmoledCheckBox = lightSection.findViewWithTag<MaterialCheckBox>("checkbox_amoled_pure_black")
+                assertEquals(View.GONE, lightAmoledDropdown.visibility)
+                assertFalse(lightAmoledCheckBox.isChecked)
+            } finally {
+                lightController.pause().stop().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
         } finally {
             studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
@@ -860,14 +865,12 @@ class ThemeEngineAndCustomizationTest {
             val toolbar = studio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
             val scrollView = studio.findViewById<View>(R.id.scroll_theme_sections)
             val resetBtnInToolbar = toolbar.findViewById<MaterialButton>(R.id.btn_reset_all_theme)
-            val saveBtnInToolbar = toolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
 
             assertEquals("Inline preview must be removed from CustomizeThemeActivity", 0, studio.resources.getIdentifier("card_theme_preview", "id", studio.packageName))
+            assertEquals("Manual save button must be removed for auto-save UX", 0, studio.resources.getIdentifier("btn_apply_theme", "id", studio.packageName))
             assertNotNull("Reset button must live inside top toolbar", resetBtnInToolbar)
-            assertNotNull("Save button must live inside top toolbar beside Reset", saveBtnInToolbar)
             assertNotNull("Reset button must have an icon", resetBtnInToolbar.icon)
-            assertNotNull("Save button must have an icon", saveBtnInToolbar.icon)
 
             val baseToolbarPx = studio.resources.getDimensionPixelSize(R.dimen.oc_toolbar_height)
             assertEquals(baseToolbarPx, toolbar.layoutParams.height)
@@ -1002,8 +1005,7 @@ class ThemeEngineAndCustomizationTest {
             profileDialog.dismiss()
             pumpMainLooper(2)
 
-            // Apply and verify live ProfileFragment consumes ResolvedProfileTheme
-            studio.findViewById<View>(R.id.btn_apply_theme).performClick()
+            // Changes auto-save immediately; verify live ProfileFragment consumes ResolvedProfileTheme
             pumpMainLooper(5)
 
             val hostController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
@@ -1071,53 +1073,35 @@ class ThemeEngineAndCustomizationTest {
             pumpMainLooper(5)
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val toolbar = studio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
-            val saveBtn = toolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
+            val resetBtn = toolbar.findViewById<MaterialButton>(R.id.btn_reset_all_theme)
+            val statusText = studio.findViewById<TextView>(R.id.text_customize_status)
 
-            // Saved state starts as tonal outlined pill
-            assertTrue("Saved state save button should have visible stroke", saveBtn.strokeWidth > 0)
-            val savedLightOrSystemBg = saveBtn.backgroundTintList?.defaultColor
+            assertNotNull("Reset button must remain in toolbar", resetBtn)
+            assertEquals(studio.getString(R.string.theme_status_saved), statusText.text.toString())
 
-            // Switch to Light (unsaved) -> filled primary pill with no stroke
+            // Switch to Light -> auto-saves immediately with no unsaved state
             vm.setThemeMode(AppThemeMode.LIGHT)
             pumpMainLooper(3)
-            assertEquals("Unsaved state save button should be filled without stroke", 0, saveBtn.strokeWidth)
-            val unsavedLightBg = saveBtn.backgroundTintList?.defaultColor
-            assertNotEquals(savedLightOrSystemBg, unsavedLightBg)
-
-            // Apply Light, capture saved tonal background
-            saveBtn.performClick()
-            pumpMainLooper(3)
-            assertTrue(saveBtn.strokeWidth > 0)
-            val savedLightBg = saveBtn.backgroundTintList?.defaultColor
+            assertFalse(vm.hasUnsavedChanges.value)
+            assertEquals(AppThemeMode.LIGHT, ServiceLocator.themeRuntime.config.value.mode)
             studioController.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
 
-            // Switch to Dark mode and launch a fresh CustomizeThemeActivity (night-mode changes recreate activities)
+            // Switch to Dark mode and launch a fresh CustomizeThemeActivity
             ServiceLocator.themeRuntime.applyConfig(ThemeConfig(mode = AppThemeMode.DARK))
             val darkController = Robolectric.buildActivity(CustomizeThemeActivity::class.java).setup()
             val darkStudio = darkController.get()
             try {
                 pumpMainLooper(5)
                 val darkVm = ViewModelProvider(darkStudio)[CustomizeThemeViewModel::class.java]
-                val darkToolbar = darkStudio.findViewById<MaterialToolbar>(R.id.toolbar_customize_theme)
-                val darkSaveBtn = darkToolbar.findViewById<MaterialButton>(R.id.btn_apply_theme)
                 val darkTabs = darkStudio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)
                 val darkSectionContent = darkStudio.findViewById<View>(R.id.layout_theme_section_content)
 
-                assertTrue(darkSaveBtn.strokeWidth > 0)
-                val savedDarkBg = darkSaveBtn.backgroundTintList?.defaultColor
-                assertNotEquals("Saved toolbar save button should adapt between Light and Dark", savedLightBg, savedDarkBg)
-
-                // Toggle AMOLED Pure Black within Dark mode (no night-mode recreation)
+                // Toggle AMOLED Pure Black within Dark mode -> auto-saves immediately
                 darkVm.setAmoledPureBlack(true)
                 pumpMainLooper(3)
-                assertEquals("Unsaved AMOLED change should fill save button", 0, darkSaveBtn.strokeWidth)
-                darkSaveBtn.performClick()
-                pumpMainLooper(3)
-                assertTrue("Saved AMOLED state should restore tonal stroke", darkSaveBtn.strokeWidth > 0)
-                val savedAmoledBg = darkSaveBtn.backgroundTintList?.defaultColor
-                assertNotEquals("Saved toolbar save button should adapt for AMOLED black", savedDarkBg, savedAmoledBg)
-                assertEquals(darkVm.draftResolved.value.global.surfaceVariant, savedAmoledBg)
+                assertFalse(darkVm.hasUnsavedChanges.value)
+                assertTrue(ServiceLocator.themeRuntime.config.value.global.amoledPureBlack)
 
                 // Verify every color token row in every category renders badge + icon drawable + swatch dot
                 listOf(
@@ -1443,13 +1427,11 @@ class ThemeEngineAndCustomizationTest {
             val vm = ViewModelProvider(studio)[CustomizeThemeViewModel::class.java]
             val density = studio.resources.displayMetrics.density
 
-            // Verify refined capsule top bar action icons maintain 48dp accessible touch targets
+            // Verify refined capsule Reset action icon maintains 48dp accessible touch target and Save button is removed
             val resetBtn = studio.findViewById<MaterialButton>(R.id.btn_reset_all_theme)
-            val applyBtn = studio.findViewById<MaterialButton>(R.id.btn_apply_theme)
+            assertEquals(0, studio.resources.getIdentifier("btn_apply_theme", "id", studio.packageName))
             assertEquals((16f * density).toInt(), resetBtn.iconSize)
-            assertEquals((16f * density).toInt(), applyBtn.iconSize)
             assertTrue(resetBtn.minWidth >= (48f * density).toInt())
-            assertTrue(applyBtn.minWidth >= (48f * density).toInt())
 
             // Select AI Studio chip
             val chipGroup = studio.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chip_group_theme_categories)

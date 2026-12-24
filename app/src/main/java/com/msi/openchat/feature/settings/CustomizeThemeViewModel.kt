@@ -41,6 +41,7 @@ class CustomizeThemeViewModel(
 ) : ViewModel() {
 
     private var resolutionContextRef: WeakReference<Context> = WeakReference(appContext)
+    private var isApplyingInternalUpdate: Boolean = false
     private fun activeContext(): Context = resolutionContextRef.get() ?: appContext
 
     private val _appliedConfig = MutableStateFlow(themeRuntime.config.value)
@@ -88,10 +89,27 @@ class CustomizeThemeViewModel(
     }
 
     private fun updateDraft(transform: (ThemeConfig) -> ThemeConfig) {
-        val next = transform(_draftConfig.value).normalized()
-        _hasUnsavedChanges.value = stripTimestamp(next) != stripTimestamp(_appliedConfig.value)
-        _draftConfig.value = next
-        _draftResolved.value = themeRuntime.resolvePreview(next, activeContext())
+        val previewContext = activeContext()
+        val current = themeRuntime.config.value
+        val next = transform(current).normalized()
+        if (stripTimestamp(next) == stripTimestamp(current)) {
+            _appliedConfig.value = current
+            _draftConfig.value = current
+            _draftResolved.value = themeRuntime.resolvePreview(current, previewContext)
+            _hasUnsavedChanges.value = false
+            return
+        }
+        isApplyingInternalUpdate = true
+        try {
+            themeRuntime.applyConfig(next, cleanupUnusedWallpapers = false)
+        } finally {
+            isApplyingInternalUpdate = false
+        }
+        val persisted = themeRuntime.config.value
+        _appliedConfig.value = persisted
+        _draftConfig.value = persisted
+        _draftResolved.value = themeRuntime.resolvePreview(persisted, previewContext)
+        _hasUnsavedChanges.value = false
     }
 
     fun isSystemDarkMode(context: Context = activeContext()): Boolean {
@@ -108,6 +126,7 @@ class CustomizeThemeViewModel(
     }
 
     fun refreshPreviewResolution(context: Context = activeContext()) {
+        if (isApplyingInternalUpdate) return
         resolutionContextRef = WeakReference(context)
         _draftResolved.value = themeRuntime.resolvePreview(_draftConfig.value, context)
     }
@@ -395,7 +414,8 @@ class CustomizeThemeViewModel(
     }
 
     fun discardChanges() {
-        val applied = _appliedConfig.value
+        val applied = themeRuntime.config.value
+        _appliedConfig.value = applied
         _hasUnsavedChanges.value = false
         _draftConfig.value = applied
         _draftResolved.value = themeRuntime.resolvePreview(applied, activeContext())

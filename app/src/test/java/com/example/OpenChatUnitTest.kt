@@ -863,28 +863,28 @@ class OpenChatUnitTest {
         val themedContext = androidx.appcompat.view.ContextThemeWrapper(baseContext, com.example.R.style.Theme_MyApplication)
         val inflater = android.view.LayoutInflater.from(themedContext)
 
-        val syncBinding = com.example.databinding.FragmentPostLoginSyncBinding.inflate(inflater)
-        assertNotNull(syncBinding.root)
-        assertNotNull(syncBinding.rootPostLoginSync)
-        assertNotNull(syncBinding.progressSyncBar)
-        assertNotNull(syncBinding.textSyncStep)
-        assertNotNull(syncBinding.textSyncPercent)
-        assertNotNull(syncBinding.cardSyncError)
-        assertNotNull(syncBinding.btnSyncRetry)
-        assertNotNull(syncBinding.btnSyncOffline)
+        val statusBinding = com.example.databinding.DialogAuthStatusBinding.inflate(inflater)
+        assertNotNull(statusBinding.root)
+        assertNotNull(statusBinding.layoutAuthStatusLoading)
+        assertNotNull(statusBinding.textAuthStatusLoadingTitle)
+        assertNotNull(statusBinding.textAuthStatusLoadingDesc)
+        assertNotNull(statusBinding.layoutAuthStatusError)
 
         val manager = com.msi.openchat.core.sync.UserEnvironmentSyncManager(baseContext)
         assertEquals(com.msi.openchat.core.sync.PostLoginSyncState.Idle, manager.syncState.value)
-        assertFalse(manager.isEnvironmentReadyFor("user-sync-1"))
+        assertFalse(manager.isEnvironmentReadyFor("user-sync-one-time-test"))
 
-        manager.markCompletedOfflineFallback("user-sync-1")
-        assertTrue(manager.isEnvironmentReadyFor("user-sync-1"))
+        manager.markCompletedOfflineFallback("user-sync-one-time-test")
+        assertTrue(manager.hasCompletedOneTimeSetup("user-sync-one-time-test"))
+        assertTrue(manager.isEnvironmentReadyFor("user-sync-one-time-test"))
         val state = manager.syncState.value
         assertTrue(state is com.msi.openchat.core.sync.PostLoginSyncState.Completed)
         assertTrue((state as com.msi.openchat.core.sync.PostLoginSyncState.Completed).usedOfflineFallback)
 
+        // One-time setup flag must stay persisted even after reset()
         manager.reset()
-        assertFalse(manager.isEnvironmentReadyFor("user-sync-1"))
+        assertTrue(manager.hasCompletedOneTimeSetup("user-sync-one-time-test"))
+        assertTrue(manager.isEnvironmentReadyFor("user-sync-one-time-test"))
         assertEquals(com.msi.openchat.core.sync.PostLoginSyncState.Idle, manager.syncState.value)
     }
 

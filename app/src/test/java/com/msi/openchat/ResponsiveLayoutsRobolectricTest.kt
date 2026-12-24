@@ -153,7 +153,6 @@ class ResponsiveLayoutsRobolectricTest {
             R.layout.activity_signup,
             R.layout.fragment_auth,
             R.layout.fragment_app_lock,
-            R.layout.fragment_post_login_sync,
             R.layout.fragment_home,
             R.layout.fragment_chats,
             R.layout.fragment_chat,

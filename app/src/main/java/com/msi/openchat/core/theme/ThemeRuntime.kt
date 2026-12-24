@@ -47,13 +47,15 @@ class ThemeRuntime(
         observers.remove(observer)
     }
 
-    fun applyConfig(newConfig: ThemeConfig): ResolvedTheme {
+    fun applyConfig(newConfig: ThemeConfig, cleanupUnusedWallpapers: Boolean = true): ResolvedTheme {
         val oldConfig = _config.value
         val oldResolved = _resolvedTheme.value
         val persisted = repository.saveConfig(
             newConfig.copy(updatedAtMs = System.currentTimeMillis())
         )
-        repository.cleanupUnusedWallpapers(oldConfig, persisted)
+        if (cleanupUnusedWallpapers) {
+            repository.cleanupUnusedWallpapers(oldConfig, persisted)
+        }
 
         if (oldConfig.mode != persisted.mode) {
             applyNightMode(persisted.mode)

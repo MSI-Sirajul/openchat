@@ -376,7 +376,7 @@ class AuthFragment : Fragment() {
                             dismissAuthStatusDialogIfShowing()
                             dismissConfirmEmailDialogIfShowing()
                             setAuthBackdropBlurred(false)
-                            (activity as? MainActivity)?.navigateToPostLoginSync(forceRefresh = true)
+                            (activity as? MainActivity)?.navigateToHome(requestNotificationSetup = true)
                             return@collect
                         }
 

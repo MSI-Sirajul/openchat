@@ -156,11 +156,9 @@ class GlassBlurAndEdgeToEdgeTest {
             assertEquals(0, vm.draftResolved.value.glass.dialogBlurPx)
             assertEquals(255, vm.draftResolved.value.glass.cardFillAlpha)
 
-            // Re-enable, set 65%, Apply, and verify persisted in ThemeRepository
+            // Re-enable, set 65%, and verify auto-saved immediately in ThemeRepository
             glassSwitch.performClick()
             vm.setGlassEffectStrength(65f)
-            pumpMainLooper(3)
-            studio.findViewById<View>(R.id.btn_apply_theme).performClick()
             pumpMainLooper(4)
 
             val reloaded = ThemeRepository(context).loadConfig()
@@ -460,39 +458,20 @@ class GlassBlurAndEdgeToEdgeTest {
     }
 
     @Test
-    fun `PostLoginSyncFragment uses gear-spring Lottie with transparent cardless progress backdrop`() {
-        val uid = "sync_ui_user"
+    fun `UserEnvironmentSyncManager persists one-time setup flag across reset`() {
+        val uid = "sync_one_time_user"
         ServiceLocator.sessionManager.saveSession("tok_sync", "ref_sync", uid, "sync@openchat.app")
         ServiceLocator.onUserLoggedIn(uid)
-        ServiceLocator.userEnvironmentSyncManager.reset()
+        val manager = ServiceLocator.userEnvironmentSyncManager
+        manager.reset()
+        manager.markCompletedOfflineFallback(uid)
+        assertTrue(manager.hasCompletedOneTimeSetup(uid))
+        assertTrue(manager.isEnvironmentReadyFor(uid))
 
-        val hostController = Robolectric.buildActivity(androidx.fragment.app.FragmentActivity::class.java).setup()
-        val activity = hostController.get()
-        activity.setTheme(R.style.Theme_MyApplication)
-        try {
-            val syncFragment = com.msi.openchat.feature.sync.PostLoginSyncFragment.newInstance(forceRefresh = false)
-            activity.supportFragmentManager.commit(allowStateLoss = true) {
-                replace(android.R.id.content, syncFragment)
-            }
-            pumpMainLooper(5)
-
-            val root = syncFragment.requireView()
-            val gearLottie = root.findViewById<com.airbnb.lottie.LottieAnimationView>(R.id.lottieSyncGear)
-            val cardLogo = root.findViewById<View>(R.id.cardSyncLogo)
-            val cardProgress = root.findViewById<View>(R.id.cardSyncProgress)
-            val progressBar = root.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(
-                R.id.progressSyncBar
-            )
-            assertNotNull(gearLottie)
-            assertNotNull(cardLogo)
-            assertNotNull(cardProgress)
-            assertNotNull(progressBar)
-
-            assertEquals(Color.TRANSPARENT, (cardLogo.background as? ColorDrawable)?.color)
-            assertEquals(Color.TRANSPARENT, (cardProgress.background as? ColorDrawable)?.color)
-        } finally {
-            hostController.pause().stop().destroy()
-            shadowOf(Looper.getMainLooper()).idle()
-        }
+        // Resetting in-memory sync state must NOT clear the persisted one-time setup completion.
+        manager.reset()
+        assertTrue(manager.hasCompletedOneTimeSetup(uid))
+        assertTrue(manager.isEnvironmentReadyFor(uid))
+        assertEquals(com.msi.openchat.core.sync.PostLoginSyncState.Idle, manager.syncState.value)
     }
 }

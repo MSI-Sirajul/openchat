@@ -66,21 +66,56 @@ class UserEnvironmentSyncManager(
     private val _syncState = MutableStateFlow<PostLoginSyncState>(PostLoginSyncState.Idle)
     val syncState: StateFlow<PostLoginSyncState> = _syncState.asStateFlow()
 
+    private val setupPrefs by lazy {
+        context.applicationContext.getSharedPreferences(SETUP_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     @Volatile
     private var readyUserId: String? = null
 
+    fun hasCompletedOneTimeSetup(userId: String?): Boolean {
+        if (userId.isNullOrBlank()) return false
+        if (readyUserId == userId) return true
+        if (setupPrefs.getBoolean(oneTimeSetupKey(userId), false)) {
+            readyUserId = userId
+            return true
+        }
+        val persistedReady = try {
+            if (ServiceLocator.sessionManager.getUserId() == userId) {
+                val cached = ServiceLocator.database.userEnvironmentStore().getCachedSnapshot()
+                cached?.userId == userId && cached.environmentReady
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+        if (persistedReady) {
+            markOneTimeSetupDone(userId)
+            return true
+        }
+        return false
+    }
+
     fun isEnvironmentReadyFor(userId: String?): Boolean {
-        return !userId.isNullOrBlank() && readyUserId == userId
+        return hasCompletedOneTimeSetup(userId)
+    }
+
+    private fun markOneTimeSetupDone(userId: String) {
+        if (userId.isBlank()) return
+        readyUserId = userId
+        setupPrefs.edit().putBoolean(oneTimeSetupKey(userId), true).apply()
     }
 
     fun reset() {
+        // Only reset in-memory sync state; never wipe the persisted one-time setup flag.
         readyUserId = null
         _syncState.value = PostLoginSyncState.Idle
     }
 
     fun markCompletedOfflineFallback(userId: String) {
         if (userId.isBlank()) return
-        readyUserId = userId
+        markOneTimeSetupDone(userId)
         _syncState.value = PostLoginSyncState.Completed(userId = userId, usedOfflineFallback = true)
     }
 
@@ -114,7 +149,7 @@ class UserEnvironmentSyncManager(
 
             val isOnline = ServiceLocator.networkMonitor.status.value.isConnected
             if (!forceRemoteRefresh && cachedEnv?.environmentReady == true && !isOnline) {
-                readyUserId = userId
+                markOneTimeSetupDone(userId)
                 _syncState.value = PostLoginSyncState.Completed(userId = userId, usedOfflineFallback = true)
                 return@withLock true
             }
@@ -306,7 +341,7 @@ class UserEnvironmentSyncManager(
                     com.msi.openchat.core.backend.BackendManager.outbox.drainAll()
                 } catch (_: Exception) {}
 
-                readyUserId = userId
+                markOneTimeSetupDone(userId)
                 _syncState.value = PostLoginSyncState.Completed(
                     userId = userId,
                     usedOfflineFallback = !remoteConvsOk && hasSavedLocalData
@@ -321,7 +356,7 @@ class UserEnvironmentSyncManager(
             } catch (e: Exception) {
                 Log.e(tag, "syncUserEnvironment error: ${e.message}", e)
                 if (hasSavedLocalData) {
-                    readyUserId = userId
+                    markOneTimeSetupDone(userId)
                     _syncState.value = PostLoginSyncState.Completed(userId = userId, usedOfflineFallback = true)
                     true
                 } else {
@@ -384,5 +419,12 @@ class UserEnvironmentSyncManager(
             )
         }
         return sorted
+    }
+
+    companion object {
+        private const val SETUP_PREFS_NAME = "openchat_one_time_setup_prefs"
+        private const val KEY_ONE_TIME_SETUP_PREFIX = "one_time_setup_done_"
+
+        private fun oneTimeSetupKey(userId: String): String = "$KEY_ONE_TIME_SETUP_PREFIX$userId"
     }
 }

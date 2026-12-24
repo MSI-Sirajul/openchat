@@ -299,7 +299,6 @@ class ChatRealtimeAndBubbleSettingsTest {
             collectSliders(sectionContainer)
             assertTrue("Expected bubble sliders in CustomizeThemeActivity BUBBLES section", sliders.size >= 3)
 
-            val applyBtn = activity.findViewById<View>(R.id.btn_apply_theme)
             val resetSectionBtn = activity.findViewById<View>(R.id.btn_reset_section_theme)
 
             // Update preferences via SessionManager & verify ThemeRuntime synchronizes cleanly
@@ -359,13 +358,11 @@ class ChatRealtimeAndBubbleSettingsTest {
             )
             assertEquals(expectedScaledPx, bodyText.textSize, 0.5f)
 
-            // Section reset + Apply restores bubble defaults
+            // Section reset auto-saves and restores bubble defaults
             resetSectionBtn.performClick()
             pumpMainLooper(4)
             val resetDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
             resetDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
-            pumpMainLooper(4)
-            applyBtn.performClick()
             pumpMainLooper(6)
 
             assertEquals(SessionManager.DEFAULT_BUBBLE_CORNER_RADIUS_DP, session.getBubbleCornerRadiusDp(), 0.01f)
@@ -391,7 +388,6 @@ class ChatRealtimeAndBubbleSettingsTest {
             pumpMainLooper(6)
 
             val sectionContainer = activity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
-            val applyBtn = activity.findViewById<View>(R.id.btn_apply_theme)
 
             // Collect transparency slider (3rd slider in BUBBLES: cornerRadius, sizeScale, transparency)
             val sliders = mutableListOf<Slider>()
@@ -424,8 +420,7 @@ class ChatRealtimeAndBubbleSettingsTest {
             colorDialog.dismiss()
             pumpMainLooper(2)
 
-            // Apply and verify SessionManager + ChatMessageAdapter match
-            applyBtn.performClick()
+            // Verify SessionManager + ChatMessageAdapter auto-saved immediately
             pumpMainLooper(6)
             assertEquals(60f, session.getBubbleTransparencyPercent(), 0.01f)
 
@@ -488,7 +483,6 @@ class ChatRealtimeAndBubbleSettingsTest {
             pumpMainLooper(6)
 
             val sectionContainer = studioActivity.findViewById<LinearLayout>(R.id.layout_theme_section_content)
-            val applyBtn = studioActivity.findViewById<View>(R.id.btn_apply_theme)
             val vm = androidx.lifecycle.ViewModelProvider(studioActivity)[com.msi.openchat.feature.settings.CustomizeThemeViewModel::class.java]
 
             assertEquals(AppBackgroundConfig.TYPE_DEFAULT, vm.draftConfig.value.global.wallpaper.type)
@@ -517,8 +511,7 @@ class ChatRealtimeAndBubbleSettingsTest {
             assertEquals(AppBackgroundConfig.TYPE_SOLID, vm.draftConfig.value.global.wallpaper.type)
             assertEquals("#DCEBFB", vm.draftConfig.value.global.wallpaper.value)
 
-            applyBtn.performClick()
-            pumpMainLooper(6)
+            // Auto-saved immediately without a manual Apply button
             assertEquals(AppBackgroundConfig.TYPE_SOLID, session.getAppBackgroundConfig().type)
             assertEquals("#DCEBFB", session.getAppBackgroundConfig().value)
 
