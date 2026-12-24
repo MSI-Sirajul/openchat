@@ -126,6 +126,9 @@ object VideoCallManager {
     private var localRenderer: SurfaceViewRenderer? = null
     @Volatile
     private var remoteRenderer: SurfaceViewRenderer? = null
+    private val initializedRenderers = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<SurfaceViewRenderer, Boolean>())
+    )
 
     // Queued ICE candidates to prevent crashes if candidates arrive before remote SDP is set
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
@@ -253,30 +256,65 @@ object VideoCallManager {
         }
     }
 
+    private fun ensureRendererInitialized(
+        renderer: SurfaceViewRenderer,
+        scalingType: RendererCommon.ScalingType,
+        mirror: Boolean
+    ) {
+        if (initializedRenderers.add(renderer)) {
+            try {
+                renderer.init(rootEglBase.eglBaseContext, null)
+                renderer.setEnableHardwareScaler(!isEmulator())
+            } catch (t: Throwable) {
+                initializedRenderers.remove(renderer)
+                Log.w(TAG, "Renderer init failed: ${t.message}")
+            }
+        }
+        try {
+            renderer.setScalingType(scalingType)
+            renderer.setMirror(mirror)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Renderer config update failed: ${t.message}")
+        }
+    }
+
+    /**
+     * Releases a SurfaceViewRenderer only if it was initialized by this manager.
+     * Avoids calling clearImage() immediately before release(), which races with EGL teardown
+     * and triggers "call to OpenGL ES API with no current context".
+     */
+    fun releaseRenderer(renderer: SurfaceViewRenderer?) {
+        if (renderer == null) return
+        if (initializedRenderers.remove(renderer)) {
+            try {
+                renderer.release()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Renderer release failed: ${t.message}")
+            }
+        }
+    }
+
     /**
      * Prepares and attaches local camera preview to the provided SurfaceViewRenderer
      */
     fun attachLocalRenderer(renderer: SurfaceViewRenderer) {
         val previous = localRenderer
-        if (previous === renderer) return
-        if (previous != null) {
+        if (previous === renderer && initializedRenderers.contains(renderer)) return
+        if (previous != null && previous !== renderer) {
             try { localVideoTrack?.removeSink(previous) } catch (_: Exception) {}
         }
         localRenderer = renderer
-        try {
-            renderer.init(rootEglBase.eglBaseContext, null)
-            renderer.setEnableHardwareScaler(!isEmulator())
-            renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-            renderer.setMirror(_uiState.value.isFrontCamera)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Local renderer already initialized or failed: ${t.message}")
-        }
+        ensureRendererInitialized(
+            renderer = renderer,
+            scalingType = RendererCommon.ScalingType.SCALE_ASPECT_FILL,
+            mirror = _uiState.value.isFrontCamera
+        )
 
         runOnRtc {
             if (isDisposing.get()) return@runOnRtc
             setupLocalMediaTracks()
-            if (localRenderer === renderer && !isDisposing.get()) {
-                localVideoTrack?.addSink(renderer)
+            if (localRenderer === renderer && initializedRenderers.contains(renderer) && !isDisposing.get()) {
+                try { localVideoTrack?.addSink(renderer) } catch (_: Exception) {}
                 _uiState.value = _uiState.value.copy(isLocalPreviewReady = true)
             }
         }
@@ -287,23 +325,20 @@ object VideoCallManager {
      */
     fun attachRemoteRenderer(renderer: SurfaceViewRenderer) {
         val previous = remoteRenderer
-        if (previous === renderer) return
-        if (previous != null) {
+        if (previous === renderer && initializedRenderers.contains(renderer)) return
+        if (previous != null && previous !== renderer) {
             try { remoteVideoTrack?.removeSink(previous) } catch (_: Exception) {}
         }
         remoteRenderer = renderer
-        try {
-            renderer.init(rootEglBase.eglBaseContext, null)
-            renderer.setEnableHardwareScaler(!isEmulator())
-            renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-            renderer.setMirror(false)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Remote renderer already initialized or failed: ${t.message}")
-        }
+        ensureRendererInitialized(
+            renderer = renderer,
+            scalingType = RendererCommon.ScalingType.SCALE_ASPECT_FIT,
+            mirror = false
+        )
 
         runOnRtc {
-            if (remoteRenderer === renderer && !isDisposing.get()) {
-                remoteVideoTrack?.addSink(renderer)
+            if (remoteRenderer === renderer && initializedRenderers.contains(renderer) && !isDisposing.get()) {
+                try { remoteVideoTrack?.addSink(renderer) } catch (_: Exception) {}
             }
         }
     }
@@ -317,6 +352,11 @@ object VideoCallManager {
         try {
             local?.let { localVideoTrack?.removeSink(it) }
         } catch (_: Exception) {}
+        if (local != null) {
+            runOnRtc {
+                try { localVideoTrack?.removeSink(local) } catch (_: Exception) {}
+            }
+        }
     }
 
     /**
@@ -334,6 +374,12 @@ object VideoCallManager {
         try {
             remote?.let { remoteVideoTrack?.removeSink(it) }
         } catch (_: Exception) {}
+        if (local != null || remote != null) {
+            runOnRtc {
+                try { local?.let { localVideoTrack?.removeSink(it) } } catch (_: Exception) {}
+                try { remote?.let { remoteVideoTrack?.removeSink(it) } } catch (_: Exception) {}
+            }
+        }
     }
 
     private fun setupLocalMediaTracks() {
@@ -1429,10 +1475,14 @@ object VideoCallManager {
             VideoCallService.stopService(ctx)
         }
 
+        val localToDetach = localRenderer
+        val remoteToDetach = remoteRenderer
         detachRenderers()
 
         runOnRtc {
             try {
+                try { localToDetach?.let { localVideoTrack?.removeSink(it) } } catch (_: Exception) {}
+                try { remoteToDetach?.let { remoteVideoTrack?.removeSink(it) } } catch (_: Exception) {}
                 val unattachedVideoTrack = localVideoTrack
                 val unattachedAudioTrack = localAudioTrack
                 try { localVideoTrack?.setEnabled(false) } catch (_: Exception) {}

@@ -688,33 +688,30 @@ class VideoCallActivity : AppCompatActivity() {
         com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(this, dlg)
     }
 
-    private fun releaseLocalRenderer() {
+    private fun detachLocalRendererOnly() {
         try {
             videoService?.detachLocalRenderer() ?: VideoCallManager.detachLocalRenderer()
         } catch (_: Throwable) {}
-        val localView = localPreviewFragment.getLocalVideoView()
-        if (localRendererAttached) {
+        if (isVideoSwapped) {
+            remoteRendererAttached = false
+        } else {
             localRendererAttached = false
-            try { localView?.clearImage() } catch (_: Throwable) {}
-            try { localView?.release() } catch (_: Throwable) {}
         }
     }
 
-    private fun releaseRenderers() {
+    private fun detachAllRenderersOnly() {
         try {
             videoService?.detachRenderers() ?: VideoCallManager.detachRenderers()
         } catch (_: Throwable) {}
+        localRendererAttached = false
+        remoteRendererAttached = false
+    }
+
+    private fun releaseRenderers() {
+        detachAllRenderersOnly()
         val localView = localPreviewFragment.getLocalVideoView()
-        if (localRendererAttached) {
-            localRendererAttached = false
-            try { localView?.clearImage() } catch (_: Throwable) {}
-            try { localView?.release() } catch (_: Throwable) {}
-        }
-        if (remoteRendererAttached) {
-            remoteRendererAttached = false
-            try { binding.remoteVideoView.clearImage() } catch (_: Throwable) {}
-            try { binding.remoteVideoView.release() } catch (_: Throwable) {}
-        }
+        VideoCallManager.releaseRenderer(localView)
+        VideoCallManager.releaseRenderer(binding.remoteVideoView)
     }
 
     private fun endOrCancelCall(reason: String) {
@@ -1218,7 +1215,7 @@ class VideoCallActivity : AppCompatActivity() {
                     remoteRendererAttached = true
                 }
             } else {
-                releaseLocalRenderer()
+                detachLocalRendererOnly()
             }
             binding.fragmentCallHeader.visibility = View.GONE
             binding.layoutBottomControls.visibility = View.GONE
@@ -1263,9 +1260,13 @@ class VideoCallActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        releaseRenderers()
         if (isTerminating || isFinishing) {
+            releaseRenderers()
             releaseCallWakeLock()
+        } else {
+            // Detach sinks without destroying EGL contexts during transient backgrounding
+            // so returning to the call avoids unnecessary EGL re-creation races.
+            detachAllRenderersOnly()
         }
         super.onStop()
     }
