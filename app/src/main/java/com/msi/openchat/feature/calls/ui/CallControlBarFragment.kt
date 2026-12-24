@@ -110,6 +110,10 @@ class CallControlBarFragment : Fragment() {
 
             b.layoutActiveControls.setPadding((10f * density).toInt(), (10f * density).toInt(), (10f * density).toInt(), (10f * density).toInt())
             b.cardControlDock.radius = 28f * density
+            b.cardControlDock.clipChildren = true
+            b.cardControlDock.clipToPadding = true
+            b.layoutActiveControls.clipChildren = true
+            b.layoutActiveControls.clipToPadding = true
             b.groupCameraToggle.visibility = View.VISIBLE
             b.groupSwitchCamera.visibility = View.VISIBLE
             b.textMuteLabel.visibility = View.GONE
@@ -119,9 +123,11 @@ class CallControlBarFragment : Fragment() {
             listOf(b.btnMute, b.btnCameraToggle, b.btnSwitchCamera, b.btnSpeaker).forEach { btn ->
                 btn.layoutParams = btn.layoutParams.apply { width = btnSize; height = btnSize }
                 btn.setPadding(pad, pad, pad, pad)
+                btn.elevation = 1f * density
             }
             b.btnEndCall.layoutParams = b.btnEndCall.layoutParams.apply { width = endSize; height = endSize }
             b.btnEndCall.setPadding(endPad, endPad, endPad, endPad)
+            b.btnEndCall.elevation = 4f * density
             b.btnEndCall.contentDescription = getString(R.string.call_video_end_cd)
 
             listOf(b.groupMute, b.groupCameraToggle, b.groupSwitchCamera, b.groupSpeaker).forEach { grp ->
@@ -140,20 +146,32 @@ class CallControlBarFragment : Fragment() {
             b.layoutActiveControls.addView(b.groupEndCall)
             b.layoutActiveControls.addView(b.groupSpeaker)
 
-            b.layoutActiveControls.setPadding((14f * density).toInt(), (9f * density).toInt(), (14f * density).toInt(), (9f * density).toInt())
-            b.cardControlDock.radius = 26f * density
+            // Cardless floating action buttons in Audio Call mode: zero container background, stroke, or card elevation.
+            b.cardControlDock.setCardBackgroundColor(Color.TRANSPARENT)
+            b.cardControlDock.strokeWidth = 0
+            b.cardControlDock.cardElevation = 0f
+            b.cardControlDock.clipChildren = false
+            b.cardControlDock.clipToPadding = false
+            b.layoutActiveControls.clipChildren = false
+            b.layoutActiveControls.clipToPadding = false
+            b.layoutActiveControls.setPadding((12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt(), (8f * density).toInt())
+
             b.groupCameraToggle.visibility = View.GONE
             b.groupSwitchCamera.visibility = View.GONE
             b.textMuteLabel.visibility = View.VISIBLE
             b.textSpeakerLabel.visibility = View.VISIBLE
             b.textEndLabel.visibility = View.VISIBLE
 
+            val fabElevation = 6f * density
+            val endFabElevation = 9f * density
             listOf(b.btnMute, b.btnSpeaker).forEach { btn ->
                 btn.layoutParams = btn.layoutParams.apply { width = btnSize; height = btnSize }
                 btn.setPadding(pad, pad, pad, pad)
+                btn.elevation = fabElevation
             }
             b.btnEndCall.layoutParams = b.btnEndCall.layoutParams.apply { width = endSize; height = endSize }
             b.btnEndCall.setPadding(endPad, endPad, endPad, endPad)
+            b.btnEndCall.elevation = endFabElevation
             b.btnEndCall.contentDescription = getString(R.string.call_end_voice_cd)
 
             (b.groupMute.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = gap
@@ -238,7 +256,9 @@ class CallControlBarFragment : Fragment() {
         val darkUi = latestDarkSurface || (resolved?.isDark == true)
 
         val normalBg = when {
+            latestDarkSurface && !isVideoMode -> 0xB8182234.toInt()
             latestDarkSurface -> 0x3DFFFFFF
+            resolved != null && !isVideoMode -> ColorUtils.blendARGB(resolved.global.surface, resolved.global.primary, if (resolved.isDark) 0.14f else 0.05f)
             resolved != null -> ColorUtils.blendARGB(resolved.global.surfaceVariant, resolved.global.primary, if (resolved.isDark) 0.12f else 0.06f)
             else -> ContextCompat.getColor(ctx, R.color.color_call_control_btn_bg)
         }
@@ -318,21 +338,44 @@ class CallControlBarFragment : Fragment() {
         val b = _binding ?: return
         val density = resources.displayMetrics.density
 
-        val dockBg = when {
-            darkSurface -> 0xB80E1624.toInt()
-            resolved.isAmoled -> resolved.global.surface
-            else -> ColorUtils.setAlphaComponent(resolved.global.surface, 238)
-        }
-        val dockStroke = if (darkSurface) 0x30FFFFFF else resolved.global.cardStroke
-        val labelColor = if (darkSurface) 0xFFE2E8F0.toInt() else resolved.global.secondaryText
+        val labelColor = if (darkSurface) 0xFFF1F5F9.toInt() else resolved.global.secondaryText
         val ctx = context ?: return
         val endLabelColor = if (darkSurface) 0xFFFFB4AB.toInt() else ContextCompat.getColor(ctx, R.color.color_call_decline_label)
 
-        b.cardControlDock.setCardBackgroundColor(dockBg)
-        b.cardControlDock.strokeColor = dockStroke
-        b.cardControlDock.strokeWidth = (1f * density).toInt().coerceAtLeast(1)
-        b.cardControlDock.radius = if (isVideoMode) 28f * density else 26f * density
-        b.cardControlDock.cardElevation = if (resolved.isAmoled && !darkSurface) 0f else 8f * density
+        if (isVideoMode) {
+            val dockBg = when {
+                darkSurface -> 0xB80E1624.toInt()
+                resolved.isAmoled -> resolved.global.surface
+                else -> ColorUtils.setAlphaComponent(resolved.global.surface, 238)
+            }
+            val dockStroke = if (darkSurface) 0x30FFFFFF else resolved.global.cardStroke
+            b.cardControlDock.setCardBackgroundColor(dockBg)
+            b.cardControlDock.strokeColor = dockStroke
+            b.cardControlDock.strokeWidth = (1f * density).toInt().coerceAtLeast(1)
+            b.cardControlDock.radius = 28f * density
+            b.cardControlDock.cardElevation = if (resolved.isAmoled && !darkSurface) 0f else 8f * density
+        } else {
+            // Audio call uses direct elevated floating action buttons with no enclosing card box.
+            b.cardControlDock.setCardBackgroundColor(Color.TRANSPARENT)
+            b.cardControlDock.strokeWidth = 0
+            b.cardControlDock.cardElevation = 0f
+            b.cardControlDock.clipChildren = false
+            b.cardControlDock.clipToPadding = false
+            b.layoutActiveControls.clipChildren = false
+            b.layoutActiveControls.clipToPadding = false
+            val fabElevation = if (resolved.isAmoled && !darkSurface) 3f * density else 6f * density
+            val endFabElevation = if (resolved.isAmoled && !darkSurface) 5f * density else 9f * density
+            b.btnMute.elevation = fabElevation
+            b.btnSpeaker.elevation = fabElevation
+            b.btnEndCall.elevation = endFabElevation
+        }
+
+        val shadowRadius = if (!isVideoMode && darkSurface) 4f * density else 0f
+        val shadowDy = if (!isVideoMode && darkSurface) 1.5f * density else 0f
+        val shadowColor = if (!isVideoMode && darkSurface) 0x99000000.toInt() else Color.TRANSPARENT
+        listOf(b.textMuteLabel, b.textSpeakerLabel, b.textEndLabel).forEach { tv ->
+            tv.setShadowLayer(shadowRadius, 0f, shadowDy, shadowColor)
+        }
 
         b.textMuteLabel.setTextColor(labelColor)
         b.textSpeakerLabel.setTextColor(labelColor)

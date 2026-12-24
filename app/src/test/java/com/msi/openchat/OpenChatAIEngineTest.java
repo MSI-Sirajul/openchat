@@ -793,7 +793,7 @@ public class OpenChatAIEngineTest {
             String url = req.url().toString();
             if (url.endsWith("/models") || url.contains("/models?pageSize")) {
                 return jsonResponse(req, 200,
-                        "{\"models\":[{\"name\":\"models/gemini-2.5-flash\",\"displayName\":\"Gemini 2.5 Flash\","
+                        "{\"models\":[{\"name\":\"models/gemini-3.8-flash\",\"displayName\":\"Gemini 3.8 Flash\","
                                 + "\"supportedGenerationMethods\":[\"generateContent\"]}]}");
             }
             if (url.contains("gemini-retired-model")) {
@@ -811,7 +811,7 @@ public class OpenChatAIEngineTest {
         AIResponse resp = engine.getRequestManager().executeBlocking(req, null);
         assertTrue(resp.success);
         assertTrue(resp.fromFallback);
-        assertEquals("gemini-2.5-flash", resp.modelId);
+        assertEquals("gemini-4-hydrogen", resp.modelId);
         assertEquals("Gemini free-tier recovery worked!", resp.text);
     }
 

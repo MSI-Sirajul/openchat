@@ -446,7 +446,8 @@
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:paddingHorizontal="6dp"
-                android:paddingVertical="6dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="10dp"
                 android:overScrollMode="ifContentScrolls" />
 
             <!-- Conversation Empty State & Quick Starter Messages (Flat M3 Surface, No CardView) -->

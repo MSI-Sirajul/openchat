@@ -45,10 +45,10 @@ public final class AIModelManager {
     private static final long MEMORY_CACHE_TTL_MS = 10 * 60 * 1000L;
 
     private static final String[] CURATED_GEMINI_FREE_TIER_MODELS = new String[]{
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.0-flash",
-            "gemini-2.0-flash-lite"
+            "gemini-4-hydrogen",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite"
     };
 
     private static final class MemoryCacheEntry {
@@ -267,7 +267,7 @@ public final class AIModelManager {
         }
 
         if (providerType == AIProviderType.GEMINI) {
-            return mode == AIExecutionMode.FAST ? "gemini-2.5-flash-lite" : "gemini-2.5-flash";
+            return mode == AIExecutionMode.FAST ? "gemini-3.5-flash-lite" : "gemini-3.8-flash";
         }
         return null;
     }
@@ -381,10 +381,13 @@ public final class AIModelManager {
         if (info.capabilities.streamingSupported) score += 12;
         if (info.capabilities.structuredOutputSupported) score += 8;
 
-        // Quality tier preferences across popular free & stable models
-        if (lower.contains("gemini-2.5-flash")) score += 40;
-        else if (lower.contains("gemini-2.0-flash")) score += 30;
-        else if (lower.contains("gemini-2.5-pro")) score += (mode == AIExecutionMode.ADVANCED ? 48 : 26);
+        // Quality tier preferences across popular free & stable Gemini 3.x / 4 models
+        if (lower.contains("gemini-4-hydrogen")) score += 52;
+        else if (lower.contains("gemini-3.8-flash")) score += 46;
+        else if (lower.contains("gemini-3.5-flash-lite")) score += (mode == AIExecutionMode.FAST ? 50 : 40);
+        else if (lower.contains("gemini-3.1-flash-lite")) score += (mode == AIExecutionMode.FAST ? 44 : 36);
+        else if (lower.contains("gemini-3")) score += 34;
+        else if (lower.contains("gemini-2.0") || lower.contains("gemini-1.5")) score -= 80;
 
         if (lower.contains("llama-3.3-70b") || lower.contains("llama-3.1-70b")) score += 36;
         else if (lower.contains("deepseek")) score += 34;

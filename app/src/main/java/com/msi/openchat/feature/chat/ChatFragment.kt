@@ -112,6 +112,7 @@ class ChatFragment : Fragment() {
     private var inputBasePaddingTop: Int = 0
     private var inputBasePaddingRight: Int = 0
     private var inputBasePaddingBottom: Int = 0
+    private var pendingScrollRunnable: Runnable? = null
     private var hasSyncedInitialTranslations: Boolean = false
     private val interactionBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -594,11 +595,56 @@ class ChatFragment : Fragment() {
             if (ime.bottom > 0 && isEmojiPanelOpen) {
                 hideInlineEmojiPanel()
             }
-            if (chatMessageAdapter.itemCount > 0 && (wasNearBottomBeforeResize || isMessagesNearBottom(threshold = 4))) {
-                scrollToLatestMessage()
+            if (chatMessageAdapter.itemCount > 0 && (wasNearBottomBeforeResize || ime.bottom > 0 && isMessagesNearBottom(threshold = 5))) {
+                scrollToLatestMessage(smooth = false)
             }
             insets
         }
+
+        // Track every frame of the soft keyboard open/close animation so messages glide smoothly above the composer.
+        ViewCompat.setWindowInsetsAnimationCallback(
+            binding.coordinatorChat,
+            object : androidx.core.view.WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                private var shouldPinDuringAnim = false
+
+                override fun onPrepare(animation: androidx.core.view.WindowInsetsAnimationCompat) {
+                    if (animation.typeMask and WindowInsetsCompat.Type.ime() != 0) {
+                        shouldPinDuringAnim = wasNearBottomBeforeResize || isMessagesNearBottom(threshold = 5)
+                    }
+                }
+
+                override fun onProgress(
+                    insets: WindowInsetsCompat,
+                    runningAnimations: MutableList<androidx.core.view.WindowInsetsAnimationCompat>
+                ): WindowInsetsCompat {
+                    val hasImeAnim = runningAnimations.any { (it.typeMask and WindowInsetsCompat.Type.ime()) != 0 }
+                    if (hasImeAnim) {
+                        val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+                        val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                        lastNavBarBottomInset = navBars.bottom
+                        lastImeBottomInset = ime.bottom
+                        applyBottomInsetsForComposer()
+                        if (shouldPinDuringAnim && chatMessageAdapter.itemCount > 0) {
+                            pinMessagesBottomImmediate()
+                        }
+                    }
+                    return insets
+                }
+
+                override fun onEnd(animation: androidx.core.view.WindowInsetsAnimationCompat) {
+                    if (animation.typeMask and WindowInsetsCompat.Type.ime() != 0) {
+                        val currentIme = ViewCompat.getRootWindowInsets(binding.coordinatorChat)
+                            ?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: lastImeBottomInset
+                        lastImeBottomInset = currentIme
+                        applyBottomInsetsForComposer()
+                        if (shouldPinDuringAnim && chatMessageAdapter.itemCount > 0) {
+                            scrollToLatestMessage(smooth = false)
+                        }
+                        shouldPinDuringAnim = false
+                    }
+                }
+            }
+        )
         ViewCompat.requestApplyInsets(binding.coordinatorChat)
     }
 
@@ -624,20 +670,45 @@ class ChatFragment : Fragment() {
         }
     }
 
-    private fun scrollToLatestMessage() {
+    private fun pinMessagesBottomImmediate() {
         val b = _binding ?: return
-        b.recyclerMessages.post {
-            val safe = _binding ?: return@post
+        val count = chatMessageAdapter.itemCount
+        if (count <= 0) return
+        val lm = b.recyclerMessages.layoutManager as? LinearLayoutManager
+        if (lm != null) {
+            lm.scrollToPositionWithOffset(count - 1, -100000)
+        } else {
+            b.recyclerMessages.scrollToPosition(count - 1)
+        }
+    }
+
+    private fun scrollToLatestMessage(smooth: Boolean = false) {
+        val b = _binding ?: return
+        pendingScrollRunnable?.let { b.recyclerMessages.removeCallbacks(it) }
+        val scrollAction = Runnable {
+            val safe = _binding ?: return@Runnable
             val count = chatMessageAdapter.itemCount
-            if (count > 0) {
-                val lm = safe.recyclerMessages.layoutManager as? LinearLayoutManager
-                if (lm != null) {
-                    lm.scrollToPositionWithOffset(count - 1, -10000)
-                } else {
-                    safe.recyclerMessages.scrollToPosition(count - 1)
+            if (count <= 0) return@Runnable
+            val lastIndex = count - 1
+            val lm = safe.recyclerMessages.layoutManager as? LinearLayoutManager
+            if (smooth && lm != null) {
+                val lastVisible = lm.findLastVisibleItemPosition()
+                if (lastVisible != androidx.recyclerview.widget.RecyclerView.NO_POSITION && lastIndex - lastVisible <= 6) {
+                    safe.recyclerMessages.smoothScrollToPosition(lastIndex)
+                    // Confirm final offset once item height & composer inset settle so tall bubbles stay above composer.
+                    safe.recyclerMessages.postDelayed({
+                        val s = _binding ?: return@postDelayed
+                        if (chatMessageAdapter.itemCount > 0 && s.recyclerMessages.canScrollVertically(1)) {
+                            pinMessagesBottomImmediate()
+                        }
+                    }, 180L)
+                    return@Runnable
                 }
             }
+            pinMessagesBottomImmediate()
         }
+        pendingScrollRunnable = scrollAction
+        b.recyclerMessages.post(scrollAction)
     }
 
     override fun onResume() {
@@ -1845,9 +1916,15 @@ class ChatFragment : Fragment() {
             val newTailId = state.messages.lastOrNull()?.id
             val tailSenderId = state.messages.lastOrNull()?.senderId
             val currentUid = ServiceLocator.sessionManager.getUserId()
-            val nearBottom = isMessagesNearBottom(threshold = 3)
+            val nearBottom = isMessagesNearBottom(threshold = 4)
             val isNewTail = state.messages.isNotEmpty() && newTailId != null && newTailId != lastTailMessageId
-            val shouldScrollToBottom = isNewTail && (tailSenderId == currentUid || nearBottom)
+            val isFirstLoad = previousMessages == null
+            val shouldScrollToBottom = isNewTail && (
+                isFirstLoad ||
+                    tailSenderId == currentUid ||
+                    nearBottom ||
+                    (lastImeBottomInset > 0 && wasNearBottomBeforeResize)
+                )
             if (isNewTail && !nearBottom && tailSenderId != currentUid && previousMessages != null) {
                 val addedIncoming = (state.messages.size - previousMessages.size).coerceAtLeast(1)
                 jumpUnreadCount += addedIncoming
@@ -1862,7 +1939,7 @@ class ChatFragment : Fragment() {
             }
             chatMessageAdapter.submitList(state.messages) {
                 if (shouldScrollToBottom && chatMessageAdapter.itemCount > 0) {
-                    scrollToLatestMessage()
+                    scrollToLatestMessage(smooth = !isFirstLoad)
                 }
                 if (isSearchBarOpen) {
                     updateInChatSearchMatches(binding.etChatSearch.text?.toString().orEmpty(), jumpToLatest = false)
@@ -2214,6 +2291,8 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        pendingScrollRunnable?.let { _binding?.recyclerMessages?.removeCallbacks(it) }
+        pendingScrollRunnable = null
         if (::chatMessageAdapter.isInitialized) {
             chatMessageAdapter.hideQuickActions()
         }

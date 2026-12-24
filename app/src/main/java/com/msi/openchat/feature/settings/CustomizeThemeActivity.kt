@@ -189,7 +189,6 @@ class CustomizeThemeActivity : ThemedActivity() {
                 positiveIsDestructive = true,
                 onPositive = {
                     viewModel.resetAll()
-                    com.msi.openchat.core.motion.AppMotion.animateThemeCrossfade(this)
                     Toast.makeText(this, getString(R.string.settings_app_background_reset_toast), Toast.LENGTH_SHORT).show()
                 }
             )

@@ -10,7 +10,6 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -303,9 +302,12 @@ object AppMotion {
         } catch (_: Throwable) {}
     }
 
+    private val lastThemeWaveAtMs = java.util.WeakHashMap<View, Long>()
+    private const val THEME_WAVE_DEBOUNCE_MS = 160L
+
     /**
-     * Silky GPU-composited diagonal/luminous wave reveal for theme mode & token changes.
-     * Uses zero Bitmap captures and safely cancels overlapping waves across rapid switches.
+     * Silky RenderThread-composited diagonal wave sweep for theme mode & token changes.
+     * Uses zero Bitmap captures, zero per-frame shader redraws, and debounces overlapping calls.
      */
     @JvmStatic
     fun animateThemeCrossfade(activity: Activity?) {
@@ -314,20 +316,29 @@ object AppMotion {
         val content = activity.findViewById<View>(android.R.id.content) ?: return
         if (!content.isAttachedToWindow) return
 
+        val now = SystemClock.elapsedRealtime()
+        val prevAt = lastThemeWaveAtMs[content] ?: 0L
+        if (now - prevAt in 0L until THEME_WAVE_DEBOUNCE_MS) return
+        lastThemeWaveAtMs[content] = now
+
         val lowEnd = DevicePerformanceTier.isLowEnd(activity)
-        val crossfadeMs = if (lowEnd) 150L else 240L
+        val crossfadeMs = if (lowEnd) 150L else 230L
         content.animate().cancel()
-        content.alpha = 0.90f
+        content.alpha = 0.92f
         content.animate()
             .alpha(1f)
             .setDuration(crossfadeMs)
             .setInterpolator(EMPHASIZED_DECEL)
+            .withLayer()
             .setListener(null)
             .start()
 
         // Skip transient wave sweep overlay during Robolectric unit tests or detached windows
         if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
         val overlayParent = (activity.window?.decorView as? ViewGroup) ?: (content as? ViewGroup) ?: return
+        val parentW = overlayParent.width.toFloat()
+        val parentH = overlayParent.height.toFloat()
+        if (parentW <= 0f || parentH <= 0f) return
 
         val resolved = try {
             if (ServiceLocator.contextOrNull() != null) {
@@ -340,14 +351,11 @@ object AppMotion {
         }
         val waveTint = resolved?.global?.primary ?: Color.parseColor("#3B82F6")
         val waveSecondary = resolved?.global?.accent ?: waveTint
+        val isDark = resolved?.isDark == true
 
         (overlayParent.getTag(R.id.tag_theme_wave_animator) as? ValueAnimator)?.cancel()
         val waveView = (overlayParent.getTag(R.id.tag_theme_wave_overlay) as? ThemeWaveSweepView)
             ?: ThemeWaveSweepView(activity).also {
-                it.layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
                 overlayParent.setTag(R.id.tag_theme_wave_overlay, it)
                 overlayParent.addView(it)
             }
@@ -355,17 +363,44 @@ object AppMotion {
             (waveView.parent as? ViewGroup)?.removeView(waveView)
             overlayParent.addView(waveView)
         }
-        waveView.bringToFront()
-        waveView.configureColors(waveTint, waveSecondary, isDark = resolved?.isDark == true)
-        waveView.visibility = View.VISIBLE
-        waveView.setProgress(0f)
 
-        val waveDurationMs = if (lowEnd) 230L else 360L
+        val diag = hypot(parentW.toDouble(), parentH.toDouble()).toFloat().coerceAtLeast(1f)
+        val bandW = (diag * 0.56f).toInt().coerceAtLeast(1)
+        val bandH = (diag * 1.65f).toInt().coerceAtLeast(1)
+        val lp = waveView.layoutParams
+        if (lp == null || lp.width != bandW || lp.height != bandH) {
+            waveView.layoutParams = ViewGroup.LayoutParams(bandW, bandH)
+        }
+        waveView.pivotX = bandW * 0.5f
+        waveView.pivotY = bandH * 0.5f
+        waveView.rotation = Math.toDegrees(kotlin.math.atan2(parentH.toDouble(), parentW.toDouble())).toFloat()
+        waveView.configureColors(waveTint, waveSecondary, isDark = isDark)
+        waveView.bringToFront()
+        waveView.visibility = View.VISIBLE
+        waveView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+        val nx = parentW / diag
+        val ny = parentH / diag
+        val startDist = -bandW * 0.72f
+        val endDist = diag + bandW * 0.72f
+        val cxOffset = (parentW - bandW) * 0.5f
+        val cyOffset = (parentH - bandH) * 0.5f
+        val peakAlpha = if (isDark) 0.34f else 0.28f
+
+        waveView.translationX = cxOffset + (startDist - diag * 0.5f) * nx
+        waveView.translationY = cyOffset + (startDist - diag * 0.5f) * ny
+        waveView.alpha = 0f
+
+        val waveDurationMs = if (lowEnd) 260L else 420L
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = waveDurationMs
             interpolator = EMPHASIZED_DECEL
             addUpdateListener { anim ->
-                waveView.setProgress(anim.animatedValue as Float)
+                val p = anim.animatedValue as Float
+                val dist = startDist + (endDist - startDist) * p
+                waveView.translationX = cxOffset + (dist - diag * 0.5f) * nx
+                waveView.translationY = cyOffset + (dist - diag * 0.5f) * ny
+                waveView.alpha = peakAlpha * kotlin.math.sin(p * Math.PI).toFloat().coerceIn(0f, 1f)
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -380,6 +415,8 @@ object AppMotion {
                     if (overlayParent.getTag(R.id.tag_theme_wave_animator) === this@apply) {
                         overlayParent.setTag(R.id.tag_theme_wave_animator, null)
                     }
+                    waveView.setLayerType(View.LAYER_TYPE_NONE, null)
+                    waveView.alpha = 0f
                     waveView.visibility = View.GONE
                     (waveView.parent as? ViewGroup)?.removeView(waveView)
                     overlayParent.setTag(R.id.tag_theme_wave_overlay, null)
@@ -676,28 +713,24 @@ object AppMotion {
     }
 
     /**
-     * Lightweight GPU-composited wave sweep overlay rendered with a pre-allocated LinearGradient + Matrix.
+     * Static gradient band translated purely via RenderThread properties (translationX/translationY/alpha)
+     * with a hardware layer active during the animation — zero per-frame shader matrix updates or redraws.
      */
     private class ThemeWaveSweepView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val shaderMatrix = Matrix()
         private val shaderColors = IntArray(5)
-        private val shaderStops = floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+        private val shaderStops = floatArrayOf(0f, 0.28f, 0.5f, 0.72f, 1f)
         private var cachedShader: LinearGradient? = null
-        private var cachedDiag: Float = 0f
-        private var cachedBandWidth: Float = 0f
-        private var cachedAngleDeg: Float = 0f
-        private var progress: Float = 0f
         @ColorInt private var primaryColor: Int = Color.WHITE
         @ColorInt private var secondaryColor: Int = Color.WHITE
         private var isDark: Boolean = false
         private var cachedWidth = -1
-        private var cachedHeight = -1
 
         init {
             isClickable = false
             isFocusable = false
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setWillNotDraw(false)
         }
 
         fun configureColors(@ColorInt primary: Int, @ColorInt accent: Int, isDark: Boolean) {
@@ -709,38 +742,27 @@ object AppMotion {
             this.isDark = isDark
             cachedWidth = -1
             cachedShader = null
-        }
-
-        fun setProgress(value: Float) {
-            progress = value.coerceIn(0f, 1f)
             invalidate()
         }
 
-        private fun ensureShader(w: Float, h: Float) {
+        private fun ensureShader(w: Float) {
             val wi = w.toInt()
-            val hi = h.toInt()
-            if (cachedShader != null && cachedWidth == wi && cachedHeight == hi) return
-
+            if (cachedShader != null && cachedWidth == wi) return
             cachedWidth = wi
-            cachedHeight = hi
-            cachedDiag = hypot(w.toDouble(), h.toDouble()).toFloat().coerceAtLeast(1f)
-            cachedBandWidth = cachedDiag * 0.48f
-            cachedAngleDeg = Math.toDegrees(kotlin.math.atan2(h.toDouble(), w.toDouble())).toFloat()
 
             val crestColor = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.35f)
-            val highlightColor = ColorUtils.blendARGB(crestColor, Color.WHITE, if (isDark) 0.25f else 0.45f)
-            val shoulderColor = ColorUtils.setAlphaComponent(crestColor, 115)
+            val highlightColor = ColorUtils.blendARGB(crestColor, Color.WHITE, if (isDark) 0.32f else 0.55f)
+            val shoulderColor = ColorUtils.setAlphaComponent(crestColor, 145)
             shaderColors[0] = Color.TRANSPARENT
             shaderColors[1] = shoulderColor
             shaderColors[2] = highlightColor
             shaderColors[3] = shoulderColor
             shaderColors[4] = Color.TRANSPARENT
 
-            val halfBand = cachedBandWidth * 0.5f
             cachedShader = LinearGradient(
-                -halfBand,
                 0f,
-                halfBand,
+                0f,
+                w,
                 0f,
                 shaderColors,
                 shaderStops,
@@ -753,26 +775,7 @@ object AppMotion {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-
-            // Cosine envelope fades wave cleanly in and out
-            val envelope = kotlin.math.sin(progress * Math.PI).toFloat().coerceIn(0f, 1f)
-            val peakAlpha = ((if (isDark) 58f else 48f) * envelope).toInt().coerceIn(0, 80)
-            if (peakAlpha <= 1) return
-
-            ensureShader(w, h)
-            val shader = cachedShader ?: return
-
-            val diag = cachedDiag
-            val bandWidth = cachedBandWidth
-            val travel = diag + bandWidth * 2f
-            val centerDist = -bandWidth + travel * progress
-            val nx = w / diag
-            val ny = h / diag
-
-            shaderMatrix.setRotate(cachedAngleDeg)
-            shaderMatrix.postTranslate(centerDist * nx, centerDist * ny)
-            shader.setLocalMatrix(shaderMatrix)
-            paint.alpha = peakAlpha
+            ensureShader(w)
             canvas.drawRect(0f, 0f, w, h, paint)
         }
     }

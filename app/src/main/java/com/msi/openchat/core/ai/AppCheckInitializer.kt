@@ -25,21 +25,31 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (BuildConfig.DEBUG) {
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+            val persistenceKey = FirebaseApp.getInstance().persistenceKey
+            val prefs = context.getSharedPreferences(
+                "$DEBUG_STORE_PREFIX$persistenceKey",
+                Context.MODE_PRIVATE
+            )
+            val intentToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)?.trim()
 
-            if (!debugToken.isNullOrEmpty()) {
-                val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
-                    "$DEBUG_STORE_PREFIX$persistenceKey",
-                    Context.MODE_PRIVATE
-                )
-                // Synchronous commit() ensures the debug secret is persisted before DebugAppCheckProviderFactory reads it.
-                prefs.edit()
-                    .putString(DEBUG_SECRET_KEY, debugToken)
-                    .commit()
-                Log.d(TAG, "App Check debug secret configured successfully.")
-            } else {
-                Log.w(TAG, "No debug token found in Intent extra.")
+            when {
+                !intentToken.isNullOrEmpty() -> {
+                    // Synchronous commit() ensures the debug secret is persisted before DebugAppCheckProviderFactory reads it.
+                    prefs.edit()
+                        .putString(DEBUG_SECRET_KEY, intentToken)
+                        .commit()
+                    Log.d(TAG, "App Check debug token persisted from launch intent.")
+                }
+                !prefs.getString(DEBUG_SECRET_KEY, null).isNullOrBlank() -> {
+                    Log.d(TAG, "Reusing persisted App Check debug token from local store.")
+                }
+                else -> {
+                    Log.w(
+                        TAG,
+                        "No App Check debug token provided in launch intent or store; " +
+                            "register the generated debug UUID in Firebase Console -> App Check."
+                    )
+                }
             }
 
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(

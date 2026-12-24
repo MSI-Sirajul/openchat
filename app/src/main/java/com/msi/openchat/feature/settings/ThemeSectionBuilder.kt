@@ -182,7 +182,6 @@ class ThemeSectionBuilder(
                 contentDescription = a11yLabel
                 setOnClickListener {
                     viewModel.setThemeMode(mode)
-                    com.msi.openchat.core.motion.AppMotion.animateThemeCrossfade(context as? android.app.Activity)
                 }
             }
             val tileBody = LinearLayout(context).apply {
@@ -293,7 +292,6 @@ class ThemeSectionBuilder(
             setOnCheckedChangeListener { _, isChecked ->
                 if (!isSyncingAmoled) {
                     viewModel.setAmoledPureBlack(isChecked)
-                    com.msi.openchat.core.motion.AppMotion.animateThemeCrossfade(context as? android.app.Activity)
                 }
             }
         }

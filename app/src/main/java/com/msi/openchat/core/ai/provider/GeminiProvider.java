@@ -414,15 +414,20 @@ public final class GeminiProvider implements AIProvider {
             boolean supportsStream
     ) {
         String lower = modelId.toLowerCase(Locale.US);
-        boolean supportsVision = lower.contains("gemini-1.5")
-                || lower.contains("gemini-2")
+        boolean supportsVision = lower.contains("gemini-4")
                 || lower.contains("gemini-3")
-                || lower.contains("vision");
-        boolean supportsAudio = lower.contains("gemini-1.5")
                 || lower.contains("gemini-2")
-                || lower.contains("gemini-3");
+                || lower.contains("gemini-1.5")
+                || lower.contains("vision");
+        boolean supportsAudio = lower.contains("gemini-4")
+                || lower.contains("gemini-3")
+                || lower.contains("gemini-2")
+                || lower.contains("gemini-1.5");
         boolean supportsTools = !lower.contains("embedding") && !lower.contains("aqa");
-        boolean deprecated = lower.contains("gemini-1.0") || (description != null && description.toLowerCase(Locale.US).contains("deprecated"));
+        boolean deprecated = lower.contains("gemini-1.0")
+                || lower.contains("gemini-1.5")
+                || lower.contains("gemini-2.0")
+                || (description != null && description.toLowerCase(Locale.US).contains("deprecated"));
         return new ModelCapabilities.Builder()
                 .textInput(true)
                 .textOutput(true)

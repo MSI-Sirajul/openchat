@@ -4,21 +4,25 @@
     android:id="@+id/card_control_dock"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:cardBackgroundColor="@color/color_call_control_dock"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    app:cardBackgroundColor="@android:color/transparent"
     app:cardCornerRadius="30dp"
-    app:cardElevation="8dp"
+    app:cardElevation="0dp"
     app:cardPreventCornerOverlap="false"
-    app:strokeColor="@color/color_call_control_dock_stroke"
-    app:strokeWidth="1dp">
+    app:strokeColor="@android:color/transparent"
+    app:strokeWidth="0dp">
 
     <LinearLayout
         android:id="@+id/layout_active_controls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center"
         android:orientation="horizontal"
         android:paddingHorizontal="12dp"
-        android:paddingVertical="14dp">
+        android:paddingVertical="10dp">
 
         <!-- Mute Mic (Left) -->
         <LinearLayout

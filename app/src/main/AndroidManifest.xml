@@ -71,6 +71,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:configChanges="uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
@@ -144,6 +145,7 @@
         <activity
             android:name="com.msi.openchat.feature.settings.CustomizeThemeActivity"
             android:exported="false"
+            android:configChanges="uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
 
