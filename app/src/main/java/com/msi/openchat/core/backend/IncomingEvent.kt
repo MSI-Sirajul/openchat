@@ -20,7 +20,8 @@ data class IncomingEvent(
     val isGroupMessage: Boolean = false,
     val isHighPriority: Boolean = false,
     val source: String = SOURCE_FCM,
-    val timestampMs: Long = 0L
+    val timestampMs: Long = 0L,
+    val createdAtRaw: String? = null
 ) {
     enum class Type {
         MESSAGE,
@@ -89,7 +90,11 @@ data class IncomingEvent(
                 ?: data["event_id"]?.trim()?.ifBlank { null }
                 ?: data["id"]?.trim()?.ifBlank { null }
                 ?: fallbackEventId?.trim()?.ifBlank { null }
-            val tsMs = data["timestamp"]?.toLongOrNull() ?: 0L
+            val createdAtRaw = data["created_at"]?.trim()?.takeIf { it.isNotBlank() }
+                ?: data["timestamp"]?.trim()?.takeIf { it.isNotBlank() }
+            val tsMs = data["timestamp"]?.toLongOrNull()
+                ?: createdAtRaw?.toLongOrNull()
+                ?: 0L
 
             val resolvedType = when (rawType) {
                 "incoming_video_call", "video_call" -> Type.VIDEO_CALL
@@ -153,7 +158,8 @@ data class IncomingEvent(
                 isGroupMessage = rawType == "group_message" || data["is_group"] == "true",
                 isHighPriority = isHighPriority,
                 source = source,
-                timestampMs = tsMs
+                timestampMs = tsMs,
+                createdAtRaw = createdAtRaw
             )
         }
     }

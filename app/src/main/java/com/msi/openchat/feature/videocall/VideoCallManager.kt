@@ -548,6 +548,11 @@ object VideoCallManager {
         isDisposing.set(false)
         resetPerCallSignalingState()
         initialize(context)
+        com.msi.openchat.service.call.IncomingCallCoordinator.markCallAccepted(
+            context,
+            callId,
+            com.msi.openchat.service.call.IncomingCallCoordinator.MediaType.VIDEO
+        )
         CallSessionGuard.registerVideoCall(callId)
         acquireWakeLock(context)
         hasEverConnected = false
@@ -595,6 +600,11 @@ object VideoCallManager {
     fun declineIncomingCall(context: Context, callId: String, callerId: String) {
         if (callId.isBlank() || CallSessionGuard.isAudioCallId(callId)) return
         initialize(context)
+        com.msi.openchat.service.call.IncomingCallCoordinator.markCallDeclined(
+            context,
+            callId,
+            com.msi.openchat.service.call.IncomingCallCoordinator.MediaType.VIDEO
+        )
         managerScope.launch {
             signaling?.notifyDecline(callId, callerId)
             signaling?.clearIncomingVideoCall(resolveCurrentUserId())
@@ -1432,6 +1442,9 @@ object VideoCallManager {
         val callId = state.callId
         val peerId = state.peerId
         val duration = state.durationSeconds
+        if (callId.isNotBlank()) {
+            com.msi.openchat.service.call.IncomingCallCoordinator.markCallEnded(callId)
+        }
 
         timerJob?.cancel()
         timeoutJob?.cancel()

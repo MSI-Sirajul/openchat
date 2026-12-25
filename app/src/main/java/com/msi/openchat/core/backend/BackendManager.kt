@@ -110,13 +110,10 @@ object BackendManager {
     private val activeConversationListeners =
         ConcurrentHashMap<String, Pair<com.google.firebase.database.Query, ChildEventListener>>()
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
-    private val eventDeduplicator = EventDeduplicator()
     @Volatile
     private var lastReauthAttemptAtMs: Long = 0L
     @Volatile
     private var reauthCredentialsRejected: Boolean = false
-    @Volatile
-    private var lastUploadedFcmTokenKey: String? = null
 
     val serverTimeOffsetMs: Long
         get() = connectionManager.serverTimeOffsetMs
@@ -268,7 +265,24 @@ object BackendManager {
         }
     }
 
+    fun isPlayServicesAvailable(context: Context? = appContext): Boolean {
+        val ctx = context ?: return false
+        return try {
+            val status = com.google.android.gms.common.GoogleApiAvailability.getInstance()
+                .isGooglePlayServicesAvailable(ctx)
+            status == com.google.android.gms.common.ConnectionResult.SUCCESS
+        } catch (e: Throwable) {
+            Log.d(TAG, "Google Play Services availability check notice: ${e.message}")
+            true
+        }
+    }
+
     fun refreshFcmToken() {
+        val ctx = appContext
+        if (ctx != null && !isPlayServicesAvailable(ctx)) {
+            Log.w(TAG, "Skipping FCM token refresh: Google Play Services unavailable")
+            return
+        }
         try {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 if (task.isSuccessful) {
@@ -284,31 +298,11 @@ object BackendManager {
     }
 
     /**
-     * Uploads [token] to `/users/{uid}/fcm_token` only if it differs from the last uploaded token
-     * for the authenticated user, avoiding redundant database writes.
+     * Uploads [token] to `/users/{uid}/fcm_token` (with `fcm_token_updated_at`) only if it differs
+     * from the last uploaded token for the authenticated user, avoiding redundant database writes.
      */
-    fun updateFcmToken(token: String) {
-        val trimmed = token.trim()
-        if (trimmed.isEmpty()) return
-        val ctx = appContext
-        val uid = if (ctx != null) safeCurrentUid(ctx) else FirebaseManager.auth?.currentUser?.uid
-        if (uid.isNullOrBlank()) return
-        val cacheKey = "$uid:$trimmed"
-        if (lastUploadedFcmTokenKey == cacheKey) {
-            return
-        }
-        try {
-            FirebaseManager.usersRef.child(uid).child("fcm_token").setValue(trimmed)
-                .addOnSuccessListener {
-                    lastUploadedFcmTokenKey = cacheKey
-                    Log.d(TAG, "FCM token updated successfully")
-                }
-                .addOnFailureListener { e ->
-                    Log.w(TAG, "FCM token upload failed: ${e.message}")
-                }
-        } catch (e: Exception) {
-            Log.w(TAG, "FCM token update notice: ${e.message}")
-        }
+    fun updateFcmToken(token: String, context: Context? = null) {
+        IncomingEventCoordinator.syncFcmToken(context ?: appContext, token)
     }
 
     /**
@@ -427,8 +421,7 @@ object BackendManager {
                 } catch (_: Exception) {}
             }
             connectionManager.onUserLoggedOut()
-            eventDeduplicator.clear()
-            lastUploadedFcmTokenKey = null
+            IncomingEventCoordinator.resetForTests()
             outboxQueue?.clearAllQueues()
             outboxQueue = null
             inboxProcessor = null
@@ -456,8 +449,7 @@ object BackendManager {
             appContext = appCtx
             lastReauthAttemptAtMs = 0L
             reauthCredentialsRejected = false
-            lastUploadedFcmTokenKey = null
-            eventDeduplicator.clear()
+            IncomingEventCoordinator.resetForTests()
             bindSubsystemsLocked(appCtx, newUserId)
             refreshFcmToken()
             connectionManager.onUserLoggedIn(appCtx)
@@ -1108,7 +1100,14 @@ object BackendManager {
                 ?: appContext?.let { safeCurrentUid(it) }
                 ?: data["sender_id"]
                 ?: data["accepter_id"]
+                ?: data["caller_id"]
             val notifId = UUID.randomUUID().toString()
+            val rawType = data["type"]?.trim()?.lowercase().orEmpty()
+            val resolvedPriority = data["priority"]?.trim()?.lowercase()
+                ?.takeIf { it == IncomingEventCoordinator.PRIORITY_HIGH || it == IncomingEventCoordinator.PRIORITY_NORMAL }
+                ?: IncomingEventCoordinator.resolvePushPriority(rawType)
+            val resolvedEventId = data["event_id"]?.trim()?.takeIf { it.isNotBlank() } ?: notifId
+
             val notifData = HashMap<String, Any?>()
             data.forEach { (key, value) ->
                 if (key.isNotBlank()) {
@@ -1116,12 +1115,20 @@ object BackendManager {
                 }
             }
             notifData["id"] = notifId
+            notifData["event_id"] = resolvedEventId
+            notifData["priority"] = resolvedPriority
             if (!senderUid.isNullOrBlank()) {
                 notifData["sender_id"] = senderUid
+                if (IncomingEventCoordinator.isCallEventType(rawType) && !notifData.containsKey("caller_id")) {
+                    notifData["caller_id"] = senderUid
+                }
             }
             notifData["title"] = title
             notifData["body"] = body
-            notifData["data"] = data
+            notifData["data"] = data + mapOf(
+                "event_id" to resolvedEventId,
+                "priority" to resolvedPriority
+            )
             notifData["timestamp"] = ServerValue.TIMESTAMP
 
             val updates = mapOf<String, Any?>("/notifications/$recipientId/$notifId" to notifData)
@@ -1183,310 +1190,40 @@ object BackendManager {
     }
 
     fun resetEventDeduplicationForTests() {
-        eventDeduplicator.clear()
+        IncomingEventCoordinator.resetForTests()
     }
 
     /**
-     * Single centralized dispatcher for incoming push (FCM) and realtime (RTDB) events.
-     * Validates authentication, recipient UID, payload completeness, priority, and idempotency
-     * before routing to the appropriate isolated handler.
+     * Delegates to the lightweight [IncomingEventCoordinator] so FCM and RTDB share identical
+     * validation, priority enforcement, deduplication, and isolated routing.
      */
     fun dispatchIncomingEvent(
         context: Context,
         event: IncomingEvent,
         authenticatedUidOverride: String? = null,
         isCallBusyOverride: Boolean? = null,
-        handler: IncomingEventHandler = DefaultIncomingEventHandler(context.applicationContext)
+        handler: IncomingEventHandler? = null
     ): IncomingEvent.DispatchResult {
-        val currentUid = authenticatedUidOverride ?: safeCurrentUid(context)
-        if (currentUid.isNullOrBlank()) {
-            Log.d(TAG, "Ignored incoming event ${event.type} (unauthenticated session)")
-            return IncomingEvent.DispatchResult.IGNORED_UNAUTHENTICATED
-        }
-
-        // Strict recipient check when sender supplies a target UID
-        val targetUid = event.recipientId
-        if (!targetUid.isNullOrBlank() && targetUid != currentUid) {
-            Log.w(TAG, "Rejected incoming event ${event.type}: recipient mismatch")
-            return IncomingEvent.DispatchResult.IGNORED_WRONG_RECIPIENT
-        }
-
-        // Validate required call identifiers before routing to call handlers
-        if ((event.type == IncomingEvent.Type.AUDIO_CALL || event.type == IncomingEvent.Type.VIDEO_CALL) &&
-            event.callId.isBlank()
-        ) {
-            return IncomingEvent.DispatchResult.IGNORED_INVALID_PAYLOAD
-        }
-
-        // Require high priority for time-sensitive FCM call alerts (RTDB active listeners are already live)
-        if (event.source == IncomingEvent.SOURCE_FCM &&
-            (event.type == IncomingEvent.Type.AUDIO_CALL || event.type == IncomingEvent.Type.VIDEO_CALL) &&
-            !event.isHighPriority
-        ) {
-            Log.w(TAG, "Deferred non-high-priority FCM call event ${event.callId} to WorkManager sync")
-            handler.onSync(event)
-            return IncomingEvent.DispatchResult.IGNORED_LOW_PRIORITY
-        }
-
-        // Idempotency check across FCM/RTDB/retries
-        if (event.eventId.isNotBlank() && !eventDeduplicator.shouldProcess(event.eventId)) {
-            Log.d(TAG, "Skipped duplicate incoming event id=${event.eventId}")
-            return IncomingEvent.DispatchResult.IGNORED_DUPLICATE
-        }
-
-        val isBusy = isCallBusyOverride ?: (
-            com.msi.openchat.service.call.CallSessionGuard.isAnyCallActive() ||
-                com.msi.openchat.service.call.CallSessionCoordinator.isActive() ||
-                com.msi.openchat.feature.videocall.VideoCallManager.isCallActive()
+        return if (handler != null) {
+            IncomingEventCoordinator.dispatch(
+                context = context,
+                event = event,
+                authenticatedUidOverride = authenticatedUidOverride,
+                isCallBusyOverride = isCallBusyOverride,
+                handler = handler
             )
-
-        when (event.type) {
-            IncomingEvent.Type.VIDEO_CALL -> {
-                if (!com.msi.openchat.service.call.CallSessionGuard.isVideoCall(event.callId, event.callType)) {
-                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
-                    handler.onAudioCall(event)
-                } else {
-                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
-                    handler.onVideoCall(event)
-                }
-            }
-            IncomingEvent.Type.AUDIO_CALL -> {
-                if (com.msi.openchat.service.call.CallSessionGuard.isVideoCall(event.callId, event.callType)) {
-                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
-                    handler.onVideoCall(event)
-                } else {
-                    if (isBusy) return IncomingEvent.DispatchResult.IGNORED_BUSY
-                    handler.onAudioCall(event)
-                }
-            }
-            IncomingEvent.Type.CALL_CANCEL -> handler.onCallCancel(event)
-            IncomingEvent.Type.MISSED_AUDIO_CALL -> handler.onMissedAudioCall(event)
-            IncomingEvent.Type.MISSED_VIDEO_CALL -> handler.onMissedVideoCall(event)
-            IncomingEvent.Type.MESSAGE -> handler.onMessage(event)
-            IncomingEvent.Type.UNKNOWN -> {
-                Log.w(TAG, "Ignored unknown incoming event type")
-                return IncomingEvent.DispatchResult.IGNORED_INVALID_PAYLOAD
-            }
-            IncomingEvent.Type.FRIEND_REQUEST -> handler.onFriendRequest(event)
-            IncomingEvent.Type.FRIEND_ACCEPTED -> handler.onFriendAccepted(event)
-            IncomingEvent.Type.NEW_FRIEND -> handler.onNewFriend(event)
-            IncomingEvent.Type.ANNOUNCEMENT -> handler.onAnnouncement(event)
-            IncomingEvent.Type.APP_UPDATE -> handler.onAppUpdate(event)
-            IncomingEvent.Type.SECURITY_ALERT -> handler.onSecurityAlert(event)
-            IncomingEvent.Type.ACCOUNT_IMPORTANT -> handler.onAccountImportant(event)
-            IncomingEvent.Type.SYNC -> handler.onSync(event)
+        } else {
+            IncomingEventCoordinator.dispatch(
+                context = context,
+                event = event,
+                authenticatedUidOverride = authenticatedUidOverride,
+                isCallBusyOverride = isCallBusyOverride
+            )
         }
-        return IncomingEvent.DispatchResult.HANDLED
     }
 
     fun shouldProcessMissedCallOnce(key: String): Boolean {
         if (key.isBlank()) return true
-        return eventDeduplicator.shouldProcess("MISSED_CALL:$key")
-    }
-
-    private class DefaultIncomingEventHandler(
-        private val appContext: Context
-    ) : IncomingEventHandler {
-
-        override fun onMessage(event: IncomingEvent) {
-            val convId = event.conversationId
-            if (convId.isNotBlank() && event.source == IncomingEvent.SOURCE_FCM) {
-                try {
-                    ServiceLocator.initialize(appContext)
-                    kotlinx.coroutines.runBlocking {
-                        kotlinx.coroutines.withTimeoutOrNull(4_000L) {
-                            ensureAuthenticatedForBackgroundSync()
-                            if (com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId)) {
-                                ServiceLocator.chatRepository.markMessagesAsRead(convId)
-                            } else {
-                                ServiceLocator.chatRepository.markMessagesAsDelivered(convId)
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Background delivery ack failed for conv=$convId: ${e.message}")
-                }
-            }
-            if (!com.msi.openchat.core.common.ActiveChatTracker.isActivelyViewing(convId)) {
-                com.msi.openchat.service.notification.OpenChatNotificationManager.showMessageNotification(
-                    context = appContext,
-                    conversationId = convId,
-                    senderId = event.senderId,
-                    senderName = event.title.ifBlank { appContext.getString(R.string.app_name) },
-                    content = event.body.ifBlank { appContext.getString(R.string.notif_new_update) },
-                    messageType = event.messageType,
-                    isGroupMessage = event.isGroupMessage
-                )
-            }
-        }
-
-        override fun onAudioCall(event: IncomingEvent) {
-            val callerName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
-            if (event.source == IncomingEvent.SOURCE_FCM && event.callId.isNotBlank()) {
-                val shouldRing = try {
-                    ServiceLocator.initialize(appContext)
-                    kotlinx.coroutines.runBlocking {
-                        kotlinx.coroutines.withTimeoutOrNull(4_500L) {
-                            ensureAuthenticatedForBackgroundSync()
-                            val check = ServiceLocator.callRepository.verifyActiveAudioInvitation(event.callId)
-                            if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
-                                val myUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId().orEmpty()
-                                if (myUid.isNotBlank()) ServiceLocator.callRepository.clearIncomingAudioCall(myUid)
-                                val notifyMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
-                                    status = check.status,
-                                    connectedAtRaw = check.connectedAt,
-                                    wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
-                                )
-                                if (notifyMissed && shouldProcessMissedCallOnce("audio_${event.callId}")) {
-                                    com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedCallNotification(appContext, callerName)
-                                }
-                                false
-                            } else {
-                                true
-                            }
-                        } ?: false
-                    }
-                } catch (_: Exception) {
-                    false
-                }
-                if (!shouldRing) {
-                    Log.i(TAG, "Suppressed ghost/stale FCM AUDIO call=${event.callId}")
-                    return
-                }
-            }
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showIncomingCallNotification(
-                context = appContext,
-                callId = event.callId,
-                callerId = event.senderId,
-                callerName = callerName
-            )
-        }
-
-        override fun onVideoCall(event: IncomingEvent) {
-            val callerName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
-            if (event.source == IncomingEvent.SOURCE_FCM && event.callId.isNotBlank()) {
-                val shouldRing = try {
-                    ServiceLocator.initialize(appContext)
-                    kotlinx.coroutines.runBlocking {
-                        kotlinx.coroutines.withTimeoutOrNull(4_500L) {
-                            ensureAuthenticatedForBackgroundSync()
-                            val signaling = com.msi.openchat.feature.videocall.VideoCallSignaling(ServiceLocator.sessionManager)
-                            val check = signaling.verifyActiveVideoInvitation(event.callId)
-                            if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
-                                val myUid = FirebaseManager.auth.currentUser?.uid ?: ServiceLocator.sessionManager.getUserId().orEmpty()
-                                if (myUid.isNotBlank()) signaling.clearIncomingVideoCall(myUid)
-                                val notifyMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
-                                    status = check.status,
-                                    connectedAtRaw = check.connectedAt,
-                                    wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
-                                )
-                                if (notifyMissed && shouldProcessMissedCallOnce("video_${event.callId}")) {
-                                    com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedVideoCallNotification(appContext, callerName)
-                                }
-                                false
-                            } else {
-                                true
-                            }
-                        } ?: false
-                    }
-                } catch (_: Exception) {
-                    false
-                }
-                if (!shouldRing) {
-                    Log.i(TAG, "Suppressed ghost/stale FCM VIDEO call=${event.callId}")
-                    return
-                }
-            }
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showIncomingVideoCallNotification(
-                context = appContext,
-                callId = event.callId,
-                callerId = event.senderId,
-                callerName = callerName
-            )
-        }
-
-        override fun onCallCancel(event: IncomingEvent) {
-            if (com.msi.openchat.service.call.CallSessionGuard.isVideoCall(event.callId, event.callType)) {
-                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingVideoCallNotification(appContext)
-            } else if (com.msi.openchat.service.call.CallSessionGuard.isAudioCallId(event.callId)) {
-                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingCallNotification(appContext)
-            } else {
-                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingCallNotification(appContext)
-                com.msi.openchat.service.notification.OpenChatNotificationManager.cancelIncomingVideoCallNotification(appContext)
-            }
-        }
-
-        override fun onMissedAudioCall(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedCallNotification(
-                appContext,
-                event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
-            )
-        }
-
-        override fun onMissedVideoCall(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showMissedVideoCallNotification(
-                appContext,
-                event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
-            )
-        }
-
-        override fun onFriendRequest(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showFriendRequestNotification(
-                context = appContext,
-                requestId = event.requestId,
-                senderId = event.senderId,
-                senderName = event.senderName.ifBlank { appContext.getString(R.string.common_someone) }
-            )
-        }
-
-        override fun onFriendAccepted(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showFriendAcceptedNotification(
-                context = appContext,
-                conversationId = event.conversationId,
-                friendId = event.senderId,
-                friendName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) }
-            )
-        }
-
-        override fun onNewFriend(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showNewFriendAddedNotification(
-                context = appContext,
-                friendId = event.senderId,
-                friendName = event.senderName.ifBlank { appContext.getString(R.string.common_friend) },
-                conversationId = event.conversationId
-            )
-        }
-
-        override fun onAnnouncement(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showAnnouncementNotification(
-                appContext, event.title, event.body
-            )
-        }
-
-        override fun onAppUpdate(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showAppUpdateNotification(
-                appContext, event.title, event.body
-            )
-        }
-
-        override fun onSecurityAlert(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showSecurityAlertNotification(
-                appContext, event.title, event.body
-            )
-        }
-
-        override fun onAccountImportant(event: IncomingEvent) {
-            com.msi.openchat.service.notification.OpenChatNotificationManager.showImportantAccountNotification(
-                appContext, event.title, event.body
-            )
-        }
-
-        override fun onSync(event: IncomingEvent) {
-            try {
-                com.msi.openchat.service.sync.DataSyncWorker.triggerImmediateSync(appContext)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed enqueueing WorkManager sync from event dispatch: ${e.message}")
-            }
-        }
+        return IncomingEventCoordinator.shouldProcessOnce("MISSED_CALL:$key")
     }
 }

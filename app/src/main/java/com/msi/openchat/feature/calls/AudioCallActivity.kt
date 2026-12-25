@@ -704,6 +704,11 @@ class AudioCallActivity : AppCompatActivity() {
     private fun performAcceptIncomingCall() {
         if (hasAcceptedIncoming || isTerminating || callId.isBlank()) return
         hasAcceptedIncoming = true
+        com.msi.openchat.service.call.IncomingCallCoordinator.markCallAccepted(
+            this,
+            callId,
+            com.msi.openchat.service.call.IncomingCallCoordinator.MediaType.AUDIO
+        )
         AppServiceManager.stopCallRinging(this)
         OpenChatNotificationManager.cancelIncomingCallNotification(this)
         CallSessionCoordinator.markUiPresented(callId)
@@ -749,6 +754,11 @@ class AudioCallActivity : AppCompatActivity() {
     private fun declineIncomingCall() {
         if (isTerminating) return
         isTerminating = true
+        com.msi.openchat.service.call.IncomingCallCoordinator.markCallDeclined(
+            this,
+            callId,
+            com.msi.openchat.service.call.IncomingCallCoordinator.MediaType.AUDIO
+        )
         AppServiceManager.stopCallRinging(this)
         OpenChatNotificationManager.cancelIncomingCallNotification(this)
         val cid = callId

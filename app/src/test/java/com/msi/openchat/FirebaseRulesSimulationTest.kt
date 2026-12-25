@@ -752,6 +752,68 @@ class FirebaseRulesSimulationTest {
         assertFalse(canWrite(db, "/notifications/alice/n2", "bob", systemNotif))
         assertFalse(canWrite(db, "/notifications/alice/n3", "bob", friendReqNotif + ("sender_id" to "eve")))
 
+        // Incoming call, cancel, and message notifications with priority & anti-spoofing
+        val incomingAudioNotif = mapOf(
+            "type" to "incoming_audio_call",
+            "caller_id" to "bob",
+            "sender_id" to "bob",
+            "call_id" to "audio_call_42",
+            "call_type" to "audio",
+            "priority" to "high",
+            "event_id" to "evt_audio_42",
+            "timestamp" to 12346L
+        )
+        assertTrue(canWrite(db, "/notifications/alice/n_audio", "bob", incomingAudioNotif))
+        // Missing call_id for incoming call must be denied
+        assertFalse(canWrite(db, "/notifications/alice/n_audio_nocall", "bob", incomingAudioNotif - "call_id"))
+        // Spoofed caller_id must be denied
+        assertFalse(canWrite(db, "/notifications/alice/n_audio_spoof", "bob", incomingAudioNotif + ("caller_id" to "eve")))
+        // Invalid priority must be denied
+        assertFalse(canWrite(db, "/notifications/alice/n_audio_prio", "bob", incomingAudioNotif + ("priority" to "urgent")))
+
+        val incomingVideoNotif = mapOf(
+            "type" to "incoming_video_call",
+            "caller_id" to "bob",
+            "call_id" to "video_call_99",
+            "call_type" to "video",
+            "priority" to "high",
+            "timestamp" to 12347L
+        )
+        assertTrue(canWrite(db, "/notifications/alice/n_video", "bob", incomingVideoNotif))
+
+        val cancelNotif = mapOf(
+            "type" to "call_cancelled",
+            "caller_id" to "bob",
+            "call_id" to "audio_call_42",
+            "priority" to "high",
+            "timestamp" to 12348L
+        )
+        assertTrue(canWrite(db, "/notifications/alice/n_cancel", "bob", cancelNotif))
+
+        val newMsgNotif = mapOf(
+            "type" to "new_message",
+            "sender_id" to "bob",
+            "priority" to "normal",
+            "event_id" to "evt_msg_1",
+            "timestamp" to 12349L
+        )
+        assertTrue(canWrite(db, "/notifications/alice/n_msg", "bob", newMsgNotif))
+        val groupMsgNotif = mapOf(
+            "type" to "group_message",
+            "sender_id" to "bob",
+            "priority" to "normal",
+            "timestamp" to 12350L
+        )
+        assertTrue(canWrite(db, "/notifications/alice/n_grp", "bob", groupMsgNotif))
+
+        // FCM token validation under /users/$userId
+        assertTrue(canWrite(db, "/users/alice/fcm_token", "alice", "token_abc_123"))
+        assertFalse(canWrite(db, "/users/alice/fcm_token", "bob", "token_abc_123"))
+        assertFalse(canWrite(db, "/users/alice/fcm_token", "alice", ""))
+        assertFalse(canWrite(db, "/users/alice/fcm_token", "alice", 12345))
+        assertTrue(canWrite(db, "/users/alice/fcm_token_updated_at", "alice", 1700000000000L))
+        assertFalse(canWrite(db, "/users/alice/fcm_token_updated_at", "bob", 1700000000000L))
+
         // Media metadata, conversation_media, user_chat_states
         assertTrue(canRead(db, "/media_metadata/alice", "alice"))
         assertFalse(canRead(db, "/media_metadata/alice", "bob"))

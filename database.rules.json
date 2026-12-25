@@ -133,6 +133,12 @@
         ".read": "auth != null",
         ".write": "auth != null && auth.uid == $userId",
         ".validate": "!newData.exists() || (!newData.child('id').exists() || newData.child('id').val() == $userId)",
+        "fcm_token": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 4096)"
+        },
+        "fcm_token_updated_at": {
+          ".validate": "!newData.exists() || newData.isNumber() || newData.isString()"
+        },
         "incomingAudioCall": {
           ".read": "auth != null && auth.uid == $userId",
           ".write": "auth != null && ((!newData.exists() && (auth.uid == $userId || data.child('caller_id').val() == auth.uid)) || (newData.exists() && auth.uid != $userId && newData.child('caller_id').val() == auth.uid && (!data.exists() || data.child('caller_id').val() == auth.uid)))",
@@ -310,11 +316,24 @@
 
     "notifications": {
       "$userId": {
+        ".indexOn": ["timestamp", "type"],
         ".read": "auth != null && auth.uid == $userId",
         ".write": "auth != null && auth.uid == $userId",
         "$notifId": {
-          ".write": "auth != null && (auth.uid == $userId || (newData.exists() && !data.exists() && newData.hasChildren(['timestamp']) && newData.child('timestamp').isNumber() && (newData.child('sender_id').val() == auth.uid || newData.child('accepter_id').val() == auth.uid) && (!newData.child('sender_id').exists() || newData.child('sender_id').val() == auth.uid) && (!newData.child('accepter_id').exists() || newData.child('accepter_id').val() == auth.uid)))",
-          ".validate": "!newData.exists() || (newData.hasChildren(['timestamp']) && newData.child('timestamp').isNumber() && (auth.uid == $userId || !newData.child('type').exists() || newData.child('type').val() == 'friend_request' || newData.child('type').val() == 'friend_accepted' || newData.child('type').val() == 'new_friend' || newData.child('type').val() == 'missed_audio_call' || newData.child('type').val() == 'missed_video_call' || newData.child('type').val() == 'message'))"
+          ".write": "auth != null && (auth.uid == $userId || (newData.exists() && !data.exists() && newData.hasChildren(['timestamp']) && newData.child('timestamp').isNumber() && (newData.child('sender_id').val() == auth.uid || newData.child('accepter_id').val() == auth.uid || newData.child('caller_id').val() == auth.uid) && (!newData.child('sender_id').exists() || newData.child('sender_id').val() == auth.uid) && (!newData.child('accepter_id').exists() || newData.child('accepter_id').val() == auth.uid) && (!newData.child('caller_id').exists() || newData.child('caller_id').val() == auth.uid)))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['timestamp']) && newData.child('timestamp').isNumber() && (auth.uid == $userId || !newData.child('type').exists() || newData.child('type').val() == 'friend_request' || newData.child('type').val() == 'friend_accepted' || newData.child('type').val() == 'new_friend' || newData.child('type').val() == 'missed_audio_call' || newData.child('type').val() == 'missed_video_call' || newData.child('type').val() == 'incoming_audio_call' || newData.child('type').val() == 'incoming_video_call' || newData.child('type').val() == 'incoming_call' || newData.child('type').val() == 'call_cancel' || newData.child('type').val() == 'call_cancelled' || newData.child('type').val() == 'call_ended' || newData.child('type').val() == 'message' || newData.child('type').val() == 'new_message' || newData.child('type').val() == 'group_message') && ((newData.child('type').val() != 'incoming_audio_call' && newData.child('type').val() != 'incoming_video_call' && newData.child('type').val() != 'incoming_call') || (newData.child('call_id').isString() && newData.child('call_id').val().length > 0)) && (!newData.child('priority').exists() || (newData.child('priority').isString() && (newData.child('priority').val() == 'high' || newData.child('priority').val() == 'normal'))) && (!newData.child('event_id').exists() || (newData.child('event_id').isString() && newData.child('event_id').val().length > 0 && newData.child('event_id').val().length <= 200)) && (!newData.child('call_id').exists() || (newData.child('call_id').isString() && newData.child('call_id').val().length > 0 && newData.child('call_id').val().length <= 200)) && (!newData.child('call_type').exists() || (newData.child('call_type').isString() && (newData.child('call_type').val() == 'audio' || newData.child('call_type').val() == 'video'))))",
+          "priority": {
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val() == 'high' || newData.val() == 'normal'))"
+          },
+          "event_id": {
+            ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 200)"
+          },
+          "call_id": {
+            ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 200)"
+          },
+          "call_type": {
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val() == 'audio' || newData.val() == 'video'))"
+          }
         }
       }
     },

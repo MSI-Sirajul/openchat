@@ -52,6 +52,7 @@ class CallActionReceiver : BroadcastReceiver() {
                     Log.w(tag, "Audio receiver ignored video callId=$callId")
                     return
                 }
+                IncomingCallCoordinator.markCallDeclined(context, callId, IncomingCallCoordinator.MediaType.AUDIO)
                 AppServiceManager.stopCallRinging(context)
                 OpenChatNotificationManager.cancelIncomingCallNotification(context)
                 context.sendBroadcast(Intent(ACTION_DISMISS_INCOMING_UI).apply {
@@ -103,6 +104,7 @@ class CallActionReceiver : BroadcastReceiver() {
                     Log.w(tag, "Audio receiver ignored video accept callId=$callId")
                     return
                 }
+                IncomingCallCoordinator.markCallAccepted(context, callId, IncomingCallCoordinator.MediaType.AUDIO)
                 AppServiceManager.stopCallRinging(context)
                 OpenChatNotificationManager.cancelIncomingCallNotification(context)
                 context.sendBroadcast(Intent(ACTION_DISMISS_INCOMING_UI).apply {

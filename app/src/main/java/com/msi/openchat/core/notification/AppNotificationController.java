@@ -448,10 +448,13 @@ public final class AppNotificationController {
             }
         }
 
+        long nowMs = System.currentTimeMillis();
+        long elapsedMs = android.os.SystemClock.elapsedRealtime();
         if (!skipInAppSound) {
             SoundManager.startCallRinging(appCtx, callId);
+            Log.i(TAG, "Ringtone started callId=" + normalizedCallKey + " channel=" + channelId + " mode=in_app ts=" + nowMs + " elapsed=" + elapsedMs);
         } else {
-            Log.d(TAG, "Skipping in-app call ringtone because OS channel owns sound: " + channelId);
+            Log.i(TAG, "Ringtone started callId=" + normalizedCallKey + " channel=" + channelId + " mode=os_channel ts=" + nowMs + " elapsed=" + elapsedMs);
         }
         if (!skipInAppVib) {
             VibrationManager.startCallVibration(appCtx);

@@ -199,9 +199,11 @@ class OpenChatCallService : Service(), SensorEventListener {
         super.onCreate()
         ServiceLocator.initialize(applicationContext)
         com.msi.openchat.core.backend.BackendManager.setCallServiceActive(true)
+        com.msi.openchat.core.backend.ServiceRecallCoordinator.registerAudioCallService(this)
         currentContactName = getString(R.string.call_service_notification_title)
         createNotificationChannel()
         setupSensorsAndWakeLocks()
+        Log.i(tag, "Service initialized [OpenChatCallService] ts=${System.currentTimeMillis()} elapsed=${android.os.SystemClock.elapsedRealtime()}")
     }
 
     private fun setupSensorsAndWakeLocks() {
@@ -327,6 +329,7 @@ class OpenChatCallService : Service(), SensorEventListener {
                 }
 
                 // Stop incoming ringing & dismiss incoming UI cleanly without launching any Activity
+                IncomingCallCoordinator.markCallAccepted(this, callId, IncomingCallCoordinator.MediaType.AUDIO)
                 AppServiceManager.stopCallRinging(this)
                 OpenChatNotificationManager.cancelIncomingCallNotification(this)
                 sendBroadcast(Intent(CallActionReceiver.ACTION_DISMISS_INCOMING_UI).apply {
@@ -620,6 +623,7 @@ class OpenChatCallService : Service(), SensorEventListener {
     fun acceptWaitingIncomingCall() {
         if (currentCallId.isBlank() || !currentIsWaitingAnswer) return
         currentIsWaitingAnswer = false
+        IncomingCallCoordinator.markCallAccepted(this, currentCallId, IncomingCallCoordinator.MediaType.AUDIO)
         publishState(_callUiState.value.copy(isIncomingWaiting = false, callStatus = getString(R.string.common_connecting)))
         clearIncomingNode()
         serviceScope.launch {
@@ -636,6 +640,7 @@ class OpenChatCallService : Service(), SensorEventListener {
         if (hasEnded) return
         val cid = currentCallId
         val peer = currentContactId
+        IncomingCallCoordinator.markCallDeclined(this, cid, IncomingCallCoordinator.MediaType.AUDIO)
         clearIncomingNode()
         endCallInternal(getString(R.string.call_declined_title), updateRemote = false)
         if (cid.isNotBlank()) {
@@ -1345,6 +1350,7 @@ class OpenChatCallService : Service(), SensorEventListener {
                 isCallActive = false
             )
         )
+        IncomingCallCoordinator.markCallEnded(cid)
         CallSessionCoordinator.unregisterActiveCall(cid)
 
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -1370,6 +1376,7 @@ class OpenChatCallService : Service(), SensorEventListener {
             manager?.cancel(Constants.NOTIFICATION_ID_ACTIVE_CALL)
         }
         serviceScope.cancel()
+        com.msi.openchat.core.backend.ServiceRecallCoordinator.unregisterAudioCallService(this)
         com.msi.openchat.core.backend.BackendManager.setCallServiceActive(false)
         Log.i(tag, "OpenChatCallService destroyed.")
     }

@@ -117,8 +117,10 @@ class VideoCallService : Service() {
         super.onCreate()
         ServiceLocator.initialize(applicationContext)
         com.msi.openchat.core.backend.BackendManager.setCallServiceActive(true)
+        com.msi.openchat.core.backend.ServiceRecallCoordinator.registerVideoCallService(this)
         VideoCallManager.initialize(applicationContext)
         createNotificationChannel()
+        Log.i(tag, "Service initialized [VideoCallService] ts=${System.currentTimeMillis()} elapsed=${android.os.SystemClock.elapsedRealtime()}")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -166,6 +168,11 @@ class VideoCallService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                com.msi.openchat.service.call.IncomingCallCoordinator.markCallAccepted(
+                    applicationContext,
+                    callId,
+                    com.msi.openchat.service.call.IncomingCallCoordinator.MediaType.VIDEO
+                )
                 startForegroundWithNotification(peerName, getString(R.string.common_connecting), isConnected = false, isMuted = false)
                 observeCallState()
                 VideoCallManager.acceptIncomingCall(applicationContext, callId, peerId, peerName)
@@ -429,6 +436,7 @@ class VideoCallService : Service() {
         super.onDestroy()
         stateObserverJob?.cancel()
         serviceScope.cancel()
+        com.msi.openchat.core.backend.ServiceRecallCoordinator.unregisterVideoCallService(this)
         com.msi.openchat.core.backend.BackendManager.setCallServiceActive(false)
     }
 }

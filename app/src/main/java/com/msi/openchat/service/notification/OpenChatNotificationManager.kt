@@ -173,6 +173,7 @@ object OpenChatNotificationManager {
                 .setAutoCancel(true)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setTimeoutAfter(com.msi.openchat.service.call.CallInvitationValidator.INVITATION_TTL_MS)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         )
 
@@ -199,13 +200,16 @@ object OpenChatNotificationManager {
         }
 
         manager.notify(Constants.NOTIFICATION_ID_CALL, builder.build())
+        Log.i(
+            TAG,
+            "Notification posted [AUDIO_CALL] callId=$callId from=$callerName ts=${System.currentTimeMillis()} elapsed=${android.os.SystemClock.elapsedRealtime()}"
+        )
         AppNotificationController.startIncomingCallFeedback(
             context,
             callId,
             Constants.CHANNEL_INCOMING_CALLS,
             true
         )
-        Log.d(TAG, "Dispatched CallStyle incoming notification for $callId from $callerName")
 
         // If screen is off or device is locked, launch full-screen incoming call activity directly
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -424,6 +428,7 @@ object OpenChatNotificationManager {
                 .setAutoCancel(true)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setTimeoutAfter(com.msi.openchat.service.call.CallInvitationValidator.INVITATION_TTL_MS)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         )
 
@@ -449,6 +454,10 @@ object OpenChatNotificationManager {
         }
 
         manager.notify(Constants.NOTIFICATION_ID_VIDEO_CALL, builder.build())
+        Log.i(
+            TAG,
+            "Notification posted [VIDEO_CALL] callId=$callId from=$callerName ts=${System.currentTimeMillis()} elapsed=${android.os.SystemClock.elapsedRealtime()}"
+        )
         AppNotificationController.startIncomingCallFeedback(
             context,
             callId,
@@ -623,7 +632,10 @@ object OpenChatNotificationManager {
         }
 
         AppNotificationController.playNotificationFeedbackIfAllowed(context, category, decision)
-        Log.d(TAG, "Dispatched message notification for conv=$conversationId from $senderName")
+        Log.i(
+            TAG,
+            "Notification posted [MESSAGE] conv=$conversationId from=$senderName ts=${System.currentTimeMillis()} elapsed=${android.os.SystemClock.elapsedRealtime()}"
+        )
     }
 
     /**
@@ -744,7 +756,10 @@ object OpenChatNotificationManager {
             NotificationCategory.INCOMING_FRIEND_REQUESTS,
             decision
         )
-        Log.d(TAG, "Dispatched friend request notification (Channel A) for requestId=$requestId from $senderName")
+        Log.i(
+            TAG,
+            "Notification posted [FRIEND_REQUEST] requestId=$requestId from=$senderName ts=${System.currentTimeMillis()} elapsed=${android.os.SystemClock.elapsedRealtime()}"
+        )
     }
 
     fun showFriendRequestNotification(

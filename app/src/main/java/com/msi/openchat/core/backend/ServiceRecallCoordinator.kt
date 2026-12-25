@@ -49,6 +49,12 @@ object ServiceRecallCoordinator {
     private var isKeepAliveBound: Boolean = false
 
     @Volatile
+    private var audioCallServiceRef: java.lang.ref.WeakReference<OpenChatCallService>? = null
+
+    @Volatile
+    private var videoCallServiceRef: java.lang.ref.WeakReference<VideoCallService>? = null
+
+    @Volatile
     private var isCallServiceActiveFlag: Boolean = false
 
     @Volatile
@@ -73,8 +79,36 @@ object ServiceRecallCoordinator {
 
     fun isKeepAliveServiceBound(): Boolean = isKeepAliveBound
 
+    fun registerAudioCallService(service: OpenChatCallService) {
+        audioCallServiceRef = java.lang.ref.WeakReference(service)
+        setCallServiceActive(true)
+    }
+
+    fun unregisterAudioCallService(service: OpenChatCallService) {
+        if (audioCallServiceRef?.get() === service) {
+            audioCallServiceRef = null
+        }
+    }
+
+    fun isAudioCallServiceRegistered(): Boolean = audioCallServiceRef?.get() != null
+
+    fun registerVideoCallService(service: VideoCallService) {
+        videoCallServiceRef = java.lang.ref.WeakReference(service)
+        setCallServiceActive(true)
+    }
+
+    fun unregisterVideoCallService(service: VideoCallService) {
+        if (videoCallServiceRef?.get() === service) {
+            videoCallServiceRef = null
+        }
+    }
+
+    fun isVideoCallServiceRegistered(): Boolean = videoCallServiceRef?.get() != null
+
     fun isCallServiceActive(): Boolean {
         return isCallServiceActiveFlag ||
+            audioCallServiceRef?.get() != null ||
+            videoCallServiceRef?.get() != null ||
             CallSessionGuard.isAnyCallActive() ||
             CallSessionCoordinator.isActive() ||
             VideoCallManager.isCallActive()
@@ -374,6 +408,8 @@ object ServiceRecallCoordinator {
     fun onUserLoggedOut(context: Context) {
         val appCtx = context.applicationContext ?: context
         isCallServiceActiveFlag = false
+        audioCallServiceRef = null
+        videoCallServiceRef = null
         cancelScheduledRecall(appCtx)
         cancelIdlePresenceCutoff(appCtx)
         unbindKeepAliveService(appCtx)

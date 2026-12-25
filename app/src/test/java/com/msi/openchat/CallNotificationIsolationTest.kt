@@ -430,6 +430,10 @@ class CallNotificationIsolationTest {
             )
         }
         ServiceLocator.initialize(context)
+        shadowOf(context.applicationContext as android.app.Application).grantPermissions(
+            android.Manifest.permission.RECORD_AUDIO,
+            android.Manifest.permission.BLUETOOTH_CONNECT
+        )
         val incomingIntent = AudioCallActivity.createIncomingIntent(
             context = context,
             callId = "audio_call_in_99",

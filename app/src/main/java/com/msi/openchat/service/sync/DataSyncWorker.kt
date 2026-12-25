@@ -115,7 +115,10 @@ class DataSyncWorker(
             return@withContext Result.success()
         }
 
-        Log.i(TAG, "Starting background sync for user: $uid (attempt=$runAttemptCount)")
+        Log.i(
+            TAG,
+            "Service initialized [DataSyncWorker] uid=$uid attempt=$runAttemptCount ts=${System.currentTimeMillis()} elapsed=${android.os.SystemClock.elapsedRealtime()}"
+        )
         try {
             BackendManager.initialize(appContext)
             val authed = BackendManager.ensureAuthenticatedForBackgroundSync()

@@ -430,57 +430,22 @@ class OpenChatKeepAliveService : Service() {
                     }
 
                     Log.i(tag, "Incoming background AUDIO call: $callId from $callerId")
-                    serviceScope.launch {
-                        // Ghost-call guard: verify authoritative status & invitation freshness BEFORE ringing!
-                        val check = ServiceLocator.callRepository.verifyActiveAudioInvitation(callId, createdAt)
-                        if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
-                            Log.i(tag, "Blocked ghost/stale AUDIO call=$callId (verdict=${check.verdict}, status=${check.status})")
-                            ServiceLocator.callRepository.clearIncomingAudioCall(uid)
-                            OpenChatNotificationManager.cancelIncomingCallNotification(applicationContext)
-                            val shouldMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
-                                status = check.status,
-                                connectedAtRaw = check.connectedAt,
-                                wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
-                            )
-                            if (shouldMissed && BackendManager.shouldProcessMissedCallOnce("audio_$callId")) {
-                                OpenChatNotificationManager.showMissedCallNotification(applicationContext, callerName)
-                            }
-                            return@launch
-                        }
-
-                        // Mutual exclusion: block if a video or different audio call is already active
-                        if (CallSessionGuard.isAnyCallActive() ||
-                            com.msi.openchat.feature.videocall.VideoCallManager.isCallActive() ||
-                            CallSessionCoordinator.isActive()
-                        ) {
-                            Log.w(tag, "Another call is active, declining incoming audio call as busy: $callId")
-                            try {
-                                ServiceLocator.callRepository.updateAudioCallStatus(
-                                    callId = callId,
-                                    status = "busy",
-                                    endReason = getString(R.string.call_busy_on_another)
-                                )
-                                ServiceLocator.callRepository.sendSignaling(callId, callerId, "bye", "{\"reason\":\"busy\"}")
-                                ServiceLocator.callRepository.clearIncomingAudioCall(uid)
-                            } catch (_: Exception) {}
-                            return@launch
-                        }
-
-                        // Only NOW tell caller we are genuinely Ringing...
-                        try {
-                            ServiceLocator.callRepository.sendSignaling(callId, callerId, "ringing", "{}")
-                            ServiceLocator.callRepository.updateAudioCallStatus(callId, "ringing")
-                        } catch (_: Exception) {}
-
-                        OpenChatNotificationManager.showIncomingCallNotification(
-                            context = applicationContext,
+                    IncomingCallCoordinator.handleIncomingCall(
+                        context = applicationContext,
+                        request = IncomingCallCoordinator.IncomingCallRequest(
                             callId = callId,
                             callerId = callerId,
-                            callerName = callerName
+                            callerName = callerName,
+                            mediaType = IncomingCallCoordinator.MediaType.AUDIO,
+                            source = com.msi.openchat.core.backend.IncomingEvent.SOURCE_RTDB,
+                            createdAtRaw = createdAt
                         )
-                    }
+                    )
                 } else {
-                    OpenChatNotificationManager.cancelIncomingCallNotification(applicationContext)
+                    IncomingCallCoordinator.onIncomingNodeCleared(
+                        context = applicationContext,
+                        mediaType = IncomingCallCoordinator.MediaType.AUDIO
+                    )
                 }
             }
 
@@ -523,53 +488,22 @@ class OpenChatKeepAliveService : Service() {
                     }
 
                     Log.i(tag, "Incoming background VIDEO call: $callId from $callerId")
-                    serviceScope.launch {
-                        val signaling = com.msi.openchat.feature.videocall.VideoCallSignaling(ServiceLocator.sessionManager)
-                        // Ghost-call guard: verify authoritative status & freshness TTL BEFORE ringing!
-                        val check = signaling.verifyActiveVideoInvitation(callId, createdAt)
-                        if (check.verdict != com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.VALID_RING) {
-                            Log.i(tag, "Blocked ghost/stale VIDEO call=$callId (verdict=${check.verdict}, status=${check.status})")
-                            signaling.clearIncomingVideoCall(uid)
-                            OpenChatNotificationManager.cancelIncomingVideoCallNotification(applicationContext)
-                            val shouldMissed = com.msi.openchat.service.call.CallInvitationValidator.shouldNotifyMissedCall(
-                                status = check.status,
-                                connectedAtRaw = check.connectedAt,
-                                wasStaleExpired = check.verdict == com.msi.openchat.service.call.CallInvitationValidator.InvitationVerdict.STALE_EXPIRED
-                            )
-                            if (shouldMissed && BackendManager.shouldProcessMissedCallOnce("video_$callId")) {
-                                OpenChatNotificationManager.showMissedVideoCallNotification(applicationContext, callerName)
-                            }
-                            return@launch
-                        }
-
-                        // Mutual exclusion: block if an audio or video call is already active
-                        if (CallSessionGuard.isAnyCallActive() ||
-                            CallSessionCoordinator.isActive() ||
-                            com.msi.openchat.feature.videocall.VideoCallManager.isCallActive()
-                        ) {
-                            Log.w(tag, "Another call is active, declining incoming video call as busy: $callId")
-                            try {
-                                signaling.notifyBusy(callId, callerId)
-                                signaling.clearIncomingVideoCall(uid)
-                            } catch (_: Exception) {}
-                            return@launch
-                        }
-
-                        // Only NOW tell caller we are genuinely Ringing...
-                        try {
-                            signaling.updateCallStatus(callId, "ringing")
-                            signaling.sendSignaling(callId, callerId, "ringing", "{}")
-                        } catch (_: Exception) {}
-
-                        OpenChatNotificationManager.showIncomingVideoCallNotification(
-                            context = applicationContext,
+                    IncomingCallCoordinator.handleIncomingCall(
+                        context = applicationContext,
+                        request = IncomingCallCoordinator.IncomingCallRequest(
                             callId = callId,
                             callerId = callerId,
-                            callerName = callerName
+                            callerName = callerName,
+                            mediaType = IncomingCallCoordinator.MediaType.VIDEO,
+                            source = com.msi.openchat.core.backend.IncomingEvent.SOURCE_RTDB,
+                            createdAtRaw = createdAt
                         )
-                    }
+                    )
                 } else {
-                    OpenChatNotificationManager.cancelIncomingVideoCallNotification(applicationContext)
+                    IncomingCallCoordinator.onIncomingNodeCleared(
+                        context = applicationContext,
+                        mediaType = IncomingCallCoordinator.MediaType.VIDEO
+                    )
                 }
             }
 
@@ -776,6 +710,8 @@ class OpenChatKeepAliveService : Service() {
         super.onDestroy()
         NotificationRepository.getInstance(applicationContext).removeListener(notifConfigListener)
         removeListeners()
+        currentUserId = null
+        mainHandler.removeCallbacksAndMessages(null)
         serviceScope.cancel()
         if (shouldReschedule) {
             try {
