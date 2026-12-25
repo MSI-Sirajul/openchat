@@ -80,6 +80,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/fragment_call_header" />
 
+    <!-- 6b. Subtle Bottom Scrim for Control Dock Legibility over Full-Screen Video -->
+    <View
+        android:id="@+id/view_bottom_video_scrim"
+        android:layout_width="0dp"
+        android:layout_height="156dp"
+        android:background="@drawable/bg_call_bottom_scrim"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
     <!-- 7. Bottom Dock Area Hosting Active Control Bar OR Incoming Pull-Up Actions -->
     <FrameLayout
         android:id="@+id/layout_bottom_controls"

@@ -35,7 +35,7 @@ class CallProfileFragment : Fragment() {
     fun configure(isVideoCall: Boolean) {
         showVideoSecurityChip = isVideoCall
         _binding?.let {
-            it.layoutVideoSecurityChip.visibility = if (isVideoCall) View.VISIBLE else View.GONE
+            it.layoutVideoSecurityChip.visibility = View.GONE
             if (isVideoCall) {
                 it.textAudioQualityCaption.visibility = View.GONE
             }

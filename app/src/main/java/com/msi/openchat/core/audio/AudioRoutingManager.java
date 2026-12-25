@@ -278,6 +278,59 @@ public class AudioRoutingManager {
     }
 
     /**
+     * Synchronizes available audio devices immediately after runtime permissions (e.g.
+     * {@code BLUETOOTH_CONNECT}) are granted, before starting or connecting a call.
+     * Does NOT take ownership of {@code activeSessionId} so the call service's
+     * {@link com.msi.openchat.service.call.AudioSwitchManager} retains sole cleanup ownership.
+     */
+    public void syncDevicesBeforeCall(boolean preferSpeakerDefault) {
+        try {
+            if (isMonitoring) {
+                mainHandler.post(() -> handleDeviceTopologyChanged("pre_call_sync"));
+                return;
+            }
+            List<AudioDeviceModel> devices = repository.queryAvailableDeviceModels(
+                    confirmedActiveDeviceId,
+                    confirmedActiveRoute
+            );
+            AudioDeviceModel target = resolveInitialDevice(devices, preferSpeakerDefault);
+            AudioRouteType resolvedRoute = target != null
+                    ? target.getRouteType()
+                    : (preferSpeakerDefault ? AudioRouteType.SPEAKER : AudioRouteType.EARPIECE);
+            int resolvedId = target != null ? target.getId() : 0;
+
+            List<AudioDeviceModel> marked = repository.queryAvailableDeviceModels(resolvedId, resolvedRoute);
+            AudioDeviceModel activeDevice = null;
+            for (AudioDeviceModel d : marked) {
+                if (d.isActive()) {
+                    activeDevice = d;
+                    break;
+                }
+            }
+            if (activeDevice == null && !marked.isEmpty()) {
+                activeDevice = findBestDeviceForRoute(marked, resolvedRoute);
+            }
+            AudioDeviceInfo preferredMic = repository.resolvePreferredInputDevice();
+            boolean hasBtMic = preferredMic != null && AudioDeviceRepository.isBluetoothInputType(preferredMic.getType());
+            boolean hasWiredMic = preferredMic != null && AudioDeviceRepository.isWiredInputType(preferredMic.getType());
+
+            confirmedActiveDeviceId = resolvedId;
+            confirmedActiveRoute = resolvedRoute;
+            emitState(new AudioRouteState(
+                    resolvedRoute,
+                    activeDevice,
+                    marked,
+                    false,
+                    null,
+                    hasBtMic,
+                    hasWiredMic
+            ));
+        } catch (Throwable t) {
+            Log.w(TAG, "syncDevicesBeforeCall warning: " + t.getMessage());
+        }
+    }
+
+    /**
      * Stops monitoring and releases OS communication routing if {@code sessionId} matches the active owner.
      */
     public void stopCallSession(@Nullable String sessionId) {

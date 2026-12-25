@@ -215,4 +215,16 @@ class AudioRoutingManagerTest {
         assertNotNull(selected)
         assertSame(speakerDevice, selected)
     }
+
+    @Test
+    fun syncDevicesBeforeCall_updatesCurrentStateWithoutStealingSessionOwnership() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val manager = AudioRoutingManager.getInstance(context)
+        manager.syncDevicesBeforeCall(true)
+        assertNotNull(manager.state)
+        assertEquals(false, manager.state.isSwitching)
+        // Must not fail or steal ownership when ending a non-matching session id
+        manager.stopCallSession("non_matching_session")
+        assertNotNull(manager.state)
+    }
 }

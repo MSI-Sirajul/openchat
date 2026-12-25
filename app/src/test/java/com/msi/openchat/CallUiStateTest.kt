@@ -262,4 +262,62 @@ class CallUiStateTest {
         assertEquals(CallPhase.ENDED, ended.phase())
         assertEquals("Remote hung up", (ended as CallUiState.Ended).reason)
     }
+
+    @Test
+    fun `outgoing audio and video states preserve active audio route fields`() {
+        val audioOutgoing = AudioCallSessionState(
+            callId = "aud_bt_1",
+            contactId = "peer_bt",
+            contactName = "BT Peer",
+            isCaller = true,
+            connectionState = WebRtcCallState.CONNECTING,
+            isCallActive = true,
+            activeAudioRoute = com.msi.openchat.service.call.AudioRoute.BLUETOOTH,
+            activeAudioRouteType = com.msi.openchat.core.audio.AudioRouteType.BLUETOOTH,
+            activeAudioDeviceName = "Buds Pro"
+        ).toCallUiState(
+            fallbackCallId = "aud_bt_1",
+            fallbackPeerId = "peer_bt",
+            fallbackPeerName = "BT Peer",
+            isIncomingMode = false,
+            hasAcceptedIncoming = false,
+            defaultDialingLabel = "Calling...",
+            defaultIncomingLabel = "Incoming...",
+            defaultConnectingLabel = "Connecting...",
+            defaultEndedLabel = "Ended",
+            formatDuration = ::formatMmSs
+        )
+
+        assertTrue(audioOutgoing is CallUiState.OutgoingRinging)
+        audioOutgoing as CallUiState.OutgoingRinging
+        assertEquals(com.msi.openchat.core.audio.AudioRouteType.BLUETOOTH, audioOutgoing.activeAudioRouteType)
+        assertEquals(com.msi.openchat.service.call.AudioRoute.BLUETOOTH, audioOutgoing.activeAudioRoute)
+        assertEquals("Buds Pro", audioOutgoing.activeAudioDeviceName)
+
+        val videoOutgoing = VideoCallUiState(
+            status = VideoCallStatus.OutgoingCalling("vid_bt_1", "peer_bt_v", "BT Video Peer"),
+            callId = "vid_bt_1",
+            peerId = "peer_bt_v",
+            peerName = "BT Video Peer",
+            activeAudioRoute = com.msi.openchat.service.call.AudioRoute.BLUETOOTH,
+            activeAudioRouteType = com.msi.openchat.core.audio.AudioRouteType.BLUETOOTH,
+            activeAudioDeviceName = "AirPods"
+        ).toCallUiState(
+            fallbackCallId = "vid_bt_1",
+            fallbackPeerId = "peer_bt_v",
+            fallbackPeerName = "BT Video Peer",
+            isIncomingMode = false,
+            hasAcceptedIncoming = false,
+            defaultDialingLabel = "Calling...",
+            defaultIncomingLabel = "Incoming...",
+            defaultConnectingLabel = "Connecting...",
+            defaultEndedLabel = "Ended"
+        )
+
+        assertTrue(videoOutgoing is CallUiState.OutgoingRinging)
+        videoOutgoing as CallUiState.OutgoingRinging
+        assertEquals(com.msi.openchat.core.audio.AudioRouteType.BLUETOOTH, videoOutgoing.activeAudioRouteType)
+        assertEquals(com.msi.openchat.service.call.AudioRoute.BLUETOOTH, videoOutgoing.activeAudioRoute)
+        assertEquals("AirPods", videoOutgoing.activeAudioDeviceName)
+    }
 }

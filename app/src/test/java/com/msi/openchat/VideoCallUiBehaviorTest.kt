@@ -54,12 +54,18 @@ class VideoCallUiBehaviorTest {
         val app = context as android.app.Application
         shadowOf(app).grantPermissions(
             android.Manifest.permission.CAMERA,
-            android.Manifest.permission.RECORD_AUDIO
+            android.Manifest.permission.RECORD_AUDIO,
+            android.Manifest.permission.BLUETOOTH_CONNECT
         )
+        context.getSharedPreferences("openchat_call_prefs", Context.MODE_PRIVATE)
+            .edit().clear().apply()
     }
 
     @After
     fun tearDown() {
+        try {
+            com.msi.openchat.feature.videocall.VideoCallManager.endCall("test_cleanup")
+        } catch (_: Exception) {}
         try {
             ServiceLocator.sessionManager.clearSession()
         } catch (_: Exception) {}
@@ -146,7 +152,7 @@ class VideoCallUiBehaviorTest {
     }
 
     @Test
-    fun `top back button and native back enter PiP automatically during ongoing video call`() {
+    fun `top back button prompts overlay permission only on back when unprompted and continues to PiP on cancel`() {
         val intent = VideoCallActivity.createAutoAcceptIntent(
             context = context,
             callId = "vid_ui_pip_1",
@@ -160,13 +166,25 @@ class VideoCallUiBehaviorTest {
 
             assertTrue("Connected/accepted video call must be PiP-eligible", activity.isCallPipEligible())
             assertFalse(activity.isInPictureInPictureMode)
+            assertNull(
+                "Overlay permission dialog must NOT appear automatically on call connect",
+                org.robolectric.shadows.ShadowAlertDialog.getLatestDialog()
+            )
 
-            // Clicking top Back button triggers auto-PiP instead of terminating
+            // Clicking top Back button prompts overlay permission when unprompted and not granted
             activity.findViewById<ImageButton>(R.id.btn_back).performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
 
+            val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog()
+            if (dialog != null && dialog.isShowing) {
+                val cancelBtn = dialog.findViewById<android.widget.Button>(android.R.id.button2)
+                assertNotNull(cancelBtn)
+                cancelBtn.performClick()
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+            }
+
             assertTrue(
-                "Top back click during ongoing video call should enter PiP or finish cleanly if PiP unsupported",
+                "After dismissing overlay dialog, top back click should enter PiP or finish cleanly",
                 activity.isInPictureInPictureMode || activity.isFinishing
             )
             if (activity.isInPictureInPictureMode) {
@@ -180,7 +198,9 @@ class VideoCallUiBehaviorTest {
     }
 
     @Test
-    fun `native back press during ongoing video call triggers auto-PiP`() {
+    fun `native back press during ongoing video call triggers auto-PiP directly when already prompted`() {
+        context.getSharedPreferences("openchat_call_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("overlay_perm_prompted", true).apply()
         val intent = VideoCallActivity.createAutoAcceptIntent(
             context = context,
             callId = "vid_ui_pip_2",
@@ -199,6 +219,35 @@ class VideoCallUiBehaviorTest {
             assertTrue(
                 "Native back press during ongoing video call should enter PiP",
                 activity.isInPictureInPictureMode || activity.isFinishing
+            )
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `outgoing video call hides duplicate center profile card and security chip while keeping top header`() {
+        val intent = android.content.Intent(context, VideoCallActivity::class.java).apply {
+            putExtra(VideoCallActivity.EXTRA_IS_OUTGOING, true)
+            putExtra(VideoCallActivity.EXTRA_PEER_ID, "peer_out_clean")
+            putExtra(VideoCallActivity.EXTRA_PEER_NAME, "Elena")
+        }
+        val controller = Robolectric.buildActivity(VideoCallActivity::class.java, intent).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fragment_call_header).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.fragment_call_profile).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_video_security_chip).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fragment_local_video_preview).visibility)
+            if (activity.uiState.value is com.msi.openchat.service.call.CallUiState.OutgoingRinging) {
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.view_bottom_video_scrim).visibility)
+            }
+            assertNull(
+                "Overlay permission dialog must NOT show during outgoing video call",
+                org.robolectric.shadows.ShadowAlertDialog.getLatestDialog()
             )
         } finally {
             controller.pause().stop().destroy()

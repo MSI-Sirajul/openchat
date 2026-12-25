@@ -38,7 +38,11 @@ sealed class CallUiState {
         override val callType: CallMediaType,
         val statusText: String = "",
         val isLocalPreviewReady: Boolean = false,
-        val isCameraEnabled: Boolean = true
+        val isCameraEnabled: Boolean = true,
+        val activeAudioRoute: AudioRoute = if (callType == CallMediaType.VIDEO) AudioRoute.SPEAKER else AudioRoute.EARPIECE,
+        val activeAudioRouteType: AudioRouteType = AudioRouteType.fromLegacyAudioRoute(activeAudioRoute),
+        val activeAudioDeviceName: String? = null,
+        val isAudioSwitching: Boolean = false
     ) : CallUiState()
 
     data class IncomingRinging(
@@ -144,7 +148,11 @@ fun AudioCallSessionState.toCallUiState(
             peerId = resolvedPeerId,
             peerName = resolvedPeerName,
             callType = CallMediaType.AUDIO,
-            statusText = callStatus.ifBlank { defaultDialingLabel }
+            statusText = callStatus.ifBlank { defaultDialingLabel },
+            activeAudioRoute = activeAudioRoute,
+            activeAudioRouteType = activeAudioRouteType,
+            activeAudioDeviceName = activeAudioDeviceName,
+            isAudioSwitching = isAudioSwitching
         )
     }
 
@@ -252,7 +260,11 @@ fun VideoCallUiState.toCallUiState(
             callType = CallMediaType.VIDEO,
             statusText = defaultDialingLabel,
             isLocalPreviewReady = isLocalPreviewReady,
-            isCameraEnabled = isCameraEnabled
+            isCameraEnabled = isCameraEnabled,
+            activeAudioRoute = activeAudioRoute,
+            activeAudioRouteType = activeAudioRouteType,
+            activeAudioDeviceName = activeAudioDeviceName,
+            isAudioSwitching = isAudioSwitching
         )
 
         is VideoCallStatus.Connecting -> {
@@ -265,7 +277,11 @@ fun VideoCallUiState.toCallUiState(
                     callType = CallMediaType.VIDEO,
                     statusText = defaultConnectingLabel,
                     isLocalPreviewReady = isLocalPreviewReady,
-                    isCameraEnabled = isCameraEnabled
+                    isCameraEnabled = isCameraEnabled,
+                    activeAudioRoute = activeAudioRoute,
+                    activeAudioRouteType = activeAudioRouteType,
+                    activeAudioDeviceName = activeAudioDeviceName,
+                    isAudioSwitching = isAudioSwitching
                 )
             } else {
                 CallUiState.Connected(
@@ -386,7 +402,11 @@ fun VideoCallUiState.toCallUiState(
                     callType = CallMediaType.VIDEO,
                     statusText = defaultDialingLabel,
                     isLocalPreviewReady = isLocalPreviewReady,
-                    isCameraEnabled = isCameraEnabled
+                    isCameraEnabled = isCameraEnabled,
+                    activeAudioRoute = activeAudioRoute,
+                    activeAudioRouteType = activeAudioRouteType,
+                    activeAudioDeviceName = activeAudioDeviceName,
+                    isAudioSwitching = isAudioSwitching
                 )
             }
         }

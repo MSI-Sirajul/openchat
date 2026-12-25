@@ -42,6 +42,8 @@ import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.data.remote.firebase.FirebaseManager
 import com.msi.openchat.core.audio.AudioDeviceRepository
+import com.msi.openchat.core.audio.AudioRouteListener
+import com.msi.openchat.core.audio.AudioRouteState
 import com.msi.openchat.core.audio.AudioRouteType
 import com.msi.openchat.core.audio.AudioRoutingManager
 import com.msi.openchat.feature.calls.ui.AudioOutputBottomSheet
@@ -75,6 +77,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -123,16 +126,14 @@ class AudioCallActivity : AppCompatActivity() {
     private var activeAudioOutputSheet: AudioOutputBottomSheet? = null
     private var latestToggleState: Pair<Boolean, AudioRoute> = false to AudioRoute.EARPIECE
 
-    private val bluetoothConnectLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            AudioRoutingManager.getInstance(this).refreshAvailableDevices()
-        } else {
-            Toast.makeText(this, getString(R.string.call_bt_permission_rationale), Toast.LENGTH_SHORT).show()
-        }
-        if (!isFinishing && !isDestroyed && lastRenderedPhase != CallPhase.ENDED) {
-            presentAudioOutputSheet()
+    private var hasRequestedBluetoothPermissionThisCall: Boolean = false
+    private var pendingAcceptIncomingAfterPermissions: Boolean = false
+    private val liveAudioRouteState = MutableStateFlow<AudioRouteState?>(null)
+    private val audioRouteListener = AudioRouteListener { state ->
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                liveAudioRouteState.value = state
+            }
         }
     }
 
@@ -168,12 +169,32 @@ class AudioCallActivity : AppCompatActivity() {
         }
     }
 
-    private val micPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            onMicPermissionGranted()
+    private val callPermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            permissions.containsKey(Manifest.permission.BLUETOOTH_CONNECT)
+        ) {
+            hasRequestedBluetoothPermissionThisCall = true
+            val btGranted = permissions[Manifest.permission.BLUETOOTH_CONNECT] == true ||
+                AudioDeviceRepository.hasBluetoothConnectPermission(this)
+            if (!btGranted) {
+                Toast.makeText(this, getString(R.string.call_bt_permission_rationale), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val micGranted = permissions[Manifest.permission.RECORD_AUDIO] == true || hasMicPermission()
+        if (micGranted) {
+            val shouldAcceptIncoming = pendingAcceptIncomingAfterPermissions
+            pendingAcceptIncomingAfterPermissions = false
+            syncAudioRoutingBeforeCall()
+            if (shouldAcceptIncoming) {
+                performAcceptIncomingCall()
+            } else {
+                onCallPermissionsResolved()
+            }
         } else {
+            pendingAcceptIncomingAfterPermissions = false
             val canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)
             if (mode == MODE_INCOMING && !hasAcceptedIncoming && callId.isNotBlank()) {
                 Toast.makeText(this, getString(R.string.call_mic_permission_required), Toast.LENGTH_SHORT).show()
@@ -189,6 +210,33 @@ class AudioCallActivity : AppCompatActivity() {
                 endOrCancelCall()
             }
         }
+    }
+
+    private fun hasMicPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun getMissingCallPermissions(): Array<String> {
+        val missing = mutableListOf<String>()
+        if (!hasMicPermission()) {
+            missing.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !hasRequestedBluetoothPermissionThisCall &&
+            !AudioDeviceRepository.hasBluetoothConnectPermission(this)
+        ) {
+            missing.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        return missing.toTypedArray()
+    }
+
+    private fun syncAudioRoutingBeforeCall() {
+        val routingManager = AudioRoutingManager.getInstance(applicationContext)
+        routingManager.syncDevicesBeforeCall(false)
+        liveAudioRouteState.value = routingManager.state
     }
 
     companion object {
@@ -390,6 +438,8 @@ class AudioCallActivity : AppCompatActivity() {
         if (isFreshOutgoing || (callId.isNotBlank() && callId != prevCallId)) {
             hasStartedOutgoing = false
             hasObservedCoordinatorForCall = false
+            hasRequestedBluetoothPermissionThisCall = false
+            pendingAcceptIncomingAfterPermissions = false
             isTerminating = false
             lastRenderedPhase = null
             emitInitialState()
@@ -560,18 +610,16 @@ class AudioCallActivity : AppCompatActivity() {
         }
 
         bindAudioCallService()
-        val hasMic = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasMic) {
-            onMicPermissionGranted()
+        val missing = getMissingCallPermissions()
+        if (missing.isEmpty()) {
+            syncAudioRoutingBeforeCall()
+            onCallPermissionsResolved()
         } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            callPermissionsLauncher.launch(missing)
         }
     }
 
-    private fun onMicPermissionGranted() {
+    private fun onCallPermissionsResolved() {
         if (isTerminating) return
         if (mode == MODE_INCOMING && hasAcceptedIncoming) {
             val svc = callService
@@ -641,6 +689,20 @@ class AudioCallActivity : AppCompatActivity() {
 
     private fun acceptIncomingCall() {
         if (hasAcceptedIncoming || isTerminating || callId.isBlank()) return
+        val missing = getMissingCallPermissions()
+        if (missing.isNotEmpty()) {
+            pendingAcceptIncomingAfterPermissions = true
+            AppServiceManager.stopCallRinging(this)
+            OpenChatNotificationManager.cancelIncomingCallNotification(this)
+            callPermissionsLauncher.launch(missing)
+            return
+        }
+        syncAudioRoutingBeforeCall()
+        performAcceptIncomingCall()
+    }
+
+    private fun performAcceptIncomingCall() {
+        if (hasAcceptedIncoming || isTerminating || callId.isBlank()) return
         hasAcceptedIncoming = true
         AppServiceManager.stopCallRinging(this)
         OpenChatNotificationManager.cancelIncomingCallNotification(this)
@@ -651,13 +713,19 @@ class AudioCallActivity : AppCompatActivity() {
             ServiceLocator.callRepository.clearIncomingAudioCall(currentUid)
         }
 
+        val routeState = liveAudioRouteState.value ?: AudioRoutingManager.getInstance(applicationContext).state
         _uiState.value = CallUiState.Connected(
             callId = callId,
             peerId = contactId,
             peerName = contactName,
             callType = CallMediaType.AUDIO,
             statusText = getString(R.string.common_connecting),
-            isConnecting = true
+            isConnecting = true,
+            activeAudioRoute = routeState.activeRoute.toLegacyAudioRoute(),
+            activeAudioRouteType = routeState.activeRoute,
+            activeAudioDeviceName = routeState.getActiveDeviceName(),
+            isSpeakerOn = routeState.activeRoute == AudioRouteType.SPEAKER,
+            isAudioSwitching = routeState.isSwitching
         )
         sessionWatchJob?.cancel()
 
@@ -676,14 +744,6 @@ class AudioCallActivity : AppCompatActivity() {
             markAcceptedInDb = true
         )
         bindAudioCallService()
-
-        val hasMic = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!hasMic) {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
     }
 
     private fun declineIncomingCall() {
@@ -901,26 +961,42 @@ class AudioCallActivity : AppCompatActivity() {
                 }
 
                 launch {
-                    uiState
-                        .map { state ->
-                            if (state is CallUiState.Connected) {
+                    combine(uiState, liveAudioRouteState) { state, routeState ->
+                        when (state) {
+                            is CallUiState.Connected -> {
+                                val resolvedRouteType = routeState?.activeRoute ?: state.activeAudioRouteType
+                                val resolvedRoute = routeState?.activeRoute?.toLegacyAudioRoute() ?: state.activeAudioRoute
                                 AudioControlVisualState(
                                     muted = state.isMuted,
-                                    activeRoute = state.activeAudioRoute,
-                                    activeRouteType = state.activeAudioRouteType,
-                                    deviceName = state.activeAudioDeviceName,
-                                    isSwitching = state.isAudioSwitching
+                                    activeRoute = resolvedRoute,
+                                    activeRouteType = resolvedRouteType,
+                                    deviceName = routeState?.getActiveDeviceName() ?: state.activeAudioDeviceName,
+                                    isSwitching = state.isAudioSwitching || (routeState?.isSwitching == true)
                                 )
-                            } else {
+                            }
+                            is CallUiState.OutgoingRinging -> {
+                                val resolvedRouteType = routeState?.activeRoute ?: state.activeAudioRouteType
+                                val resolvedRoute = routeState?.activeRoute?.toLegacyAudioRoute() ?: state.activeAudioRoute
                                 AudioControlVisualState(
                                     muted = false,
-                                    activeRoute = AudioRoute.EARPIECE,
-                                    activeRouteType = AudioRouteType.EARPIECE,
-                                    deviceName = null,
-                                    isSwitching = false
+                                    activeRoute = resolvedRoute,
+                                    activeRouteType = resolvedRouteType,
+                                    deviceName = routeState?.getActiveDeviceName() ?: state.activeAudioDeviceName,
+                                    isSwitching = state.isAudioSwitching || (routeState?.isSwitching == true)
+                                )
+                            }
+                            else -> {
+                                val resolvedRouteType = routeState?.activeRoute ?: AudioRouteType.EARPIECE
+                                AudioControlVisualState(
+                                    muted = false,
+                                    activeRoute = resolvedRouteType.toLegacyAudioRoute(),
+                                    activeRouteType = resolvedRouteType,
+                                    deviceName = routeState?.getActiveDeviceName(),
+                                    isSwitching = routeState?.isSwitching == true
                                 )
                             }
                         }
+                    }
                         .distinctUntilChanged()
                         .collect { visual ->
                             latestToggleState = visual.muted to visual.activeRoute
@@ -1088,12 +1164,6 @@ class AudioCallActivity : AppCompatActivity() {
     )
 
     private fun showAudioOutputSelector() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !AudioDeviceRepository.hasBluetoothConnectPermission(this)
-        ) {
-            bluetoothConnectLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-            return
-        }
         presentAudioOutputSheet()
     }
 
@@ -1168,6 +1238,13 @@ class AudioCallActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(this, dismissReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
+    override fun onStart() {
+        super.onStart()
+        val routingManager = AudioRoutingManager.getInstance(applicationContext)
+        routingManager.addListener(audioRouteListener)
+        liveAudioRouteState.value = routingManager.state
+    }
+
     override fun onResume() {
         super.onResume()
         if (!isTerminating && !isFinishing && lastRenderedPhase != CallPhase.ENDED) {
@@ -1180,6 +1257,11 @@ class AudioCallActivity : AppCompatActivity() {
             releaseWakeLock()
         }
         super.onPause()
+    }
+
+    override fun onStop() {
+        AudioRoutingManager.getInstance(applicationContext).removeListener(audioRouteListener)
+        super.onStop()
     }
 
     override fun onDestroy() {

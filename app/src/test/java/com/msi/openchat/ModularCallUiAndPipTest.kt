@@ -60,7 +60,8 @@ class ModularCallUiAndPipTest {
         val app = context as android.app.Application
         shadowOf(app).grantPermissions(
             android.Manifest.permission.CAMERA,
-            android.Manifest.permission.RECORD_AUDIO
+            android.Manifest.permission.RECORD_AUDIO,
+            android.Manifest.permission.BLUETOOTH_CONNECT
         )
     }
 
@@ -216,9 +217,14 @@ class ModularCallUiAndPipTest {
             val activity = controller.get()
             shadowOf(Looper.getMainLooper()).idle()
 
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fragment_call_header).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.fragment_call_profile).visibility)
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fragment_local_video_preview).visibility)
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fragment_call_control_bar).visibility)
             assertEquals(View.GONE, activity.findViewById<View>(R.id.fragment_call_incoming_actions).visibility)
+            if (activity.uiState.value is com.msi.openchat.service.call.CallUiState.OutgoingRinging) {
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.view_bottom_video_scrim).visibility)
+            }
         } finally {
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()

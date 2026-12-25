@@ -486,14 +486,19 @@ object VideoCallManager {
         VideoCallService.startService(context, receiverName)
 
         val initialSnapshot = audioSwitchManager?.routeSnapshot?.value
+        val initialRoute = initialSnapshot?.activeRoute ?: AudioRoute.SPEAKER
         _uiState.value = VideoCallUiState(
             status = VideoCallStatus.OutgoingCalling("", receiverId, receiverName),
             peerId = receiverId,
             peerName = receiverName,
-            isSpeakerOn = (initialSnapshot?.activeRoute ?: AudioRoute.SPEAKER) == AudioRoute.SPEAKER,
-            activeAudioRoute = initialSnapshot?.activeRoute ?: AudioRoute.SPEAKER,
+            isSpeakerOn = initialRoute == AudioRoute.SPEAKER,
+            activeAudioRoute = initialRoute,
             availableAudioRoutes = initialSnapshot?.availableRoutes ?: listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
-            activeAudioDeviceName = initialSnapshot?.activeDeviceName
+            activeAudioDeviceName = initialSnapshot?.activeDeviceName,
+            activeAudioRouteType = initialSnapshot?.activeRouteType
+                ?: com.msi.openchat.core.audio.AudioRouteType.fromLegacyAudioRoute(initialRoute),
+            availableAudioDevices = initialSnapshot?.availableDevices ?: emptyList(),
+            isAudioSwitching = initialSnapshot?.isSwitching ?: false
         )
 
         managerScope.launch {
@@ -554,15 +559,20 @@ object VideoCallManager {
         timeoutJob?.cancel()
 
         val initialSnapshot = audioSwitchManager?.routeSnapshot?.value
+        val initialRoute = initialSnapshot?.activeRoute ?: AudioRoute.SPEAKER
         _uiState.value = VideoCallUiState(
             callId = callId,
             peerId = callerId,
             peerName = callerName,
             status = VideoCallStatus.Connecting(callId, callerName),
-            isSpeakerOn = (initialSnapshot?.activeRoute ?: AudioRoute.SPEAKER) == AudioRoute.SPEAKER,
-            activeAudioRoute = initialSnapshot?.activeRoute ?: AudioRoute.SPEAKER,
+            isSpeakerOn = initialRoute == AudioRoute.SPEAKER,
+            activeAudioRoute = initialRoute,
             availableAudioRoutes = initialSnapshot?.availableRoutes ?: listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             activeAudioDeviceName = initialSnapshot?.activeDeviceName,
+            activeAudioRouteType = initialSnapshot?.activeRouteType
+                ?: com.msi.openchat.core.audio.AudioRouteType.fromLegacyAudioRoute(initialRoute),
+            availableAudioDevices = initialSnapshot?.availableDevices ?: emptyList(),
+            isAudioSwitching = initialSnapshot?.isSwitching ?: false,
             isLocalPreviewReady = _uiState.value.isLocalPreviewReady
         )
 

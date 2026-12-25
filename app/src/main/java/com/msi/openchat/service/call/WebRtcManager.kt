@@ -231,6 +231,19 @@ class WebRtcManager(
         }
     }
 
+    /**
+     * Initializes the centralized audio routing engine immediately (before ICE server fetch)
+     * so connected Bluetooth, wired, or USB headsets are detected and auto-routed right away.
+     */
+    fun prepareCallAudio(preferSpeakerDefault: Boolean = false) {
+        if (isCallEnded || isDisposing.get() || isDisposed.get()) return
+        audioSwitchManager.startCallAudio(preferSpeakerDefault = preferSpeakerDefault)
+    }
+
+    fun refreshAudioRoutes() {
+        audioSwitchManager.refreshRoutes()
+    }
+
     fun startCall(
         iceServers: List<IceServerConfig>,
         isCaller: Boolean,

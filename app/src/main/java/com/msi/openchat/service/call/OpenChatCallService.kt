@@ -71,6 +71,7 @@ class OpenChatCallService : Service(), SensorEventListener {
     private var callSessionJob: Job? = null
     private var durationTimerJob: Job? = null
     private var callTimeoutJob: Job? = null
+    private var audioRouteJob: Job? = null
 
     private var webRtcManager: WebRtcManager? = null
     private val processedSignalingIds = ConcurrentHashMap.newKeySet<String>()
@@ -755,6 +756,29 @@ class OpenChatCallService : Service(), SensorEventListener {
         )
         webRtcManager = manager
 
+        audioRouteJob?.cancel()
+        audioRouteJob = serviceScope.launch {
+            manager.audioRouteSnapshot.collect { snapshot ->
+                if (hasEnded) return@collect
+                val speakerOn = snapshot.activeRoute == AudioRoute.SPEAKER
+                if (snapshot.activeRoute != AudioRoute.EARPIECE) {
+                    releaseProximityWakeLock()
+                }
+                val updated = _callUiState.value.copy(
+                    isSpeakerOn = speakerOn,
+                    activeAudioRoute = snapshot.activeRoute,
+                    availableAudioRoutes = snapshot.availableRoutes,
+                    activeAudioDeviceName = snapshot.activeDeviceName,
+                    activeAudioRouteType = snapshot.activeRouteType,
+                    availableAudioDevices = snapshot.availableDevices,
+                    isAudioSwitching = snapshot.isSwitching
+                )
+                _callUiState.value = updated
+                CallSessionCoordinator.updateUiState(updated)
+                refreshOngoingNotification()
+            }
+        }
+
         serviceScope.launch {
             manager.networkStats.collect { stats ->
                 if (!hasEnded) {
@@ -771,6 +795,7 @@ class OpenChatCallService : Service(), SensorEventListener {
         ) {
             return
         }
+        webRtcManager?.prepareCallAudio(preferSpeakerDefault = false)
         serviceScope.launch {
             val iceServers = ServiceLocator.callRepository.getIceServers()
             webRtcManager?.startCall(
@@ -1033,8 +1058,22 @@ class OpenChatCallService : Service(), SensorEventListener {
     }
 
     private fun publishState(state: AudioCallSessionState) {
-        _callUiState.value = state
-        CallSessionCoordinator.updateUiState(state)
+        val liveSnapshot = webRtcManager?.audioRouteSnapshot?.value
+        val merged = if (liveSnapshot != null && !hasEnded) {
+            state.copy(
+                isSpeakerOn = liveSnapshot.activeRoute == AudioRoute.SPEAKER,
+                activeAudioRoute = liveSnapshot.activeRoute,
+                availableAudioRoutes = liveSnapshot.availableRoutes,
+                activeAudioDeviceName = liveSnapshot.activeDeviceName,
+                activeAudioRouteType = liveSnapshot.activeRouteType,
+                availableAudioDevices = liveSnapshot.availableDevices,
+                isAudioSwitching = liveSnapshot.isSwitching
+            )
+        } else {
+            state
+        }
+        _callUiState.value = merged
+        CallSessionCoordinator.updateUiState(merged)
     }
 
     private fun startNotificationObserver() {
@@ -1260,6 +1299,8 @@ class OpenChatCallService : Service(), SensorEventListener {
         durationTimerJob?.cancel()
         signalingJob?.cancel()
         callSessionJob?.cancel()
+        audioRouteJob?.cancel()
+        audioRouteJob = null
         hasProcessedOffer = false
         hasProcessedAnswer = false
         processedSignalingIds.clear()

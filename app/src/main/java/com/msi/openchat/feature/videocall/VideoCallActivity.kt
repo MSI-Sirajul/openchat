@@ -41,6 +41,8 @@ import com.msi.openchat.core.theme.ThemeManager
 import com.msi.openchat.core.ui.AvatarHelper
 import com.msi.openchat.data.model.Profile
 import com.msi.openchat.core.audio.AudioDeviceRepository
+import com.msi.openchat.core.audio.AudioRouteListener
+import com.msi.openchat.core.audio.AudioRouteState
 import com.msi.openchat.core.audio.AudioRouteType
 import com.msi.openchat.core.audio.AudioRoutingManager
 import com.msi.openchat.feature.calls.ui.AudioOutputBottomSheet
@@ -65,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -145,16 +148,14 @@ class VideoCallActivity : AppCompatActivity() {
         isReconnecting = false
     )
 
-    private val bluetoothConnectLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            AudioRoutingManager.getInstance(this).refreshAvailableDevices()
-        } else {
-            Toast.makeText(this, getString(R.string.call_bt_permission_rationale), Toast.LENGTH_SHORT).show()
-        }
-        if (!isFinishing && !isDestroyed && lastRenderedPhase != CallPhase.ENDED) {
-            presentAudioOutputSheet()
+    private var hasRequestedBluetoothPermissionThisCall: Boolean = false
+    private var pendingAcceptIncomingAfterPermissions: Boolean = false
+    private val liveAudioRouteState = MutableStateFlow<AudioRouteState?>(null)
+    private val audioRouteListener = AudioRouteListener { state ->
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                liveAudioRouteState.value = state
+            }
         }
     }
 
@@ -170,15 +171,34 @@ class VideoCallActivity : AppCompatActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            permissions.containsKey(Manifest.permission.BLUETOOTH_CONNECT)
+        ) {
+            hasRequestedBluetoothPermissionThisCall = true
+            val btGranted = permissions[Manifest.permission.BLUETOOTH_CONNECT] == true ||
+                AudioDeviceRepository.hasBluetoothConnectPermission(this)
+            if (!btGranted) {
+                Toast.makeText(this, getString(R.string.call_bt_permission_rationale), Toast.LENGTH_SHORT).show()
+            }
+        }
+
         val cameraGranted = permissions[Manifest.permission.CAMERA] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val micGranted = permissions[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
         if (cameraGranted && micGranted) {
-            attachRenderers()
-            proceedWithCall()
+            val shouldAcceptIncoming = pendingAcceptIncomingAfterPermissions
+            pendingAcceptIncomingAfterPermissions = false
+            syncAudioRoutingBeforeCall()
+            if (shouldAcceptIncoming) {
+                performAcceptIncomingCall()
+            } else {
+                attachRenderers()
+                proceedWithCall()
+            }
         } else {
+            pendingAcceptIncomingAfterPermissions = false
             val camBlocked = !cameraGranted &&
                 !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.CAMERA)
             val micBlocked = !micGranted &&
@@ -337,6 +357,9 @@ class VideoCallActivity : AppCompatActivity() {
         bindVideoService()
 
         emitInitialState()
+        if (_uiState.value is CallUiState.OutgoingRinging) {
+            binding.fragmentCallProfile.visibility = View.GONE
+        }
         observeVideoManagerState()
         observeReactiveUi()
         checkPermissionsAndStart()
@@ -430,6 +453,8 @@ class VideoCallActivity : AppCompatActivity() {
             (targetCallId.isNotBlank() && targetCallId != previousCallId)
         ) {
             hasHandledCallStart = false
+            hasRequestedBluetoothPermissionThisCall = false
+            pendingAcceptIncomingAfterPermissions = false
             isTerminating = false
             lastRenderedPhase = null
             emitInitialState()
@@ -476,6 +501,9 @@ class VideoCallActivity : AppCompatActivity() {
         val current = VideoCallManager.uiState.value
         val matchesCall = when {
             current.status is VideoCallStatus.Idle -> false
+            isOutgoing && targetCallId.isBlank() ->
+                current.status is VideoCallStatus.OutgoingCalling &&
+                    (targetPeerId.isBlank() || current.peerId == targetPeerId)
             targetCallId.isNotBlank() && current.callId.isNotBlank() -> current.callId == targetCallId
             targetCallId.isNotBlank() && current.callId.isBlank() -> false
             else -> true
@@ -561,9 +589,12 @@ class VideoCallActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 if (isCallPipEligible()) {
                     if (!isFinishing && !isInPictureInPictureMode) {
-                        if (enterPipMode()) {
-                            return
+                        promptOverlayPermissionIfNeeded {
+                            if (!isFinishing && !isInPictureInPictureMode && !enterPipMode()) {
+                                finish()
+                            }
                         }
+                        return
                     }
                     finish()
                     return
@@ -643,6 +674,29 @@ class VideoCallActivity : AppCompatActivity() {
         return hasCamera && hasMic
     }
 
+    private fun getMissingCallPermissions(): Array<String> {
+        val missing = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.CAMERA)
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !hasRequestedBluetoothPermissionThisCall &&
+            !AudioDeviceRepository.hasBluetoothConnectPermission(this)
+        ) {
+            missing.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        return missing.toTypedArray()
+    }
+
+    private fun syncAudioRoutingBeforeCall() {
+        val routingManager = AudioRoutingManager.getInstance(applicationContext)
+        routingManager.syncDevicesBeforeCall(true)
+        liveAudioRouteState.value = routingManager.state
+    }
+
     private fun attachRenderers() {
         if (!hasCameraAndMicPermissions()) return
         val inPip = isInPictureInPictureMode
@@ -690,12 +744,19 @@ class VideoCallActivity : AppCompatActivity() {
         attachRenderers()
     }
 
-    private fun promptOverlayPermissionIfNeeded() {
-        if (hasCheckedOverlayPermissionThisSession || isFinishing || isDestroyed) return
-        hasCheckedOverlayPermissionThisSession = true
-        if (VideoCallPipHelper.canDrawOverlays(this)) return
+    private fun promptOverlayPermissionIfNeeded(onContinue: () -> Unit) {
+        if (isFinishing || isDestroyed) return
+        if (hasCheckedOverlayPermissionThisSession || VideoCallPipHelper.canDrawOverlays(this)) {
+            onContinue()
+            return
+        }
         val prefs = getSharedPreferences("openchat_call_prefs", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("overlay_perm_prompted", false)) return
+        if (prefs.getBoolean("overlay_perm_prompted", false)) {
+            hasCheckedOverlayPermissionThisSession = true
+            onContinue()
+            return
+        }
+        hasCheckedOverlayPermissionThisSession = true
         prefs.edit().putBoolean("overlay_perm_prompted", true).apply()
         val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(R.string.call_overlay_perm_title)
@@ -703,7 +764,12 @@ class VideoCallActivity : AppCompatActivity() {
             .setPositiveButton(R.string.call_overlay_perm_allow) { _, _ ->
                 VideoCallPipHelper.openOverlayPermissionSettings(this)
             }
-            .setNegativeButton(R.string.common_cancel, null)
+            .setNegativeButton(R.string.common_cancel) { _, _ ->
+                onContinue()
+            }
+            .setOnCancelListener {
+                onContinue()
+            }
             .show()
         com.msi.openchat.core.theme.GlassEffectStyler.styleDialog(this, dlg)
     }
@@ -750,12 +816,12 @@ class VideoCallActivity : AppCompatActivity() {
             proceedWithCall()
             return
         }
-        if (hasCameraAndMicPermissions()) {
+        val missing = getMissingCallPermissions()
+        if (missing.isEmpty()) {
+            syncAudioRoutingBeforeCall()
             proceedWithCall()
         } else {
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-            )
+            permissionLauncher.launch(missing)
         }
     }
 
@@ -810,21 +876,28 @@ class VideoCallActivity : AppCompatActivity() {
 
     private fun acceptIncomingCall() {
         if (targetCallId.isBlank() || isTerminating) return
-        if (!hasCameraAndMicPermissions()) {
-            hasAcceptedIncoming = true
+        val missing = getMissingCallPermissions()
+        if (missing.isNotEmpty()) {
+            pendingAcceptIncomingAfterPermissions = true
             hasHandledCallStart = false
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-            )
+            AppServiceManager.stopCallRinging(this)
+            OpenChatNotificationManager.cancelIncomingVideoCallNotification(this)
+            permissionLauncher.launch(missing)
             return
         }
+        syncAudioRoutingBeforeCall()
+        performAcceptIncomingCall()
+    }
 
+    private fun performAcceptIncomingCall() {
+        if (targetCallId.isBlank() || isTerminating) return
         hasAcceptedIncoming = true
         acquireCallWakeLock()
         incomingSessionJob?.cancel()
         AppServiceManager.stopCallRinging(this)
         OpenChatNotificationManager.cancelIncomingVideoCallNotification(this)
 
+        val routeState = liveAudioRouteState.value ?: AudioRoutingManager.getInstance(applicationContext).state
         _uiState.value = CallUiState.Connected(
             callId = targetCallId,
             peerId = targetPeerId,
@@ -832,7 +905,11 @@ class VideoCallActivity : AppCompatActivity() {
             callType = CallMediaType.VIDEO,
             statusText = getString(R.string.call_video_connecting),
             isConnecting = true,
-            isSpeakerOn = true
+            activeAudioRoute = routeState.activeRoute.toLegacyAudioRoute(),
+            activeAudioRouteType = routeState.activeRoute,
+            activeAudioDeviceName = routeState.getActiveDeviceName(),
+            isSpeakerOn = routeState.activeRoute == AudioRouteType.SPEAKER,
+            isAudioSwitching = routeState.isSwitching
         )
 
         VideoCallService.startAndAcceptCall(
@@ -869,6 +946,22 @@ class VideoCallActivity : AppCompatActivity() {
     }
 
     private fun syncFromVideoManager(mgrState: VideoCallUiState) {
+        if (isOutgoing && targetCallId.isBlank()) {
+            val matchesPeer = targetPeerId.isBlank() || mgrState.peerId == targetPeerId
+            if (mgrState.status is VideoCallStatus.OutgoingCalling && matchesPeer) {
+                if (mgrState.callId.isNotBlank()) {
+                    targetCallId = mgrState.callId
+                }
+            } else if (!matchesPeer ||
+                mgrState.status is VideoCallStatus.Connecting ||
+                mgrState.status is VideoCallStatus.Connected ||
+                mgrState.status is VideoCallStatus.Reconnecting ||
+                mgrState.status is VideoCallStatus.IncomingRinging ||
+                mgrState.status is VideoCallStatus.Idle
+            ) {
+                return
+            }
+        }
         if (targetCallId.isNotBlank() && mgrState.callId.isNotBlank() && mgrState.callId != targetCallId) {
             return
         }
@@ -971,38 +1064,63 @@ class VideoCallActivity : AppCompatActivity() {
                             isRemoteVideoShowing = hasRemoteVideo
                             binding.remoteVideoView.visibility =
                                 if (hasRemoteVideo) View.VISIBLE else View.INVISIBLE
+                            val showProfileStage = !hasRemoteVideo &&
+                                lastRenderedPhase != CallPhase.OUTGOING_RINGING &&
+                                lastRenderedPhase != CallPhase.ENDED &&
+                                _uiState.value !is CallUiState.OutgoingRinging &&
+                                _uiState.value !is CallUiState.Ended
                             CallUiAnimator.fadeVisibility(
                                 view = binding.fragmentCallProfile,
-                                visible = !hasRemoteVideo,
-                                animate = lastRenderedPhase != null
+                                visible = showProfileStage,
+                                animate = lastRenderedPhase != null && showProfileStage
                             )
                             applyDynamicVideoTheme()
                         }
                 }
 
                 launch {
-                    uiState
-                        .map { state ->
-                            if (state is CallUiState.Connected) {
+                    combine(uiState, liveAudioRouteState) { state, routeState ->
+                        when (state) {
+                            is CallUiState.Connected -> {
+                                val resolvedRouteType = routeState?.activeRoute ?: state.activeAudioRouteType
+                                val resolvedRoute = routeState?.activeRoute?.toLegacyAudioRoute() ?: state.activeAudioRoute
                                 ControlVisualKey(
                                     isMuted = state.isMuted,
                                     isCameraEnabled = state.isCameraEnabled,
-                                    activeAudioRoute = state.activeAudioRoute,
-                                    activeAudioRouteType = state.activeAudioRouteType,
-                                    isAudioSwitching = state.isAudioSwitching,
+                                    activeAudioRoute = resolvedRoute,
+                                    activeAudioRouteType = resolvedRouteType,
+                                    deviceName = routeState?.getActiveDeviceName() ?: state.activeAudioDeviceName,
+                                    isAudioSwitching = state.isAudioSwitching || (routeState?.isSwitching == true),
                                     isReconnecting = state.isReconnecting
                                 )
-                            } else {
+                            }
+                            is CallUiState.OutgoingRinging -> {
+                                val resolvedRouteType = routeState?.activeRoute ?: state.activeAudioRouteType
+                                val resolvedRoute = routeState?.activeRoute?.toLegacyAudioRoute() ?: state.activeAudioRoute
                                 ControlVisualKey(
                                     isMuted = false,
-                                    isCameraEnabled = (state as? CallUiState.OutgoingRinging)?.isCameraEnabled ?: true,
-                                    activeAudioRoute = AudioRoute.SPEAKER,
-                                    activeAudioRouteType = AudioRouteType.SPEAKER,
-                                    isAudioSwitching = false,
+                                    isCameraEnabled = state.isCameraEnabled,
+                                    activeAudioRoute = resolvedRoute,
+                                    activeAudioRouteType = resolvedRouteType,
+                                    deviceName = routeState?.getActiveDeviceName() ?: state.activeAudioDeviceName,
+                                    isAudioSwitching = state.isAudioSwitching || (routeState?.isSwitching == true),
+                                    isReconnecting = false
+                                )
+                            }
+                            else -> {
+                                val resolvedRouteType = routeState?.activeRoute ?: AudioRouteType.SPEAKER
+                                ControlVisualKey(
+                                    isMuted = false,
+                                    isCameraEnabled = true,
+                                    activeAudioRoute = resolvedRouteType.toLegacyAudioRoute(),
+                                    activeAudioRouteType = resolvedRouteType,
+                                    deviceName = routeState?.getActiveDeviceName(),
+                                    isAudioSwitching = routeState?.isSwitching == true,
                                     isReconnecting = false
                                 )
                             }
                         }
+                    }
                         .distinctUntilChanged()
                         .collect { key ->
                             latestControlVisualKey = key
@@ -1011,7 +1129,7 @@ class VideoCallActivity : AppCompatActivity() {
                                 muted = key.isMuted,
                                 cameraEnabled = key.isCameraEnabled,
                                 activeRoute = key.activeAudioRoute,
-                                deviceName = (_uiState.value as? CallUiState.Connected)?.activeAudioDeviceName,
+                                deviceName = key.deviceName,
                                 activeRouteType = key.activeAudioRouteType,
                                 isSwitching = key.isAudioSwitching
                             )
@@ -1074,6 +1192,8 @@ class VideoCallActivity : AppCompatActivity() {
         insetsController.isAppearanceLightNavigationBars = !overlayDark
 
         val showTopScrim = isRemoteVideoShowing || isLocalPreviewFullscreen
+        binding.viewBottomVideoScrim.visibility =
+            if (!isInPictureInPictureMode && showTopScrim) View.VISIBLE else View.GONE
         headerFragment.applyTheme(resolved, overlayDark = overlayDark, showTopScrim = showTopScrim)
         profileFragment.applyTheme(resolved, useLightForegrounds = overlayDark)
         controlBarFragment.applyTheme(resolved, darkSurface = overlayDark)
@@ -1085,17 +1205,12 @@ class VideoCallActivity : AppCompatActivity() {
         val isCameraEnabled: Boolean,
         val activeAudioRoute: AudioRoute,
         val activeAudioRouteType: AudioRouteType,
+        val deviceName: String? = null,
         val isAudioSwitching: Boolean,
         val isReconnecting: Boolean
     )
 
     private fun showAudioOutputSelector() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !AudioDeviceRepository.hasBluetoothConnectPermission(this)
-        ) {
-            bluetoothConnectLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-            return
-        }
         presentAudioOutputSheet()
     }
 
@@ -1130,6 +1245,7 @@ class VideoCallActivity : AppCompatActivity() {
             CallPhase.OUTGOING_RINGING -> {
                 incomingActionsFragment.setRowVisible(false)
                 binding.fragmentCallIncomingActions.visibility = View.GONE
+                binding.fragmentCallProfile.visibility = View.GONE
                 if (!inPip) {
                     controlBarFragment.setRowVisible(true)
                     binding.fragmentCallControlBar.visibility = View.VISIBLE
@@ -1152,6 +1268,7 @@ class VideoCallActivity : AppCompatActivity() {
             CallPhase.INCOMING_RINGING -> {
                 controlBarFragment.setRowVisible(false)
                 binding.fragmentCallControlBar.visibility = View.GONE
+                binding.fragmentCallProfile.visibility = View.VISIBLE
                 isLocalPreviewFullscreen = false
                 if (!inPip) {
                     incomingActionsFragment.setRowVisible(true)
@@ -1167,6 +1284,8 @@ class VideoCallActivity : AppCompatActivity() {
                 isLocalPreviewFullscreen = false
 
                 if (!inPip) {
+                    binding.fragmentCallProfile.visibility =
+                        if (isRemoteVideoShowing) View.GONE else View.VISIBLE
                     binding.fragmentLocalVideoPreview.visibility = View.VISIBLE
                     localPreviewFragment.applyLayoutMode(
                         container = binding.fragmentLocalVideoPreview,
@@ -1196,9 +1315,6 @@ class VideoCallActivity : AppCompatActivity() {
                         binding.fragmentCallControlBar.visibility = View.VISIBLE
                     }
                     controlBarFragment.setControlsEnabled(enabled = true, animate = animate)
-                }
-                if (!inPip) {
-                    promptOverlayPermissionIfNeeded()
                 }
                 applyDynamicVideoTheme()
             }
@@ -1279,6 +1395,7 @@ class VideoCallActivity : AppCompatActivity() {
                 detachLocalRendererOnly()
             }
             binding.fragmentCallHeader.visibility = View.GONE
+            binding.viewBottomVideoScrim.visibility = View.GONE
             binding.layoutBottomControls.visibility = View.GONE
             binding.fragmentLocalVideoPreview.visibility = View.GONE
             binding.textReconnectingBanner.visibility = View.GONE
@@ -1292,6 +1409,7 @@ class VideoCallActivity : AppCompatActivity() {
                 fullscreen = isLocalPreviewFullscreen,
                 animate = false
             )
+            applyDynamicVideoTheme()
             if (!isFinishing && VideoCallManager.isCallActive() && hasCameraAndMicPermissions()) {
                 attachRenderers()
             }
@@ -1300,6 +1418,9 @@ class VideoCallActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        val routingManager = AudioRoutingManager.getInstance(applicationContext)
+        routingManager.addListener(audioRouteListener)
+        liveAudioRouteState.value = routingManager.state
         if (!isFinishing && VideoCallManager.isCallActive() && hasCameraAndMicPermissions()) {
             attachRenderers()
         }
@@ -1321,6 +1442,7 @@ class VideoCallActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        AudioRoutingManager.getInstance(applicationContext).removeListener(audioRouteListener)
         if (isTerminating || isFinishing) {
             releaseRenderers()
             releaseCallWakeLock()
