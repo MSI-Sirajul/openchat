@@ -26,6 +26,7 @@ import com.example.databinding.ItemOpenchatAiCodeBlockBinding
 import com.msi.openchat.core.theme.ResolvedTheme
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
+import io.noties.markwon.SoftBreakAddsNewLinePlugin
 import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.TablePlugin
@@ -417,6 +418,7 @@ object OpenChatMarkdownRenderer {
         }
 
         val created = Markwon.builder(context)
+            .usePlugin(SoftBreakAddsNewLinePlugin.create())
             .usePlugin(TablePlugin.create(tableTheme))
             .usePlugin(StrikethroughPlugin.create())
             .usePlugin(LinkifyPlugin.create())

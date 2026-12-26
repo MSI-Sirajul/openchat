@@ -2000,4 +2000,10 @@
     <string name="disappearing_toast_enabled">Disappearing messages set to %1$s</string>
     <string name="disappearing_toast_disabled">Disappearing messages turned off</string>
     <string name="disappearing_icon_cd">Disappearing message</string>
+
+    <!-- Long Message Collapse Toggle -->
+    <string name="chat_msg_see_more">See more</string>
+    <string name="chat_msg_show_less">Show less</string>
+    <string name="chat_msg_see_more_cd">See more of this message</string>
+    <string name="chat_msg_show_less_cd">Show less of this message</string>
 </resources>

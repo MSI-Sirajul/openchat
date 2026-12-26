@@ -8,7 +8,12 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -110,8 +115,8 @@ class MessageActionOverlayPopup(
         blurredBackdrop.setImageDrawable(null)
         blurredBackdrop.visibility = View.GONE
 
-        // Light borderless translucent scrim so the selected bubble stands out cleanly
-        val scrimColor = Color.argb(if (isDark) 0x52 else 0x26, 0, 0, 0)
+        // Stronger borderless scrim so the selected bubble, pill, and menu pop cleanly above toolbar/content
+        val scrimColor = Color.argb(if (isDark) 0x80 else 0x46, 0, 0, 0)
         scrimView.setBackgroundColor(scrimColor)
 
         // Capture crisp snapshot of the bubble (no border, no stroke, no 4-sided highlight)
@@ -125,7 +130,15 @@ class MessageActionOverlayPopup(
 
         // Style reaction pill & action menu with OpenChat theme + frosted glass
         if (resolvedTheme != null) {
-            AppBlurHelper.applyCardRegionBlur(reactionPill, hostWindow, resolvedTheme, cornerRadiusDp = 999f)
+            // Keep reaction pill crisp and high-opacity (do not overwrite async with wallpaper-only 56% blur)
+            val pillSurface = ColorUtils.setAlphaComponent(palette.surfaceColor, if (isDark) 242 else 248)
+            val borderStroke = GlassEffectStyler.computeGlassBorderColor(palette.dividerColor, resolvedTheme)
+            reactionPill.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(pillSurface)
+                setStroke(dp(1), borderStroke)
+            }
             AppBlurHelper.applyCardRegionBlur(menuScroll, hostWindow, resolvedTheme, cornerRadiusDp = 18f)
             GlassEffectStyler.stylePopupMenuContainer(menuScroll, resolvedTheme, hostWindow = null, cornerRadiusDp = 18f)
             menuCard.setBackgroundColor(Color.TRANSPARENT)
@@ -133,7 +146,7 @@ class MessageActionOverlayPopup(
             reactionPill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(999).toFloat()
-                setColor(palette.surfaceColor)
+                setColor(ColorUtils.setAlphaComponent(palette.surfaceColor, if (isDark) 242 else 248))
                 setStroke(dp(1), palette.dividerColor)
             }
             menuScroll.background = GradientDrawable().apply {
@@ -313,12 +326,7 @@ class MessageActionOverlayPopup(
             val safeTop = ((sysBars?.top ?: dp(24)) - rootLoc[1]).coerceAtLeast(0) + dp(8)
             val safeBottom = (containerH - (sysBars?.bottom ?: 0) - dp(12)).coerceAtLeast(safeTop + 1)
 
-            // Exact bubble position relative to popup root (100% immune to status bar / cutout shifts)
-            val bubbleLeftLocal = bubbleLocScreen[0] - rootLoc[0]
-            val bubbleTopLocal = bubbleLocScreen[1] - rootLoc[1]
-            val bubbleBottomLocal = bubbleTopLocal + bubbleHeight
-            origBubbleTopLocal = bubbleTopLocal.toFloat()
-
+            val safeHeight = (safeBottom - safeTop).coerceAtLeast(1)
             val pillHeight = if (showReactions) {
                 reactionPill.measure(
                     View.MeasureSpec.makeMeasureSpec((containerW - sideMargin * 2).coerceAtLeast(1), View.MeasureSpec.AT_MOST),
@@ -342,12 +350,29 @@ class MessageActionOverlayPopup(
                 0
             }
 
+            // Cap oversized expanded bubbles so the reaction pill & menu never collide with the toolbar
+            val previewHeight = computeCappedPreviewHeight(
+                bubbleHeight = bubbleHeight,
+                safeHeight = safeHeight,
+                pillHeight = pillHeight,
+                naturalMenuHeight = naturalMenuHeight,
+                gapPx = gapPx,
+                minPreviewHeight = dp(120),
+                displayMode = displayMode
+            )
+
+            // Exact bubble position relative to popup root (100% immune to status bar / cutout shifts)
+            val bubbleLeftLocal = bubbleLocScreen[0] - rootLoc[0]
+            val bubbleTopLocal = bubbleLocScreen[1] - rootLoc[1]
+            val previewBottomLocal = bubbleTopLocal + previewHeight
+            origBubbleTopLocal = bubbleTopLocal.toFloat()
+
             val placement = computeMenuPlacement(
                 screenHeight = containerH,
                 safeTop = safeTop,
                 safeBottom = safeBottom,
                 bubbleTop = bubbleTopLocal,
-                bubbleBottom = bubbleBottomLocal,
+                bubbleBottom = previewBottomLocal,
                 pillHeight = pillHeight,
                 naturalMenuHeight = naturalMenuHeight,
                 gapPx = gapPx,
@@ -355,19 +380,29 @@ class MessageActionOverlayPopup(
             )
 
             // Render crisp borderless floating bubble snapshot cleanly in the middle slot
-            if (snapshot != null && bubbleWidth > 0 && bubbleHeight > 0) {
-                bubblePreview.setImageBitmap(snapshot)
+            if (snapshot != null && bubbleWidth > 0 && bubbleHeight > 0 && previewHeight > 0) {
+                val displayBitmap = if (bubbleHeight > previewHeight) {
+                    createTopCroppedPreviewBitmap(snapshot, previewHeight, fadeHeightPx = dp(28))
+                } else {
+                    snapshot
+                }
+                bubblePreview.setImageBitmap(displayBitmap)
+                bubblePreview.scaleType = if (bubbleHeight > previewHeight) {
+                    ImageView.ScaleType.FIT_START
+                } else {
+                    ImageView.ScaleType.FIT_CENTER
+                }
                 bubblePreview.visibility = View.VISIBLE
                 val previewLp = (bubblePreview.layoutParams as FrameLayout.LayoutParams).apply {
                     width = bubbleWidth
-                    height = bubbleHeight
+                    height = previewHeight
                     gravity = Gravity.TOP or Gravity.START
                     leftMargin = bubbleLeftLocal.coerceIn(0, (containerW - bubbleWidth).coerceAtLeast(0))
                     topMargin = if (animateBubble) placement.adjustedBubbleTop else bubbleTopLocal
                 }
                 bubblePreview.layoutParams = previewLp
                 if (animateBubble && !reducedMotion) {
-                    val startOffset = (bubbleTopLocal - placement.adjustedBubbleTop).toFloat()
+                    val startOffset = (bubbleTopLocal.coerceIn(safeTop, (safeBottom - previewHeight).coerceAtLeast(safeTop)) - placement.adjustedBubbleTop).toFloat()
                     bubblePreview.translationY = startOffset
                     bubblePreview.animate()
                         .translationY(0f)
@@ -664,6 +699,71 @@ class MessageActionOverlayPopup(
     )
 
     companion object {
+        /**
+         * Caps the floating preview height for very tall/expanded bubbles so the reaction pill
+         * and action menu always have clean breathing room inside `[safeTop, safeBottom]`.
+         */
+        internal fun computeCappedPreviewHeight(
+            bubbleHeight: Int,
+            safeHeight: Int,
+            pillHeight: Int,
+            naturalMenuHeight: Int,
+            gapPx: Int,
+            minPreviewHeight: Int,
+            displayMode: DisplayMode = DisplayMode.BOTH
+        ): Int {
+            if (bubbleHeight <= 0) return 0
+            val effPillH = if (displayMode == DisplayMode.MENU_ONLY) 0 else pillHeight.coerceAtLeast(0)
+            val effMenuReserve = when (displayMode) {
+                DisplayMode.EMOJI_ONLY -> 0
+                DisplayMode.MENU_ONLY -> naturalMenuHeight.coerceAtMost((safeHeight * 0.45f).toInt())
+                DisplayMode.BOTH -> naturalMenuHeight.coerceAtMost((safeHeight * 0.34f).toInt())
+            }
+            val gapsReserve = when (displayMode) {
+                DisplayMode.BOTH -> gapPx * 2
+                else -> gapPx
+            }
+            val availableForBubble = (safeHeight - effPillH - effMenuReserve - gapsReserve)
+                .coerceAtLeast(minPreviewHeight.coerceAtMost(safeHeight))
+            val fractionCap = (safeHeight * 0.46f).toInt().coerceAtLeast(minPreviewHeight.coerceAtMost(safeHeight))
+            val maxAllowed = minOf(availableForBubble, fractionCap).coerceAtLeast(1)
+            return bubbleHeight.coerceAtMost(maxAllowed)
+        }
+
+        /**
+         * Top-crops a tall bubble snapshot with a gentle bottom alpha fade so it feels
+         * intentionally previewed rather than abruptly cut off or stretched.
+         */
+        private fun createTopCroppedPreviewBitmap(
+            source: Bitmap,
+            targetHeight: Int,
+            fadeHeightPx: Int
+        ): Bitmap {
+            val cropH = targetHeight.coerceIn(1, source.height)
+            return try {
+                val cropped = Bitmap.createBitmap(source.width, cropH, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(cropped)
+                canvas.drawBitmap(source, 0f, 0f, null)
+                val actualFade = fadeHeightPx.coerceIn(1, cropH / 2)
+                val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                    shader = LinearGradient(
+                        0f,
+                        (cropH - actualFade).toFloat(),
+                        0f,
+                        cropH.toFloat(),
+                        Color.WHITE,
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f, (cropH - actualFade).toFloat(), source.width.toFloat(), cropH.toFloat(), fadePaint)
+                cropped
+            } catch (_: Throwable) {
+                source
+            }
+        }
+
         /**
          * Pure non-overlapping placement calculator ensuring the message bubble ALWAYS sits
          * cleanly between the reaction pill and action menu in [DisplayMode.BOTH]:

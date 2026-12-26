@@ -518,6 +518,28 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
+        <!-- Collapsible "See more" / "Show less" Toggle (shown when text exceeds 5 lines) -->
+        <TextView
+            android:id="@+id/textReadMoreToggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:minWidth="64dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp"
+            android:text="@string/chat_msg_see_more"
+            android:textColor="@color/color_primary"
+            android:textSize="14sp"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
         <!-- Rich Link Preview Card -->
         <LinearLayout
             android:id="@+id/layoutLinkPreview"

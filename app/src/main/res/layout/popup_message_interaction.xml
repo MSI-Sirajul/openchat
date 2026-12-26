@@ -31,7 +31,7 @@
         android:adjustViewBounds="false"
         android:elevation="12dp"
         android:importantForAccessibility="no"
-        android:scaleType="fitXY"
+        android:scaleType="centerCrop"
         android:visibility="gone" />
 
     <!-- Reaction pill positioned strictly above or below the bubble with zero overlap -->

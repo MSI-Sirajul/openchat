@@ -2,11 +2,15 @@ package com.msi.openchat.core.ui.adapter
 
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -72,10 +76,43 @@ class ChatMessageAdapter(
     private var highlightToken: Long = 0L
     private var pendingSentMessageId: String? = null
     private val animatedSentMessageIds = mutableSetOf<String>()
+    private val expandedMessageIds = mutableSetOf<String>()
+    private val collapsibleOverflowCache = mutableMapOf<String, Boolean>()
     private var quickActionsMessageId: String? = null
     private var quickActionsAnimateToken: Long = 0L
     private val quickActionsHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val quickActionsHideRunnable = Runnable { hideQuickActions() }
+
+    fun isMessageExpanded(messageId: String): Boolean = expandedMessageIds.contains(messageId)
+
+    fun toggleMessageExpanded(messageId: String) {
+        hideQuickActions()
+        val nowExpanded = !expandedMessageIds.contains(messageId)
+        if (nowExpanded) {
+            expandedMessageIds.add(messageId)
+        } else {
+            expandedMessageIds.remove(messageId)
+        }
+        val idx = currentList.indexOfFirst { it.id == messageId }
+        if (idx != -1) {
+            notifyItemChanged(idx)
+        } else {
+            notifyDataSetChanged()
+        }
+    }
+
+    fun setMessageExpanded(messageId: String, expanded: Boolean) {
+        val changed = if (expanded) expandedMessageIds.add(messageId) else expandedMessageIds.remove(messageId)
+        if (!changed) return
+        val idx = currentList.indexOfFirst { it.id == messageId }
+        if (idx != -1) notifyItemChanged(idx)
+    }
+
+    fun clearExpandedMessages() {
+        if (expandedMessageIds.isEmpty()) return
+        expandedMessageIds.clear()
+        notifyDataSetChanged()
+    }
 
     fun markNewlySentMessage(messageId: String) {
         if (messageId.isBlank() || animatedSentMessageIds.contains(messageId)) return
@@ -308,7 +345,9 @@ class ChatMessageAdapter(
             onRetryMessage = onRetryMessage,
             onSeekVoice = onSeekVoice,
             onToggleVoiceSpeed = onToggleVoiceSpeed,
-            onCallEventClick = onCallEventClick
+            onCallEventClick = onCallEventClick,
+            onToggleMessageExpanded = ::toggleMessageExpanded,
+            collapsibleOverflowCache = collapsibleOverflowCache
         )
     }
 
@@ -351,7 +390,8 @@ class ChatMessageAdapter(
             shouldHighlight = shouldHighlight,
             showQuickActions = showQuickActions,
             animateQuickActions = animateQuickActions,
-            animateAsNewSend = animateAsNewSend
+            animateAsNewSend = animateAsNewSend,
+            isExpanded = expandedMessageIds.contains(message.id)
         )
         if (shouldHighlight) {
             highlightedMessageId = null
@@ -383,7 +423,9 @@ class ChatMessageAdapter(
         private val onRetryMessage: (Message) -> Unit,
         private val onSeekVoice: (message: Message, fraction: Float) -> Unit,
         private val onToggleVoiceSpeed: () -> Unit,
-        private val onCallEventClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit
+        private val onCallEventClick: (message: Message, bubbleView: View, isOutgoing: Boolean) -> Unit,
+        private val onToggleMessageExpanded: (messageId: String) -> Unit = {},
+        private val collapsibleOverflowCache: MutableMap<String, Boolean> = mutableMapOf()
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var lastScale: Float = Float.NaN
@@ -481,7 +523,8 @@ class ChatMessageAdapter(
             shouldHighlight: Boolean = false,
             showQuickActions: Boolean = false,
             animateQuickActions: Boolean = false,
-            animateAsNewSend: Boolean = false
+            animateAsNewSend: Boolean = false,
+            isExpanded: Boolean = false
         ) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
@@ -616,7 +659,9 @@ class ChatMessageAdapter(
             val effectiveScale = activeBubbleTheme.sizeScale
             val effectiveRadius = activeBubbleTheme.cornerRadiusDp
             val screenW = context.resources.displayMetrics.widthPixels
+            val tabletMaxBubblePx = (420f * density * effectiveScale.coerceAtLeast(1f)).toInt()
             val maxBubblePx = (screenW * (activeBubbleTheme.maxWidthPercent / 100f)).toInt()
+                .coerceAtMost(tabletMaxBubblePx)
                 .coerceAtLeast((160f * density).toInt())
             val maxBubbleMargin = (screenW - maxBubblePx).coerceAtLeast((24f * density).toInt())
             val metaEdgeMargin = (4f * density).toInt()
@@ -763,6 +808,7 @@ class ChatMessageAdapter(
                 lastScale = effectiveScale
                 lastMaxBubblePx = maxBubblePx
                 binding.textMessageBody.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f * effectiveScale)
+                binding.textReadMoreToggle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f * (0.95f + 0.05f * effectiveScale))
                 binding.textMessageTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * (0.9f + 0.1f * effectiveScale))
                 binding.textVoiceDuration.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * effectiveScale)
                 binding.textFileName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f * effectiveScale)
@@ -997,7 +1043,10 @@ class ChatMessageAdapter(
                 binding.layoutTranslationBox.visibility = View.GONE
                 binding.layoutReactionsRow.visibility = View.GONE
                 clearMarkdownSegmentsHost()
+                hideReadMoreToggle()
                 binding.textMessageBody.visibility = View.VISIBLE
+                binding.textMessageBody.maxLines = Int.MAX_VALUE
+                binding.textMessageBody.ellipsize = null
                 binding.textMessageBody.text = context.getString(R.string.msg_action_deleted_placeholder)
                 binding.textMessageBody.setTypeface(null, android.graphics.Typeface.ITALIC)
                 binding.textMessageBody.alpha = 0.72f
@@ -1023,6 +1072,7 @@ class ChatMessageAdapter(
                 binding.iconMessageStarred.visibility = View.GONE
                 binding.textEditedLabel.visibility = View.GONE
                 clearMarkdownSegmentsHost()
+                hideReadMoreToggle()
 
                 val call = message.callSession ?: com.msi.openchat.data.model.CallSession(
                     id = message.id.removePrefix(com.msi.openchat.feature.calls.CallEventFormatter.MESSAGE_ID_PREFIX),
@@ -1128,6 +1178,7 @@ class ChatMessageAdapter(
                     binding.layoutVoiceNote.visibility = View.VISIBLE
                     binding.textMessageBody.visibility = View.GONE
                     clearMarkdownSegmentsHost()
+                    hideReadMoreToggle()
                     binding.layoutMediaContainer.visibility = View.GONE
                     binding.layoutFileAttachment.visibility = View.GONE
 
@@ -1202,17 +1253,21 @@ class ChatMessageAdapter(
 
                     if (contentText.isNotBlank() && !isPlaceholder) {
                         renderMarkdownMessageText(
+                            message = message,
                             markdown = contentText,
                             baseTheme = resolvedTheme,
                             bubbleTheme = activeBubbleTheme,
                             bubbleBgColor = bubbleBgColor,
                             bubbleTextColor = bubbleTextColor,
+                            accentColor = accentColor,
                             maxBodyWidth = maxBodyWidth,
-                            effectiveScale = effectiveScale
+                            effectiveScale = effectiveScale,
+                            isExpanded = isExpanded
                         )
                     } else {
                         binding.textMessageBody.visibility = View.GONE
                         clearMarkdownSegmentsHost()
+                        hideReadMoreToggle()
                     }
 
                     binding.imageAttachment.clearColorFilter()
@@ -1344,6 +1399,7 @@ class ChatMessageAdapter(
                     binding.textFileName.text = displayFileName
                     binding.textMessageBody.visibility = View.GONE
                     clearMarkdownSegmentsHost()
+                    hideReadMoreToggle()
 
                     binding.layoutFileAttachment.setOnClickListener {
                         onAttachmentClick(message)
@@ -1356,17 +1412,23 @@ class ChatMessageAdapter(
                     val rawText = message.content.orEmpty()
                     if (rawText.isEmpty()) {
                         clearMarkdownSegmentsHost()
+                        hideReadMoreToggle()
                         binding.textMessageBody.visibility = View.VISIBLE
+                        binding.textMessageBody.maxLines = Int.MAX_VALUE
+                        binding.textMessageBody.ellipsize = null
                         binding.textMessageBody.text = ""
                     } else {
                         renderMarkdownMessageText(
+                            message = message,
                             markdown = rawText,
                             baseTheme = resolvedTheme,
                             bubbleTheme = activeBubbleTheme,
                             bubbleBgColor = bubbleBgColor,
                             bubbleTextColor = bubbleTextColor,
+                            accentColor = accentColor,
                             maxBodyWidth = maxBodyWidth,
-                            effectiveScale = effectiveScale
+                            effectiveScale = effectiveScale,
+                            isExpanded = isExpanded
                         )
                     }
                 }
@@ -1534,14 +1596,101 @@ class ChatMessageAdapter(
             }
         }
 
+        private fun hideReadMoreToggle() {
+            if (binding.textReadMoreToggle.visibility != View.GONE) {
+                binding.textReadMoreToggle.visibility = View.GONE
+            }
+            binding.textReadMoreToggle.setOnClickListener(null)
+            binding.textMessageBody.maxLines = Int.MAX_VALUE
+            binding.textMessageBody.ellipsize = null
+        }
+
+        private fun bindReadMoreToggle(
+            message: Message,
+            isExpanded: Boolean,
+            bubbleBgColor: Int,
+            bubbleTextColor: Int,
+            accentColor: Int
+        ) {
+            val ctx = binding.root.context
+            val toggle = binding.textReadMoreToggle
+            val toggleColor = resolveReadMoreColor(bubbleBgColor, bubbleTextColor, accentColor)
+            toggle.setTextColor(toggleColor)
+            toggle.text = ctx.getString(if (isExpanded) R.string.chat_msg_show_less else R.string.chat_msg_see_more)
+            toggle.contentDescription = ctx.getString(
+                if (isExpanded) R.string.chat_msg_show_less_cd else R.string.chat_msg_see_more_cd
+            )
+            toggle.visibility = View.VISIBLE
+            toggle.setOnClickListener {
+                if (boundSelectionMode) {
+                    onSelectionToggle(message)
+                    return@setOnClickListener
+                }
+                onToggleMessageExpanded(message.id)
+            }
+        }
+
+        private fun applyMarkdownSegmentCollapse(
+            host: ViewGroup,
+            isExpanded: Boolean
+        ): Boolean {
+            var linesUsed = 0
+            var truncated = false
+            for (i in 0 until host.childCount) {
+                val child = host.getChildAt(i)
+                if (isExpanded) {
+                    child.visibility = View.VISIBLE
+                    if (child is TextView) {
+                        child.maxLines = Int.MAX_VALUE
+                        child.ellipsize = null
+                    }
+                    continue
+                }
+                if (truncated) {
+                    child.visibility = View.GONE
+                    continue
+                }
+                val remaining = MAX_COLLAPSED_LINES - linesUsed
+                if (remaining <= 0) {
+                    child.visibility = View.GONE
+                    truncated = true
+                    continue
+                }
+                child.visibility = View.VISIBLE
+                if (child is TextView) {
+                    val estLines = (child.text?.toString().orEmpty().trimEnd('\n', '\r').count { it == '\n' } + 1).coerceAtLeast(1)
+                    if (estLines > remaining) {
+                        child.maxLines = remaining
+                        child.ellipsize = TextUtils.TruncateAt.END
+                        linesUsed = MAX_COLLAPSED_LINES
+                        truncated = true
+                    } else {
+                        child.maxLines = Int.MAX_VALUE
+                        child.ellipsize = null
+                        linesUsed += estLines
+                    }
+                } else {
+                    // Code block container counts as at least 3 visual lines when collapsed
+                    linesUsed += 3
+                    if (linesUsed >= MAX_COLLAPSED_LINES) {
+                        truncated = true
+                    }
+                }
+            }
+            return truncated
+        }
+
         private fun renderMarkdownMessageText(
+            message: Message,
             markdown: String,
             baseTheme: ResolvedTheme?,
             bubbleTheme: ResolvedBubbleTheme,
             bubbleBgColor: Int,
             bubbleTextColor: Int,
+            accentColor: Int,
             maxBodyWidth: Int,
-            effectiveScale: Float
+            effectiveScale: Float,
+            isExpanded: Boolean
         ) {
             val ctx = binding.root.context
             val density = ctx.resources.displayMetrics.density
@@ -1567,6 +1716,13 @@ class ChatMessageAdapter(
                         lineSpacingExtraPx = 2.5f * density,
                         enableLinks = true
                     )
+                    val exceedsLines = exceedsLineLimit(markdown, MAX_COLLAPSED_LINES)
+                    val wasTruncated = applyMarkdownSegmentCollapse(host, isExpanded || !exceedsLines)
+                    if (exceedsLines || wasTruncated || isExpanded) {
+                        bindReadMoreToggle(message, isExpanded, bubbleBgColor, bubbleTextColor, accentColor)
+                    } else {
+                        hideReadMoreToggle()
+                    }
                     return
                 }
             }
@@ -1581,6 +1737,43 @@ class ChatMessageAdapter(
                 baseTextColor = bubbleTextColor,
                 enableLinks = true
             )
+
+            val renderedText = binding.textMessageBody.text ?: markdown
+            val cacheKey = "${message.id}:${renderedText.hashCode()}:$maxBodyWidth:$effectiveScale"
+            val isCollapsible = collapsibleOverflowCache.getOrPut(cacheKey) {
+                if (exceedsLineLimit(renderedText, MAX_COLLAPSED_LINES)) {
+                    true
+                } else if (renderedText.length <= 40 && !renderedText.contains('\n')) {
+                    false
+                } else {
+                    val availableWidth = (
+                        maxBodyWidth -
+                            binding.textMessageBody.compoundPaddingLeft -
+                            binding.textMessageBody.compoundPaddingRight
+                        ).coerceAtLeast(1)
+                    measureLineCount(
+                        text = renderedText,
+                        paint = binding.textMessageBody.paint,
+                        availableWidthPx = availableWidth,
+                        lineSpacingExtraPx = binding.textMessageBody.lineSpacingExtra,
+                        lineSpacingMultiplier = binding.textMessageBody.lineSpacingMultiplier,
+                        includeFontPadding = binding.textMessageBody.includeFontPadding
+                    ) > MAX_COLLAPSED_LINES
+                }
+            }
+
+            if (isCollapsible) {
+                if (isExpanded) {
+                    binding.textMessageBody.maxLines = Int.MAX_VALUE
+                    binding.textMessageBody.ellipsize = null
+                } else {
+                    binding.textMessageBody.maxLines = MAX_COLLAPSED_LINES
+                    binding.textMessageBody.ellipsize = TextUtils.TruncateAt.END
+                }
+                bindReadMoreToggle(message, isExpanded, bubbleBgColor, bubbleTextColor, accentColor)
+            } else {
+                hideReadMoreToggle()
+            }
         }
 
         private fun loadUriMedia(imageView: android.widget.ImageView, context: android.content.Context, uri: android.net.Uri, isVideo: Boolean) {
@@ -1646,6 +1839,81 @@ class ChatMessageAdapter(
 
     companion object DiffCallback : DiffUtil.ItemCallback<Message>() {
         const val QUICK_ACTIONS_AUTO_HIDE_MS = 4000L
+        const val MAX_COLLAPSED_LINES = 5
+
+        /**
+         * Fast pre-check that returns true whenever explicit line breaks alone exceed [maxLines].
+         */
+        fun exceedsLineLimit(
+            text: CharSequence,
+            maxLines: Int = MAX_COLLAPSED_LINES
+        ): Boolean {
+            if (maxLines <= 0) return text.isNotEmpty()
+            var end = text.length
+            while (end > 0 && (text[end - 1] == '\n' || text[end - 1] == '\r')) {
+                end--
+            }
+            var newlineCount = 0
+            for (i in 0 until end) {
+                if (text[i] == '\n') {
+                    newlineCount++
+                    if (newlineCount >= maxLines) return true
+                }
+            }
+            return false
+        }
+
+        /**
+         * Measures wrapped line count synchronously using [StaticLayout] so long messages collapse
+         * on first bind with zero scroll flicker.
+         */
+        fun measureLineCount(
+            text: CharSequence,
+            paint: android.text.TextPaint,
+            availableWidthPx: Int,
+            lineSpacingExtraPx: Float,
+            lineSpacingMultiplier: Float,
+            includeFontPadding: Boolean
+        ): Int {
+            if (text.isEmpty()) return 0
+            val safeWidth = availableWidthPx.coerceAtLeast(1)
+            return try {
+                StaticLayout.Builder
+                    .obtain(text, 0, text.length, paint, safeWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(lineSpacingExtraPx, lineSpacingMultiplier)
+                    .setIncludePad(includeFontPadding)
+                    .build()
+                    .lineCount
+            } catch (_: Throwable) {
+                text.toString().trimEnd('\n', '\r').count { it == '\n' } + 1
+            }
+        }
+
+        /**
+         * Picks a crisp, readable "See more" / "Show less" color against the active bubble fill.
+         */
+        fun resolveReadMoreColor(
+            bubbleBgColor: Int,
+            bubbleTextColor: Int,
+            accentColor: Int
+        ): Int {
+            val bgOpaque = androidx.core.graphics.ColorUtils.setAlphaComponent(bubbleBgColor, 255)
+            val accentOpaque = androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 255)
+            if (androidx.core.graphics.ColorUtils.calculateContrast(accentOpaque, bgOpaque) >= 3.2) {
+                return accentOpaque
+            }
+            val isBgDark = androidx.core.graphics.ColorUtils.calculateLuminance(bgOpaque) < 0.5
+            val lightenedAccent = androidx.core.graphics.ColorUtils.blendARGB(
+                accentOpaque,
+                if (isBgDark) android.graphics.Color.WHITE else android.graphics.Color.BLACK,
+                0.45f
+            )
+            if (androidx.core.graphics.ColorUtils.calculateContrast(lightenedAccent, bgOpaque) >= 3.2) {
+                return lightenedAccent
+            }
+            return bubbleTextColor
+        }
 
         override fun areItemsTheSame(oldItem: Message, newItem: Message): Boolean {
             return oldItem.id == newItem.id
