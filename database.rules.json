@@ -134,10 +134,10 @@
         ".write": "auth != null && auth.uid == $userId",
         ".validate": "!newData.exists() || (!newData.child('id').exists() || newData.child('id').val() == $userId)",
         "fcm_token": {
-          ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 4096)"
+          ".validate": "!newData.exists()"
         },
         "fcm_token_updated_at": {
-          ".validate": "!newData.exists() || newData.isNumber() || newData.isString()"
+          ".validate": "!newData.exists()"
         },
         "incomingAudioCall": {
           ".read": "auth != null && auth.uid == $userId",
@@ -212,7 +212,10 @@
         ".write": "auth != null && auth.uid == $userId && !newData.exists()",
         "$otherUserId": {
           ".write": "auth != null && (auth.uid == $userId || (auth.uid == $otherUserId && newData.exists() && (!newData.child('cleared_at_ms').exists() || newData.child('cleared_at_ms').val() == data.child('cleared_at_ms').val()) && (!newData.child('deleted_at_ms').exists() || newData.child('deleted_at_ms').val() == data.child('deleted_at_ms').val()) && (!newData.child('last_message_sender_id').exists() || newData.child('last_message_sender_id').val() == auth.uid || newData.child('last_message_sender_id').val() == data.child('last_message_sender_id').val())))",
-          ".validate": "!newData.exists() || ((!newData.child('unread_count').exists() || (newData.child('unread_count').isNumber() && newData.child('unread_count').val() >= 0)) && (!newData.child('id').exists() || newData.child('id').isString()))"
+          ".validate": "!newData.exists() || ((!newData.child('unread_count').exists() || (newData.child('unread_count').isNumber() && newData.child('unread_count').val() >= 0)) && (!newData.child('id').exists() || newData.child('id').isString()) && (!newData.child('disappearing_timer_seconds').exists() || (newData.child('disappearing_timer_seconds').isNumber() && (newData.child('disappearing_timer_seconds').val() == 0 || newData.child('disappearing_timer_seconds').val() == 86400 || newData.child('disappearing_timer_seconds').val() == 604800 || newData.child('disappearing_timer_seconds').val() == 7776000))))",
+          "disappearing_timer_seconds": {
+            ".validate": "!newData.exists() || (newData.isNumber() && (newData.val() == 0 || newData.val() == 86400 || newData.val() == 604800 || newData.val() == 7776000))"
+          }
         }
       }
     },
@@ -289,6 +292,12 @@
           },
           "reply_to_type": {
             ".validate": "!newData.exists() || newData.isString()"
+          },
+          "expires_at_ms": {
+            ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0)"
+          },
+          "disappearing_timer_seconds": {
+            ".validate": "!newData.exists() || (newData.isNumber() && (newData.val() == 0 || newData.val() == 86400 || newData.val() == 604800 || newData.val() == 7776000))"
           }
         }
       }
@@ -356,6 +365,20 @@
       "$userId": {
         ".read": "auth != null && auth.uid == $userId",
         ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+
+    "user_fcm_tokens": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId",
+        ".validate": "!newData.exists() || ((!newData.child('fcm_token').exists() || (newData.child('fcm_token').isString() && newData.child('fcm_token').val().length > 0 && newData.child('fcm_token').val().length <= 4096)) && (!newData.child('fcm_token_updated_at').exists() || newData.child('fcm_token_updated_at').isNumber() || newData.child('fcm_token_updated_at').isString()))",
+        "fcm_token": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 4096)"
+        },
+        "fcm_token_updated_at": {
+          ".validate": "!newData.exists() || newData.isNumber() || newData.isString()"
+        }
       }
     }
   }

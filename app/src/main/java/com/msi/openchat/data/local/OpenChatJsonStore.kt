@@ -731,6 +731,22 @@ class JsonMessageDao(
         }
     }
 
+    override suspend fun deleteExpiredMessages(conversationId: String, nowMs: Long): Int = mutex.withLock {
+        if (nowMs <= 0L) return@withLock 0
+        val map = messagesByConversation[conversationId] ?: return@withLock 0
+        val toRemove = map.entries.filter { (_, entity) ->
+            entity.expiresAtMs > 0L && entity.expiresAtMs <= nowMs
+        }.map { it.key }
+        if (toRemove.isNotEmpty()) {
+            toRemove.forEach {
+                map.remove(it)
+                messageToConvIndex.remove(it)
+            }
+            persistConversationLocked(conversationId)
+        }
+        toRemove.size
+    }
+
     override suspend fun getMaxEffectiveTimestampMs(conversationId: String): Long {
         return messagesByConversation[conversationId]?.values?.maxOfOrNull { it.effectiveTimestampMs() } ?: 0L
     }

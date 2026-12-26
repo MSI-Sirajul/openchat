@@ -45,6 +45,8 @@ object MessageSnapshotParser {
         val replyToSenderName = snapshot.child("reply_to_sender_name").value?.toString()?.takeIf { it.isNotBlank() }
         val replyToText = snapshot.child("reply_to_text").value?.toString()
         val replyToType = snapshot.child("reply_to_type").value?.toString()?.takeIf { it.isNotBlank() }
+        val expiresAtMs = (snapshot.child("expires_at_ms").value as? Number)?.toLong() ?: 0L
+        val disappearingTimerSeconds = (snapshot.child("disappearing_timer_seconds").value as? Number)?.toLong() ?: 0L
 
         return Message(
             id = id,
@@ -76,7 +78,9 @@ object MessageSnapshotParser {
             replyToSenderId = replyToSenderId,
             replyToSenderName = replyToSenderName,
             replyToText = replyToText,
-            replyToType = replyToType
+            replyToType = replyToType,
+            expiresAtMs = if (isDeletedForEveryone) 0L else expiresAtMs,
+            disappearingTimerSeconds = if (isDeletedForEveryone) 0L else disappearingTimerSeconds
         )
     }
 }

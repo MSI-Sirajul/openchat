@@ -113,8 +113,9 @@ object IncomingEventCoordinator {
     }
 
     /**
-     * Synchronizes a refreshed FCM token directly to `/users/{uid}/fcm_token` and
-     * `/users/{uid}/fcm_token_updated_at` without starting permanent background sockets.
+     * Synchronizes a refreshed FCM token directly to the owner-only
+     * `/user_fcm_tokens/{uid}` node (never exposed under `/users/{uid}`) and removes
+     * any legacy `/users/{uid}/fcm_token` entry without starting permanent background sockets.
      */
     fun syncFcmToken(context: Context?, token: String): Boolean {
         val trimmed = token.trim()
@@ -144,12 +145,16 @@ object IncomingEventCoordinator {
                 "fcm_token" to trimmed,
                 "fcm_token_updated_at" to ServerValue.TIMESTAMP
             )
-            FirebaseManager.usersRef.child(uid).updateChildren(updates)
+            FirebaseManager.getUserFcmTokensRef().child(uid).updateChildren(updates)
                 .addOnSuccessListener {
                     lastUploadedFcmTokenKey = cacheKey
+                    // Best-effort removal of legacy world-readable token path
+                    try {
+                        FirebaseManager.getUsersRef().child(uid).child("fcm_token").removeValue()
+                    } catch (_: Exception) {}
                     Log.i(
                         TAG,
-                        "FCM token synced for uid=$uid ts=${System.currentTimeMillis()} elapsed=${SystemClock.elapsedRealtime()}"
+                        "FCM token synced to owner-only node for uid=$uid ts=${System.currentTimeMillis()} elapsed=${SystemClock.elapsedRealtime()}"
                     )
                 }
                 .addOnFailureListener { e ->

@@ -806,13 +806,30 @@ class FirebaseRulesSimulationTest {
         )
         assertTrue(canWrite(db, "/notifications/alice/n_grp", "bob", groupMsgNotif))
 
-        // FCM token validation under /users/$userId
-        assertTrue(canWrite(db, "/users/alice/fcm_token", "alice", "token_abc_123"))
-        assertFalse(canWrite(db, "/users/alice/fcm_token", "bob", "token_abc_123"))
-        assertFalse(canWrite(db, "/users/alice/fcm_token", "alice", ""))
-        assertFalse(canWrite(db, "/users/alice/fcm_token", "alice", 12345))
-        assertTrue(canWrite(db, "/users/alice/fcm_token_updated_at", "alice", 1700000000000L))
-        assertFalse(canWrite(db, "/users/alice/fcm_token_updated_at", "bob", 1700000000000L))
+        // Legacy /users/$uid/fcm_token must deny non-null writes (deletion allowed for migration)
+        assertFalse(canWrite(db, "/users/alice/fcm_token", "alice", "token_abc_123"))
+        assertTrue(canWrite(db, "/users/alice/fcm_token", "alice", null))
+        assertFalse(canWrite(db, "/users/alice/fcm_token_updated_at", "alice", 1700000000000L))
+
+        // Owner-only /user_fcm_tokens/$userId
+        assertTrue(canRead(db, "/user_fcm_tokens/alice", "alice"))
+        assertFalse(canRead(db, "/user_fcm_tokens/alice", "bob"))
+        assertFalse(canRead(db, "/user_fcm_tokens/alice", null))
+        assertTrue(canWrite(db, "/user_fcm_tokens/alice/fcm_token", "alice", "token_abc_123"))
+        assertFalse(canWrite(db, "/user_fcm_tokens/alice/fcm_token", "bob", "token_abc_123"))
+        assertFalse(canWrite(db, "/user_fcm_tokens/alice/fcm_token", "alice", ""))
+        assertFalse(canWrite(db, "/user_fcm_tokens/alice/fcm_token", "alice", 12345))
+        assertTrue(canWrite(db, "/user_fcm_tokens/alice/fcm_token_updated_at", "alice", 1700000000000L))
+        assertFalse(canWrite(db, "/user_fcm_tokens/alice/fcm_token_updated_at", "bob", 1700000000000L))
+
+        // Disappearing messages validation on /conversations and /messages
+        assertTrue(canWrite(db, "/conversations/alice/bob/disappearing_timer_seconds", "alice", 86400L))
+        assertTrue(canWrite(db, "/conversations/alice/bob/disappearing_timer_seconds", "alice", 0L))
+        assertFalse(canWrite(db, "/conversations/alice/bob/disappearing_timer_seconds", "alice", 999L))
+        assertTrue(canWrite(db, "/messages/$conv/msg_1/expires_at_ms", "alice", 1700086400000L))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/expires_at_ms", "alice", -1L))
+        assertTrue(canWrite(db, "/messages/$conv/msg_1/disappearing_timer_seconds", "alice", 604800L))
+        assertFalse(canWrite(db, "/messages/$conv/msg_1/disappearing_timer_seconds", "alice", 123L))
 
         // Media metadata, conversation_media, user_chat_states
         assertTrue(canRead(db, "/media_metadata/alice", "alice"))

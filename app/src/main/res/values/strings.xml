@@ -1986,4 +1986,18 @@
     <string name="call_audio_earpiece_subtitle">Phone earpiece</string>
     <string name="call_audio_switching">Switching…</string>
     <string name="call_bt_permission_rationale">Allow Bluetooth access to detect and route calls to connected Bluetooth headsets.</string>
+
+    <!-- Disappearing Messages -->
+    <string name="disappearing_menu_title">Disappearing messages</string>
+    <string name="disappearing_menu_with_timer">Disappearing messages • %1$s</string>
+    <string name="disappearing_dialog_title">Disappearing messages</string>
+    <string name="disappearing_timer_off">Off</string>
+    <string name="disappearing_timer_24h">24 hours</string>
+    <string name="disappearing_timer_7d">7 days</string>
+    <string name="disappearing_timer_90d">90 days</string>
+    <string name="disappearing_system_enabled">Disappearing messages set to %1$s. New messages will disappear after this time.</string>
+    <string name="disappearing_system_disabled">Disappearing messages turned off.</string>
+    <string name="disappearing_toast_enabled">Disappearing messages set to %1$s</string>
+    <string name="disappearing_toast_disabled">Disappearing messages turned off</string>
+    <string name="disappearing_icon_cd">Disappearing message</string>
 </resources>

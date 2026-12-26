@@ -898,7 +898,9 @@ class ChatMessageAdapter(
                 }
             }
 
-            // Bind Pin, Star & Edited indicators in meta row (always keeping imageMessageStatus BEFORE textMessageTime)
+            // Bind Disappearing, Pin, Star & Edited indicators in meta row (always keeping imageMessageStatus BEFORE textMessageTime)
+            binding.iconMessageDisappearing.visibility = if (message.expiresAtMs > 0L && !message.isDeletedForEveryone) View.VISIBLE else View.GONE
+            binding.iconMessageDisappearing.imageTintList = ColorStateList.valueOf(bubbleTimeColor)
             binding.iconMessagePinned.visibility = if (message.isPinned && !message.isDeletedForEveryone) View.VISIBLE else View.GONE
             binding.iconMessagePinned.imageTintList = ColorStateList.valueOf(bubbleTimeColor)
             binding.iconMessageStarred.visibility = if (isStarred && !message.isDeletedForEveryone) View.VISIBLE else View.GONE
@@ -1668,6 +1670,8 @@ class ChatMessageAdapter(
                 oldItem.replyToId == newItem.replyToId &&
                 oldItem.replyToText == newItem.replyToText &&
                 oldItem.replyToSenderName == newItem.replyToSenderName &&
+                oldItem.expiresAtMs == newItem.expiresAtMs &&
+                oldItem.disappearingTimerSeconds == newItem.disappearingTimerSeconds &&
                 oldItem.callSession == newItem.callSession
         }
 

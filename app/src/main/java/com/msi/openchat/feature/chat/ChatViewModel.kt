@@ -72,7 +72,8 @@ data class ChatUiState(
     val editingMessage: Message? = null,
     val pinnedMessageIds: List<String> = emptyList(),
     val selectedMessageIds: Set<String> = emptySet(),
-    val starredMessageIds: Set<String> = emptySet()
+    val starredMessageIds: Set<String> = emptySet(),
+    val disappearingTimerSeconds: Long = 0L
 ) {
     val isContactDeleted: Boolean
         get() = contactProfile?.isDeleted == true
@@ -105,6 +106,9 @@ class ChatViewModel(
     private var markReadPending: Boolean = false
     private val _callEventMessages = MutableStateFlow<List<Message>>(emptyList())
     private var callEventsJob: Job? = null
+    private var expirySweepJob: Job? = null
+    private var disappearingTimerListener: com.google.firebase.database.ValueEventListener? = null
+    private var disappearingTimerRef: com.google.firebase.database.DatabaseReference? = null
 
     private val initialCachedMessages: List<Message> = try {
         if (chatRepository.hasLocalStore() && ServiceLocator.contextOrNull() != null) {
@@ -253,6 +257,8 @@ class ChatViewModel(
         observeTypingIndicators()
         observeAudioState()
         observeNetwork()
+        observeDisappearingTimer()
+        startExpirySweepLoop()
     }
 
     fun setChatForeground(foreground: Boolean) {
@@ -338,7 +344,9 @@ class ChatViewModel(
         viewModelScope.launch {
             chatRepository.observeLocalMessages(conversationId).collect { localList ->
                 val hidden = localStateStore?.getHiddenMessageIds(conversationId) ?: emptySet()
-                val visibleList = if (hidden.isEmpty()) localList else localList.filterNot { hidden.contains(it.id) }
+                val nowMs = System.currentTimeMillis()
+                val activeLocal = com.msi.openchat.core.privacy.DisappearingMessagesManager.filterActive(localList, nowMs)
+                val visibleList = if (hidden.isEmpty()) activeLocal else activeLocal.filterNot { hidden.contains(it.id) }
                 val combinedList = mergeWithCallEvents(visibleList)
                 val currentUid = sessionManager.getUserId()
                 val hasUnreadIncoming = visibleList.any {
@@ -495,6 +503,16 @@ class ChatViewModel(
                     } else if (!isChatForeground && com.msi.openchat.core.common.MessageStatusUtils.isPendingDelivery(msg.status)) {
                         markMessagesAsDelivered()
                     }
+                }
+
+                // Drop already-expired disappearing messages immediately
+                if (com.msi.openchat.core.privacy.DisappearingMessagesManager.isExpired(msg.expiresAtMs)) {
+                    if (chatRepository.hasLocalStore()) {
+                        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            try { ServiceLocator.messageDao.deleteMessageById(msg.id) } catch (_: Exception) {}
+                        }
+                    }
+                    return@collect
                 }
 
                 // Always ensure real-time incoming/echoed messages reflect in UI immediately;
@@ -1553,11 +1571,119 @@ class ChatViewModel(
         _uiState.value = _uiState.value.copy(errorMessage = null)
     }
 
+    private fun observeDisappearingTimer() {
+        val ctx = ServiceLocator.contextOrNull()
+        if (ctx != null) {
+            val localTimer = com.msi.openchat.core.privacy.DisappearingMessagesManager.getTimerSeconds(ctx, conversationId)
+            _uiState.value = _uiState.value.copy(disappearingTimerSeconds = localTimer)
+        }
+        val uid = sessionManager.getUserId()?.takeIf { it.isNotBlank() } ?: return
+        if (contactId.isBlank() || contactId == conversationId) return
+        try {
+            val ref = com.msi.openchat.data.remote.firebase.FirebaseManager.getConversationsRef()
+                .child(uid)
+                .child(contactId)
+                .child("disappearing_timer_seconds")
+            val listener = object : com.google.firebase.database.ValueEventListener {
+                override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
+                    val raw = (snapshot.value as? Number)?.toLong() ?: 0L
+                    val normalized = com.msi.openchat.core.privacy.DisappearingMessagesManager.normalizeTimerSeconds(raw)
+                    ServiceLocator.contextOrNull()?.let { c ->
+                        com.msi.openchat.core.privacy.DisappearingMessagesManager.setTimerSecondsLocal(c, conversationId, normalized)
+                    }
+                    _uiState.value = _uiState.value.copy(disappearingTimerSeconds = normalized)
+                }
+
+                override fun onCancelled(error: com.google.firebase.database.DatabaseError) {}
+            }
+            disappearingTimerRef = ref
+            disappearingTimerListener = listener
+            ref.addValueEventListener(listener)
+        } catch (_: Exception) {}
+    }
+
+    private fun startExpirySweepLoop() {
+        expirySweepJob?.cancel()
+        expirySweepJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            while (true) {
+                sweepExpiredMessagesNow()
+                delay(30_000L)
+            }
+        }
+    }
+
+    private suspend fun sweepExpiredMessagesNow() {
+        val nowMs = System.currentTimeMillis()
+        if (chatRepository.hasLocalStore()) {
+            try {
+                ServiceLocator.messageDao.deleteExpiredMessages(conversationId, nowMs)
+            } catch (_: Exception) {}
+        }
+        val currentMessages = _uiState.value.messages
+        val filtered = com.msi.openchat.core.privacy.DisappearingMessagesManager.filterActive(currentMessages, nowMs)
+        if (filtered.size != currentMessages.size) {
+            _uiState.value = _uiState.value.copy(messages = filtered)
+        }
+    }
+
+    fun setDisappearingTimer(seconds: Long) {
+        val normalized = com.msi.openchat.core.privacy.DisappearingMessagesManager.normalizeTimerSeconds(seconds)
+        val ctx = ServiceLocator.contextOrNull()
+        if (ctx != null) {
+            com.msi.openchat.core.privacy.DisappearingMessagesManager.setTimerSecondsLocal(ctx, conversationId, normalized)
+        }
+        _uiState.value = _uiState.value.copy(disappearingTimerSeconds = normalized)
+
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val uid = sessionManager.getUserId()?.takeIf { it.isNotBlank() } ?: return@launch
+            if (contactId.isNotBlank() && contactId != conversationId) {
+                try {
+                    val updates = mapOf<String, Any?>(
+                        "/conversations/$uid/$contactId/disappearing_timer_seconds" to normalized,
+                        "/conversations/$contactId/$uid/disappearing_timer_seconds" to normalized
+                    )
+                    com.msi.openchat.data.remote.firebase.FirebaseManager.getDatabase().reference.updateChildren(updates)
+                } catch (_: Exception) {}
+            }
+            val noticeText = if (normalized > 0L && ctx != null) {
+                val label = com.msi.openchat.core.privacy.DisappearingMessagesManager.formatDurationLabel(ctx, normalized)
+                ctx.getString(R.string.disappearing_system_enabled, label)
+            } else {
+                ctx?.getString(R.string.disappearing_system_disabled) ?: "Disappearing messages turned off"
+            }
+            try {
+                com.msi.openchat.core.backend.BackendManager.sendMessage(
+                    conversationId = conversationId,
+                    type = "system",
+                    content = noticeText,
+                    recipientId = contactId,
+                    disappearingTimerSeconds = 0L
+                )
+            } catch (_: Exception) {}
+            val toastText = if (normalized > 0L && ctx != null) {
+                val label = com.msi.openchat.core.privacy.DisappearingMessagesManager.formatDurationLabel(ctx, normalized)
+                ctx.getString(R.string.disappearing_toast_enabled, label)
+            } else {
+                ctx?.getString(R.string.disappearing_toast_disabled) ?: "Disappearing messages turned off"
+            }
+            _uiState.value = _uiState.value.copy(successMessage = toastText)
+        }
+    }
+
     override fun onCleared() {
         com.msi.openchat.core.common.ActiveChatTracker.clearActiveConversation(conversationId)
         markReadJob?.cancel()
         contactTypingTimeoutJob?.cancel()
         typingStopJob?.cancel()
+        expirySweepJob?.cancel()
+        callEventsJob?.cancel()
+        val ref = disappearingTimerRef
+        val listener = disappearingTimerListener
+        if (ref != null && listener != null) {
+            try { ref.removeEventListener(listener) } catch (_: Exception) {}
+        }
+        disappearingTimerRef = null
+        disappearingTimerListener = null
         val currentUid = sessionManager.getUserId()
         if (!currentUid.isNullOrBlank()) {
             chatRepository.setTypingStatus(conversationId, false)

@@ -44,7 +44,9 @@ data class MessageEntity(
     val replyToSenderId: String? = null,
     val replyToSenderName: String? = null,
     val replyToText: String? = null,
-    val replyToType: String? = null
+    val replyToType: String? = null,
+    val expiresAtMs: Long = 0L,
+    val disappearingTimerSeconds: Long = 0L
 ) {
     fun effectiveTimestampMs(): Long {
         return when {
@@ -98,7 +100,9 @@ data class MessageEntity(
         replyToSenderId = replyToSenderId,
         replyToSenderName = replyToSenderName,
         replyToText = replyToText,
-        replyToType = replyToType
+        replyToType = replyToType,
+        expiresAtMs = expiresAtMs,
+        disappearingTimerSeconds = disappearingTimerSeconds
     )
 
     companion object {
@@ -148,7 +152,9 @@ data class MessageEntity(
                 replyToSenderId = domain.replyToSenderId,
                 replyToSenderName = domain.replyToSenderName,
                 replyToText = domain.replyToText,
-                replyToType = domain.replyToType
+                replyToType = domain.replyToType,
+                expiresAtMs = domain.expiresAtMs,
+                disappearingTimerSeconds = domain.disappearingTimerSeconds
             )
         }
     }

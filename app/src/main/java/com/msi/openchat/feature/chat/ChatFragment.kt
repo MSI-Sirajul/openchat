@@ -974,6 +974,19 @@ class ChatFragment : Fragment() {
                     }
                 }
             }
+            val currentTimerSec = chatViewModel.uiState.value.disappearingTimerSeconds
+            val shortTimer = com.msi.openchat.core.privacy.DisappearingMessagesManager.formatShortLabel(currentTimerSec)
+            items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
+                id = MENU_DISAPPEARING_MESSAGES,
+                title = if (shortTimer.isNotBlank()) {
+                    getString(R.string.disappearing_menu_with_timer, shortTimer)
+                } else {
+                    getString(R.string.disappearing_menu_title)
+                },
+                iconRes = R.drawable.ic_timer_24
+            ) {
+                showDisappearingMessagesDialog(currentTimerSec)
+            }
             if (ServiceLocator.sessionManager.isOpenChatAiEnabled() && !chatViewModel.uiState.value.isContactDeleted) {
                 items += com.msi.openchat.core.ui.OverflowMenuPopup.Item(
                     id = MENU_AI_SMART_REPLIES,
@@ -1834,10 +1847,18 @@ class ChatFragment : Fragment() {
         val isOnline = !isContactDeleted && PresenceHelper.isUserOnline(state.contactProfile)
         binding.dotChatOnline.visibility = if (isOnline) View.VISIBLE else View.GONE
 
-        val statusText = if (!isContactDeleted && state.isContactTyping) {
+        val baseStatusText = if (!isContactDeleted && state.isContactTyping) {
             getString(R.string.chat_status_typing)
         } else {
             PresenceHelper.formatPresenceStatus(state.contactProfile)
+        }
+        val activeTimerShort = com.msi.openchat.core.privacy.DisappearingMessagesManager.formatShortLabel(
+            state.disappearingTimerSeconds
+        )
+        val statusText = if (activeTimerShort.isNotBlank() && !isContactDeleted && !state.isContactTyping) {
+            "$baseStatusText • $activeTimerShort"
+        } else {
+            baseStatusText
         }
         if (binding.textChatContactStatus.text?.toString() != statusText) {
             binding.textChatContactStatus.text = statusText
@@ -2348,6 +2369,29 @@ class ChatFragment : Fragment() {
         _binding = null
     }
 
+    private fun showDisappearingMessagesDialog(currentTimerSec: Long) {
+        val ctx = context ?: return
+        val options = com.msi.openchat.core.privacy.DisappearingMessagesManager.SUPPORTED_TIMERS
+        val labels = options.map {
+            com.msi.openchat.core.privacy.DisappearingMessagesManager.formatDurationLabel(ctx, it)
+        }.toTypedArray()
+        val checkedIndex = options.indexOf(
+            com.msi.openchat.core.privacy.DisappearingMessagesManager.normalizeTimerSeconds(currentTimerSec)
+        ).coerceAtLeast(0)
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.disappearing_dialog_title)
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val selected = options.getOrElse(which) { 0L }
+                if (selected != currentTimerSec) {
+                    chatViewModel.setDisappearingTimer(selected)
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.common_cancel, null)
+            .show()
+    }
+
     companion object {
         private const val ARG_CONVERSATION_ID = "conversation_id"
         private const val ARG_CONTACT_NAME = "contact_name"
@@ -2360,6 +2404,7 @@ class ChatFragment : Fragment() {
         private const val MENU_AI_POLISH_DRAFT = 13
         private const val MENU_AI_SUMMARIZE = 14
         private const val MENU_AI_ASSISTANT = 15
+        private const val MENU_DISAPPEARING_MESSAGES = 16
 
         fun newInstance(
             conversationId: String,

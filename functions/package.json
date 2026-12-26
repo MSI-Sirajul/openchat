@@ -1,0 +1,16 @@
+{
+  "name": "openchat-functions",
+  "description": "Firebase Cloud Functions for OpenChat server-side FCM push relay",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.2.0"
+  }
+}

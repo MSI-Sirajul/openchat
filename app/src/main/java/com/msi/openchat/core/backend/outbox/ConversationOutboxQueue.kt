@@ -79,7 +79,9 @@ class ConversationOutboxQueue(
         replyToText: String? = null,
         replyToType: String? = null,
         isForwarded: Boolean = false,
-        forwardedFromName: String? = null
+        forwardedFromName: String? = null,
+        disappearingTimerSeconds: Long = 0L,
+        expiresAtMs: Long = 0L
     ): MessageEntity {
         val senderId = currentUserIdProvider() ?: "current_user"
         val messageId = UUID.randomUUID().toString()
@@ -133,7 +135,9 @@ class ConversationOutboxQueue(
             replyToSenderId = replyToSenderId,
             replyToSenderName = replyToSenderName,
             replyToText = replyToText,
-            replyToType = replyToType
+            replyToType = replyToType,
+            expiresAtMs = expiresAtMs,
+            disappearingTimerSeconds = disappearingTimerSeconds
         )
 
         // 1. Optimistic JSON insert (local-first)

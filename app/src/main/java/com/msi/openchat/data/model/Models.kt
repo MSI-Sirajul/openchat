@@ -87,7 +87,8 @@ data class Conversation(
     val otherUser: Profile? = null,
     val unreadCount: Int = 0,
     val isPeerTyping: Boolean = false,
-    val isClearedConversation: Boolean = false
+    val isClearedConversation: Boolean = false,
+    @param:Json(name = "disappearing_timer_seconds") val disappearingTimerSeconds: Long = 0L
 )
 
 data class Message(
@@ -128,6 +129,9 @@ data class Message(
     @param:Json(name = "reply_to_sender_name") val replyToSenderName: String? = null,
     @param:Json(name = "reply_to_text") val replyToText: String? = null,
     @param:Json(name = "reply_to_type") val replyToType: String? = null,
+    // Disappearing messages metadata (0L means message does not expire)
+    @param:Json(name = "expires_at_ms") val expiresAtMs: Long = 0L,
+    @param:Json(name = "disappearing_timer_seconds") val disappearingTimerSeconds: Long = 0L,
     // Transient call event payload for type == "call_event" (never persisted to /messages)
     val callSession: CallSession? = null
 ) {

@@ -38,6 +38,7 @@ interface MessageDao {
     suspend fun deleteMessageById(id: String)
     suspend fun deleteMessagesForConversation(conversationId: String)
     suspend fun deleteMessagesAtOrBefore(conversationId: String, cutoffMs: Long)
+    suspend fun deleteExpiredMessages(conversationId: String, nowMs: Long): Int
     suspend fun getMaxEffectiveTimestampMs(conversationId: String): Long
     suspend fun clearMessagesForUser(userId: String)
     suspend fun clearAllMessages()

@@ -680,7 +680,7 @@ class UserRepository(
 
     fun updateFcmToken(userId: String, token: String) {
         if (userId.isNotBlank() && token.isNotBlank()) {
-            usersRef.child(userId).child("fcm_token").setValue(token)
+            com.msi.openchat.core.backend.IncomingEventCoordinator.syncFcmToken(null, token)
         }
     }
 

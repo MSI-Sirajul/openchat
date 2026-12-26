@@ -605,8 +605,22 @@ object BackendManager {
         replyToText: String? = null,
         replyToType: String? = null,
         isForwarded: Boolean = false,
-        forwardedFromName: String? = null
+        forwardedFromName: String? = null,
+        disappearingTimerSeconds: Long? = null
     ): MessageEntity {
+        val resolvedTimerSec = if (type == "system") {
+            0L
+        } else {
+            com.msi.openchat.core.privacy.DisappearingMessagesManager.normalizeTimerSeconds(
+                disappearingTimerSeconds ?: appContext?.let { ctx ->
+                    com.msi.openchat.core.privacy.DisappearingMessagesManager.getTimerSeconds(ctx, conversationId)
+                } ?: 0L
+            )
+        }
+        val resolvedExpiresAtMs = com.msi.openchat.core.privacy.DisappearingMessagesManager.computeExpiresAtMs(
+            timerSeconds = resolvedTimerSec,
+            baseTimestampMs = estimatedServerTimeMs()
+        )
         return outbox.enqueueMessage(
             conversationId = conversationId,
             type = type,
@@ -623,7 +637,9 @@ object BackendManager {
             replyToText = replyToText,
             replyToType = replyToType,
             isForwarded = isForwarded,
-            forwardedFromName = forwardedFromName
+            forwardedFromName = forwardedFromName,
+            disappearingTimerSeconds = resolvedTimerSec,
+            expiresAtMs = resolvedExpiresAtMs
         )
     }
 
@@ -983,6 +999,12 @@ object BackendManager {
                 message.replyToType?.takeIf { it.isNotBlank() }?.let {
                     msgData["reply_to_type"] = it
                 }
+            }
+            if (message.expiresAtMs > 0L) {
+                msgData["expires_at_ms"] = message.expiresAtMs
+            }
+            if (message.disappearingTimerSeconds > 0L) {
+                msgData["disappearing_timer_seconds"] = message.disappearingTimerSeconds
             }
 
             val updates = HashMap<String, Any?>()
